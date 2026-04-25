@@ -1,0 +1,71 @@
+package kill_the_sun_prot
+
+import "core:math/linalg"
+import k2 "karl2d"
+
+
+CAMERA_MOVE_SPEED :: 300
+
+CAMERA_ROTATION_SPEED :: 1
+
+CAMERA_ZOOM_DELTA :: 0.3
+CAMERA_DEFAULT_ZOOM :: 1
+CAMERA_MINIMUM_ZOOM :: 1
+CAMERA_MAXIMUM_ZOOM :: 4
+
+camera_handle_movement :: proc(camera: ^Camera) {
+	camera_target_movement: Vec2
+	if k2.mouse_button_is_held(.Left) {
+		camera_target_movement -= k2.get_mouse_delta() / camera.zoom
+	}
+
+	camera_move_delta := CAMERA_MOVE_SPEED * game_state.frame_time / camera.zoom
+	if k2.key_is_held(.Right) {camera_target_movement.x += camera_move_delta}
+	if k2.key_is_held(.Left) {camera_target_movement.x -= camera_move_delta}
+	if k2.key_is_held(.Down) {camera_target_movement.y += camera_move_delta}
+	if k2.key_is_held(.Up) {camera_target_movement.y -= camera_move_delta}
+
+	camera_rotation_matrix := linalg.matrix2_rotate(-camera.rotation)
+	camera.target += camera_rotation_matrix * camera_target_movement
+
+	camera.target = {
+		clamp(camera.target.x, -WORLD_WIDTH_IN_PIXELS, WORLD_WIDTH_IN_PIXELS),
+		clamp(camera.target.y, -WORLD_HEIGHT_IN_PIXELS, WORLD_HEIGHT_IN_PIXELS),
+	}
+}
+
+camera_handle_reset :: proc(camera: ^Camera) {
+	if k2.key_went_down(.R) {camera^ = {
+			zoom = CAMERA_DEFAULT_ZOOM,
+		}}
+}
+
+camera_handle_zoom :: proc(camera: ^Camera) {
+	mouse_wheel_delta := k2.get_mouse_wheel_delta()
+	if mouse_wheel_delta > 0 || k2.key_went_down(.NP_Add) {camera.zoom += CAMERA_ZOOM_DELTA}
+	if mouse_wheel_delta < 0 || k2.key_went_down(.NP_Subtract) {camera.zoom -= CAMERA_ZOOM_DELTA}
+
+	camera.zoom = clamp(camera.zoom, CAMERA_MINIMUM_ZOOM, CAMERA_MAXIMUM_ZOOM)
+	camera.offset = game_state.screen_size / 2
+}
+
+camera_handle_rotation :: proc(camera: ^Camera) {
+	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.frame_time
+	if k2.key_is_held(.Z) {camera.rotation += camera_rotation_delta}
+	if k2.key_is_held(.X) {camera.rotation -= camera_rotation_delta}
+}
+
+camera_update :: proc(camera: ^Camera) {
+	camera_handle_movement(camera)
+	camera_handle_reset(camera)
+	camera_handle_zoom(camera)
+	camera_handle_rotation(camera)
+}
+
+camera_begin :: proc(camera: Camera) {
+	k2.set_camera(camera)
+}
+
+camera_end :: proc() {
+	k2.set_camera(nil)
+}
