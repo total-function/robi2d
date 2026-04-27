@@ -94,7 +94,7 @@ bullet_pool_despawn_bullet :: proc(bullet_handle: Bullet_Handle) {
 	}
 }
 
-bullet_pool_update :: proc() {
+bullet_pool_update :: proc(camera: Camera) {
 	dt := k2.get_frame_time()
 	it := hm.dynamic_iterator_make(&bullet_pool)
 
@@ -102,6 +102,8 @@ bullet_pool_update :: proc() {
 		bullet.position.x += bullet.speed * math.cos_f32(bullet.direction) * dt
 		bullet.position.y += bullet.speed * math.sin_f32(bullet.direction) * dt
 	}
+
+	bullet_pool_cull_bullets(camera)
 }
 
 bullet_pool_draw :: proc() {
@@ -126,4 +128,13 @@ bullet_pool_len :: proc() -> uint {
 
 bullet_pool_cap :: proc() -> uint {
 	return hm.cap(bullet_pool)
+}
+
+bullet_pool_cull_bullets :: proc(camera: Camera) {
+	it := hm.dynamic_iterator_make(&bullet_pool)
+	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
+		if !camera_is_target_visible(camera, bullet.position) {
+			bullet_pool_despawn_bullet(bullet_handle)
+		}
+	}
 }
