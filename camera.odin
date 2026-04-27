@@ -13,6 +13,8 @@ CAMERA_DEFAULT_ZOOM :: 1
 CAMERA_MINIMUM_ZOOM :: 1
 CAMERA_MAXIMUM_ZOOM :: 4
 
+CAMERA_VISIBILITY_PADDING :: 100
+
 camera_handle_movement :: proc(camera: ^Camera) {
 	camera_target_movement: Vec2
 	if k2.mouse_button_is_held(.Left) {
@@ -68,4 +70,14 @@ camera_begin :: proc(camera: Camera) {
 
 camera_end :: proc() {
 	k2.set_camera(nil)
+}
+
+camera_is_target_visible :: proc(camera: Camera, target: Vec2) -> bool {
+	visible_size := game_state.screen_size / camera.zoom
+	return(
+		target.x >= camera.target.x - visible_size.x / 2 - CAMERA_VISIBILITY_PADDING &&
+		target.x <= camera.target.x + visible_size.x / 2 + CAMERA_VISIBILITY_PADDING &&
+		target.y >= camera.target.y - visible_size.y / 2 - CAMERA_VISIBILITY_PADDING &&
+		target.y <= camera.target.y + visible_size.y / 2 + CAMERA_VISIBILITY_PADDING
+	)
 }

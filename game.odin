@@ -21,7 +21,7 @@ step :: proc() -> bool {
 
 	game_state_update()
 	camera_update(&game_state.camera)
-	bullet_pool_update()
+	bullet_pool_update(game_state.camera)
 
 	k2.clear(k2.DARK_GRAY)
 
