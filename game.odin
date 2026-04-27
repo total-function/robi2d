@@ -7,9 +7,6 @@ Vec2 :: k2.Vec2
 Vec3 :: k2.Vec3
 Color :: k2.Color
 
-bullet: Bullet
-bullet2: Bullet
-
 init :: proc() {
 	ui_init()
 	bullet_pool_init()
