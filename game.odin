@@ -12,8 +12,9 @@ bullet2: Bullet
 
 init :: proc() {
 	ui_init()
-	bullet = bullet_create_to_direction({100, 100}, {30, 10, 10}, 250, -math.PI / 2, k2.YELLOW)
-	bullet2 = bullet_create_to_target({90, 90}, {10, 10, 10}, 250, {0, 0}, k2.YELLOW)
+	bullet_pool_init()
+	bullet_pool_spawn_to_direction({100, 100}, {30, 10, 10}, 250, -math.PI / 2, k2.YELLOW)
+	bullet_pool_spawn_to_target({90, 90}, {10, 10, 10}, 250, {0, 0}, k2.YELLOW)
 }
 
 step :: proc() -> bool {
@@ -23,15 +24,13 @@ step :: proc() -> bool {
 
 	game_state_update()
 	camera_update(&game_state.camera)
-	bullet_update(&bullet)
-	bullet_update(&bullet2)
+	bullet_pool_update()
 
 	k2.clear(k2.DARK_GRAY)
 
 	camera_begin(game_state.camera)
 	world_draw(game_state.camera)
-	bullet_draw(bullet)
-	bullet_draw(bullet2)
+	bullet_pool_draw()
 	camera_end()
 
 	ui_draw(game_state)
@@ -42,6 +41,7 @@ step :: proc() -> bool {
 }
 
 shutdown :: proc() {
+	bullet_pool_destroy()
 	k2.shutdown()
 }
 
