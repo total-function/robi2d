@@ -26,7 +26,7 @@ ui_draw_stats :: proc(game_state: Game_State) {
 	k2.draw_text(frame_time_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
-	fps_text := fmt.tprintf("bullet_pool: %v/%v, fps: %v", bullet_pool_cap(), bullet_pool_len(), 1/game_state.frame_time)
+	fps_text := fmt.tprintf("bullet_pool: %v/%v, fps: %v", bullet_pool_cap(bullet_pool), bullet_pool_len(bullet_pool), 1/game_state.frame_time)
 	k2.draw_text(fps_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
