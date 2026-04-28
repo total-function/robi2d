@@ -180,6 +180,34 @@ test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_bullet_update_position :: proc(t: ^testing.T) {
+	//Given
+	bullet_pool: under_test.Bullet_Pool
+	under_test.bullet_pool_init(&bullet_pool)
+	defer under_test.bullet_pool_destroy(&bullet_pool)
+
+	dt: f32 = 1
+	speed: f32 = 8
+	direction_right: f32 = 0
+	bullet_handle := under_test.bullet_pool_spawn_to_direction(
+		&bullet_pool,
+		{10, 10},
+		{4, 4, 4},
+		speed,
+		direction_right,
+		under_test.Color{32, 32, 32, 32},
+	)
+
+	//When
+	under_test.bullet_update_position(&bullet_pool, dt)
+	bullet, _ := under_test.bullet_pool_get_bullet(&bullet_pool, bullet_handle)
+
+	//Then
+	testing.expect_value(t, bullet.position.x, 18)
+	testing.expect_value(t, bullet.position.y, 10)
+}
+
+@(test)
 test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool

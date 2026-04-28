@@ -79,6 +79,20 @@ bullet_pool_spawn_to_target :: proc(
 	return bullet_handle
 }
 
+bullet_pool_despawn_bullet :: proc(bullet_pool: ^Bullet_Pool, bullet_handle: Bullet_Handle) {
+	found, err := hm.dynamic_remove(bullet_pool, bullet_handle)
+	if err != .None {
+		k2log.errorf("bullet_pool_despawn_bullet failure: %v!", err)
+	}
+}
+
+bullet_pool_is_valid_bullet :: proc(
+	bullet_pool: ^Bullet_Pool,
+	bullet_handle: Bullet_Handle,
+) -> bool {
+	return hm.is_valid(bullet_pool, bullet_handle)
+}
+
 bullet_pool_get_bullet :: proc(
 	bullet_pool: ^Bullet_Pool,
 	bullet_handle: Bullet_Handle,
@@ -89,29 +103,17 @@ bullet_pool_get_bullet :: proc(
 	return hm.dynamic_get(bullet_pool, bullet_handle)
 }
 
-bullet_pool_is_valid_bullet :: proc(
-	bullet_pool: ^Bullet_Pool,
-	bullet_handle: Bullet_Handle,
-) -> bool {
-	return hm.is_valid(bullet_pool, bullet_handle)
+bullet_pool_len :: proc(bullet_pool: Bullet_Pool) -> uint {
+	return hm.len(bullet_pool)
 }
 
-bullet_pool_despawn_bullet :: proc(bullet_pool: ^Bullet_Pool, bullet_handle: Bullet_Handle) {
-	found, err := hm.dynamic_remove(bullet_pool, bullet_handle)
-	if err != .None {
-		k2log.errorf("bullet_pool_despawn_bullet failure: %v!", err)
-	}
+bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
+	return hm.cap(bullet_pool)
 }
 
 bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera) {
 	dt := k2.get_frame_time()
-	it := hm.dynamic_iterator_make(bullet_pool)
-
-	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		bullet.position.x += bullet.speed * math.cos_f32(bullet.direction) * dt
-		bullet.position.y += bullet.speed * math.sin_f32(bullet.direction) * dt
-	}
-
+	bullet_update_position(bullet_pool, dt)
 	bullet_pool_cull_bullets(bullet_pool, camera)
 }
 
@@ -131,12 +133,13 @@ bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool) {
 	}
 }
 
-bullet_pool_len :: proc(bullet_pool: Bullet_Pool) -> uint {
-	return hm.len(bullet_pool)
-}
+bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, dt: f32) {
+	it := hm.dynamic_iterator_make(bullet_pool)
 
-bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
-	return hm.cap(bullet_pool)
+	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
+		bullet.position.x += bullet.speed * math.cos_f32(bullet.direction) * dt
+		bullet.position.y += bullet.speed * math.sin_f32(bullet.direction) * dt
+	}
 }
 
 bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, camera: Camera) {
