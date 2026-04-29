@@ -111,8 +111,7 @@ bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
 	return hm.cap(bullet_pool)
 }
 
-bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera) {
-	dt := k2.get_frame_time()
+bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, dt: f32) {
 	bullet_update_position(bullet_pool, dt)
 	bullet_pool_cull_bullets(bullet_pool, camera)
 }
