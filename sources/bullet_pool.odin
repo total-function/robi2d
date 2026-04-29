@@ -111,8 +111,8 @@ bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
 	return hm.cap(bullet_pool)
 }
 
-bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, dt: f32) {
-	bullet_update_position(bullet_pool, dt)
+bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, delta_time: f32) {
+	bullet_update_position(bullet_pool, delta_time)
 	bullet_pool_cull_bullets(bullet_pool, camera)
 }
 
@@ -132,12 +132,12 @@ bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool) {
 	}
 }
 
-bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, dt: f32) {
+bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		bullet.position.x += bullet.speed * math.cos_f32(bullet.direction) * dt
-		bullet.position.y += bullet.speed * math.sin_f32(bullet.direction) * dt
+		bullet.position.x += bullet.speed * math.cos_f32(bullet.direction) * delta_time
+		bullet.position.y += bullet.speed * math.sin_f32(bullet.direction) * delta_time
 	}
 }
 

@@ -35,6 +35,6 @@ world_draw :: proc(camera: Camera) {
 		}
 	}
 
-	k2.draw_circle({}, 200, k2.color_alpha(k2.RED, 80))
-	k2.draw_circle_outline({}, 200, 20, k2.color_alpha(k2.WHITE, 80))
+	// k2.draw_circle({}, 200, k2.color_alpha(k2.RED, 80))
+	// k2.draw_circle_outline({}, 200, 20, k2.color_alpha(k2.WHITE, 80))
 }
