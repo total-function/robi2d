@@ -1,6 +1,6 @@
-package robi2d
+package sources
 
-import k2 "karl2d"
+import k2 "../karl2d"
 
 Camera :: k2.Camera
 

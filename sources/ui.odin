@@ -1,7 +1,7 @@
-package robi2d
+package sources
 
 import "core:fmt"
-import k2 "karl2d"
+import k2 "../karl2d"
 
 UI_DEFAULT_SCREEN_WIDTH :: 1280
 UI_DEFAULT_SCREEN_HEIGHT :: 720
