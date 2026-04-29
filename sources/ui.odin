@@ -1,7 +1,7 @@
 package sources
 
-import "core:fmt"
 import k2 "../karl2d"
+import "core:fmt"
 
 UI_DEFAULT_SCREEN_WIDTH :: 1280
 UI_DEFAULT_SCREEN_HEIGHT :: 720
@@ -22,11 +22,16 @@ ui_draw_stats :: proc(game_state: Game_State) {
 	text_color := k2.WHITE
 	text_position := Vec2{20, 20}
 
-	frame_time_text := fmt.tprintf("frame time: %.3f ms", game_state.frame_time * 1000)
+	frame_time_text := fmt.tprintf("frame time: %.3f ms", game_state.delta_time * 1000)
 	k2.draw_text(frame_time_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
-	fps_text := fmt.tprintf("bullet_pool: %v/%v, fps: %v", bullet_pool_cap(bullet_pool), bullet_pool_len(bullet_pool), 1/game_state.frame_time)
+	fps_text := fmt.tprintf(
+		"bullet_pool: %v/%v, fps: %v",
+		bullet_pool_cap(bullet_pool),
+		bullet_pool_len(bullet_pool),
+		1 / game_state.delta_time,
+	)
 	k2.draw_text(fps_text, text_position, font_size, text_color)
 	text_position.y += font_size
 

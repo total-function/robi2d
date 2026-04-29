@@ -1,7 +1,7 @@
 package sources
 
-import "core:math/linalg"
 import k2 "../karl2d"
+import "core:math/linalg"
 
 
 CAMERA_MOVE_SPEED :: 300
@@ -21,7 +21,7 @@ camera_handle_movement :: proc(camera: ^Camera) {
 		camera_target_movement -= k2.get_mouse_delta() / camera.zoom
 	}
 
-	camera_move_delta := CAMERA_MOVE_SPEED * game_state.frame_time / camera.zoom
+	camera_move_delta := CAMERA_MOVE_SPEED * game_state.delta_time / camera.zoom
 	if k2.key_is_held(.Right) {camera_target_movement.x += camera_move_delta}
 	if k2.key_is_held(.Left) {camera_target_movement.x -= camera_move_delta}
 	if k2.key_is_held(.Down) {camera_target_movement.y += camera_move_delta}
@@ -52,7 +52,7 @@ camera_handle_zoom :: proc(camera: ^Camera) {
 }
 
 camera_handle_rotation :: proc(camera: ^Camera) {
-	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.frame_time
+	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.delta_time
 	if k2.key_is_held(.Z) {camera.rotation += camera_rotation_delta}
 	if k2.key_is_held(.X) {camera.rotation -= camera_rotation_delta}
 }
@@ -78,6 +78,6 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2) -> bool {
 		target.x >= camera.target.x - visible_size.x / 2 - CAMERA_VISIBILITY_PADDING &&
 		target.x <= camera.target.x + visible_size.x / 2 + CAMERA_VISIBILITY_PADDING &&
 		target.y >= camera.target.y - visible_size.y / 2 - CAMERA_VISIBILITY_PADDING &&
-		target.y <= camera.target.y + visible_size.y / 2 + CAMERA_VISIBILITY_PADDING
+		target.y <= camera.target.y + visible_size.y / 2 + CAMERA_VISIBILITY_PADDING \
 	)
 }

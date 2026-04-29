@@ -1,7 +1,7 @@
 package sources
 
-import "core:math"
 import k2 "../karl2d"
+import "core:math"
 
 Vec2 :: k2.Vec2
 Vec3 :: k2.Vec3
@@ -9,12 +9,31 @@ Color :: k2.Color
 Texture :: k2.Texture
 Rect :: k2.Rect
 
+texture_atlas: Texture_Atlas
 bullet_pool: Bullet_Pool
+
+texture_atlas_section := Texture_Atlas_Section {
+	source = Rect{0, 0, 32, 32},
+}
+
+texture_atlas_section_animated := Texture_Atlas_Section {
+	animation_type = .Forward,
+	animation_speed = 1,
+	animation_sources = { Rect{0,0,16,16}, Rect{16,0,16,16}, Rect{32,0,16,16}},
+}
 
 init :: proc() {
 	ui_init()
+	texture_atlas_load(&texture_atlas)
 	bullet_pool_init(&bullet_pool)
-	bullet_pool_spawn_to_direction(&bullet_pool, {100, 100}, {30, 10, 10}, 250, -math.PI / 2, k2.YELLOW)
+	bullet_pool_spawn_to_direction(
+		&bullet_pool,
+		{100, 100},
+		{30, 10, 10},
+		250,
+		-math.PI / 2,
+		k2.YELLOW,
+	)
 	bullet_pool_spawn_to_target(&bullet_pool, {90, 90}, {10, 10, 10}, 250, {0, 0}, k2.YELLOW)
 }
 
@@ -25,13 +44,15 @@ step :: proc() -> bool {
 
 	game_state_update()
 	camera_update(&game_state.camera)
-	bullet_pool_update(&bullet_pool, game_state.camera, game_state.frame_time)
+	bullet_pool_update(&bullet_pool, game_state.camera, game_state.delta_time)
 
 	k2.clear(k2.DARK_GRAY)
 
 	camera_begin(game_state.camera)
 	world_draw(game_state.camera)
 	bullet_pool_draw(&bullet_pool)
+	texture_atlas_draw_section(texture_atlas, texture_atlas_section, {0, 0})
+	texture_atlas_draw_section_animated(texture_atlas, texture_atlas_section_animated, {32, 32}, game_state.elapsed_time)
 	camera_end()
 
 	ui_draw(game_state)
