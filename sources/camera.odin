@@ -1,7 +1,7 @@
-package kill_the_sun_prot
+package sources
 
 import "core:math/linalg"
-import k2 "karl2d"
+import k2 "../karl2d"
 
 
 CAMERA_MOVE_SPEED :: 300

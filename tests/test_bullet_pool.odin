@@ -2,7 +2,7 @@ package tests
 
 import "core:testing"
 
-import under_test ".."
+import under_test "../sources"
 
 @(test)
 test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {

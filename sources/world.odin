@@ -1,6 +1,6 @@
-package kill_the_sun_prot
+package sources
 
-import k2 "karl2d"
+import k2 "../karl2d"
 
 WORLD_WIDTH_IN_PIXELS :: 1000
 WORLD_HEIGHT_IN_PIXELS :: 1000

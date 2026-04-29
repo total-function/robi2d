@@ -1,9 +1,9 @@
-package kill_the_sun_prot
+package sources
 
 import hm "core:container/handle_map"
 import "core:math"
-import k2 "karl2d"
-import k2log "karl2d/log"
+import k2 "../karl2d"
+import k2log "../karl2d/log"
 
 Bullet :: struct {
 	handle:     Bullet_Handle,

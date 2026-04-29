@@ -1,7 +1,7 @@
-package kill_the_sun_prot
+package sources
 
 import "core:math"
-import k2 "karl2d"
+import k2 "../karl2d"
 
 Vec2 :: k2.Vec2
 Vec3 :: k2.Vec3
