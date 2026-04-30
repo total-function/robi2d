@@ -8,12 +8,11 @@ import k2log "../karl2d/log"
 Bullet :: struct {
 	handle:     Bullet_Handle,
 	position:   Vec2,
-	radiuses:   Vec3,
 	speed:      f32,
 	direction:  f32,
 	has_target: bool,
 	target:     Vec2,
-	color:      Color,
+	texture_atlas_section: Texture_Atlas_Section,
 }
 
 Bullet_Handle :: hm.Handle32
@@ -30,17 +29,15 @@ bullet_pool_destroy :: proc(bullet_pool: ^Bullet_Pool) {
 bullet_pool_spawn_to_direction :: proc(
 	bullet_pool: ^Bullet_Pool,
 	position: Vec2,
-	radiuses: Vec3,
 	speed: f32,
 	direction: f32,
-	color: Color,
+	texture_atlas_section: Texture_Atlas_Section,
 ) -> Bullet_Handle {
 	bullet := Bullet {
 		position  = position,
-		radiuses  = radiuses,
 		speed     = speed,
 		direction = direction,
-		color     = color,
+		texture_atlas_section = texture_atlas_section,
 	}
 
 	bullet_handle, err := hm.dynamic_add(bullet_pool, bullet)
@@ -54,21 +51,19 @@ bullet_pool_spawn_to_direction :: proc(
 bullet_pool_spawn_to_target :: proc(
 	bullet_pool: ^Bullet_Pool,
 	position: Vec2,
-	radiuses: Vec3,
 	speed: f32,
 	target: Vec2,
-	color: Color,
+	texture_atlas_section: Texture_Atlas_Section,
 ) -> Bullet_Handle {
 	direction := math.atan2_f32(target.y - position.y, target.x - position.x)
 
 	bullet := Bullet {
 		position   = position,
-		radiuses   = radiuses,
 		speed      = speed,
 		direction  = direction,
 		has_target = true,
 		target     = target,
-		color      = color,
+		texture_atlas_section = texture_atlas_section,
 	}
 
 	bullet_handle, err := hm.dynamic_add(bullet_pool, bullet)
@@ -119,16 +114,7 @@ bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, delta_time
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		vertices: [3]Vec2
-		for i in 0 ..< 3 {
-			vertices[i] = Vec2 {
-				bullet.position.x +
-				bullet.radiuses[i] * math.cos_f32(bullet.direction + f32(i) * 2 * math.PI / 3),
-				bullet.position.y +
-				bullet.radiuses[i] * math.sin_f32(bullet.direction + f32(i) * 2 * math.PI / 3),
-			}
-		}
-		k2.draw_triangle(vertices, bullet.color)
+		texture_atlas_draw_section(texture_atlas, bullet.texture_atlas_section, bullet.position)
 	}
 }
 
