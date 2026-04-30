@@ -12,14 +12,15 @@ Rect :: k2.Rect
 texture_atlas: Texture_Atlas
 bullet_pool: Bullet_Pool
 
-texture_atlas_section := Texture_Atlas_Section {
+texture_atlas_section_static := Texture_Atlas_Section_Static {
 	source = {0, 0, 32, 32},
 }
 
-texture_atlas_section_animated := Texture_Atlas_Section {
-	animation_type    = .Forward,
-	animation_speed   = 1,
-	animation_sources = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},
+texture_atlas_section_animated := Texture_Atlas_Section_Animated {
+	sources         = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},
+	origins         = {{0, 0}, {0, 0}, {0, 0}},
+	animation_type  = .Forward,
+	animation_speed = 1,
 }
 
 init :: proc() {
@@ -31,9 +32,9 @@ init :: proc() {
 		{100, 100},
 		250,
 		-math.PI / 2,
-		texture_atlas_section,
+		texture_atlas_section_static,
 	)
-	bullet_pool_spawn_to_target(&bullet_pool, {90, 90}, 250, {0, 0}, texture_atlas_section)
+	bullet_pool_spawn_to_target(&bullet_pool, {90, 90}, 250, {0, 0}, texture_atlas_section_static)
 }
 
 step :: proc() -> bool {
@@ -50,8 +51,8 @@ step :: proc() -> bool {
 	camera_begin(game_state.camera)
 	world_draw(game_state.camera)
 	bullet_pool_draw(&bullet_pool)
-	texture_atlas_draw_section(texture_atlas, texture_atlas_section, {0, 0})
-	texture_atlas_draw_section_animated(
+	texture_atlas_draw_section(texture_atlas, texture_atlas_section_static, {0, 0})
+	texture_atlas_draw_section(
 		texture_atlas,
 		texture_atlas_section_animated,
 		{32, 32},
