@@ -37,9 +37,11 @@ camera_handle_movement :: proc(camera: ^Camera) {
 }
 
 camera_handle_reset :: proc(camera: ^Camera) {
-	if k2.key_went_down(.R) {camera^ = {
+	if k2.key_went_down(.R) {
+		camera^ = {
 			zoom = CAMERA_DEFAULT_ZOOM,
-		}}
+		}
+	}
 }
 
 camera_handle_zoom :: proc(camera: ^Camera) {

@@ -13,17 +13,17 @@ texture_atlas: Texture_Atlas
 bullet_pool: Bullet_Pool
 
 texture_atlas_section := Texture_Atlas_Section {
-	source = Rect{0, 0, 32, 32},
+	source = {0, 0, 32, 32},
 }
 
 texture_atlas_section_animated := Texture_Atlas_Section {
 	animation_type = .Forward,
 	animation_speed = 1,
-	animation_sources = { Rect{0,0,16,16}, Rect{16,0,16,16}, Rect{32,0,16,16}},
+	animation_sources = { {0,0,16,16}, {16,0,16,16}, {32,0,16,16}},
 }
 
 init :: proc() {
-	ui_init()
+	screen_init()
 	texture_atlas_load(&texture_atlas)
 	bullet_pool_init(&bullet_pool)
 	bullet_pool_spawn_to_direction(
@@ -46,7 +46,7 @@ step :: proc() -> bool {
 	camera_update(&game_state.camera)
 	bullet_pool_update(&bullet_pool, game_state.camera, game_state.delta_time)
 
-	k2.clear(k2.DARK_GRAY)
+	screen_clear()
 
 	camera_begin(game_state.camera)
 	world_draw(game_state.camera)
@@ -57,7 +57,8 @@ step :: proc() -> bool {
 
 	ui_draw(game_state)
 
-	k2.present()
+	screen_present()
+	
 	free_all(context.temp_allocator)
 	return true
 }
