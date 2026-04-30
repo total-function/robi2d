@@ -1,17 +1,17 @@
 package sources
 
-import hm "core:container/handle_map"
-import "core:math"
 import k2 "../karl2d"
 import k2log "../karl2d/log"
+import hm "core:container/handle_map"
+import "core:math"
 
 Bullet :: struct {
-	handle:     Bullet_Handle,
-	position:   Vec2,
-	speed:      f32,
-	direction:  f32,
-	has_target: bool,
-	target:     Vec2,
+	handle:                Bullet_Handle,
+	position:              Vec2,
+	speed:                 f32,
+	direction:             f32,
+	has_target:            bool,
+	target:                Vec2,
 	texture_atlas_section: Texture_Atlas_Section,
 }
 
@@ -34,9 +34,9 @@ bullet_pool_spawn_to_direction :: proc(
 	texture_atlas_section: Texture_Atlas_Section,
 ) -> Bullet_Handle {
 	bullet := Bullet {
-		position  = position,
-		speed     = speed,
-		direction = direction,
+		position              = position,
+		speed                 = speed,
+		direction             = direction,
 		texture_atlas_section = texture_atlas_section,
 	}
 
@@ -58,11 +58,11 @@ bullet_pool_spawn_to_target :: proc(
 	direction := math.atan2_f32(target.y - position.y, target.x - position.x)
 
 	bullet := Bullet {
-		position   = position,
-		speed      = speed,
-		direction  = direction,
-		has_target = true,
-		target     = target,
+		position              = position,
+		speed                 = speed,
+		direction             = direction,
+		has_target            = true,
+		target                = target,
 		texture_atlas_section = texture_atlas_section,
 	}
 
@@ -114,7 +114,11 @@ bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, delta_time
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		texture_atlas_draw_section(texture_atlas, bullet.texture_atlas_section, bullet.position)
+		texture_atlas_draw_section(
+			texture_atlas,
+			bullet.texture_atlas_section,
+			bullet.position,
+		)
 	}
 }
 
