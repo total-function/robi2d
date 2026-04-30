@@ -3,20 +3,6 @@ package sources
 import k2 "../karl2d"
 import "core:fmt"
 
-UI_DEFAULT_SCREEN_WIDTH :: 1280
-UI_DEFAULT_SCREEN_HEIGHT :: 720
-UI_DEFAULT_TITLE :: "Kill the Sun!"
-UI_DEFAULT_WINDOW_MODE :: k2.Init_Options{.Windowed_Resizable}
-
-ui_init :: proc() {
-	k2.init(
-		UI_DEFAULT_SCREEN_WIDTH,
-		UI_DEFAULT_SCREEN_HEIGHT,
-		UI_DEFAULT_TITLE,
-		UI_DEFAULT_WINDOW_MODE,
-	)
-}
-
 ui_draw_stats :: proc(game_state: Game_State) {
 	font_size := f32(32)
 	text_color := k2.WHITE
