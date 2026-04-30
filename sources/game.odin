@@ -17,9 +17,9 @@ texture_atlas_section := Texture_Atlas_Section {
 }
 
 texture_atlas_section_animated := Texture_Atlas_Section {
-	animation_type = .Forward,
-	animation_speed = 1,
-	animation_sources = { {0,0,16,16}, {16,0,16,16}, {32,0,16,16}},
+	animation_type    = .Forward,
+	animation_speed   = 1,
+	animation_sources = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},
 }
 
 init :: proc() {
@@ -29,12 +29,11 @@ init :: proc() {
 	bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{100, 100},
-		{30, 10, 10},
 		250,
 		-math.PI / 2,
-		k2.YELLOW,
+		texture_atlas_section,
 	)
-	bullet_pool_spawn_to_target(&bullet_pool, {90, 90}, {10, 10, 10}, 250, {0, 0}, k2.YELLOW)
+	bullet_pool_spawn_to_target(&bullet_pool, {90, 90}, 250, {0, 0}, texture_atlas_section)
 }
 
 step :: proc() -> bool {
@@ -52,13 +51,18 @@ step :: proc() -> bool {
 	world_draw(game_state.camera)
 	bullet_pool_draw(&bullet_pool)
 	texture_atlas_draw_section(texture_atlas, texture_atlas_section, {0, 0})
-	texture_atlas_draw_section_animated(texture_atlas, texture_atlas_section_animated, {32, 32}, game_state.elapsed_time)
+	texture_atlas_draw_section_animated(
+		texture_atlas,
+		texture_atlas_section_animated,
+		{32, 32},
+		game_state.elapsed_time,
+	)
 	camera_end()
 
 	ui_draw(game_state)
 
 	screen_present()
-	
+
 	free_all(context.temp_allocator)
 	return true
 }

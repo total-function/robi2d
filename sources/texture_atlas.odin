@@ -119,25 +119,25 @@ texture_atlas_get_animation_frame :: proc(
 	case .Forward:
 		return section.animation_sources[current_frame_index]
 	case .Backward:
-		last_frame_index := frame_count - 1 
+		last_frame_index := frame_count - 1
 		frame_index := last_frame_index - current_frame_index
 		return section.animation_sources[frame_index]
 	case .Ping_Pong_Forward:
 		animation_type_index := int(elapsed_frames) / frame_count
-		if animation_type_index % 2 == 0 { //Forward
+		if animation_type_index % 2 == 0 { 	//Forward
 			return section.animation_sources[current_frame_index]
-		} else { //Backward
+		} else { 	//Backward
 			last_frame_index := frame_count - 1
 			frame_index := last_frame_index - current_frame_index
 			return section.animation_sources[frame_index]
 		}
 	case .Ping_Pong_Backward:
 		animation_type_index := int(elapsed_frames) / frame_count
-		if animation_type_index % 2 == 0 { //Backward
+		if animation_type_index % 2 == 0 { 	//Backward
 			last_frame_index := frame_count - 1
 			frame_index := last_frame_index - current_frame_index
 			return section.animation_sources[frame_index]
-		} else { //Forward
+		} else { 	//Forward
 			return section.animation_sources[current_frame_index]
 		}
 	}
