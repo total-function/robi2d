@@ -15,18 +15,16 @@ test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	result_cap := under_test.bullet_pool_cap(bullet_pool)
 	result_len := under_test.bullet_pool_len(bullet_pool)
@@ -46,18 +44,16 @@ test_bullet_pool_spawn_to_target :: proc(t: ^testing.T) {
 	under_test.bullet_pool_spawn_to_target(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		{16, 16},
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_target(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		{16, 16},
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	len := under_test.bullet_pool_len(bullet_pool)
 
@@ -75,18 +71,16 @@ test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 	despawned_bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	kept_bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{3, 3},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -119,10 +113,9 @@ test_bullet_pool_is_valid_bullet :: proc(t: ^testing.T) {
 	bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -145,10 +138,9 @@ test_bullet_pool_get_bullet :: proc(t: ^testing.T) {
 	bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -192,10 +184,9 @@ test_bullet_update_position :: proc(t: ^testing.T) {
 	bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{10, 10},
-		{4, 4, 4},
 		speed,
 		direction_right,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -220,18 +211,16 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{1000, 1000},
-		{4, 4, 4},
 		8,
 		16,
-		under_test.Color{32, 32, 32, 32},
+		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
