@@ -49,7 +49,7 @@ step :: proc() -> bool {
 	screen_clear()
 
 	camera_begin(game_state.camera)
-	world_draw(game_state.camera)
+	scene_map_draw({}, game_state.camera)
 	bullet_pool_draw(&bullet_pool)
 	texture_atlas_draw_section(texture_atlas, texture_atlas_section_static, {0, 0})
 	texture_atlas_draw_section(

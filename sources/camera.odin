@@ -31,8 +31,8 @@ camera_handle_movement :: proc(camera: ^Camera) {
 	camera.target += camera_rotation_matrix * camera_target_movement
 
 	camera.target = {
-		clamp(camera.target.x, -WORLD_WIDTH_IN_PIXELS, WORLD_WIDTH_IN_PIXELS),
-		clamp(camera.target.y, -WORLD_HEIGHT_IN_PIXELS, WORLD_HEIGHT_IN_PIXELS),
+		clamp(camera.target.x, -SCENE_MAP_WIDTH_IN_PIXELS, SCENE_MAP_WIDTH_IN_PIXELS),
+		clamp(camera.target.y, -SCENE_MAP_HEIGHT_IN_PIXELS, SCENE_MAP_HEIGHT_IN_PIXELS),
 	}
 }
 
