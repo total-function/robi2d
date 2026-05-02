@@ -1,8 +1,8 @@
-package tests
+package tests_engine
 
 import "core:testing"
 
-import under_test "../sources/engine"
+import under_test "../../sources/engine"
 
 @(test)
 test_texture_atlas_get_animation_index_when_animation_forward :: proc(t: ^testing.T) {

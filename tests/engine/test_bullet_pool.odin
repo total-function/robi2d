@@ -1,8 +1,8 @@
-package tests
+package tests_engine
 
 import "core:testing"
 
-import under_test "../sources/engine"
+import under_test "../../sources/engine"
 
 @(test)
 test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
