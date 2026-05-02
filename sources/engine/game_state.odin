@@ -3,6 +3,7 @@ package engine
 import k2 "../../karl2d"
 
 //TODO: Add screen to this
+//TODO: Camera should be initialized with zoom value
 Game_State :: struct {
 	screen_size:           Vec2,
 	delta_time:            f32,

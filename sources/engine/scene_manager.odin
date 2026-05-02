@@ -18,7 +18,7 @@ scene_manager_update_scene :: proc(scene_manager: Scene_Manager, game_state: Gam
 }
 
 scene_manager_draw_scene :: proc(scene_manager: Scene_Manager, game_state: Game_State) {
-	scene_manager.current_scene.scene_draw(scene_manager.current_scene^, game_state)
+	scene_manager.current_scene.scene_draw(scene_manager.current_scene, game_state)
 }
 
 scene_manager_switch_scene_instant :: proc(scene_manager: ^Scene_Manager, scene_id: string) {
