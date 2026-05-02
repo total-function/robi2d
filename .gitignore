@@ -1,4 +1,5 @@
-./game
-sources.bin
+game_bullet_hell
 karl2d
 assets
+
+!sources/game_bullet_hell

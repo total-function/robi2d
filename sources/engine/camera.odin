@@ -74,8 +74,8 @@ camera_end :: proc() {
 	k2.set_camera(nil)
 }
 
-camera_is_target_visible :: proc(camera: Camera, target: Vec2, game_state: Game_State) -> bool {
-	visible_size := game_state.screen_size / camera.zoom
+camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
+	visible_size := screen_size / camera.zoom
 	return(
 		target.x >= camera.target.x - visible_size.x / 2 - CAMERA_VISIBILITY_PADDING &&
 		target.x <= camera.target.x + visible_size.x / 2 + CAMERA_VISIBILITY_PADDING &&
