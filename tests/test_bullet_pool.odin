@@ -2,7 +2,7 @@ package tests
 
 import "core:testing"
 
-import under_test "../sources"
+import under_test "../sources/engine"
 
 @(test)
 test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
@@ -205,8 +205,10 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	under_test.bullet_pool_init(&bullet_pool)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
-	camera := under_test.Camera {
-		zoom = 1,
+	game_state: under_test.Game_State = {
+		camera = under_test.Camera {
+			zoom = 1
+		}
 	}
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
@@ -225,7 +227,7 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 
 	//When
 	len_before := under_test.bullet_pool_len(bullet_pool)
-	under_test.bullet_pool_cull_bullets(&bullet_pool, camera)
+	under_test.bullet_pool_cull_bullets(&bullet_pool, game_state)
 	len_after := under_test.bullet_pool_len(bullet_pool)
 
 	//Then
