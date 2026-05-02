@@ -1,7 +1,7 @@
-package sources
+package engine
 
-import k2 "../karl2d"
-import k2log "../karl2d/log"
+import k2 "../../karl2d"
+import k2log "../../karl2d/log"
 import hm "core:container/handle_map"
 import "core:math"
 
@@ -106,12 +106,12 @@ bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
 	return hm.cap(bullet_pool)
 }
 
-bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, delta_time: f32) {
-	bullet_update_position(bullet_pool, delta_time)
-	bullet_pool_cull_bullets(bullet_pool, camera)
+bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, game_state: Game_State) {
+	bullet_update_position(bullet_pool, game_state.delta_time)
+	bullet_pool_cull_bullets(bullet_pool, camera, game_state)
 }
 
-bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool) {
+bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: Texture_Atlas) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
 		texture_atlas_draw_section(
@@ -131,10 +131,10 @@ bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) {
 	}
 }
 
-bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, camera: Camera) {
+bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, camera: Camera, game_state: Game_State) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		if !camera_is_target_visible(camera, bullet.position) {
+		if !camera_is_target_visible(camera, bullet.position, game_state) {
 			bullet_pool_despawn_bullet(bullet_pool, bullet_handle)
 		}
 	}

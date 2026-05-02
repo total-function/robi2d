@@ -1,6 +1,6 @@
-package sources
+package engine
 
-import k2 "../karl2d"
+import k2 "../../karl2d"
 import "core:math/linalg"
 
 
@@ -15,7 +15,7 @@ CAMERA_MAXIMUM_ZOOM :: 4
 
 CAMERA_VISIBILITY_PADDING :: 100
 
-camera_handle_movement :: proc(camera: ^Camera) {
+camera_handle_movement :: proc(camera: ^Camera, game_state: Game_State) {
 	camera_target_movement: Vec2
 	if k2.mouse_button_is_held(.Left) {
 		camera_target_movement -= k2.get_mouse_delta() / camera.zoom
@@ -44,7 +44,7 @@ camera_handle_reset :: proc(camera: ^Camera) {
 	}
 }
 
-camera_handle_zoom :: proc(camera: ^Camera) {
+camera_handle_zoom :: proc(camera: ^Camera, game_state: Game_State) {
 	mouse_wheel_delta := k2.get_mouse_wheel_delta()
 	if mouse_wheel_delta > 0 || k2.key_went_down(.NP_Add) {camera.zoom += CAMERA_ZOOM_DELTA}
 	if mouse_wheel_delta < 0 || k2.key_went_down(.NP_Subtract) {camera.zoom -= CAMERA_ZOOM_DELTA}
@@ -53,17 +53,17 @@ camera_handle_zoom :: proc(camera: ^Camera) {
 	camera.offset = game_state.screen_size / 2
 }
 
-camera_handle_rotation :: proc(camera: ^Camera) {
+camera_handle_rotation :: proc(camera: ^Camera, game_state: Game_State) {
 	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.delta_time
 	if k2.key_is_held(.Z) {camera.rotation += camera_rotation_delta}
 	if k2.key_is_held(.X) {camera.rotation -= camera_rotation_delta}
 }
 
-camera_update :: proc(camera: ^Camera) {
-	camera_handle_movement(camera)
+camera_update :: proc(camera: ^Camera, game_state: Game_State) {
+	camera_handle_movement(camera, game_state)
 	camera_handle_reset(camera)
-	camera_handle_zoom(camera)
-	camera_handle_rotation(camera)
+	camera_handle_zoom(camera, game_state)
+	camera_handle_rotation(camera, game_state)
 }
 
 camera_begin :: proc(camera: Camera) {
@@ -74,7 +74,7 @@ camera_end :: proc() {
 	k2.set_camera(nil)
 }
 
-camera_is_target_visible :: proc(camera: Camera, target: Vec2) -> bool {
+camera_is_target_visible :: proc(camera: Camera, target: Vec2, game_state: Game_State) -> bool {
 	visible_size := game_state.screen_size / camera.zoom
 	return(
 		target.x >= camera.target.x - visible_size.x / 2 - CAMERA_VISIBILITY_PADDING &&
