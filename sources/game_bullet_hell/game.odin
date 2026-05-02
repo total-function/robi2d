@@ -57,6 +57,7 @@ step :: proc() -> bool {
 	}
 
 	engine.game_state_update(&game_state)
+	engine.camera_update(&game_state.camera, game_state)
 
 	engine.scene_manager_update_scene(game_scene_manager, game_state)
 
