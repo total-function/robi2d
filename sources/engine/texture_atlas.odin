@@ -1,8 +1,6 @@
-package sources
+package engine
 
-import k2 "../karl2d"
-
-TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "../assets/urizen_onebit_tileset__v2d0.png"
+import k2 "../../karl2d"
 
 Texture_Atlas_Animation_Type :: enum {
 	Forward,
@@ -32,8 +30,8 @@ Texture_Atlas :: struct {
 	texture: Texture,
 }
 
-texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas) {
-	texture_atlas.texture = k2.load_texture_from_bytes(#load(TEXTURE_ATLAS_RELATIVE_FILE_PATH))
+texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, bytes: []u8) {
+	texture_atlas.texture = k2.load_texture_from_bytes(bytes)
 }
 
 texture_atlas_draw_section :: proc(

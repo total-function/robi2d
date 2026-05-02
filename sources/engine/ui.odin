@@ -1,7 +1,9 @@
-package sources
+package engine
 
-import k2 "../karl2d"
+import k2 "../../karl2d"
 import "core:fmt"
+
+// TODO: implement proper ui framework
 
 ui_draw_stats :: proc(game_state: Game_State) {
 	font_size := f32(32)
@@ -12,14 +14,14 @@ ui_draw_stats :: proc(game_state: Game_State) {
 	k2.draw_text(frame_time_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
-	fps_text := fmt.tprintf(
-		"bullet_pool: %v/%v, fps: %v",
-		bullet_pool_cap(bullet_pool),
-		bullet_pool_len(bullet_pool),
-		1 / game_state.delta_time,
-	)
-	k2.draw_text(fps_text, text_position, font_size, text_color)
-	text_position.y += font_size
+	// fps_text := fmt.tprintf(
+	// 	"bullet_pool: %v/%v, fps: %v",
+	// 	bullet_pool_cap(bullet_pool),
+	// 	bullet_pool_len(bullet_pool),
+	// 	1 / game_state.delta_time,
+	// )
+	// k2.draw_text(fps_text, text_position, font_size, text_color)
+	// text_position.y += font_size
 
 	screen_size_text := fmt.tprintf("screen size: %v", game_state.screen_size)
 	k2.draw_text(screen_size_text, text_position, font_size, text_color)

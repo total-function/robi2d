@@ -1,9 +1,8 @@
-package sources
+package engine
 
-import k2 "../karl2d"
+import k2 "../../karl2d"
 
-Camera :: k2.Camera
-
+//TODO: Add screen to this
 Game_State :: struct {
 	screen_size:           Vec2,
 	delta_time:            f32,
@@ -13,12 +12,10 @@ Game_State :: struct {
 	camera:                Camera,
 }
 
-game_state: Game_State
-
-game_state_update :: proc() {
+game_state_update :: proc(game_state: ^Game_State) {
 	game_state.screen_size = Vec2{f32(k2.get_screen_width()), f32(k2.get_screen_height())}
 	game_state.delta_time = k2.get_frame_time()
-    game_state.elapsed_time += game_state.delta_time
+	game_state.elapsed_time += game_state.delta_time
 	game_state.mouse_screen_position = k2.get_mouse_position()
 	game_state.mouse_world_position = k2.screen_to_world(
 		k2.get_mouse_position(),

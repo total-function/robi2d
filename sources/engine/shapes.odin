@@ -1,7 +1,9 @@
-package sources
+package engine
 
 import "core:math"
-import k2 "../karl2d"
+import k2 "../../karl2d"
+
+//TODO: Add other shapes to the file as well
 
 Shapes_Triangle :: struct {
     position: Vec2,

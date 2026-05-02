@@ -1,6 +1,6 @@
-package sources
+package engine
 
-import k2 "../karl2d"
+import k2 "../../karl2d"
 
 SCENE_MAP_WIDTH_IN_PIXELS :: 1000
 SCENE_MAP_HEIGHT_IN_PIXELS :: 1000
@@ -11,6 +11,7 @@ SCENE_MAP_GRID_HEIGHT_IN_PIXELS :: 100
 SCENE_MAP_NUMBER_OF_COLLUMNS :: 10
 SCENE_MAP_NUMBER_OF_ROWS :: 10
 
+//TODO: create propelry a 2d map
 Scene_Map :: struct {}
 
 scene_map_update :: proc(scene_map: ^Scene_Map) {}
