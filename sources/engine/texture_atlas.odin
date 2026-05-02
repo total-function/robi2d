@@ -99,7 +99,7 @@ texture_atlas_draw_section_static :: proc(
 	rotation: f32 = 0,
 	tint: Color = k2.WHITE,
 ) {
-	k2.draw_texture_section(
+	k2.draw_texture_rect(
 		texture_atlas.texture,
 		texture_atlas_section_static.source,
 		position,
@@ -139,7 +139,7 @@ texture_atlas_draw_section_animated :: proc(
 		elapsed_time,
 	)
 
-	k2.draw_texture_section(
+	k2.draw_texture_rect(
 		texture_atlas.texture,
 		texture_atlas_section_animated.sources[animation_index],
 		position,
