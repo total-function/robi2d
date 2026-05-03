@@ -34,7 +34,7 @@ texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, bytes: []u8) {
 	texture_atlas.texture = k2.load_texture_from_bytes(bytes)
 }
 
-texture_atlas_draw_section :: proc(
+texture_atlas_draw_rect :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section: Texture_Atlas_Section,
 	position: Vec2,
@@ -44,7 +44,7 @@ texture_atlas_draw_section :: proc(
 ) {
 	switch _ in texture_atlas_section {
 	case Texture_Atlas_Section_Static:
-		texture_atlas_draw_section_static(
+		texture_atlas_draw_rect_static(
 			texture_atlas,
 			texture_atlas_section.(Texture_Atlas_Section_Static),
 			position,
@@ -52,7 +52,7 @@ texture_atlas_draw_section :: proc(
 			tint,
 		)
 	case Texture_Atlas_Section_Animated:
-		texture_atlas_draw_section_animated(
+		texture_atlas_draw_rect_animated(
 			texture_atlas,
 			texture_atlas_section.(Texture_Atlas_Section_Animated),
 			position,
@@ -92,7 +92,7 @@ texture_atlas_draw_fit :: proc(
 	}
 }
 
-texture_atlas_draw_section_static :: proc(
+texture_atlas_draw_rect_static :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section_static: Texture_Atlas_Section_Static,
 	position: Vec2,
@@ -126,7 +126,7 @@ texture_atlas_draw_fit_static :: proc(
 	)
 }
 
-texture_atlas_draw_section_animated :: proc(
+texture_atlas_draw_rect_animated :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section_animated: Texture_Atlas_Section_Animated,
 	position: Vec2,
