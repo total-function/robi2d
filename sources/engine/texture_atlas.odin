@@ -38,7 +38,7 @@ texture_atlas_draw_rect :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section: Texture_Atlas_Section,
 	position: Vec2,
-	elapsed_time: f32 = 0,
+	elapsed_time: f64 = 0,
 	rotation: f32 = 0,
 	tint: Color = k2.WHITE,
 ) {
@@ -67,7 +67,7 @@ texture_atlas_draw_fit :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section: Texture_Atlas_Section,
 	destination: Rect,
-	elapsed_time: f32 = 0,
+	elapsed_time: f64 = 0,
 	rotation: f32 = 0,
 	tint: Color = k2.WHITE,
 ) {
@@ -130,7 +130,7 @@ texture_atlas_draw_rect_animated :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section_animated: Texture_Atlas_Section_Animated,
 	position: Vec2,
-	elapsed_time: f32,
+	elapsed_time: f64,
 	rotation: f32 = 0,
 	tint: Color = k2.WHITE,
 ) {
@@ -153,7 +153,7 @@ texture_atlas_draw_fit_animated :: proc(
 	texture_atlas: Texture_Atlas,
 	texture_atlas_section_animated: Texture_Atlas_Section_Animated,
 	destination: Rect,
-	elapsed_time: f32,
+	elapsed_time: f64,
 	rotation: f32 = 0,
 	tint: Color = k2.WHITE,
 ) {
@@ -174,10 +174,10 @@ texture_atlas_draw_fit_animated :: proc(
 
 texture_atlas_get_animation_index :: proc(
 	texture_atlas_section_animated: Texture_Atlas_Section_Animated,
-	elapsed_time: f32,
+	elapsed_time: f64,
 ) -> int {
 	frame_count := len(texture_atlas_section_animated.sources)
-	elapsed_frames := elapsed_time * texture_atlas_section_animated.animation_speed
+	elapsed_frames := elapsed_time * f64(texture_atlas_section_animated.animation_speed)
 	current_frame_index := int(elapsed_frames) % frame_count
 
 	switch texture_atlas_section_animated.animation_type {

@@ -50,7 +50,7 @@ camera_handle_zoom :: proc(camera: ^Camera, game_state: Game_State) {
 	if mouse_wheel_delta < 0 || k2.key_went_down(.NP_Subtract) {camera.zoom -= CAMERA_ZOOM_DELTA}
 
 	camera.zoom = clamp(camera.zoom, CAMERA_MINIMUM_ZOOM, CAMERA_MAXIMUM_ZOOM)
-	camera.offset = game_state.screen_size / 2
+	camera.offset = game_state.screen.size / 2
 }
 
 camera_handle_rotation :: proc(camera: ^Camera, game_state: Game_State) {
