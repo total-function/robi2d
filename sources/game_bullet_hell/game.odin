@@ -16,9 +16,6 @@ GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "../../assets/urizen_onebit_tileset__v2
 game_texture_atlas: engine.Texture_Atlas
 game_scene_manager: engine.Scene_Manager
 game_state: engine.Game_State
-game_window: engine.Window
-game_screen: engine.Screen
-game_camera: engine.Camera
 
 init :: proc() {
 	k2.init(
@@ -27,9 +24,8 @@ init :: proc() {
 		GAME_DEFAULT_WINDOW_TITLE,
 		{window_mode = GAME_DEFAULT_WINDOW_MODE},
 	)
-	engine.screen_init(&game_screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
-	engine.window_init(&game_window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
-	engine.game_state_init(&game_state, game_window, game_screen, game_camera)
+	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
+	engine.screen_init(&game_state.screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
 	// TODO: screen_set_size doesn't work
 	// engine.screen_set_size(&game_screen, 800, 600)
 	// k2log.info(game_state)
