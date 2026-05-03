@@ -15,6 +15,13 @@ CAMERA_MAXIMUM_ZOOM :: 4
 
 CAMERA_VISIBILITY_PADDING :: 100
 
+camera_init :: proc(camera: ^Camera, game_state: Game_State) {
+	camera^ = {
+		zoom = CAMERA_DEFAULT_ZOOM,
+		offset = game_state.screen.size / 2
+	}
+}
+
 camera_handle_movement :: proc(camera: ^Camera, game_state: Game_State) {
 	camera_target_movement: Vec2
 	if k2.mouse_button_is_held(.Left) {

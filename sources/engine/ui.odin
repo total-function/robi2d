@@ -43,6 +43,10 @@ ui_draw_stats :: proc(game_state: Game_State) {
 	k2.draw_text(camera_target_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
+	camera_offset_text := fmt.tprintf("camera offset: %.3f", game_state.camera.offset)
+	k2.draw_text(camera_offset_text, text_position, font_size, text_color)
+	text_position.y += font_size
+
 	mouse_world_pos_text := fmt.tprintf("mouse world pos: %.3f", game_state.mouse_world_position)
 	k2.draw_text(mouse_world_pos_text, text_position, font_size, text_color)
 	text_position.y += font_size
