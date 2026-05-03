@@ -3,6 +3,8 @@ package sources
 import k2 "../../karl2d"
 import k2log "../../karl2d/log"
 import "../engine"
+import "core:mem"
+import "core:fmt"
 
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
@@ -62,6 +64,22 @@ shutdown :: proc() {
 }
 
 main :: proc() {
+	when ODIN_DEBUG {
+		track: mem.Tracking_Allocator
+		mem.tracking_allocator_init(&track, context.allocator)
+		context.allocator = mem.tracking_allocator(&track)
+
+		defer {
+			if len(track.allocation_map) > 0 {
+				fmt.eprintf("=== %v allocations not freed: ===\n", len(track.allocation_map))
+				for _, entry in track.allocation_map {
+					fmt.eprintf("- %v bytes @ %v\n", entry.size, entry.location)
+				}
+			}
+			mem.tracking_allocator_destroy(&track)
+		}
+	}
+
 	init()
 	for step() {}
 	shutdown()
