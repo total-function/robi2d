@@ -2,28 +2,30 @@ package engine
 
 import k2 "../../karl2d"
 
-SCREEN_DEFAULT_WIDTH :: 1280
-SCREEN_DEFAULT_HEIGHT :: 720
-SCREEN_DEFAULT_TITLE :: "Kill the Sun!"
-SCREEN_DEFAULT_WINDOW_MODE :: k2.Init_Options {
-	window_mode = .Windowed_Resizable,
-}
-SCREEN_DEFAULT_CLEAR_COLOR :: k2.DARK_GRAY
-
-//TODO: implement this and it's update and query options
-Screen :: struct {}
-
-screen_init :: proc() {
-	k2.init(
-		SCREEN_DEFAULT_WIDTH,
-		SCREEN_DEFAULT_HEIGHT,
-		SCREEN_DEFAULT_TITLE,
-		SCREEN_DEFAULT_WINDOW_MODE,
-	)
+Screen :: struct {
+	width:  int,
+	height: int,
+	size:   Vec2,
 }
 
-screen_clear :: proc() {
-	k2.clear(SCREEN_DEFAULT_CLEAR_COLOR)
+//TODO: k2.get_screen_size() doesn't work
+screen_init :: proc(screen: ^Screen, width: int, height: int) {
+	screen.width = width
+	screen.height = height
+	screen.size = {f32(width), f32(height)}
+	//screen.size = k2.get_screen_size()
+}
+
+screen_set_size :: proc(screen: ^Screen, width: int, height: int) {
+	k2.set_screen_size(width, height)
+	screen.width = width
+	screen.height = height
+	screen.size = {f32(width), f32(height)}
+	//screen.size = k2.get_screen_size()
+}
+
+screen_clear :: proc(clear_color: Color) {
+	k2.clear(clear_color)
 }
 
 screen_present :: proc() {

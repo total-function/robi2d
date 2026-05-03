@@ -23,7 +23,7 @@ ui_draw_stats :: proc(game_state: Game_State) {
 	// k2.draw_text(fps_text, text_position, font_size, text_color)
 	// text_position.y += font_size
 
-	screen_size_text := fmt.tprintf("screen size: %v", game_state.screen_size)
+	screen_size_text := fmt.tprintf("screen size: %v", game_state.screen.size)
 	k2.draw_text(screen_size_text, text_position, font_size, text_color)
 	text_position.y += font_size
 
@@ -51,7 +51,7 @@ ui_draw_stats :: proc(game_state: Game_State) {
 ui_draw_hints :: proc(game_state: Game_State) {
 	font_size := f32(24)
 	text_color := k2.YELLOW
-	text_position := Vec2{20, game_state.screen_size.y - 20 - font_size}
+	text_position := Vec2{20, game_state.screen.size.y - 20 - font_size}
 
 	k2.draw_text("use R to reset", text_position, font_size, text_color)
 	text_position.y -= font_size
@@ -76,8 +76,8 @@ ui_draw_hints :: proc(game_state: Game_State) {
 	text_position.y -= font_size
 
 	source_code_rect := k2.Rect {
-		game_state.screen_size.x - 210,
-		game_state.screen_size.y - 40,
+		game_state.screen.size.x - 210,
+		game_state.screen.size.y - 40,
 		200,
 		30,
 	}

@@ -130,7 +130,7 @@ bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) {
 bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, game_state: Game_State) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		if !camera_is_target_visible(game_state.camera, bullet.position, game_state.screen_size) {
+		if !camera_is_target_visible(game_state.camera, bullet.position, game_state.screen.size) {
 			bullet_pool_despawn_bullet(bullet_pool, bullet_handle)
 		}
 	}
