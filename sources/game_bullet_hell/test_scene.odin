@@ -30,12 +30,12 @@ test_scene_update :: proc(scene: ^engine.Scene, game_state: engine.Game_State) {
 test_scene_draw :: proc(scene: ^engine.Scene, game_state: engine.Game_State) {
 	engine.camera_begin(game_state.camera)
 	engine.bullet_pool_draw(&scene.bullet_pool, game_texture_atlas)
-	engine.texture_atlas_draw_section(
+	engine.texture_atlas_draw_rect(
 		game_texture_atlas,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 		{0, 0},
 	)
-	engine.texture_atlas_draw_section_animated(
+	engine.texture_atlas_draw_rect(
 		game_texture_atlas,
 		engine.Texture_Atlas_Section_Animated {
 			sources = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},

@@ -114,11 +114,7 @@ bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: Game_State) {
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: Texture_Atlas) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {
-		texture_atlas_draw_section(
-			texture_atlas,
-			bullet.texture_atlas_section,
-			bullet.position,
-		)
+		texture_atlas_draw_rect(texture_atlas, bullet.texture_atlas_section, bullet.position)
 	}
 }
 
