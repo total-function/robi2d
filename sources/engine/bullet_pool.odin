@@ -107,7 +107,7 @@ bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
 }
 
 bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: Game_State) {
-	bullet_update_position(bullet_pool, game_state.delta_time)
+	bullet_pool_update_position(bullet_pool, game_state.delta_time)
 	bullet_pool_cull_bullets(bullet_pool, game_state)
 }
 
@@ -118,7 +118,7 @@ bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: Texture_Atlas
 	}
 }
 
-bullet_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) {
+bullet_pool_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) {
 	it := hm.dynamic_iterator_make(bullet_pool)
 
 	for bullet, bullet_handle in hm.dynamic_iterate(&it) {

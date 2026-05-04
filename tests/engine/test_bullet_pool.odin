@@ -190,7 +190,7 @@ test_bullet_update_position :: proc(t: ^testing.T) {
 	)
 
 	//When
-	under_test.bullet_update_position(&bullet_pool, dt)
+	under_test.bullet_pool_update_position(&bullet_pool, dt)
 	bullet, _ := under_test.bullet_pool_get_bullet(&bullet_pool, bullet_handle)
 
 	//Then
@@ -206,9 +206,7 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	game_state: under_test.Game_State = {
-		camera = under_test.Camera {
-			zoom = 1
-		}
+		camera = under_test.Camera{zoom = 1},
 	}
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
