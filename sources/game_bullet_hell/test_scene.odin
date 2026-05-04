@@ -4,7 +4,13 @@ import k2log "../../karl2d/log"
 import "../engine"
 import "core:math"
 
+Test_Scene_Data :: struct {
+	bullet_pool: engine.Bullet_Pool,
+	scene_map: engine.Scene_Map,
+}
+
 test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
+	scene_data := &scene_data.(Test_Scene_Data)
 	engine.bullet_pool_init(&scene_data.bullet_pool)
 
 	engine.bullet_pool_spawn_to_direction(
@@ -24,10 +30,12 @@ test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
 }
 
 test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
+	scene_data := &scene_data.(Test_Scene_Data)
 	engine.bullet_pool_update(&scene_data.bullet_pool, game_state)
 }
 
 test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
+	scene_data := &scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
 	engine.bullet_pool_draw(&scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_rect(
@@ -54,11 +62,13 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_St
 }
 
 test_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {
+	scene_data := &scene_data.(Test_Scene_Data)
 	engine.bullet_pool_destroy(&scene_data.bullet_pool)
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
 	return {
+		scene_data = Test_Scene_Data{},
 		scene_init = test_scene_init,
 		scene_update = test_scene_update,
 		scene_draw = test_scene_draw,
