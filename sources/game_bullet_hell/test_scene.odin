@@ -4,18 +4,18 @@ import k2log "../../karl2d/log"
 import "../engine"
 import "core:math"
 
-test_scene_init :: proc(scene: ^engine.Scene(Game_Scene_Data)) {
-	engine.bullet_pool_init(&scene.scene_data.bullet_pool)
+test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
+	engine.bullet_pool_init(&scene_data.bullet_pool)
 
 	engine.bullet_pool_spawn_to_direction(
-		&scene.scene_data.bullet_pool,
+		&scene_data.bullet_pool,
 		{100, 100},
 		250,
 		-math.PI / 2,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	engine.bullet_pool_spawn_to_target(
-		&scene.scene_data.bullet_pool,
+		&scene_data.bullet_pool,
 		{90, 90},
 		250,
 		{0, 0},
@@ -23,13 +23,13 @@ test_scene_init :: proc(scene: ^engine.Scene(Game_Scene_Data)) {
 	)
 }
 
-test_scene_update :: proc(scene: ^engine.Scene(Game_Scene_Data), game_state: engine.Game_State) {
-	engine.bullet_pool_update(&scene.scene_data.bullet_pool, game_state)
+test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
+	engine.bullet_pool_update(&scene_data.bullet_pool, game_state)
 }
 
-test_scene_draw :: proc(scene: ^engine.Scene(Game_Scene_Data), game_state: engine.Game_State) {
+test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
 	engine.camera_begin(game_state.camera)
-	engine.bullet_pool_draw(&scene.scene_data.bullet_pool, game_texture_atlas)
+	engine.bullet_pool_draw(&scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_rect(
 		game_texture_atlas,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
@@ -46,15 +46,15 @@ test_scene_draw :: proc(scene: ^engine.Scene(Game_Scene_Data), game_state: engin
 		{50, 50},
 		game_state.elapsed_time,
 	)
-	engine.scene_map_draw(scene.scene_data.scene_map, game_state.camera)
+	engine.scene_map_draw(scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
 	engine.ui_draw(game_state)
 
 }
 
-test_scene_destroy :: proc(scene: ^engine.Scene(Game_Scene_Data)) {
-	engine.bullet_pool_destroy(&scene.scene_data.bullet_pool)
+test_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {
+	engine.bullet_pool_destroy(&scene_data.bullet_pool)
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
