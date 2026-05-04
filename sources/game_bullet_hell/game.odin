@@ -19,9 +19,8 @@ Game_Scene_Id :: enum {
 	Test,
 }
 
-Game_Scene_Data :: struct {
-	bullet_pool: engine.Bullet_Pool,
-	scene_map: engine.Scene_Map,
+Game_Scene_Data :: union {
+	Test_Scene_Data
 }
 
 game_texture_atlas: engine.Texture_Atlas
