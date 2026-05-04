@@ -1,27 +1,40 @@
 package engine
 
-Scene_Manager :: struct {
-	current_scene: ^Scene,
-	scene_map:     map[string]Scene,
+Scene_Manager :: struct($Scene_Id, $Scene_Data: typeid) {
+	current_scene: ^Scene(Scene_Data),
+	scene_map:     map[Scene_Id]Scene(Scene_Data),
 }
 
-scene_manager_init :: proc(scene_manager: ^Scene_Manager) {
-	scene_manager.scene_map = make(map[string]Scene)
+scene_manager_init :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
+	scene_manager.scene_map = make(map[Scene_Id]Scene(Scene_Data))
 }
 
-scene_manager_add_scene :: proc(scene_manager: ^Scene_Manager, scene_id: string, scene: Scene) {
+scene_manager_add_scene :: proc(
+	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
+	scene_id: Scene_Id,
+	scene: Scene(Scene_Data),
+) {
 	scene_manager.scene_map[scene_id] = scene
 }
 
-scene_manager_update_scene :: proc(scene_manager: Scene_Manager, game_state: Game_State) {
+scene_manager_update_scene :: proc(
+	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
+	game_state: Game_State,
+) {
 	scene_manager.current_scene.scene_update(scene_manager.current_scene, game_state)
 }
 
-scene_manager_draw_scene :: proc(scene_manager: Scene_Manager, game_state: Game_State) {
+scene_manager_draw_scene :: proc(
+	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
+	game_state: Game_State,
+) {
 	scene_manager.current_scene.scene_draw(scene_manager.current_scene, game_state)
 }
 
-scene_manager_switch_scene_instant :: proc(scene_manager: ^Scene_Manager, scene_id: string) {
+scene_manager_switch_scene_instant :: proc(
+	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
+	scene_id: Scene_Id,
+) {
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(scene_manager.current_scene)
 	}
@@ -32,7 +45,7 @@ scene_manager_switch_scene_instant :: proc(scene_manager: ^Scene_Manager, scene_
 //TODO: delayed version that switches at the begining of a new update
 //scene_manager_switch_scene_delayed :: proc(scene_manager: ^Scene_Manager, scene_id: string) {}
 
-scene_manager_destroy :: proc(scene_manager: ^Scene_Manager) {
+scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
 	for scene_id, &scene in scene_manager.scene_map {
 		scene.scene_destroy(&scene)
 	}
