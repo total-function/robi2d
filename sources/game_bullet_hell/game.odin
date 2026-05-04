@@ -15,8 +15,17 @@ GAME_DEFAULT_WINDOW_MODE :: k2.Window_Mode.Windowed_Resizable
 
 GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "../../assets/urizen_onebit_tileset__v2d0.png"
 
+Game_Scene_Id :: enum {
+	Test,
+}
+
+Game_Scene_Data :: struct {
+	bullet_pool: engine.Bullet_Pool,
+	scene_map: engine.Scene_Map,
+}
+
 game_texture_atlas: engine.Texture_Atlas
-game_scene_manager: engine.Scene_Manager
+game_scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data)
 game_state: engine.Game_State
 
 init :: proc() {
@@ -34,8 +43,8 @@ init :: proc() {
 	// k2log.info(game_state)
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
 	engine.scene_manager_init(&game_scene_manager)
-	engine.scene_manager_add_scene(&game_scene_manager, "test", test_scene_create())
-	engine.scene_manager_switch_scene_instant(&game_scene_manager, "test")
+	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
+	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test)
 }
 
 step :: proc() -> bool {
