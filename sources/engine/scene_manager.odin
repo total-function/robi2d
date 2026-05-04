@@ -21,14 +21,14 @@ scene_manager_update_scene :: proc(
 	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: Game_State,
 ) {
-	scene_manager.current_scene.scene_update(scene_manager.current_scene, game_state)
+	scene_manager.current_scene.scene_update(&scene_manager.current_scene.scene_data, game_state)
 }
 
 scene_manager_draw_scene :: proc(
 	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: Game_State,
 ) {
-	scene_manager.current_scene.scene_draw(scene_manager.current_scene, game_state)
+	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, game_state)
 }
 
 scene_manager_switch_scene_instant :: proc(
@@ -36,10 +36,10 @@ scene_manager_switch_scene_instant :: proc(
 	scene_id: Scene_Id,
 ) {
 	if scene_manager.current_scene != nil {
-		scene_manager.current_scene.scene_destroy(scene_manager.current_scene)
+		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
 	}
 	scene_manager.current_scene = &scene_manager.scene_map[scene_id]
-	scene_manager.current_scene.scene_init(scene_manager.current_scene)
+	scene_manager.current_scene.scene_init(&scene_manager.current_scene.scene_data)
 }
 
 //TODO: delayed version that switches at the begining of a new update
@@ -47,7 +47,7 @@ scene_manager_switch_scene_instant :: proc(
 
 scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
 	for scene_id, &scene in scene_manager.scene_map {
-		scene.scene_destroy(&scene)
+		scene.scene_destroy(&scene.scene_data)
 	}
 	delete(scene_manager.scene_map)
 }
