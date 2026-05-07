@@ -40,7 +40,7 @@ texture_atlas_draw_rect :: proc(
 	position: Vec2,
 	elapsed_time: f64 = 0,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	switch _ in texture_atlas_section {
 	case Texture_Atlas_Section_Static:
@@ -69,7 +69,7 @@ texture_atlas_draw_fit :: proc(
 	destination: Rect,
 	elapsed_time: f64 = 0,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	switch _ in texture_atlas_section {
 	case Texture_Atlas_Section_Static:
@@ -97,7 +97,7 @@ texture_atlas_draw_rect_static :: proc(
 	texture_atlas_section_static: Texture_Atlas_Section_Static,
 	position: Vec2,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	k2.draw_texture_rect(
 		texture_atlas.texture,
@@ -114,7 +114,7 @@ texture_atlas_draw_fit_static :: proc(
 	texture_atlas_section_static: Texture_Atlas_Section_Static,
 	destination: Rect,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	k2.draw_texture_fit(
 		texture_atlas.texture,
@@ -132,7 +132,7 @@ texture_atlas_draw_rect_animated :: proc(
 	position: Vec2,
 	elapsed_time: f64,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	animation_index := texture_atlas_get_animation_index(
 		texture_atlas_section_animated,
@@ -155,7 +155,7 @@ texture_atlas_draw_fit_animated :: proc(
 	destination: Rect,
 	elapsed_time: f64,
 	rotation: f32 = 0,
-	tint: Color = k2.WHITE,
+	tint: Color = COLOR_WHITE,
 ) {
 	animation_index := texture_atlas_get_animation_index(
 		texture_atlas_section_animated,

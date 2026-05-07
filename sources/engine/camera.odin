@@ -3,6 +3,7 @@ package engine
 import k2 "../../karl2d"
 import "core:math/linalg"
 
+Camera :: k2.Camera
 
 CAMERA_MOVE_SPEED :: 300
 

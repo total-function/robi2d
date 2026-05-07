@@ -7,7 +7,7 @@ import "core:fmt"
 
 ui_draw_stats :: proc(game_state: Game_State) {
 	font_size := f32(32)
-	text_color := k2.WHITE
+	text_color := COLOR_WHITE
 	text_position := Vec2{20, 20}
 
 	frame_time_text := fmt.tprintf("frame time: %.3f ms", game_state.delta_time * 1000)
@@ -54,7 +54,7 @@ ui_draw_stats :: proc(game_state: Game_State) {
 
 ui_draw_hints :: proc(game_state: Game_State) {
 	font_size := f32(24)
-	text_color := k2.YELLOW
+	text_color := COLOR_YELLOW
 	text_position := Vec2{20, game_state.screen.size.y - 20 - font_size}
 
 	k2.draw_text("use R to reset", text_position, font_size, text_color)
@@ -79,7 +79,7 @@ ui_draw_hints :: proc(game_state: Game_State) {
 	)
 	text_position.y -= font_size
 
-	source_code_rect := k2.Rect {
+	source_code_rect := Rect {
 		game_state.screen.size.x - 210,
 		game_state.screen.size.y - 40,
 		200,

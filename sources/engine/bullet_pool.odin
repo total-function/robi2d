@@ -1,7 +1,5 @@
 package engine
 
-import k2 "../../karl2d"
-import k2log "../../karl2d/log"
 import hm "core:container/handle_map"
 import "core:math"
 
@@ -42,7 +40,7 @@ bullet_pool_spawn_to_direction :: proc(
 
 	bullet_handle, err := hm.dynamic_add(bullet_pool, bullet)
 	if err != .None {
-		k2log.errorf("bullet_pool_spawn_to_direction failure: %v!", err)
+		logger_errorf("bullet_pool_spawn_to_direction failure: %v!", err)
 	}
 
 	return bullet_handle
@@ -68,7 +66,7 @@ bullet_pool_spawn_to_target :: proc(
 
 	bullet_handle, err := hm.dynamic_add(bullet_pool, bullet)
 	if err != .None {
-		k2log.errorf("bullet_pool_spawn_to_target failure: %v!", err)
+		logger_errorf("bullet_pool_spawn_to_target failure: %v!", err)
 	}
 
 	return bullet_handle
@@ -77,7 +75,7 @@ bullet_pool_spawn_to_target :: proc(
 bullet_pool_despawn_bullet :: proc(bullet_pool: ^Bullet_Pool, bullet_handle: Bullet_Handle) {
 	found, err := hm.dynamic_remove(bullet_pool, bullet_handle)
 	if err != .None {
-		k2log.errorf("bullet_pool_despawn_bullet failure: %v!", err)
+		logger_errorf("bullet_pool_despawn_bullet failure: %v!", err)
 	}
 }
 

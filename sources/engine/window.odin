@@ -2,6 +2,8 @@ package engine
 
 import k2 "../../karl2d"
 
+Window_Mode :: k2.Window_Mode
+
 Window_Position :: struct {
 	x: int,
 	y: int,
