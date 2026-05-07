@@ -1,6 +1,5 @@
 package sources
 
-import k2log "../../karl2d/log"
 import "../engine"
 import "core:math"
 

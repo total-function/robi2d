@@ -4,8 +4,11 @@ import k2 "../../karl2d"
 
 Vec2 :: k2.Vec2
 Vec3 :: k2.Vec3
-Color :: k2.Color
 Texture :: k2.Texture
 Rect :: k2.Rect
-Camera :: k2.Camera
-Window_Mode :: k2.Window_Mode
+
+Init_Options :: k2.Init_Options
+
+engine_init :: k2.init
+engine_update :: k2.update
+engine_shutdown :: k2.shutdown
