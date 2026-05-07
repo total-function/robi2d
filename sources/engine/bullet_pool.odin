@@ -3,6 +3,7 @@ package engine
 import hm "core:container/handle_map"
 import "core:math"
 
+//TODO: Create generic object pool for only data and move the bullet pool with it's logic into the game section
 Bullet :: struct {
 	handle:                Bullet_Handle,
 	position:              Vec2,
