@@ -1,7 +1,7 @@
 package engine
 
 import "core:math"
-import k2 "../../karl2d"
+import k2 "../vendor/karl2d"
 
 //TODO: Add other shapes to the file as well
 

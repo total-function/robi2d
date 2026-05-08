@@ -1,7 +1,7 @@
 package engine
 
-import k2 "../../karl2d"
 import "core:fmt"
+import k2 "../vendor/karl2d"
 
 // TODO: implement proper ui framework
 

@@ -1,6 +1,6 @@
 package engine
 
-import k2 "../../karl2d"
+import k2 "../vendor/karl2d"
 
 SCENE_MAP_WIDTH_IN_PIXELS :: 1000
 SCENE_MAP_HEIGHT_IN_PIXELS :: 1000

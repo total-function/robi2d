@@ -11,7 +11,7 @@ GAME_DEFAULT_SCREEN_CLEAR_COLOR :: engine.COLOR_DARK_GRAY
 GAME_DEFAULT_WINDOW_TITLE :: "Kill the Sun!"
 GAME_DEFAULT_WINDOW_MODE :: engine.Window_Mode.Windowed_Resizable
 
-GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "../../assets/urizen_onebit_tileset__v2d0.png"
+GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "assets/urizen_onebit_tileset__v2d0.png"
 
 Game_Scene_Id :: enum {
 	Test,

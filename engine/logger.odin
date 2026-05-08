@@ -1,6 +1,6 @@
 package engine
 
-import k2log "../../karl2d/log"
+import k2log "../vendor/karl2d/log"
 
 logger_has_logger :: k2log.has_logger
 

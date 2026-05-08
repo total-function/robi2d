@@ -1,6 +1,6 @@
 package engine
 
-import k2 "../../karl2d"
+import k2 "../vendor/karl2d"
 
 Window_Mode :: k2.Window_Mode
 

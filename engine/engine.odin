@@ -1,6 +1,6 @@
 package engine
 
-import k2 "../../karl2d"
+import k2 "../vendor/karl2d"
 
 Vec2 :: k2.Vec2
 Vec3 :: k2.Vec3
