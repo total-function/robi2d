@@ -1,14 +1,15 @@
-package tests_engine
+package tests_game_bullet_hell
 
 import "core:testing"
 
-import under_test "../../engine"
+import under_test "../../game_bullet_hell"
+import engine "../../engine"
 
 @(test)
 test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	//When
@@ -17,14 +18,14 @@ test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	result_cap := under_test.bullet_pool_cap(bullet_pool)
 	result_len := under_test.bullet_pool_len(bullet_pool)
@@ -37,7 +38,7 @@ test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
 test_bullet_pool_spawn_to_target :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	//When
@@ -46,14 +47,14 @@ test_bullet_pool_spawn_to_target :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		{16, 16},
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_target(
 		&bullet_pool,
 		{2, 2},
 		8,
 		{16, 16},
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	len := under_test.bullet_pool_len(bullet_pool)
 
@@ -65,7 +66,7 @@ test_bullet_pool_spawn_to_target :: proc(t: ^testing.T) {
 test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	despawned_bullet_handle := under_test.bullet_pool_spawn_to_direction(
@@ -73,14 +74,14 @@ test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	kept_bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{3, 3},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -107,7 +108,7 @@ test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 test_bullet_pool_is_valid_bullet :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	bullet_handle := under_test.bullet_pool_spawn_to_direction(
@@ -115,7 +116,7 @@ test_bullet_pool_is_valid_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -132,7 +133,7 @@ test_bullet_pool_is_valid_bullet :: proc(t: ^testing.T) {
 test_bullet_pool_get_bullet :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	bullet_handle := under_test.bullet_pool_spawn_to_direction(
@@ -140,7 +141,7 @@ test_bullet_pool_get_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -157,7 +158,7 @@ test_bullet_pool_get_bullet :: proc(t: ^testing.T) {
 test_bullet_pool_get_bullet_when_invalid_handle :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	invalid_bullet_handle := under_test.Bullet_Handle {
@@ -175,7 +176,7 @@ test_bullet_pool_get_bullet_when_invalid_handle :: proc(t: ^testing.T) {
 test_bullet_update_position :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
 	dt: f32 = 1
@@ -186,7 +187,7 @@ test_bullet_update_position :: proc(t: ^testing.T) {
 		{10, 10},
 		speed,
 		direction_right,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -202,25 +203,25 @@ test_bullet_update_position :: proc(t: ^testing.T) {
 test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	//Given
 	bullet_pool: under_test.Bullet_Pool
-	under_test.bullet_pool_init(&bullet_pool)
+	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
-	game_state: under_test.Game_State = {
-		camera = under_test.Camera{zoom = 1},
+	game_state: engine.Game_State = {
+		camera = engine.Camera{zoom = 1},
 	}
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{1000, 1000},
 		8,
 		16,
-		under_test.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
 
 	//When
