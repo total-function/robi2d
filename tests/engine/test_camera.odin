@@ -2,7 +2,7 @@ package tests_engine
 
 import "core:testing"
 
-import under_test "../../sources/engine"
+import under_test "../../engine"
 
 @(test)
 test_camera_is_target_visible_when_target_at_center :: proc(t: ^testing.T) {

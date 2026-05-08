@@ -1,6 +1,6 @@
 package engine
 
-import k2 "../../karl2d"
+import k2 "../vendor/karl2d"
 
 Color :: k2.Color
 
