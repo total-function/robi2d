@@ -1,25 +1,25 @@
-package sources
+package game_bullet_hell
 
 import "../engine"
 import "core:math"
 
 Test_Scene_Data :: struct {
-	bullet_pool: engine.Bullet_Pool,
+	bullet_pool: Bullet_Pool,
 	scene_map: engine.Scene_Map,
 }
 
 test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
 	scene_data := &scene_data.(Test_Scene_Data)
-	engine.bullet_pool_init(&scene_data.bullet_pool)
+	bullet_pool_init(&scene_data.bullet_pool, context.allocator)
 
-	engine.bullet_pool_spawn_to_direction(
+	bullet_pool_spawn_to_direction(
 		&scene_data.bullet_pool,
 		{100, 100},
 		250,
 		-math.PI / 2,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 	)
-	engine.bullet_pool_spawn_to_target(
+	bullet_pool_spawn_to_target(
 		&scene_data.bullet_pool,
 		{90, 90},
 		250,
@@ -30,13 +30,13 @@ test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
 
 test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
 	scene_data := &scene_data.(Test_Scene_Data)
-	engine.bullet_pool_update(&scene_data.bullet_pool, game_state)
+	bullet_pool_update(&scene_data.bullet_pool, game_state)
 }
 
 test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_State) {
 	scene_data := &scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
-	engine.bullet_pool_draw(&scene_data.bullet_pool, game_texture_atlas)
+	bullet_pool_draw(&scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_rect(
 		game_texture_atlas,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
@@ -62,7 +62,7 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_St
 
 test_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {
 	scene_data := &scene_data.(Test_Scene_Data)
-	engine.bullet_pool_destroy(&scene_data.bullet_pool)
+	bullet_pool_destroy(&scene_data.bullet_pool)
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {

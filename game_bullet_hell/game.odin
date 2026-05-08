@@ -1,4 +1,4 @@
-package sources
+package game_bullet_hell
 
 import "../engine"
 import "core:mem"
