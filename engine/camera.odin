@@ -93,3 +93,11 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 		target.y <= camera.target.y + visible_size.y / 2 + CAMERA_VISIBILITY_PADDING \
 	)
 }
+
+camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
+	return k2.world_to_screen(world_pos, camera)
+}
+
+camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
+	return k2.screen_to_world(screen_pos, camera)
+}
