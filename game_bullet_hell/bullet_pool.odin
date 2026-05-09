@@ -88,6 +88,20 @@ bullet_pool_len :: proc(bullet_pool: Bullet_Pool) -> uint {
 	return engine.object_pool_len(bullet_pool)
 }
 
+bullet_pool_is_valid_bullet :: proc(bullet_pool: ^Bullet_Pool, bullet_handle: Bullet_Handle) -> bool {
+	return engine.object_pool_is_valid(bullet_pool, bullet_handle)
+}
+
+bullet_pool_get_bullet :: proc(
+	bullet_pool: ^Bullet_Pool,
+	bullet_handle: Bullet_Handle,
+) -> (
+	bullet: ^Bullet,
+	found: bool,
+) {
+	return engine.object_pool_get(bullet_pool, bullet_handle)
+}
+
 bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: engine.Game_State) {
 	bullet_pool_update_position(bullet_pool, game_state.delta_time)
 	bullet_pool_cull_bullets(bullet_pool, game_state)
