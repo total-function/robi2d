@@ -1,0 +1,62 @@
+package engine
+
+import k2 "../vendor/karl2d"
+
+Texture :: k2.Texture
+Texture_Filter :: k2.Texture_Filter
+Texture_Load_Options :: k2.Load_Texture_Options
+Texture_Load_Option :: k2.Load_Texture_Option
+
+TEXTURE_NONE :: k2.TEXTURE_NONE
+
+texture_create :: proc(width: int, height: int, format: Pixel_Format) -> Texture {
+	return k2.create_texture(width, height, format)
+}
+
+texture_load_from_file :: proc(
+	filename: string,
+	options: Texture_Load_Options = {},
+) -> Texture {
+	return k2.load_texture_from_file(filename, options)
+}
+
+texture_load_from_bytes :: proc(
+	bytes: []u8,
+	options: Texture_Load_Options = {},
+) -> Texture {
+	return k2.load_texture_from_bytes(bytes, options)
+}
+
+texture_load_from_bytes_raw :: proc(
+	bytes: []u8,
+	width: int,
+	height: int,
+	format: k2.Pixel_Format,
+) -> Texture {
+	return k2.load_texture_from_bytes_raw(bytes, width, height, format)
+}
+
+texture_get_rect :: proc(texture: Texture) -> Rect {
+	return k2.get_texture_rect(texture)
+}
+
+texture_update :: proc(texture: Texture, bytes: []u8, rect: Rect) -> bool {
+	return k2.update_texture(texture, bytes, rect)
+}
+
+texture_destroy :: proc(texture: Texture) {
+	k2.destroy_texture(texture)
+}
+
+texture_set_filter :: proc(texture: Texture, filter: Texture_Filter) {
+	k2.set_texture_filter(texture, filter)
+}
+
+texture_set_filter_ex :: proc(
+	texture: Texture,
+	scale_down_filter: Texture_Filter,
+	scale_up_filter: Texture_Filter,
+	mip_filter: Texture_Filter,
+) {
+	k2.set_texture_filter_ex(texture, scale_down_filter, scale_up_filter, mip_filter)
+}
