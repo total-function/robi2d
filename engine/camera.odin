@@ -27,15 +27,15 @@ camera_init :: proc(camera: ^Camera, game_state: Game_State) {
 
 camera_handle_movement :: proc(camera: ^Camera, game_state: Game_State) {
 	camera_target_movement: Vec2
-	if k2.mouse_button_is_held(.Left) {
-		camera_target_movement -= k2.get_mouse_delta() / camera.zoom
+	if mouse_button_is_held(.Left) {
+		camera_target_movement -= mouse_get_delta() / camera.zoom
 	}
 
 	camera_move_delta := CAMERA_MOVE_SPEED * game_state.delta_time / camera.zoom
-	if k2.key_is_held(.Right) {camera_target_movement.x += camera_move_delta}
-	if k2.key_is_held(.Left) {camera_target_movement.x -= camera_move_delta}
-	if k2.key_is_held(.Down) {camera_target_movement.y += camera_move_delta}
-	if k2.key_is_held(.Up) {camera_target_movement.y -= camera_move_delta}
+	if keyboard_key_is_held(.Right) {camera_target_movement.x += camera_move_delta}
+	if keyboard_key_is_held(.Left) {camera_target_movement.x -= camera_move_delta}
+	if keyboard_key_is_held(.Down) {camera_target_movement.y += camera_move_delta}
+	if keyboard_key_is_held(.Up) {camera_target_movement.y -= camera_move_delta}
 
 	camera_rotation_matrix := linalg.matrix2_rotate(-camera.rotation)
 	camera.target += camera_rotation_matrix * camera_target_movement
@@ -47,7 +47,7 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: Game_State) {
 }
 
 camera_handle_reset :: proc(camera: ^Camera) {
-	if k2.key_went_down(.R) {
+	if keyboard_key_went_down(.R) {
 		camera^ = {
 			zoom = CAMERA_DEFAULT_ZOOM,
 		}
@@ -55,9 +55,9 @@ camera_handle_reset :: proc(camera: ^Camera) {
 }
 
 camera_handle_zoom :: proc(camera: ^Camera, game_state: Game_State) {
-	mouse_wheel_delta := k2.get_mouse_wheel_delta()
-	if mouse_wheel_delta > 0 || k2.key_went_down(.NP_Add) {camera.zoom += CAMERA_ZOOM_DELTA}
-	if mouse_wheel_delta < 0 || k2.key_went_down(.NP_Subtract) {camera.zoom -= CAMERA_ZOOM_DELTA}
+	mouse_wheel_delta := mouse_get_wheel_delta()
+	if mouse_wheel_delta > 0 || keyboard_key_went_down(.NP_Add) {camera.zoom += CAMERA_ZOOM_DELTA}
+	if mouse_wheel_delta < 0 || keyboard_key_went_down(.NP_Subtract) {camera.zoom -= CAMERA_ZOOM_DELTA}
 
 	camera.zoom = clamp(camera.zoom, CAMERA_MINIMUM_ZOOM, CAMERA_MAXIMUM_ZOOM)
 	camera.offset = game_state.screen.size / 2
@@ -65,8 +65,8 @@ camera_handle_zoom :: proc(camera: ^Camera, game_state: Game_State) {
 
 camera_handle_rotation :: proc(camera: ^Camera, game_state: Game_State) {
 	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.delta_time
-	if k2.key_is_held(.Z) {camera.rotation += camera_rotation_delta}
-	if k2.key_is_held(.X) {camera.rotation -= camera_rotation_delta}
+	if keyboard_key_is_held(.Z) {camera.rotation += camera_rotation_delta}
+	if keyboard_key_is_held(.X) {camera.rotation -= camera_rotation_delta}
 }
 
 camera_update :: proc(camera: ^Camera, game_state: Game_State) {
