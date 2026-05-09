@@ -21,7 +21,3 @@ Event_Window_Scale_Changed :: k2.Event_Window_Scale_Changed
 event_get_events :: proc() -> []Event {
 	return k2.get_events()
 }
-
-event_process_events :: proc() {
-	k2.process_events()
-}
