@@ -2,8 +2,6 @@ package engine
 
 import k2 "../vendor/karl2d"
 
-Texture :: k2.Texture
-
 Texture_Atlas_Animation_Type :: enum {
 	Forward,
 	Backward,
