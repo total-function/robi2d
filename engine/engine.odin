@@ -29,3 +29,11 @@ engine_update :: proc() -> bool {
 engine_shutdown :: proc() {
 	k2.shutdown()
 }
+
+engine_get_frame_time :: proc() -> f32 {
+	return k2.get_frame_time()
+}
+
+engine_get_time :: proc() -> f64 {
+	return k2.get_time()
+}
