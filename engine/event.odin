@@ -1,0 +1,27 @@
+package engine
+
+import k2 "../vendor/karl2d"
+
+Event :: k2.Event
+
+Event_Close_Window_Requested :: k2.Event_Close_Window_Requested
+Event_Key_Went_Down :: k2.Event_Key_Went_Down
+Event_Key_Went_Up :: k2.Event_Key_Went_Up
+Event_Mouse_Button_Went_Down :: k2.Event_Mouse_Button_Went_Down
+Event_Mouse_Button_Went_Up :: k2.Event_Mouse_Button_Went_Up
+Event_Mouse_Move :: k2.Event_Mouse_Move
+Event_Mouse_Wheel :: k2.Event_Mouse_Wheel
+Event_Gamepad_Button_Went_Down :: k2.Event_Gamepad_Button_Went_Down
+Event_Gamepad_Button_Went_Up :: k2.Event_Gamepad_Button_Went_Up
+Event_Screen_Resize :: k2.Event_Screen_Resize
+Event_Window_Focused :: k2.Event_Window_Focused
+Event_Window_Unfocused :: k2.Event_Window_Unfocused
+Event_Window_Scale_Changed :: k2.Event_Window_Scale_Changed
+
+event_get_events :: proc() -> []Event {
+	return k2.get_events()
+}
+
+event_process_events :: proc() {
+	k2.process_events()
+}
