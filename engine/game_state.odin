@@ -15,9 +15,9 @@ Game_State :: struct {
 game_state_update :: proc(game_state: ^Game_State) {
 	game_state.delta_time = k2.get_frame_time()
 	game_state.elapsed_time = k2.get_time()
-	game_state.mouse_screen_position = k2.get_mouse_position()
+	game_state.mouse_screen_position = mouse_get_position()
 	game_state.mouse_world_position = k2.screen_to_world(
-		k2.get_mouse_position(),
+		mouse_get_position(),
 		game_state.camera,
 	)
 }
