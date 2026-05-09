@@ -8,8 +8,24 @@ Rect :: k2.Rect
 
 Pixel_Format :: k2.Pixel_Format
 
-Init_Options :: k2.Init_Options
+Engine_Init_Options :: k2.Init_Options
+Engine_State :: k2.State
 
-engine_init :: k2.init
-engine_update :: k2.update
-engine_shutdown :: k2.shutdown
+engine_init :: proc(
+	screen_width: int,
+	screen_height: int,
+	window_title: string,
+	options := Engine_Init_Options {},
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Engine_State {
+	return k2.init(screen_width, screen_height, window_title, options, allocator, loc)
+}
+
+engine_update :: proc() -> bool {
+	return k2.update()
+}
+
+engine_shutdown :: proc() {
+	k2.shutdown()
+}
