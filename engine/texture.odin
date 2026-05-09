@@ -60,3 +60,25 @@ texture_set_filter_ex :: proc(
 ) {
 	k2.set_texture_filter_ex(texture, scale_down_filter, scale_up_filter, mip_filter)
 }
+
+texture_draw_rect :: proc(
+	texture: Texture,
+	source: Rect,
+	position: Vec2,
+	origin: Vec2,
+	rotation: f32 = 0,
+	tint: Color = COLOR_WHITE,
+) {
+	k2.draw_texture_rect(texture, source, position, origin, rotation, tint)
+}
+
+texture_draw_fit :: proc(
+	texture: Texture,
+	source: Rect,
+	destination: Rect,
+	origin: Vec2,
+	rotation: f32 = 0,
+	tint: Color = COLOR_WHITE,
+) {
+	k2.draw_texture_fit(texture, source, destination, origin, rotation, tint)
+}

@@ -31,7 +31,7 @@ Texture_Atlas :: struct {
 }
 
 texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, bytes: []u8) {
-	texture_atlas.texture = k2.load_texture_from_bytes(bytes)
+	texture_atlas.texture = texture_load_from_bytes(bytes)
 }
 
 texture_atlas_draw_rect :: proc(
@@ -99,7 +99,7 @@ texture_atlas_draw_rect_static :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
-	k2.draw_texture_rect(
+	texture_draw_rect(
 		texture_atlas.texture,
 		texture_atlas_section_static.source,
 		position,
@@ -116,7 +116,7 @@ texture_atlas_draw_fit_static :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
-	k2.draw_texture_fit(
+	texture_draw_fit(
 		texture_atlas.texture,
 		texture_atlas_section_static.source,
 		destination,
@@ -139,7 +139,7 @@ texture_atlas_draw_rect_animated :: proc(
 		elapsed_time,
 	)
 
-	k2.draw_texture_rect(
+	texture_draw_rect(
 		texture_atlas.texture,
 		texture_atlas_section_animated.sources[animation_index],
 		position,
@@ -162,7 +162,7 @@ texture_atlas_draw_fit_animated :: proc(
 		elapsed_time,
 	)
 
-	k2.draw_texture_fit(
+	texture_draw_fit(
 		texture_atlas.texture,
 		texture_atlas_section_animated.sources[animation_index],
 		destination,
