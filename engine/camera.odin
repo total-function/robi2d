@@ -5,6 +5,7 @@ import "core:math/linalg"
 
 Camera :: k2.Camera
 
+//TODO: We should be able to set this up from the game
 CAMERA_MOVE_SPEED :: 300
 
 CAMERA_ROTATION_SPEED :: 1
@@ -15,6 +16,7 @@ CAMERA_MINIMUM_ZOOM :: 1
 CAMERA_MAXIMUM_ZOOM :: 4
 
 CAMERA_VISIBILITY_PADDING :: 100
+CAMERA_OFF_TARGET_MOVEMENT_PADDING :: 1000
 
 camera_init :: proc(camera: ^Camera, game_state: Game_State) {
 	camera^ = {
@@ -39,8 +41,8 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: Game_State) {
 	camera.target += camera_rotation_matrix * camera_target_movement
 
 	camera.target = {
-		clamp(camera.target.x, -SCENE_MAP_WIDTH_IN_PIXELS, SCENE_MAP_WIDTH_IN_PIXELS),
-		clamp(camera.target.y, -SCENE_MAP_HEIGHT_IN_PIXELS, SCENE_MAP_HEIGHT_IN_PIXELS),
+		clamp(camera.target.x, -CAMERA_OFF_TARGET_MOVEMENT_PADDING, CAMERA_OFF_TARGET_MOVEMENT_PADDING),
+		clamp(camera.target.y, -CAMERA_OFF_TARGET_MOVEMENT_PADDING, CAMERA_OFF_TARGET_MOVEMENT_PADDING),
 	}
 }
 

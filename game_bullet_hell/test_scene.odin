@@ -5,7 +5,7 @@ import "core:math"
 
 Test_Scene_Data :: struct {
 	bullet_pool: Bullet_Pool,
-	scene_map: engine.Scene_Map,
+	scene_map: Scene_Map,
 }
 
 test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
@@ -53,7 +53,7 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_St
 		{50, 50},
 		game_state.elapsed_time,
 	)
-	engine.scene_map_draw(scene_data.scene_map, game_state.camera)
+	scene_map_draw(scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
 	engine.ui_draw(game_state)
