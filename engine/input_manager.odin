@@ -20,8 +20,22 @@ Input_Manager :: struct {
 }
 
 input_manager_begin :: proc(input_manager: ^Input_Manager) {
-	// TODO: Do the mapping from Event to Input_Layer
-	// event_get_events()
+	events := event_get_events()
+	input_manager.peripheral_events_to_process = {}
+
+	for event in events {
+		#partial switch _ in event {
+		case Event_Key_Went_Down, Event_Key_Went_Up:
+			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Keyboard}
+		case Event_Mouse_Button_Went_Down,
+		     Event_Mouse_Button_Went_Up,
+		     Event_Mouse_Move,
+		     Event_Mouse_Wheel:
+			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Mouse}
+		case Event_Gamepad_Button_Went_Down, Event_Gamepad_Button_Went_Up:
+			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Gamepad}
+		}
+	}
 }
 
 input_manager_end :: proc(input_manager: ^Input_Manager) {
