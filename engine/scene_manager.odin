@@ -5,8 +5,18 @@ Scene_Manager :: struct($Scene_Id, $Scene_Data: typeid) {
 	scene_map:     map[Scene_Id]Scene(Scene_Data),
 }
 
-scene_manager_init :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
-	scene_manager.scene_map = make(map[Scene_Id]Scene(Scene_Data))
+scene_manager_init :: proc(
+	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
+	allocator := context.allocator,
+) {
+	scene_manager.scene_map = make(map[Scene_Id]Scene(Scene_Data), allocator)
+}
+
+scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
+	if scene_manager.current_scene != nil {
+		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
+	}
+	delete(scene_manager.scene_map)
 }
 
 scene_manager_add_scene :: proc(
@@ -44,10 +54,3 @@ scene_manager_switch_scene_instant :: proc(
 
 //TODO: delayed version that switches at the begining of a new update
 //scene_manager_switch_scene_delayed :: proc(scene_manager: ^Scene_Manager, scene_id: string) {}
-
-scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
-	for scene_id, &scene in scene_manager.scene_map {
-		scene.scene_destroy(&scene.scene_data)
-	}
-	delete(scene_manager.scene_map)
-}
