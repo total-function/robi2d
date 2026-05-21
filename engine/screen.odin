@@ -8,6 +8,8 @@ Screen :: struct {
 	size:   Vec2,
 }
 
+Blend_Mode :: k2.Blend_Mode
+
 //TODO: k2.get_screen_size() doesn't work
 screen_init :: proc(screen: ^Screen, width: int, height: int) {
 	screen.width = width
@@ -30,4 +32,12 @@ screen_clear :: proc(clear_color: Color) {
 
 screen_present :: proc() {
 	k2.present()
+}
+
+screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect)) {
+	k2.set_scissor_rect(scissor_rect)
+}
+
+screen_set_blend_mode :: proc(mode: Blend_Mode) {
+	k2.set_blend_mode(mode)
 }
