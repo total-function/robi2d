@@ -26,6 +26,18 @@ screen_set_size :: proc(screen: ^Screen, width: int, height: int) {
 	//screen.size = k2.get_screen_size()
 }
 
+// get_screen_width :: proc() -> int {
+// 	return k2.get_screen_width()
+// }
+
+// get_screen_height :: proc() -> int {
+// 	return k2.get_screen_height()
+// }
+
+// get_screen_size :: proc() -> Vec2 {
+// 	return k2.get_screen_size()
+// }
+
 screen_clear :: proc(clear_color: Color) {
 	k2.clear(clear_color)
 }

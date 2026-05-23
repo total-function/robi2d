@@ -1,6 +1,8 @@
 package engine
 
 import "../vendor/clay"
+import "base:runtime"
+import "core:c"
 
 UI_String :: clay.String
 UI_StringSlice :: clay.StringSlice
@@ -47,6 +49,12 @@ UI_LayoutDirection :: clay.LayoutDirection
 UI_LayoutAlignmentX :: clay.LayoutAlignmentX
 UI_LayoutAlignmentY :: clay.LayoutAlignmentY
 UI_SizingType :: clay.SizingType
+
+UI_Engine :: struct {
+	min_memory_size: c.size_t,
+	memory:          [^]u8,
+	arena:           UI_Arena,
+}
 
 // Measure text function type
 UI_MeasureTextFunction :: proc "c" (
@@ -208,7 +216,7 @@ ui_debug_is_mode_enabled :: proc() -> bool {
 }
 
 // Measure text function
-ui_set_measure_text_function :: proc(
+ui_engine_set_measure_text_function :: proc(
 	measure_text_function: UI_MeasureTextFunction,
 	user_data: rawptr,
 ) {
@@ -216,7 +224,10 @@ ui_set_measure_text_function :: proc(
 }
 
 // Create arena with capacity and memory
-ui_engine_create_arena_with_capacity_and_memory :: proc(capacity: uint, offset: [^]u8) -> UI_Arena {
+ui_engine_create_arena_with_capacity_and_memory :: proc(
+	capacity: uint,
+	offset: [^]u8,
+) -> UI_Arena {
 	return clay.CreateArenaWithCapacityAndMemory(capacity, offset)
 }
 
@@ -252,4 +263,43 @@ ui_engine_render_command_array_get :: proc(
 	index: i32,
 ) -> ^UI_RenderCommand {
 	return clay.RenderCommandArray_Get(array, index)
+}
+
+ui_engine_error_handler :: proc "c" (ui_error_data: UI_ErrorData) {
+	context = runtime.default_context()
+	logger_errorf("ui_engine_error_handler %v", ui_error_data)
+}
+
+ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
+	ui_engine.min_memory_size = c.size_t(ui_engine_min_memory_size())
+	ui_engine.memory = make([^]u8, ui_engine.min_memory_size)
+	ui_engine.arena = ui_engine_create_arena_with_capacity_and_memory(
+		ui_engine.min_memory_size,
+		ui_engine.memory,
+	)
+	ui_engine_initialize(
+		ui_engine.arena,
+		{f32(game_state.screen.width), f32(game_state.screen.height)},
+		{handler = ui_engine_error_handler},
+	)
+	ui_engine_set_measure_text_function(clay_measure_text, nil)
+}
+
+ui_engine_destroy :: proc(ui_engine: UI_Engine) {
+	free(ui_engine.memory)
+}
+
+ui_engine_update :: proc(game_state: Game_State) {
+	ui_layout_set_dimensions({f32(game_state.screen.width), f32(game_state.screen.height)})
+	ui_pointer_set_state(
+		transmute(UI_Vector2)mouse_get_position(),
+		mouse_button_went_down(.Left) ||
+		mouse_button_went_down(.Right) ||
+		mouse_button_went_down(.Middle),
+	)
+	ui_scroll_update_containers(
+		false,
+		UI_Vector2{0, mouse_get_wheel_delta()},
+		engine_get_frame_time(),
+	)
 }
