@@ -1,27 +1,26 @@
-#+private
 package engine
 
 import clay "../vendor/clay"
 import "base:runtime"
 
-Clay_Font :: struct {
+UI_Font :: struct {
 	fontId: u16,
 	font:   Text_Font,
 }
 
-clay_fonts := [dynamic]Clay_Font{}
+ui_fonts := [dynamic]UI_Font{}
 
-clay_color_conversion :: proc(color: clay.Color) -> Color {
+ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
 	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
 }
 
-clay_measure_text :: proc "c" (
+ui_engine_measure_text :: proc "c" (
 	text: clay.StringSlice,
 	config: ^clay.TextElementConfig,
 	userData: rawptr,
 ) -> clay.Dimensions {
 	context = runtime.default_context()
-	font := clay_fonts[config.fontId].font
+	font := ui_fonts[config.fontId].font
 	text := string(text.chars[:text.length])
 
 	bounds := text_measure(text, f32(config.fontSize), font)
@@ -29,7 +28,7 @@ clay_measure_text :: proc "c" (
 	return {width = bounds.x, height = bounds.y}
 }
 
-clay_render :: proc(
+ui_engine_render :: proc(
 	render_commands: ^clay.ClayArray(clay.RenderCommand),
 	allocator := context.temp_allocator,
 ) {
@@ -43,14 +42,14 @@ clay_render :: proc(
 		// No-op
 		case .Text:
 			config := render_command.renderData.text
-			font := clay_fonts[config.fontId].font
+			font := ui_fonts[config.fontId].font
 			text := string(config.stringContents.chars[:config.stringContents.length])
 
 			text_draw(
 				text,
 				{bounds.x, bounds.y},
 				f32(config.fontSize),
-				clay_color_conversion(config.textColor),
+				ui_engine_color_conversion(config.textColor),
 				font,
 			)
 		case .Image:
@@ -61,7 +60,7 @@ clay_render :: proc(
 				tint = {255, 255, 255, 255}
 			}
 
-			texture_draw(texture^, {bounds.x, bounds.y}, tint = clay_color_conversion(tint))
+			texture_draw(texture^, {bounds.x, bounds.y}, tint = ui_engine_color_conversion(tint))
 		case .ScissorStart:
 			screen_set_scissor_rect(Rect{bounds.x, bounds.y, bounds.width, bounds.height})
 		case .ScissorEnd:
@@ -70,11 +69,11 @@ clay_render :: proc(
 			config := render_command.renderData.rectangle
 			shapes_draw_rectangle(
 				{bounds.x, bounds.y, bounds.width, bounds.height},
-				clay_color_conversion(config.backgroundColor),
+				ui_engine_color_conversion(config.backgroundColor),
 			)
 		case .Border:
 			config := render_command.renderData.border
-			border_color := clay_color_conversion(config.color)
+			border_color := ui_engine_color_conversion(config.color)
 
 			// Left border
 			if config.width.left > 0 {
