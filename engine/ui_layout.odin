@@ -282,7 +282,7 @@ ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
 		{f32(game_state.screen.width), f32(game_state.screen.height)},
 		{handler = ui_engine_error_handler},
 	)
-	ui_engine_set_measure_text_function(clay_measure_text, nil)
+	ui_engine_set_measure_text_function(ui_engine_measure_text, nil)
 }
 
 ui_engine_destroy :: proc(ui_engine: UI_Engine) {
