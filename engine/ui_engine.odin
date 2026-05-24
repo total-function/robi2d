@@ -10,14 +10,19 @@ UI_Engine :: struct {
 	arena:           UI_Arena,
 }
 
-// Measure text function type
-UI_Measure_Text_Function :: proc "c" (
+UI_Engine_Font :: struct {
+	fontId: u16,
+	font:   Text_Font,
+}
+
+ui_engine_fonts := [dynamic]UI_Engine_Font{}
+
+UI_Engine_Measure_Text_Function :: proc "c" (
 	text: UI_String_Slice,
 	config: ^UI_Text_Element_Config,
 	user_data: rawptr,
 ) -> UI_Dimensions
 
-// Core procedures
 ui_engine_initialize :: proc(
 	arena: UI_Arena,
 	layout_dimensions: UI_Dimensions,
@@ -27,7 +32,7 @@ ui_engine_initialize :: proc(
 }
 
 ui_engine_set_measure_text_function :: proc(
-	measure_text_function: UI_Measure_Text_Function,
+	measure_text_function: UI_Engine_Measure_Text_Function,
 	user_data: rawptr,
 ) {
 	clay.SetMeasureTextFunction(measure_text_function, user_data)
@@ -110,13 +115,6 @@ ui_engine_update :: proc(game_state: Game_State) {
 	)
 }
 
-UI_Font :: struct {
-	fontId: u16,
-	font:   Text_Font,
-}
-
-ui_fonts := [dynamic]UI_Font{}
-
 ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
 	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
 }
@@ -127,7 +125,7 @@ ui_engine_measure_text :: proc "c" (
 	userData: rawptr,
 ) -> clay.Dimensions {
 	context = runtime.default_context()
-	font := ui_fonts[config.fontId].font
+	font := ui_engine_fonts[config.fontId].font
 	text := string(text.chars[:text.length])
 
 	bounds := text_measure(text, f32(config.fontSize), font)
@@ -149,7 +147,7 @@ ui_engine_render :: proc(
 		// No-op
 		case .Text:
 			config := render_command.renderData.text
-			font := ui_fonts[config.fontId].font
+			font := ui_engine_fonts[config.fontId].font
 			text := string(config.stringContents.chars[:config.stringContents.length])
 
 			text_draw(
