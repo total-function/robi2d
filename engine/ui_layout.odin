@@ -5,50 +5,50 @@ import "base:runtime"
 import "core:c"
 
 UI_String :: clay.String
-UI_StringSlice :: clay.StringSlice
+UI_String_Slice :: clay.StringSlice
 UI_Vector2 :: clay.Vector2
 UI_Dimensions :: clay.Dimensions
 UI_Arena :: clay.Arena
-UI_BoundingBox :: clay.BoundingBox
+UI_Bounding_Box :: clay.BoundingBox
 UI_Color :: clay.Color
-UI_CornerRadius :: clay.CornerRadius
-UI_BorderData :: clay.BorderData
-UI_ElementId :: clay.ElementId
-UI_RenderCommandType :: clay.RenderCommandType
-UI_TextElementConfig :: clay.TextElementConfig
-UI_ImageElementConfig :: clay.ImageElementConfig
-UI_CustomElementConfig :: clay.CustomElementConfig
-UI_BorderWidth :: clay.BorderWidth
-UI_BorderElementConfig :: clay.BorderElementConfig
-UI_ClipElementConfig :: clay.ClipElementConfig
-UI_FloatingElementConfig :: clay.FloatingElementConfig
-UI_TextRenderData :: clay.TextRenderData
-UI_RectangleRenderData :: clay.RectangleRenderData
-UI_ImageRenderData :: clay.ImageRenderData
-UI_CustomRenderData :: clay.CustomRenderData
-UI_BorderRenderData :: clay.BorderRenderData
-UI_RenderCommandData :: clay.RenderCommandData
-UI_RenderCommand :: clay.RenderCommand
-UI_ScrollContainerData :: clay.ScrollContainerData
-UI_ElementData :: clay.ElementData
-UI_PointerData :: clay.PointerData
+UI_Corner_Radius :: clay.CornerRadius
+UI_Border_Data :: clay.BorderData
+UI_Element_Id :: clay.ElementId
+UI_Render_Command_Type :: clay.RenderCommandType
+UI_Text_Element_Config :: clay.TextElementConfig
+UI_Image_Element_Config :: clay.ImageElementConfig
+UI_Custom_Element_Config :: clay.CustomElementConfig
+UI_Border_Width :: clay.BorderWidth
+UI_Border_Element_Config :: clay.BorderElementConfig
+UI_Clip_Element_Config :: clay.ClipElementConfig
+UI_Floating_Element_Config :: clay.FloatingElementConfig
+UI_Text_Render_Data :: clay.TextRenderData
+UI_Rectangle_Render_Data :: clay.RectangleRenderData
+UI_Image_Render_Data :: clay.ImageRenderData
+UI_Custom_Render_Data :: clay.CustomRenderData
+UI_Border_Render_Data :: clay.BorderRenderData
+UI_Render_Command_Data :: clay.RenderCommandData
+UI_Render_Command :: clay.RenderCommand
+UI_Scroll_Container_Data :: clay.ScrollContainerData
+UI_Element_Data :: clay.ElementData
+UI_Pointer_Data :: clay.PointerData
 UI_Sizing :: clay.Sizing
 UI_Padding :: clay.Padding
-UI_LayoutConfig :: clay.LayoutConfig
-UI_ElementDeclaration :: clay.ElementDeclaration
+UI_Layout_Config :: clay.LayoutConfig
+UI_Element_Declaration :: clay.ElementDeclaration
 
 UI_Context :: clay.Context
-UI_ErrorHandler :: clay.ErrorHandler
-UI_ErrorData :: clay.ErrorData
-UI_SizingAxis :: clay.SizingAxis
+UI_Error_Handler :: clay.ErrorHandler
+UI_Error_Data :: clay.ErrorData
+UI_Sizing_Axis :: clay.SizingAxis
 UI_Array :: clay.ClayArray
 
-UI_TextWrapMode :: clay.TextWrapMode
-UI_TextAlignment :: clay.TextAlignment
-UI_LayoutDirection :: clay.LayoutDirection
-UI_LayoutAlignmentX :: clay.LayoutAlignmentX
-UI_LayoutAlignmentY :: clay.LayoutAlignmentY
-UI_SizingType :: clay.SizingType
+UI_Text_Wrap_Mode :: clay.TextWrapMode
+UI_Text_Alignment :: clay.TextAlignment
+UI_Layout_Direction :: clay.LayoutDirection
+UI_Layout_Alignment_X :: clay.LayoutAlignmentX
+UI_Layout_Alignment_Y :: clay.LayoutAlignmentY
+UI_Sizing_Type :: clay.SizingType
 
 UI_Engine :: struct {
 	min_memory_size: c.size_t,
@@ -57,9 +57,9 @@ UI_Engine :: struct {
 }
 
 // Measure text function type
-UI_MeasureTextFunction :: proc "c" (
-	text: UI_StringSlice,
-	config: ^UI_TextElementConfig,
+UI_Measure_Text_Function :: proc "c" (
+	text: UI_String_Slice,
+	config: ^UI_Text_Element_Config,
 	user_data: rawptr,
 ) -> UI_Dimensions
 
@@ -68,11 +68,11 @@ ui_string_make :: proc(label: string) -> UI_String {
 	return clay.MakeString(label)
 }
 
-ui_id :: proc(label: string, index: u32 = 0) -> UI_ElementId {
+ui_id :: proc(label: string, index: u32 = 0) -> UI_Element_Id {
 	return clay.ID(label, index)
 }
 
-ui_id_local :: proc(label: string, index: u32 = 0) -> UI_ElementId {
+ui_id_local :: proc(label: string, index: u32 = 0) -> UI_Element_Id {
 	return clay.ID_LOCAL(label, index)
 }
 
@@ -80,35 +80,35 @@ ui_padding_all :: proc(all_padding: u16) -> UI_Padding {
 	return clay.PaddingAll(all_padding)
 }
 
-ui_border_outside :: proc(width: u16) -> UI_BorderWidth {
+ui_border_outside :: proc(width: u16) -> UI_Border_Width {
 	return clay.BorderOutside(width)
 }
 
-ui_border_all :: proc(width: u16) -> UI_BorderWidth {
+ui_border_all :: proc(width: u16) -> UI_Border_Width {
 	return clay.BorderAll(width)
 }
 
-ui_corner_radius_all :: proc(radius: f32) -> UI_CornerRadius {
+ui_corner_radius_all :: proc(radius: f32) -> UI_Corner_Radius {
 	return clay.CornerRadiusAll(radius)
 }
 
-ui_sizing_fit :: proc(size_min_max: [2]f32) -> UI_SizingAxis {
+ui_sizing_fit :: proc(size_min_max: [2]f32) -> UI_Sizing_Axis {
 	return clay.SizingFit({min = size_min_max[0], max = size_min_max[1]})
 }
 
-ui_sizing_grow :: proc(size_min_max: [2]f32) -> UI_SizingAxis {
+ui_sizing_grow :: proc(size_min_max: [2]f32) -> UI_Sizing_Axis {
 	return clay.SizingGrow({min = size_min_max[0], max = size_min_max[1]})
 }
 
-ui_sizing_fixed :: proc(size: f32) -> UI_SizingAxis {
+ui_sizing_fixed :: proc(size: f32) -> UI_Sizing_Axis {
 	return clay.SizingFixed(size)
 }
 
-ui_sizing_percent :: proc(size_percent: f32) -> UI_SizingAxis {
+ui_sizing_percent :: proc(size_percent: f32) -> UI_Sizing_Axis {
 	return clay.SizingPercent(size_percent)
 }
 
-ui_text_config :: proc(config: UI_TextElementConfig) -> ^UI_TextElementConfig {
+ui_text_config :: proc(config: UI_Text_Element_Config) -> ^UI_Text_Element_Config {
 	return clay.TextConfig(config)
 }
 
@@ -116,7 +116,7 @@ ui_text_config :: proc(config: UI_TextElementConfig) -> ^UI_TextElementConfig {
 ui_engine_initialize :: proc(
 	arena: UI_Arena,
 	layout_dimensions: UI_Dimensions,
-	error_handler: UI_ErrorHandler,
+	error_handler: UI_Error_Handler,
 ) -> ^UI_Context {
 	return clay.Initialize(arena, layout_dimensions, error_handler)
 }
@@ -125,7 +125,7 @@ ui_layout_begin :: proc() {
 	clay.BeginLayout()
 }
 
-ui_layout_end :: proc() -> UI_Array(UI_RenderCommand) {
+ui_layout_end :: proc() -> UI_Array(UI_Render_Command) {
 	return clay.EndLayout()
 }
 
@@ -137,23 +137,23 @@ ui_layout_close_element :: proc() {
 	clay._CloseElement()
 }
 
-ui_layout_configure_open_element :: proc(config: UI_ElementDeclaration) -> bool {
+ui_layout_configure_open_element :: proc(config: UI_Element_Declaration) -> bool {
 	return clay.ConfigureOpenElement(config)
 }
 
 // Deferred close element for use with defer
 @(deferred_none = ui_layout_close_element)
-ui :: proc() -> proc(config: UI_ElementDeclaration) -> bool {
+ui :: proc() -> proc(config: UI_Element_Declaration) -> bool {
 	ui_layout_open_element()
 	return ui_layout_configure_open_element
 }
 
 // Text rendering
-ui_text :: proc($text: string, config: ^UI_TextElementConfig) {
+ui_text :: proc($text: string, config: ^UI_Text_Element_Config) {
 	clay.Text(text, config)
 }
 
-ui_text_dynamic :: proc(text: string, config: ^UI_TextElementConfig) {
+ui_text_dynamic :: proc(text: string, config: ^UI_Text_Element_Config) {
 	clay.TextDynamic(text, config)
 }
 
@@ -162,15 +162,15 @@ ui_pointer_is_hovered :: proc() -> bool {
 	return clay.Hovered()
 }
 
-ui_pointer_is_over :: proc(id: UI_ElementId) -> bool {
+ui_pointer_is_over :: proc(id: UI_Element_Id) -> bool {
 	return clay.PointerOver(id)
 }
 
-ui_element_get_data :: proc(id: UI_ElementId) -> UI_ElementData {
+ui_element_get_data :: proc(id: UI_Element_Id) -> UI_Element_Data {
 	return clay.GetElementData(id)
 }
 
-ui_element_get_scroll_data :: proc(id: UI_ElementId) -> UI_ScrollContainerData {
+ui_element_get_scroll_data :: proc(id: UI_Element_Id) -> UI_Scroll_Container_Data {
 	return clay.GetScrollContainerData(id)
 }
 
@@ -217,7 +217,7 @@ ui_debug_is_mode_enabled :: proc() -> bool {
 
 // Measure text function
 ui_engine_set_measure_text_function :: proc(
-	measure_text_function: UI_MeasureTextFunction,
+	measure_text_function: UI_Measure_Text_Function,
 	user_data: rawptr,
 ) {
 	clay.SetMeasureTextFunction(measure_text_function, user_data)
@@ -259,13 +259,13 @@ ui_engine_reset_measure_text_cache :: proc() {
 
 // Render command array access
 ui_engine_render_command_array_get :: proc(
-	array: ^UI_Array(UI_RenderCommand),
+	array: ^UI_Array(UI_Render_Command),
 	index: i32,
-) -> ^UI_RenderCommand {
+) -> ^UI_Render_Command {
 	return clay.RenderCommandArray_Get(array, index)
 }
 
-ui_engine_error_handler :: proc "c" (ui_error_data: UI_ErrorData) {
+ui_engine_error_handler :: proc "c" (ui_error_data: UI_Error_Data) {
 	context = runtime.default_context()
 	logger_errorf("ui_engine_error_handler %v", ui_error_data)
 }
