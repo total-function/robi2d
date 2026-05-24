@@ -2,6 +2,113 @@ package engine
 
 import clay "../vendor/clay"
 import "base:runtime"
+import "core:c"
+
+UI_Engine :: struct {
+	min_memory_size: c.size_t,
+	memory:          [^]u8,
+	arena:           UI_Arena,
+}
+
+// Measure text function type
+UI_Measure_Text_Function :: proc "c" (
+	text: UI_String_Slice,
+	config: ^UI_Text_Element_Config,
+	user_data: rawptr,
+) -> UI_Dimensions
+
+// Core procedures
+ui_engine_initialize :: proc(
+	arena: UI_Arena,
+	layout_dimensions: UI_Dimensions,
+	error_handler: UI_Error_Handler,
+) -> ^UI_Context {
+	return clay.Initialize(arena, layout_dimensions, error_handler)
+}
+
+ui_engine_set_measure_text_function :: proc(
+	measure_text_function: UI_Measure_Text_Function,
+	user_data: rawptr,
+) {
+	clay.SetMeasureTextFunction(measure_text_function, user_data)
+}
+
+ui_engine_create_arena_with_capacity_and_memory :: proc(
+	capacity: uint,
+	offset: [^]u8,
+) -> UI_Arena {
+	return clay.CreateArenaWithCapacityAndMemory(capacity, offset)
+}
+
+ui_engine_min_memory_size :: proc() -> u32 {
+	return clay.MinMemorySize()
+}
+
+ui_engine_get_max_element_count :: proc() -> i32 {
+	return clay.GetMaxElementCount()
+}
+
+ui_engine_set_max_element_count :: proc(max_element_count: i32) {
+	clay.SetMaxElementCount(max_element_count)
+}
+
+ui_engine_get_max_measure_text_cache_word_count :: proc() -> i32 {
+	return clay.GetMaxMeasureTextCacheWordCount()
+}
+
+ui_engine_set_max_measure_text_cache_word_count :: proc(max_measure_text_cache_word_count: i32) {
+	clay.SetMaxMeasureTextCacheWordCount(max_measure_text_cache_word_count)
+}
+
+ui_engine_reset_measure_text_cache :: proc() {
+	clay.ResetMeasureTextCache()
+}
+
+ui_engine_render_command_array_get :: proc(
+	array: ^UI_Array(UI_Render_Command),
+	index: i32,
+) -> ^UI_Render_Command {
+	return clay.RenderCommandArray_Get(array, index)
+}
+
+ui_engine_error_handler :: proc "c" (ui_error_data: UI_Error_Data) {
+	context = runtime.default_context()
+	logger_errorf("ui_engine_error_handler %v", ui_error_data)
+}
+
+ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
+	ui_engine.min_memory_size = c.size_t(ui_engine_min_memory_size())
+	ui_engine.memory = make([^]u8, ui_engine.min_memory_size)
+	ui_engine.arena = ui_engine_create_arena_with_capacity_and_memory(
+		ui_engine.min_memory_size,
+		ui_engine.memory,
+	)
+	ui_engine_initialize(
+		ui_engine.arena,
+		{f32(game_state.screen.width), f32(game_state.screen.height)},
+		{handler = ui_engine_error_handler},
+	)
+	ui_engine_set_measure_text_function(ui_engine_measure_text, nil)
+}
+
+ui_engine_destroy :: proc(ui_engine: UI_Engine) {
+	free(ui_engine.memory)
+}
+
+ui_engine_update :: proc(game_state: Game_State) {
+	ui_layout_set_dimensions({f32(game_state.screen.width), f32(game_state.screen.height)})
+	ui_pointer_set_state(
+		transmute(UI_Vector2)mouse_get_position(),
+		mouse_button_went_down(.Left) ||
+		mouse_button_went_down(.Right) ||
+		mouse_button_went_down(.Middle),
+	)
+	ui_scroll_update_containers(
+		false,
+		UI_Vector2{0, mouse_get_wheel_delta()},
+		engine_get_frame_time(),
+	)
+}
 
 UI_Font :: struct {
 	fontId: u16,
