@@ -4,18 +4,17 @@ import clay "../vendor/clay"
 import "base:runtime"
 import "core:c"
 
-UI_Engine :: struct {
-	min_memory_size: c.size_t,
-	memory:          [^]u8,
-	arena:           UI_Arena,
-}
-
 UI_Engine_Font :: struct {
 	fontId: u16,
 	font:   Text_Font,
 }
 
-ui_engine_fonts := [dynamic]UI_Engine_Font{}
+UI_Engine :: struct {
+	min_memory_size: c.size_t,
+	memory:          [^]u8,
+	arena:           UI_Arena,
+	fonts:           [dynamic]UI_Engine_Font,
+}
 
 UI_Engine_Measure_Text_Function :: proc "c" (
 	text: UI_String_Slice,
@@ -93,7 +92,7 @@ ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
 		{f32(game_state.screen.width), f32(game_state.screen.height)},
 		{handler = ui_engine_error_handler},
 	)
-	ui_engine_set_measure_text_function(ui_engine_measure_text, nil)
+	ui_engine_set_measure_text_function(ui_engine_measure_text, ui_engine)
 }
 
 ui_engine_destroy :: proc(ui_engine: UI_Engine) {
@@ -125,7 +124,8 @@ ui_engine_measure_text :: proc "c" (
 	userData: rawptr,
 ) -> clay.Dimensions {
 	context = runtime.default_context()
-	font := ui_engine_fonts[config.fontId].font
+	ui_engine := (^UI_Engine)(userData)
+	font := ui_engine.fonts[config.fontId].font
 	text := string(text.chars[:text.length])
 
 	bounds := text_measure(text, f32(config.fontSize), font)
@@ -134,6 +134,7 @@ ui_engine_measure_text :: proc "c" (
 }
 
 ui_engine_render :: proc(
+	ui_engine: ^UI_Engine,
 	render_commands: ^clay.ClayArray(clay.RenderCommand),
 	allocator := context.temp_allocator,
 ) {
@@ -147,7 +148,7 @@ ui_engine_render :: proc(
 		// No-op
 		case .Text:
 			config := render_command.renderData.text
-			font := ui_engine_fonts[config.fontId].font
+			font := ui_engine.fonts[config.fontId].font
 			text := string(config.stringContents.chars[:config.stringContents.length])
 
 			text_draw(
