@@ -68,13 +68,6 @@ ui_engine_reset_measure_text_cache :: proc() {
 	clay.ResetMeasureTextCache()
 }
 
-ui_engine_render_command_array_get :: proc(
-	array: ^UI_Array(UI_Render_Command),
-	index: i32,
-) -> ^UI_Render_Command {
-	return clay.RenderCommandArray_Get(array, index)
-}
-
 ui_engine_error_handler :: proc "c" (ui_error_data: UI_Error_Data) {
 	context = runtime.default_context()
 	logger_errorf("ui_engine_error_handler %v", ui_error_data)
@@ -114,10 +107,6 @@ ui_engine_update :: proc(game_state: Game_State) {
 	)
 }
 
-ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
-	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
-}
-
 ui_engine_measure_text :: proc "c" (
 	text: clay.StringSlice,
 	config: ^clay.TextElementConfig,
@@ -133,14 +122,25 @@ ui_engine_measure_text :: proc "c" (
 	return {width = bounds.x, height = bounds.y}
 }
 
+ui_engine_render_command_array_get :: proc(
+	render_commands: ^UI_Array(UI_Render_Command),
+	render_command_index: i32,
+) -> ^UI_Render_Command {
+	return clay.RenderCommandArray_Get(render_commands, render_command_index)
+}
+
+ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
+	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
+}
+
 ui_engine_render :: proc(
 	ui_engine: ^UI_Engine,
-	render_commands: ^clay.ClayArray(clay.RenderCommand),
+	render_commands: ^UI_Array(UI_Render_Command),
 	allocator := context.temp_allocator,
 ) {
 
 	for i in 0 ..< render_commands.length {
-		render_command := clay.RenderCommandArray_Get(render_commands, i)
+		render_command := ui_engine_render_command_array_get(render_commands, i)
 		bounds := render_command.boundingBox
 
 		switch render_command.commandType {
@@ -235,7 +235,7 @@ ui_engine_render :: proc(
 					border_color,
 				)
 			}
-		case clay.RenderCommandType.Custom:
+		case .Custom:
 		// Implement custom element rendering here
 		}
 	}
