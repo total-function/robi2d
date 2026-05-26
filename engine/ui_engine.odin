@@ -115,13 +115,11 @@ ui_engine_font_get :: proc(ui_engine: ^UI_Engine, font_id: u16) -> Text_Font {
 	return TEXT_FONT_DEFAULT
 }
 
-ui_engine_font_load :: proc(ui_engine: ^UI_Engine, text_font: Text_Font) -> u16 {
-    if len(ui_engine.fonts) == 0 {
-        append(&ui_engine.fonts, UI_Engine_Font{})
-    }
-    font_id := u16(len(ui_engine.fonts))
-    append(&ui_engine.fonts, UI_Engine_Font{fontId = font_id, font = text_font})
-    return font_id
+ui_engine_font_load :: proc(ui_engine: ^UI_Engine, font_id: u16, text_font: Text_Font) {
+    if font_id == 0 {
+		logger_warnf("ui_engine_font_load: font_id 0 is reserved for the default font")
+	}
+    ui_engine.fonts[font_id] = UI_Engine_Font{fontId = font_id, font = text_font}
 }
 
 ui_engine_text_measure :: proc "c" (
