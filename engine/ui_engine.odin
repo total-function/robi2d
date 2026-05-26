@@ -107,20 +107,20 @@ ui_engine_update :: proc(game_state: Game_State) {
 	)
 }
 
-ui_engine_font_get :: proc(engine: ^UI_Engine, font_id: u16) -> Text_Font {
-	if font_id > 0 && font_id < u16(len(engine.fonts)) {
-		return engine.fonts[font_id].font
+ui_engine_font_get :: proc(ui_engine: ^UI_Engine, font_id: u16) -> Text_Font {
+	if font_id > 0 && font_id < u16(len(ui_engine.fonts)) {
+		return ui_engine.fonts[font_id].font
 	}
 	logger_warnf("ui_engine_font_get: font_id %v not valid, falling back to default", font_id)
 	return TEXT_FONT_DEFAULT
 }
 
-ui_engine_font_load :: proc(engine: ^UI_Engine, font: Text_Font) -> u16 {
-    if len(engine.fonts) == 0 {
-        append(&engine.fonts, UI_Engine_Font{})
+ui_engine_font_load :: proc(ui_engine: ^UI_Engine, text_font: Text_Font) -> u16 {
+    if len(ui_engine.fonts) == 0 {
+        append(&ui_engine.fonts, UI_Engine_Font{})
     }
-    font_id := u16(len(engine.fonts))
-    append(&engine.fonts, UI_Engine_Font{fontId = font_id, font = font})
+    font_id := u16(len(ui_engine.fonts))
+    append(&ui_engine.fonts, UI_Engine_Font{fontId = font_id, font = text_font})
     return font_id
 }
 
