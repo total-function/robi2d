@@ -49,9 +49,10 @@ UI_Layout_Alignment_X :: clay.LayoutAlignmentX
 UI_Layout_Alignment_Y :: clay.LayoutAlignmentY
 UI_Sizing_Type :: clay.SizingType
 
-// Helper procedures
-ui_string_make :: proc(label: string) -> UI_String {
-	return clay.MakeString(label)
+@(deferred_none = ui_layout_close_element)
+ui :: proc() -> proc(config: UI_Element_Declaration) -> bool {
+	ui_layout_open_element()
+	return ui_layout_configure_open_element
 }
 
 ui_id :: proc(label: string, index: u32 = 0) -> UI_Element_Id {
@@ -94,11 +95,6 @@ ui_sizing_percent :: proc(size_percent: f32) -> UI_Sizing_Axis {
 	return clay.SizingPercent(size_percent)
 }
 
-ui_text_config :: proc(config: UI_Text_Element_Config) -> ^UI_Text_Element_Config {
-	return clay.TextConfig(config)
-}
-
-// Layout begin
 ui_layout_begin :: proc() {
 	clay.BeginLayout()
 }
@@ -119,14 +115,10 @@ ui_layout_configure_open_element :: proc(config: UI_Element_Declaration) -> bool
 	return clay.ConfigureOpenElement(config)
 }
 
-// Deferred close element for use with defer
-@(deferred_none = ui_layout_close_element)
-ui :: proc() -> proc(config: UI_Element_Declaration) -> bool {
-	ui_layout_open_element()
-	return ui_layout_configure_open_element
+ui_layout_set_dimensions :: proc(dimensions: UI_Dimensions) {
+	clay.SetLayoutDimensions(dimensions)
 }
 
-// Text rendering
 ui_text :: proc($text: string, config: ^UI_Text_Element_Config) {
 	clay.Text(text, config)
 }
@@ -135,13 +127,20 @@ ui_text_dynamic :: proc(text: string, config: ^UI_Text_Element_Config) {
 	clay.TextDynamic(text, config)
 }
 
-// Query procedures
+ui_text_config :: proc(config: UI_Text_Element_Config) -> ^UI_Text_Element_Config {
+	return clay.TextConfig(config)
+}
+
 ui_pointer_is_hovered :: proc() -> bool {
 	return clay.Hovered()
 }
 
 ui_pointer_is_over :: proc(id: UI_Element_Id) -> bool {
 	return clay.PointerOver(id)
+}
+
+ui_pointer_set_state :: proc(position: UI_Vector2, pointer_down: bool) {
+	clay.SetPointerState(position, pointer_down)
 }
 
 ui_element_get_data :: proc(id: UI_Element_Id) -> UI_Element_Data {
@@ -156,12 +155,6 @@ ui_scroll_get_offset :: proc() -> UI_Vector2 {
 	return clay.GetScrollOffset()
 }
 
-// Pointer state
-ui_pointer_set_state :: proc(position: UI_Vector2, pointer_down: bool) {
-	clay.SetPointerState(position, pointer_down)
-}
-
-// Scroll containers
 ui_scroll_update_containers :: proc(
 	enable_drag_scrolling: bool,
 	scroll_delta: UI_Vector2,
@@ -170,12 +163,6 @@ ui_scroll_update_containers :: proc(
 	clay.UpdateScrollContainers(enable_drag_scrolling, scroll_delta, delta_time)
 }
 
-// Layout dimensions
-ui_layout_set_dimensions :: proc(dimensions: UI_Dimensions) {
-	clay.SetLayoutDimensions(dimensions)
-}
-
-// Context management
 ui_context_get :: proc() -> ^UI_Context {
 	return clay.GetCurrentContext()
 }
@@ -184,11 +171,14 @@ ui_context_set :: proc(ctx: ^UI_Context) {
 	clay.SetCurrentContext(ctx)
 }
 
-// Debug mode
 ui_debug_set_mode_enabled :: proc(enabled: bool) {
 	clay.SetDebugModeEnabled(enabled)
 }
 
 ui_debug_is_mode_enabled :: proc() -> bool {
 	return clay.IsDebugModeEnabled()
+}
+
+ui_string_make :: proc(label: string) -> UI_String {
+	return clay.MakeString(label)
 }
