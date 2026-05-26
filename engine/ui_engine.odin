@@ -86,6 +86,10 @@ ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
 		{handler = ui_engine_error_handler},
 	)
 	ui_engine_set_measure_text_function(ui_engine_text_measure, ui_engine)
+	ui_engine.fonts[0] = UI_Engine_Font {
+		fontId = 0,
+		font   = TEXT_FONT_DEFAULT,
+	}
 }
 
 ui_engine_destroy :: proc(ui_engine: UI_Engine) {
@@ -108,7 +112,7 @@ ui_engine_update :: proc(game_state: Game_State) {
 }
 
 ui_engine_font_get :: proc(ui_engine: ^UI_Engine, font_id: u16) -> Text_Font {
-	if font_id > 0 && font_id < u16(len(ui_engine.fonts)) {
+	if font_id < u16(len(ui_engine.fonts)) {
 		return ui_engine.fonts[font_id].font
 	}
 	logger_warnf("ui_engine_font_get: font_id %v not valid, falling back to default", font_id)
@@ -116,14 +120,18 @@ ui_engine_font_get :: proc(ui_engine: ^UI_Engine, font_id: u16) -> Text_Font {
 }
 
 ui_engine_font_load :: proc(ui_engine: ^UI_Engine, font_id: u16, text_font: Text_Font) {
-    if font_id == 0 {
+	if font_id == 0 {
 		logger_warnf("ui_engine_font_load: font_id 0 is reserved for the default font")
+		return
 	}
-    ui_engine.fonts[font_id] = UI_Engine_Font{fontId = font_id, font = text_font}
+	ui_engine.fonts[font_id] = UI_Engine_Font {
+		fontId = font_id,
+		font   = text_font,
+	}
 }
 
 ui_engine_text_measure :: proc "c" (
-	text:  UI_String_Slice,
+	text: UI_String_Slice,
 	config: ^UI_Text_Element_Config,
 	userData: rawptr,
 ) -> clay.Dimensions {
