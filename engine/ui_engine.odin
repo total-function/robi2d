@@ -115,6 +115,15 @@ ui_engine_font_get :: proc(engine: ^UI_Engine, font_id: u16) -> Text_Font {
 	return TEXT_FONT_DEFAULT
 }
 
+ui_engine_font_load :: proc(engine: ^UI_Engine, font: Text_Font) -> u16 {
+    if len(engine.fonts) == 0 {
+        append(&engine.fonts, UI_Engine_Font{})
+    }
+    font_id := u16(len(engine.fonts))
+    append(&engine.fonts, UI_Engine_Font{fontId = font_id, font = font})
+    return font_id
+}
+
 ui_engine_text_measure :: proc "c" (
 	text:  UI_String_Slice,
 	config: ^UI_Text_Element_Config,
