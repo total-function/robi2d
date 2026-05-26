@@ -16,7 +16,7 @@ UI_Engine :: struct {
 	fonts:           [dynamic]UI_Engine_Font,
 }
 
-UI_Engine_Measure_Text_Function :: proc "c" (
+UI_Engine_Text_Measure_Function :: proc "c" (
 	text: UI_String_Slice,
 	config: ^UI_Text_Element_Config,
 	user_data: rawptr,
@@ -31,10 +31,10 @@ ui_engine_initialize :: proc(
 }
 
 ui_engine_set_measure_text_function :: proc(
-	measure_text_function: UI_Engine_Measure_Text_Function,
+	text_measure_function: UI_Engine_Text_Measure_Function,
 	user_data: rawptr,
 ) {
-	clay.SetMeasureTextFunction(measure_text_function, user_data)
+	clay.SetMeasureTextFunction(text_measure_function, user_data)
 }
 
 ui_engine_create_arena_with_capacity_and_memory :: proc(
@@ -85,7 +85,7 @@ ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
 		{f32(game_state.screen.width), f32(game_state.screen.height)},
 		{handler = ui_engine_error_handler},
 	)
-	ui_engine_set_measure_text_function(ui_engine_measure_text, ui_engine)
+	ui_engine_set_measure_text_function(ui_engine_text_measure, ui_engine)
 }
 
 ui_engine_destroy :: proc(ui_engine: UI_Engine) {
@@ -107,14 +107,22 @@ ui_engine_update :: proc(game_state: Game_State) {
 	)
 }
 
-ui_engine_measure_text :: proc "c" (
-	text: clay.StringSlice,
-	config: ^clay.TextElementConfig,
+ui_engine_font_get :: proc(engine: ^UI_Engine, font_id: u16) -> Text_Font {
+	if font_id > 0 && font_id < u16(len(engine.fonts)) {
+		return engine.fonts[font_id].font
+	}
+	logger_warnf("ui_engine_font_get: font_id %v not valid, falling back to default", font_id)
+	return TEXT_FONT_DEFAULT
+}
+
+ui_engine_text_measure :: proc "c" (
+	text:  UI_String_Slice,
+	config: ^UI_Text_Element_Config,
 	userData: rawptr,
 ) -> clay.Dimensions {
 	context = runtime.default_context()
 	ui_engine := (^UI_Engine)(userData)
-	font := ui_engine.fonts[config.fontId].font
+	font := ui_engine_font_get(ui_engine, config.fontId)
 	text := string(text.chars[:text.length])
 
 	bounds := text_measure(text, f32(config.fontSize), font)
@@ -148,7 +156,7 @@ ui_engine_render :: proc(
 		// No-op
 		case .Text:
 			config := render_command.renderData.text
-			font := ui_engine.fonts[config.fontId].font
+			font := ui_engine_font_get(ui_engine, config.fontId)
 			text := string(config.stringContents.chars[:config.stringContents.length])
 
 			text_draw(
