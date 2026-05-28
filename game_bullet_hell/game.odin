@@ -42,6 +42,7 @@ init :: proc() {
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
 	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test)
+	engine.ui_engine_init(&game_state.ui_engine, game_state)
 }
 
 step :: proc() -> bool {
@@ -66,6 +67,7 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
+	engine.ui_engine_destroy(game_state.ui_engine)
 	engine.engine_shutdown()
 }
 
