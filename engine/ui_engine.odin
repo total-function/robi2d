@@ -114,7 +114,7 @@ ui_engine_update :: proc(game_state: Game_State) {
 	)
 }
 
-ui_engine_font_get :: proc(ui_engine: ^UI_Engine, font_id: u16) -> Text_Font {
+ui_engine_font_get :: proc(ui_engine: UI_Engine, font_id: u16) -> Text_Font {
 	if font_id < u16(len(ui_engine.fonts)) {
 		return ui_engine.fonts[font_id].font
 	}
@@ -137,7 +137,7 @@ ui_engine_text_measure :: proc "c" (
 ) -> clay.Dimensions {
 	context = runtime.default_context()
 	ui_engine := (^UI_Engine)(userData)
-	font := ui_engine_font_get(ui_engine, config.fontId)
+	font := ui_engine_font_get(ui_engine^, config.fontId)
 	text := string(text.chars[:text.length])
 
 	bounds := text_measure(text, f32(config.fontSize), font)
@@ -156,7 +156,7 @@ ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
 	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
 }
 
-ui_engine_render :: proc(ui_engine: ^UI_Engine, render_commands: ^UI_Array(UI_Render_Command)) {
+ui_engine_render :: proc(ui_engine: UI_Engine, render_commands: ^UI_Array(UI_Render_Command)) {
 
 	for i in 0 ..< render_commands.length {
 		render_command := ui_engine_render_command_array_get(render_commands, i)

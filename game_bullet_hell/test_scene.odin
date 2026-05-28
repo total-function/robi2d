@@ -57,6 +57,8 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: engine.Game_St
 	engine.camera_end()
 
 	test_ui_draw(game_state, scene_data.bullet_pool)
+	render_commands := test_ui_layout()
+	engine.ui_engine_render(game_state.ui_engine, &render_commands)
 
 }
 
