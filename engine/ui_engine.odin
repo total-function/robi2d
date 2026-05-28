@@ -73,9 +73,13 @@ ui_engine_error_handler :: proc "c" (ui_error_data: UI_Error_Data) {
 	logger_errorf("ui_engine_error_handler %v", ui_error_data)
 }
 
-ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
+ui_engine_init :: proc(
+	ui_engine: ^UI_Engine,
+	game_state: Game_State,
+	allocator := context.allocator,
+) {
 	ui_engine.min_memory_size = c.size_t(ui_engine_min_memory_size())
-	ui_engine.memory = make([^]u8, ui_engine.min_memory_size)
+	ui_engine.memory = make([^]u8, ui_engine.min_memory_size, allocator)
 	ui_engine.arena = ui_engine_create_arena_with_capacity_and_memory(
 		ui_engine.min_memory_size,
 		ui_engine.memory,
@@ -86,14 +90,13 @@ ui_engine_init :: proc(ui_engine: ^UI_Engine, game_state: Game_State) {
 		{handler = ui_engine_error_handler},
 	)
 	ui_engine_set_measure_text_function(ui_engine_text_measure, ui_engine)
-	ui_engine.fonts[0] = UI_Engine_Font {
-		fontId = 0,
-		font   = TEXT_FONT_DEFAULT,
-	}
+	ui_engine.fonts = make([dynamic]UI_Engine_Font, allocator)
+	assign_at(&ui_engine.fonts, 0, UI_Engine_Font{fontId = 0, font = TEXT_FONT_DEFAULT})
 }
 
 ui_engine_destroy :: proc(ui_engine: UI_Engine) {
 	free(ui_engine.memory)
+	delete(ui_engine.fonts)
 }
 
 ui_engine_update :: proc(game_state: Game_State) {
@@ -124,10 +127,7 @@ ui_engine_font_load :: proc(ui_engine: ^UI_Engine, font_id: u16, text_font: Text
 		logger_warnf("ui_engine_font_load: font_id 0 is reserved for the default font")
 		return
 	}
-	ui_engine.fonts[font_id] = UI_Engine_Font {
-		fontId = font_id,
-		font   = text_font,
-	}
+	assign_at(&ui_engine.fonts, font_id, UI_Engine_Font{fontId = font_id, font = text_font})
 }
 
 ui_engine_text_measure :: proc "c" (
@@ -156,11 +156,7 @@ ui_engine_color_conversion :: proc(color: clay.Color) -> Color {
 	return {u8(color.r), u8(color.g), u8(color.b), u8(color.a)}
 }
 
-ui_engine_render :: proc(
-	ui_engine: ^UI_Engine,
-	render_commands: ^UI_Array(UI_Render_Command),
-	allocator := context.temp_allocator,
-) {
+ui_engine_render :: proc(ui_engine: ^UI_Engine, render_commands: ^UI_Array(UI_Render_Command)) {
 
 	for i in 0 ..< render_commands.length {
 		render_command := ui_engine_render_command_array_get(render_commands, i)

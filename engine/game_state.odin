@@ -8,6 +8,7 @@ Game_State :: struct {
 	window:                Window,
 	screen:                Screen,
 	camera:                Camera,
+	ui_engine:             UI_Engine,
 }
 
 game_state_update :: proc(game_state: ^Game_State) {
