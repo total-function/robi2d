@@ -89,37 +89,3 @@ test_ui_draw :: proc(game_state: engine.Game_State, bullet_pool: Bullet_Pool) {
 	test_ui_draw_stats(game_state, bullet_pool)
 	test_ui_draw_hints(game_state)
 }
-
-test_ui_layout :: proc() -> engine.UI_Array(engine.UI_Render_Command) {
-	engine.ui_layout_begin()
-
-	if engine.ui()(
-	{
-		id = engine.ui_id("layout"),
-		layout = {
-			layoutDirection = .TopToBottom,
-			sizing = {engine.ui_sizing_grow({}), engine.ui_sizing_grow({})},
-		},
-	},
-	) {
-		engine.ui_text(
-			"TEST UI 1",
-			&engine.UI_Text_Element_Config {
-				fontId = 0,
-				fontSize = 24,
-				textColor = {61, 26, 5, 255},
-			},
-		)
-
-		engine.ui_text(
-			"TEST UI 2",
-			&engine.UI_Text_Element_Config {
-				fontId = 0,
-				fontSize = 24,
-				textColor = {61, 26, 5, 255},
-			},
-		)
-	}
-
-	return engine.ui_layout_end()
-}
