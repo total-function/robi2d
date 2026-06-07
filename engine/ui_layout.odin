@@ -48,6 +48,7 @@ UI_Layout_Direction :: clay.LayoutDirection
 UI_Layout_Alignment_X :: clay.LayoutAlignmentX
 UI_Layout_Alignment_Y :: clay.LayoutAlignmentY
 UI_Sizing_Type :: clay.SizingType
+UI_Pointer_Data_Interaction_State :: clay.PointerDataInteractionState
 
 @(deferred_none = ui_layout_close_element)
 ui :: proc() -> proc(config: UI_Element_Declaration) -> bool {
@@ -135,6 +136,17 @@ ui_pointer_is_hovered :: proc() -> bool {
 	return clay.Hovered()
 }
 
+ui_pointer_on_hover :: proc(
+	on_hover_function: proc "c" (
+		id: UI_Element_Id,
+		pointer_data: UI_Pointer_Data,
+		user_data: rawptr,
+	),
+	user_data: rawptr,
+) {
+	clay.OnHover(on_hover_function, user_data)
+}
+
 ui_pointer_is_over :: proc(id: UI_Element_Id) -> bool {
 	return clay.PointerOver(id)
 }
@@ -181,4 +193,27 @@ ui_debug_is_mode_enabled :: proc() -> bool {
 
 ui_string_make :: proc(label: string) -> UI_String {
 	return clay.MakeString(label)
+}
+
+UI_Pointer_Capture_Mode :: clay.PointerCaptureMode
+UI_Floating_Attach_Point :: clay.FloatingAttachPointType
+
+ui_floating :: proc(
+	offset: UI_Vector2 = {0, 0},
+	expand: UI_Dimensions = {0, 0},
+	z_index: i16 = 0,
+	element_attachment: UI_Floating_Attach_Point = .LeftBottom,
+	parent_attachment: UI_Floating_Attach_Point = .LeftTop,
+	pointer_capture_mode: UI_Pointer_Capture_Mode = .Passthrough,
+) -> UI_Floating_Element_Config {
+	return clay.FloatingElementConfig {
+		offset = offset,
+		expand = expand,
+		zIndex = z_index,
+		attachment = clay.FloatingAttachPoints {
+			element = element_attachment,
+			parent = parent_attachment,
+		},
+		pointerCaptureMode = pointer_capture_mode,
+	}
 }
