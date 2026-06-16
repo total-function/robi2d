@@ -1575,12 +1575,16 @@ textbox_raw :: proc(
 	return
 }
 
+// parse_real - Parse a string to a Real (f32) value
 @(private)
 parse_real :: #force_inline proc(s: string) -> (Real, bool) {
 	f, ok := strconv.parse_f64(s)
 	return Real(f), ok
 }
 
+// number_textbox - Internal handler for editing number values via text input
+// Activates when shift+clicking on a slider or number widget
+// Returns true if in text editing mode
 number_textbox :: proc(ctx: ^Context, value: ^Real, r: Rect, id: Id, fmt_string: string) -> bool {
 	if ctx.mouse_pressed_bits == {.LEFT} && .SHIFT in ctx.key_down_bits && ctx.hover_id == id {
 		ctx.number_edit_id = id
@@ -1599,6 +1603,9 @@ number_textbox :: proc(ctx: ^Context, value: ^Real, r: Rect, id: Id, fmt_string:
 	return false
 }
 
+// textbox - Create a text input field
+// buf: Buffer to hold/edit text, textlen: Pointer to current text length
+// Returns Result_Set with CHANGE on edit, SUBMIT on Enter
 textbox :: proc(ctx: ^Context, buf: []u8, textlen: ^int, opt := Options{}) -> Result_Set {
 	id := get_id(ctx, uintptr(&buf[0]))
 	r := layout_next(ctx)
@@ -1785,6 +1792,8 @@ end_treenode :: proc(ctx: ^Context) {
 }
 
 
+// scoped_end_treenode - Deferred cleanup for scoped treenode
+// Automatically called when the treenode if-block exits
 scoped_end_treenode :: proc(ctx: ^Context, _: string, _: Options, result_set: Result_Set) {
 	if result_set != nil {
 		end_treenode(ctx)
@@ -2063,6 +2072,8 @@ popup :: proc(ctx: ^Context, name: string) -> bool {
 	return begin_popup(ctx, name)
 }
 
+// scoped_end_popup - Deferred cleanup for scoped popup
+// Automatically called when the popup if-block exits
 scoped_end_popup :: proc(ctx: ^Context, _: string, ok: bool) {
 	if ok {
 		end_popup(ctx)
@@ -2096,10 +2107,13 @@ end_panel :: proc(ctx: ^Context) {
 // INTERNAL HELPERS - Mouse state queries
 //==============================================================================
 
+// mouse_released - Check if any mouse button was released this frame
 @(private)
 mouse_released :: #force_inline proc(ctx: ^Context) -> bool {return ctx.mouse_released_bits != nil}
+// mouse_pressed - Check if any mouse button was pressed this frame
 @(private)
 mouse_pressed :: #force_inline proc(ctx: ^Context) -> bool {return ctx.mouse_pressed_bits != nil}
+// mouse_down - Check if any mouse button is currently held
 @(private)
 mouse_down :: #force_inline proc(ctx: ^Context) -> bool {return ctx.mouse_down_bits != nil}
 
