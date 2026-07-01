@@ -1,0 +1,166 @@
+package engine
+
+@(private)
+_ui_font_size: f32 = 16
+
+UI :: struct {
+	ctx:  UI_Context,
+	font: Text_Font,
+}
+
+ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 16) {
+	ui.font = font
+	_ui_font_size = font_size
+
+	_ui_init(&ui.ctx)
+	ui.ctx.text_width = _ui_text_width
+	ui.ctx.text_height = _ui_text_height
+	ui.ctx.style.font = UI_Font(rawptr(uintptr(font)))
+}
+
+ui_begin :: proc(ui: ^UI) {
+	ctx := &ui.ctx
+
+	// Mouse position
+	pos := mouse_get_position()
+	ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
+
+	// Mouse buttons
+	if mouse_button_went_down(.Left)   { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+	if mouse_button_went_down(.Right)  { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+	if mouse_button_went_down(.Middle) { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+	if mouse_button_went_up(.Left)     { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+	if mouse_button_went_up(.Right)    { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+	if mouse_button_went_up(.Middle)   { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+
+	// Scroll
+	scroll := mouse_get_wheel_delta()
+	if scroll != 0 {
+		ui_input_scroll(ctx, 0, i32(scroll))
+	}
+
+	// Keyboard
+	_ui_feed_key_input(ctx)
+
+	_ui_begin(ctx)
+}
+
+ui_end :: proc(ui: ^UI) {
+	_ui_end(&ui.ctx)
+}
+
+ui_render :: proc(ui: ^UI) {
+	cmd: ^UI_Command = nil
+	for ui_next_command(&ui.ctx, &cmd) {
+		#partial switch v in cmd.variant {
+		case ^UI_Command_Clip:
+			screen_set_scissor_rect(_ui_rect_to_engine(v.rect))
+		case ^UI_Command_Rect:
+			shapes_draw_rectangle(_ui_rect_to_engine(v.rect), _ui_color_to_engine(v.color))
+		case ^UI_Command_Text:
+			font := Text_Font(uintptr(v.font))
+			pos := Vec2{f32(v.pos.x), f32(v.pos.y)}
+			text_draw(v.str, pos, _ui_font_size, _ui_color_to_engine(v.color), font)
+		case ^UI_Command_Icon:
+			_ui_draw_icon(v.id, v.rect, _ui_color_to_engine(v.color))
+		}
+	}
+	screen_set_scissor_rect(nil)
+}
+
+@(private)
+_ui_text_width :: proc(font: UI_Font, str: string) -> i32 {
+	engine_font := Text_Font(uintptr(font))
+	m := text_measure(str, _ui_font_size, engine_font)
+	return i32(m.x)
+}
+
+@(private)
+_ui_text_height :: proc(font: UI_Font) -> i32 {
+	engine_font := Text_Font(uintptr(font))
+	m := text_measure(" ", _ui_font_size, engine_font)
+	return i32(m.y)
+}
+
+@(private)
+_ui_color_to_engine :: proc(c: UI_Color) -> Color {
+	return Color{c.r, c.g, c.b, c.a}
+}
+
+@(private)
+_ui_rect_to_engine :: proc(r: UI_Rect) -> Rect {
+	return Rect{f32(r.x), f32(r.y), f32(r.w), f32(r.h)}
+}
+
+@(private)
+_ui_draw_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
+	w := f32(rect.w)
+	h := f32(rect.h)
+	x := f32(rect.x)
+	y := f32(rect.y)
+	pad := w * 0.2
+
+	switch id {
+	case .NONE:
+		// No icon to draw
+	case .CLOSE:
+		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, 0.5, color)
+		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, 0.5, color)
+	case .CHECK:
+		cx := x + w * 0.3
+		cy := y + h * 0.5
+		shapes_draw_line({cx, cy}, {cx + w * 0.2, cy + h * 0.3}, 0.5, color)
+		shapes_draw_line({cx + w * 0.2, cy + h * 0.3}, {x + w - pad, y + pad}, 0.5, color)
+	case .COLLAPSED:
+		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, 0.5, color)
+		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, 0.5, color)
+	case .EXPANDED:
+		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, 0.5, color)
+		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, 0.5, color)
+	case .RESIZE:
+		for i in 0 ..< 3 {
+			offset := f32(i) * (w * 0.15)
+			shapes_draw_line(
+				{x + w - pad - offset, y + h - pad},
+				{x + w - pad, y + h - pad - offset},
+				0.5,
+				color,
+			)
+		}
+	}
+}
+
+@(private)
+_ui_feed_key_input :: proc(ctx: ^UI_Context) {
+	key_mappings := [?]struct {
+		engine_key: Keyboard_Key,
+		ui_key:     UI_Key,
+	} {
+		{.Backspace,       .BACKSPACE},
+		{.Delete,          .DELETE},
+		{.Enter,           .RETURN},
+		{.Left,            .LEFT},
+		{.Right,           .RIGHT},
+		{.Home,            .HOME},
+		{.End,             .END},
+		{.A,               .A},
+		{.X,               .X},
+		{.C,               .C},
+		{.V,               .V},
+		{.Left_Shift,      .SHIFT},
+		{.Right_Shift,     .SHIFT},
+		{.Left_Control,    .CTRL},
+		{.Right_Control,   .CTRL},
+		{.Left_Alt,        .ALT},
+		{.Right_Alt,       .ALT},
+	}
+
+	for mapping in key_mappings {
+		if keyboard_key_went_down(mapping.engine_key) {
+			ui_input_key_down(ctx, mapping.ui_key)
+		}
+		if keyboard_key_went_up(mapping.engine_key) {
+			ui_input_key_up(ctx, mapping.ui_key)
+		}
+	}
+}

@@ -39,6 +39,7 @@ init :: proc() {
 	// engine.screen_set_size(&game_screen, 800, 600)
 	// engine.logger_info(game_state)
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
+	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
 	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test)
