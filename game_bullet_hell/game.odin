@@ -35,6 +35,7 @@ init :: proc() {
 	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
 	engine.screen_init(&game_state.screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
 	engine.camera_init(&game_state.camera, game_state)
+	engine.ui_init(&game_state.ui)
 	// TODO: screen_set_size doesn't work
 	// engine.screen_set_size(&game_screen, 800, 600)
 	// engine.logger_info(game_state)
@@ -54,11 +55,14 @@ step :: proc() -> bool {
 
 	engine.camera_update(&game_state.camera, game_state)
 
-	engine.scene_manager_update_scene(game_scene_manager, game_state)
+	engine.scene_manager_update_scene(game_scene_manager, &game_state)
 
 	engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
 
-	engine.scene_manager_draw_scene(game_scene_manager, game_state)
+	engine.ui_begin(&game_state.ui)
+	engine.scene_manager_draw_scene(game_scene_manager, &game_state)
+	engine.ui_end(&game_state.ui)
+	engine.ui_render(&game_state.ui)
 
 	engine.screen_present()
 
