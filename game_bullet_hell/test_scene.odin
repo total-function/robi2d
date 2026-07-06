@@ -6,8 +6,6 @@ import "core:math"
 Test_Scene_Data :: struct {
 	bullet_pool: Bullet_Pool,
 	scene_map:   Scene_Map,
-	click_count: int,
-	ui_open:     bool,
 }
 
 test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
@@ -58,15 +56,7 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_S
 	scene_map_draw(scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
-	if engine.ui_window(&game_state.ui.ctx, "Debug", {10, 10, 220, 200}) {
-		engine.ui_label(&game_state.ui.ctx, "Hello, world!")
-		if .SUBMIT in engine.ui_button(&game_state.ui.ctx, "Click me") {
-			scene_data.click_count += 1
-		}
-		engine.ui_checkbox(&game_state.ui.ctx, "Check me", &scene_data.ui_open)
-	}
-
-	test_ui_draw(game_state^, scene_data.bullet_pool)
+	test_ui_draw(game_state, scene_data.bullet_pool)
 
 }
 
