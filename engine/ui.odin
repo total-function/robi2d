@@ -1949,6 +1949,25 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 	rect = cnt.rect
 	body := cnt.rect
 
+	/* resize to content size before drawing anything */
+	if .AUTO_SIZE in opt {
+		proj_body := body
+		if .NO_TITLE not_in opt {
+			proj_body.y += ctx.style.title_height
+			proj_body.h -= ctx.style.title_height
+		}
+		if .NO_RESIZE not_in opt {
+			proj_body.h -= ctx.style.footer_height
+		}
+		proj_r := ui_expand_rect(proj_body, -ctx.style.padding)
+
+		cnt.rect.w = cnt.content_size.x + (cnt.rect.w - proj_r.w)
+		cnt.rect.h = cnt.content_size.y + (cnt.rect.h - proj_r.h)
+
+		rect = cnt.rect
+		body = cnt.rect
+	}
+
 	/* draw frame */
 	if .NO_FRAME not_in opt {
 		ctx.draw_frame(ctx, rect, .WINDOW_BG)
@@ -2001,13 +2020,6 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 	}
 
 	ui_push_container_body(ctx, cnt, body, opt)
-
-	/* resize to content size */
-	if .AUTO_SIZE in opt {
-		r := ui_get_layout(ctx).body
-		cnt.rect.w = cnt.content_size.x + (cnt.rect.w - r.w)
-		cnt.rect.h = cnt.content_size.y + (cnt.rect.h - r.h)
-	}
 
 	/* close if this is a ui_popup ui_window and elsewhere was clicked */
 	if .POPUP in opt && ui_mouse_pressed(ctx) && ctx.hover_root != cnt {
