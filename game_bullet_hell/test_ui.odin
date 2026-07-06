@@ -4,7 +4,7 @@ import "../engine"
 import "core:fmt"
 
 test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_Pool) {
-	if engine.ui_window(&game_state.ui.ctx, "Stats", {10, 10, 420, 300}) {
+	if engine.ui_window(&game_state.ui.ctx, "Stats", {10, 10, 420, 300}, {.NO_TITLE, .NO_RESIZE}) {
 		engine.ui_layout_row(&game_state.ui.ctx, {-1})
 
 		frame_time_text := fmt.tprintf("frame time: %.3f ms", game_state.delta_time * 1000)
@@ -42,7 +42,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_P
 }
 
 test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_window(&game_state.ui.ctx, "Controls", {10, 320, 400, 160}) {
+	if engine.ui_window(&game_state.ui.ctx, "Controls", {10, 320, 400, 160}, {.NO_TITLE, .NO_RESIZE}) {
 		engine.ui_layout_row(&game_state.ui.ctx, {-1})
 		engine.ui_label(&game_state.ui.ctx, "use R to reset")
 		engine.ui_label(&game_state.ui.ctx, "use Z/X keys to rotate")
