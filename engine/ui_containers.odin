@@ -243,8 +243,7 @@ _ui_scoped_end_popup :: proc(ctx: ^UI_Context, _: string, ok: bool) {
 // PANEL
 //==============================================================================
 
-@(private)
-_ui_begin_panel :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) {
+ui_begin_panel :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) {
 	assert(name != "", "missing ui_panel name")
 	_ui_push_id(ctx, name)
 	cnt := _ui_internal_get_container(ctx, ctx.last_id, opt)
@@ -257,8 +256,7 @@ _ui_begin_panel :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) {
 	_ui_push_clip_rect(ctx, cnt.body)
 }
 
-@(private)
-_ui_end_panel :: proc(ctx: ^UI_Context) {
+ui_end_panel :: proc(ctx: ^UI_Context) {
 	_ui_pop_clip_rect(ctx)
 	_ui_pop_container(ctx)
 }
