@@ -133,7 +133,7 @@ UI_Opt :: enum u32 {
 	NO_INTERACT, // Disable mouse interaction
 	NO_FRAME, // Don't draw frame/border
 	NO_RESIZE, // Disable ui_window resize
-	NO_SCROLL, // Disable ui_scrollbars
+	NO_SCROLL, // Disable scrollbars
 	NO_CLOSE, // Hide close ui_button
 	NO_TITLE, // Hide title bar
 	HOLD_FOCUS, // Keep focus after interaction
@@ -277,7 +277,7 @@ UI_Command_Icon :: struct {
 // UI_Layout_Type - How the next layout position is determined
 // NONE = Use automatic row/column positioning
 // RELATIVE = Position relative to previously set rect
-// ABSOLUTE = Use exact position from ui_layout_set_next
+// ABSOLUTE = Use exact position from _ui_layout_set_next
 UI_Layout_Type :: enum {
 	NONE     = 0,
 	RELATIVE = 1,
@@ -324,8 +324,8 @@ UI_Style :: struct {
 	indent:         i32, // Indentation for nested content
 	title_height:   i32, // Height of title bar
 	footer_height:  i32, // Height of footer area
-	scrollbar_size: i32, // Width/height of ui_scrollbars
-	thumb_size:     i32, // Minimum size of ui_scrollbar thumb
+	scrollbar_size: i32, // Width/height of scrollbars
+	thumb_size:     i32, // Minimum size of scrollbar thumb
 	colors:         [UI_Color_Type]UI_Color, // UI_Color for each UI_Color_Type
 }
 
@@ -396,22 +396,26 @@ UI_Stack :: struct($T: typeid, $N: int) {
 	items: [N]T, // Storage for stack items
 }
 
-// ui_push - Push a value onto the stack
-ui_push :: #force_inline proc(stk: ^$T/UI_Stack($V, $N), val: V) {
+// _ui_push - Push a value onto the stack
+@(private)
+_ui_push :: #force_inline proc(stk: ^$T/UI_Stack($V, $N), val: V) {
 	assert(stk.idx < len(stk.items))
 	stk.items[stk.idx] = val
 	stk.idx += 1
 }
 
-// ui_pop - Remove the top value from the stack
-ui_pop :: #force_inline proc(stk: ^$T/UI_Stack($V, $N)) {
+// _ui_pop - Remove the top value from the stack
+@(private)
+_ui_pop :: #force_inline proc(stk: ^$T/UI_Stack($V, $N)) {
 	assert(stk.idx > 0)
 	stk.idx -= 1
 }
 
-ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
+@(private)
+_ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
 
-ui_default_style := UI_Style {
+@(private)
+_ui_default_style := UI_Style {
 	font = nil,
 	size = {68, 10},
 	padding = 5,
@@ -440,18 +444,20 @@ ui_default_style := UI_Style {
 	},
 }
 
-// ui_expand_rect - Expand a rectangle by a margin
+// _ui_expand_rect - Expand a rectangle by a margin
 // rect: Original rectangle
 // n: Amount to expand in each direction (positive = larger)
 // Returns a larger rectangle with the same center
-ui_expand_rect :: proc(rect: UI_Rect, n: i32) -> UI_Rect {
+@(private)
+_ui_expand_rect :: proc(rect: UI_Rect, n: i32) -> UI_Rect {
 	return UI_Rect{rect.x - n, rect.y - n, rect.w + n * 2, rect.h + n * 2}
 }
 
-// ui_intersect_rects - Calculate the intersection of two rectangles
+// _ui_intersect_rects - Calculate the intersection of two rectangles
 // r1, r2: Rectangles to intersect
 // Returns the overlapping area, or zero-area rect if no overlap
-ui_intersect_rects :: proc(r1, r2: UI_Rect) -> UI_Rect {
+@(private)
+_ui_intersect_rects :: proc(r1, r2: UI_Rect) -> UI_Rect {
 	x1 := max(r1.x, r2.x)
 	y1 := max(r1.y, r2.y)
 	x2 := min(r1.x + r1.w, r2.x + r2.w)
@@ -461,24 +467,25 @@ ui_intersect_rects :: proc(r1, r2: UI_Rect) -> UI_Rect {
 	return UI_Rect{x1, y1, x2 - x1, y2 - y1}
 }
 
-// ui_rect_overlaps_vec2 - Check if a point is inside a rectangle
+// _ui_rect_overlaps_vec2 - Check if a point is inside a rectangle
 // r: Rectangle to test
 // p: Point to check
 // Returns true if point is within the rectangle's bounds
-ui_rect_overlaps_vec2 :: proc(r: UI_Rect, p: UI_Vec2) -> bool {
+@(private)
+_ui_rect_overlaps_vec2 :: proc(r: UI_Rect, p: UI_Vec2) -> bool {
 	return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h
 }
 
-// ui_default_draw_frame - Default frame drawing implementation
+// _ui_default_draw_frame - Default frame drawing implementation
 // Draws a filled rectangle with optional border
 @(private)
-ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, colorid: UI_Color_Type) {
-	ui_draw_rect(ctx, rect, ctx.style.colors[colorid])
+_ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, colorid: UI_Color_Type) {
+	_ui_draw_rect(ctx, rect, ctx.style.colors[colorid])
 	if colorid == .SCROLL_BASE || colorid == .SCROLL_THUMB || colorid == .TITLE_BG {
 		return
 	}
 	if ctx.style.colors[.BORDER].a != 0 { /* draw border */
-		ui_draw_box(ctx, ui_expand_rect(rect, 1), ctx.style.colors[.BORDER])
+		_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.colors[.BORDER])
 	}
 }
 
@@ -500,8 +507,8 @@ _ui_init :: proc(
 	clipboard_user_data: rawptr = nil,
 ) {
 	ctx^ = {} // zero/reset all memory
-	ctx.draw_frame = ui_default_draw_frame // Use default frame drawing
-	ctx._style = ui_default_style // Copy default style
+	ctx.draw_frame = _ui_default_draw_frame // Use default frame drawing
+	ctx._style = _ui_default_style // Copy default style
 	ctx.style = &ctx._style // Point to our style
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
 
@@ -556,11 +563,11 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	ctx.updated_focus = false
 
 	/* bring hover root to front if mouse was pressed */
-	if ui_mouse_pressed(ctx) &&
+	if _ui_mouse_pressed(ctx) &&
 	   ctx.next_hover_root != nil &&
 	   ctx.next_hover_root.zindex < ctx.last_zindex &&
 	   ctx.next_hover_root.zindex >= 0 {
-		ui_bring_to_front(ctx, ctx.next_hover_root)
+		_ui_bring_to_front(ctx, ctx.next_hover_root)
 	}
 
 	/* reset input state */
@@ -600,10 +607,11 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	}
 }
 
-// ui_set_focus - Set keyboard focus to a widget
+// _ui_set_focus - Set keyboard focus to a widget
 // id: The ID of the widget to receive focus
 // This makes the widget receive keyboard input
-ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
+@(private)
+_ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 	ctx.focus_id = id
 	ctx.updated_focus = true
 }
@@ -616,36 +624,41 @@ ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 // Uses FNV-1a ui_hash to create deterministic IDs from strings/data
 //==============================================================================
 
-// ui_get_id - Generate a unique ID from various sources
-ui_get_id :: proc {
-	ui_get_id_string, // From string
-	ui_get_id_bytes, // From byte slice
-	ui_get_id_rawptr, // From pointer + size
-	ui_get_id_uintptr, // From pointer value
+// _ui_get_id - Generate a unique ID from various sources
+@(private)
+_ui_get_id :: proc {
+	_ui_get_id_string, // From string
+	_ui_get_id_bytes, // From byte slice
+	_ui_get_id_rawptr, // From pointer + size
+	_ui_get_id_uintptr, // From pointer value
 }
 
-// ui_get_id_string - Generate ID from a string
-ui_get_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) -> UI_Id {return ui_get_id_bytes(
+// _ui_get_id_string - Generate ID from a string
+@(private)
+_ui_get_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) -> UI_Id {return _ui_get_id_bytes(
 		ctx,
 		transmute([]byte)str,
 	)}
 
-// ui_get_id_rawptr - Generate ID from raw memory
-ui_get_id_rawptr :: #force_inline proc(
+// _ui_get_id_rawptr - Generate ID from raw memory
+@(private)
+_ui_get_id_rawptr :: #force_inline proc(
 	ctx: ^UI_Context,
 	data: rawptr,
 	size: int,
-) -> UI_Id {return ui_get_id_bytes(ctx, ([^]u8)(data)[:size])}
+) -> UI_Id {return _ui_get_id_bytes(ctx, ([^]u8)(data)[:size])}
 
-// ui_get_id_uintptr - Generate ID from a pointer value
-ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_Id {
+// _ui_get_id_uintptr - Generate ID from a pointer value
+@(private)
+_ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_Id {
 	ptr := ptr
-	return ui_get_id_bytes(ctx, ([^]u8)(&ptr)[:size_of(ptr)])
+	return _ui_get_id_bytes(ctx, ([^]u8)(&ptr)[:size_of(ptr)])
 }
 
-// ui_get_id_bytes - Core ID generation using FNV-1a ui_hash
+// _ui_get_id_bytes - Core ID generation using FNV-1a ui_hash
 // Hashes the bytes along with any parent IDs on the stack
-ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
+@(private)
+_ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 	/* 32bit fnv-1a ui_hash */
 	UI_HASH_INITIAL :: 2166136261
 	ui_hash :: proc(ui_hash: ^UI_Id, data: []byte) {
@@ -665,41 +678,47 @@ ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 }
 
 //==============================================================================
-// ID STACK - Push/ui_pop for nested widget scoping
+// ID STACK - Push/Pop for nested widget scoping
 //==============================================================================
 
-// ui_push_id - Push an ID onto the stack (for nested scoping)
-ui_push_id :: proc {
-	ui_push_id_string, // Push string as ID
-	ui_push_id_bytes, // Push bytes as ID
-	ui_push_id_rawptr, // Push pointer as ID
-	ui_push_id_uintptr, // Push uintptr as ID
+// _ui_push_id - Push an ID onto the stack (for nested scoping)
+@(private)
+_ui_push_id :: proc {
+	_ui_push_id_string, // Push string as ID
+	_ui_push_id_bytes, // Push bytes as ID
+	_ui_push_id_rawptr, // Push pointer as ID
+	_ui_push_id_uintptr, // Push uintptr as ID
 }
 
-// ui_push_id_string - Push a string ID onto the stack
-ui_push_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) {ui_push(
+// _ui_push_id_string - Push a string ID onto the stack
+@(private)
+_ui_push_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) {_ui_push(
 		&ctx.id_stack,
-		ui_get_id(ctx, str),
+		_ui_get_id(ctx, str),
 	)}
 
-// ui_push_id_rawptr - Push a pointer ID onto the stack
-ui_push_id_rawptr :: #force_inline proc(ctx: ^UI_Context, data: rawptr, size: int) {ui_push(
+// _ui_push_id_rawptr - Push a pointer ID onto the stack
+@(private)
+_ui_push_id_rawptr :: #force_inline proc(ctx: ^UI_Context, data: rawptr, size: int) {_ui_push(
 		&ctx.id_stack,
-		ui_get_id(ctx, data, size),
+		_ui_get_id(ctx, data, size),
 	)}
 
-// ui_push_id_uintptr - Push a uintptr ID onto the stack
-ui_push_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) {ui_push(
+// _ui_push_id_uintptr - Push a uintptr ID onto the stack
+@(private)
+_ui_push_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) {_ui_push(
 		&ctx.id_stack,
-		ui_get_id(ctx, ptr),
+		_ui_get_id(ctx, ptr),
 	)}
-ui_push_id_bytes :: #force_inline proc(ctx: ^UI_Context, bytes: []byte) {ui_push(
+@(private)
+_ui_push_id_bytes :: #force_inline proc(ctx: ^UI_Context, bytes: []byte) {_ui_push(
 		&ctx.id_stack,
-		ui_get_id(ctx, bytes),
+		_ui_get_id(ctx, bytes),
 	)}
 
-ui_pop_id :: proc(ctx: ^UI_Context) {
-	ui_pop(&ctx.id_stack)
+@(private)
+_ui_pop_id :: proc(ctx: ^UI_Context) {
+	_ui_pop(&ctx.id_stack)
 }
 
 //==============================================================================
@@ -709,30 +728,34 @@ ui_pop_id :: proc(ctx: ^UI_Context) {
 // UI_Stack-based for nested clipping (e.g., scrollable areas).
 //==============================================================================
 
-// ui_push_clip_rect - Push a new clipping rectangle
+// _ui_push_clip_rect - Push a new clipping rectangle
 // rect: New clip rect (intersected with current clip)
-ui_push_clip_rect :: proc(ctx: ^UI_Context, rect: UI_Rect) {
-	last := ui_get_clip_rect(ctx)
-	ui_push(&ctx.clip_stack, ui_intersect_rects(rect, last))
+@(private)
+_ui_push_clip_rect :: proc(ctx: ^UI_Context, rect: UI_Rect) {
+	last := _ui_get_clip_rect(ctx)
+	_ui_push(&ctx.clip_stack, _ui_intersect_rects(rect, last))
 }
 
-// ui_pop_clip_rect - Pop the current clipping rectangle
+// _ui_pop_clip_rect - Pop the current clipping rectangle
 // Restores the previous clip rect
-ui_pop_clip_rect :: proc(ctx: ^UI_Context) {
-	ui_pop(&ctx.clip_stack)
+@(private)
+_ui_pop_clip_rect :: proc(ctx: ^UI_Context) {
+	_ui_pop(&ctx.clip_stack)
 }
 
-// ui_get_clip_rect - Get the current clipping rectangle
-ui_get_clip_rect :: proc(ctx: ^UI_Context) -> UI_Rect {
+// _ui_get_clip_rect - Get the current clipping rectangle
+@(private)
+_ui_get_clip_rect :: proc(ctx: ^UI_Context) -> UI_Rect {
 	assert(ctx.clip_stack.idx > 0)
 	return ctx.clip_stack.items[ctx.clip_stack.idx - 1]
 }
 
-// ui_check_clip - Check if a rectangle is clipped
+// _ui_check_clip - Check if a rectangle is clipped
 // r: Rectangle to check
 // Returns: NONE (fully visible), PART (partially visible), ALL (fully hidden)
-ui_check_clip :: proc(ctx: ^UI_Context, r: UI_Rect) -> UI_Clip {
-	cr := ui_get_clip_rect(ctx)
+@(private)
+_ui_check_clip :: proc(ctx: ^UI_Context, r: UI_Rect) -> UI_Clip {
+	cr := _ui_get_clip_rect(ctx)
 	if r.x > cr.x + cr.w || r.x + r.w < cr.x || r.y > cr.y + cr.h || r.y + r.h < cr.y {
 		return .ALL
 	}
@@ -749,69 +772,73 @@ ui_check_clip :: proc(ctx: ^UI_Context, r: UI_Rect) -> UI_Clip {
 // Supports rows, columns, and absolute positioning.
 //==============================================================================
 
-// ui_get_layout - Get the current layout state
-ui_get_layout :: proc(ctx: ^UI_Context) -> ^UI_Layout {
+// _ui_get_layout - Get the current layout state
+@(private)
+_ui_get_layout :: proc(ctx: ^UI_Context) -> ^UI_Layout {
 	return &ctx.layout_stack.items[ctx.layout_stack.idx - 1]
 }
 
-// ui_push_layout - Push a new layout for a container
+// _ui_push_layout - Push a new layout for a container
 @(private)
-ui_push_layout :: proc(ctx: ^UI_Context, body: UI_Rect, scroll: UI_Vec2) {
+_ui_push_layout :: proc(ctx: ^UI_Context, body: UI_Rect, scroll: UI_Vec2) {
 	layout: UI_Layout
 	layout.body = UI_Rect{body.x - scroll.x, body.y - scroll.y, body.w, body.h}
 	layout.max = UI_Vec2{-0x1000000, -0x1000000}
-	ui_push(&ctx.layout_stack, layout)
+	_ui_push(&ctx.layout_stack, layout)
 	ui_layout_row(ctx, {0})
 }
 
-// ui_pop_container - Pop container, layout, and ID when exiting a container
+// _ui_pop_container - Pop container, layout, and ID when exiting a container
 @(private)
-ui_pop_container :: proc(ctx: ^UI_Context) {
-	cnt := ui_get_current_container(ctx)
-	layout := ui_get_layout(ctx)
+_ui_pop_container :: proc(ctx: ^UI_Context) {
+	cnt := _ui_get_current_container(ctx)
+	layout := _ui_get_layout(ctx)
 	cnt.content_size.x = layout.max.x - layout.body.x
 	cnt.content_size.y = layout.max.y - layout.body.y
-	/* ui_pop container, layout and id */
-	ui_pop(&ctx.container_stack)
-	ui_pop(&ctx.layout_stack)
-	ui_pop_id(ctx)
+	/* _ui_pop container, layout and id */
+	_ui_pop(&ctx.container_stack)
+	_ui_pop(&ctx.layout_stack)
+	_ui_pop_id(ctx)
 }
 
-// ui_get_current_container - Get the currently active container
-ui_get_current_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
+// _ui_get_current_container - Get the currently active container
+@(private)
+_ui_get_current_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
 	assert(ctx.container_stack.idx > 0)
 	return ctx.container_stack.items[ctx.container_stack.idx - 1]
 }
 
-// ui_internal_get_container - Get or create a container by ID
+// _ui_internal_get_container - Get or create a container by ID
 @(private)
-ui_internal_get_container :: proc(ctx: ^UI_Context, id: UI_Id, opt: UI_Options) -> ^UI_Container {
+_ui_internal_get_container :: proc(ctx: ^UI_Context, id: UI_Id, opt: UI_Options) -> ^UI_Container {
 	/* try to get existing container from pool */
-	idx, ok := ui_pool_get(ctx, ctx.container_pool[:], id)
+	idx, ok := _ui_pool_get(ctx, ctx.container_pool[:], id)
 	if ok {
 		if ctx.containers[idx].open || .CLOSED not_in opt {
-			ui_pool_update(ctx, &ctx.container_pool[idx])
+			_ui_pool_update(ctx, &ctx.container_pool[idx])
 		}
 		return &ctx.containers[idx]
 	}
 	if .CLOSED in opt {return nil}
 	/* container not found in pool: ui_init new container */
-	idx = ui_pool_init(ctx, ctx.container_pool[:], id)
+	idx = _ui_pool_init(ctx, ctx.container_pool[:], id)
 	cnt := &ctx.containers[idx]
 	cnt^ = {} // clear memory
 	cnt.open = true
-	ui_bring_to_front(ctx, cnt)
+	_ui_bring_to_front(ctx, cnt)
 	return cnt
 }
 
-ui_get_container :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) -> ^UI_Container {
-	id := ui_get_id(ctx, name)
-	return ui_internal_get_container(ctx, id, opt)
+@(private)
+_ui_get_container :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) -> ^UI_Container {
+	id := _ui_get_id(ctx, name)
+	return _ui_internal_get_container(ctx, id, opt)
 }
 
-// ui_bring_to_front - Bring a container to the front (top of z-order)
+// _ui_bring_to_front - Bring a container to the front (top of z-order)
 // cnt: UI_Container to bring to front
-ui_bring_to_front :: proc(ctx: ^UI_Context, cnt: ^UI_Container) {
+@(private)
+_ui_bring_to_front :: proc(ctx: ^UI_Context, cnt: ^UI_Container) {
 	ctx.last_zindex += 1
 	cnt.zindex = ctx.last_zindex
 }
@@ -823,11 +850,12 @@ ui_bring_to_front :: proc(ctx: ^UI_Context, cnt: ^UI_Container) {
 // Uses LRU-like eviction based on last_update frame ui_number.
 //==============================================================================
 
-// ui_pool_init - Initialize a new pool item (reuse oldest)
+// _ui_pool_init - Initialize a new pool item (reuse oldest)
 // items: Pool to allocate from
 // id: ID to assign to the new item
 // Returns index of the allocated item
-ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int {
+@(private)
+_ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int {
 	f := ctx.frame
 	n := -1
 	for _, i in items {
@@ -838,15 +866,16 @@ ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int 
 	}
 	assert(n > -1)
 	items[n].id = id
-	ui_pool_update(ctx, &items[n])
+	_ui_pool_update(ctx, &items[n])
 	return n
 }
 
-// ui_pool_get - Find an existing item in the pool by ID
+// _ui_pool_get - Find an existing item in the pool by ID
 // items: Pool to search
 // id: ID to look for
 // Returns (index, found)
-ui_pool_get :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> (int, bool) {
+@(private)
+_ui_pool_get :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> (int, bool) {
 	for _, i in items {
 		if items[i].id == id {
 			return i, true
@@ -855,8 +884,9 @@ ui_pool_get :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> (int,
 	return -1, false
 }
 
-// ui_pool_update - Mark a pool item as recently used
-ui_pool_update :: proc(ctx: ^UI_Context, item: ^UI_Pool_Item) {
+// _ui_pool_update - Mark a pool item as recently used
+@(private)
+_ui_pool_update :: proc(ctx: ^UI_Context, item: ^UI_Pool_Item) {
 	item.last_update = ctx.frame
 }
 
@@ -867,49 +897,56 @@ ui_pool_update :: proc(ctx: ^UI_Context, item: ^UI_Pool_Item) {
 // Call them BEFORE ui_begin() so the UI responds to input for this frame.
 //==============================================================================
 
-// ui_input_mouse_move - Report mouse position to UI
+// _ui_input_mouse_move - Report mouse position to UI
 // x, y: UI_Mouse coordinates (typically ui_window-relative)
-ui_input_mouse_move :: proc(ctx: ^UI_Context, x, y: i32) {
+@(private)
+_ui_input_mouse_move :: proc(ctx: ^UI_Context, x, y: i32) {
 	ctx.mouse_pos = UI_Vec2{x, y}
 }
 
-// ui_input_mouse_down - Report mouse ui_button press
+// _ui_input_mouse_down - Report mouse ui_button press
 // x, y: UI_Mouse coordinates, btn: Which ui_button was pressed
-ui_input_mouse_down :: proc(ctx: ^UI_Context, x, y: i32, btn: UI_Mouse) {
-	ui_input_mouse_move(ctx, x, y)
+@(private)
+_ui_input_mouse_down :: proc(ctx: ^UI_Context, x, y: i32, btn: UI_Mouse) {
+	_ui_input_mouse_move(ctx, x, y)
 	ctx.mouse_down_bits += {btn} // Mark ui_button as held
 	ctx.mouse_pressed_bits += {btn} // Mark as just pressed this frame
 }
 
-// ui_input_mouse_up - Report mouse ui_button release
-ui_input_mouse_up :: proc(ctx: ^UI_Context, x, y: i32, btn: UI_Mouse) {
-	ui_input_mouse_move(ctx, x, y)
+// _ui_input_mouse_up - Report mouse ui_button release
+@(private)
+_ui_input_mouse_up :: proc(ctx: ^UI_Context, x, y: i32, btn: UI_Mouse) {
+	_ui_input_mouse_move(ctx, x, y)
 	ctx.mouse_down_bits -= {btn} // Clear held state
 	ctx.mouse_released_bits += {btn} // Mark as just released this frame
 }
 
-// ui_input_scroll - Report mouse wheel/scroll input
+// _ui_input_scroll - Report mouse wheel/scroll input
 // x, y: Scroll amount (typically y is vertical scroll)
-ui_input_scroll :: proc(ctx: ^UI_Context, x, y: i32) {
+@(private)
+_ui_input_scroll :: proc(ctx: ^UI_Context, x, y: i32) {
 	ctx.scroll_delta.x += x
 	ctx.scroll_delta.y += y
 }
 
-// ui_input_key_down - Report key press
+// _ui_input_key_down - Report key press
 // key: Which key was pressed
-ui_input_key_down :: proc(ctx: ^UI_Context, key: UI_Key) {
+@(private)
+_ui_input_key_down :: proc(ctx: ^UI_Context, key: UI_Key) {
 	ctx.key_pressed_bits += {key} // Mark as just pressed
 	ctx.key_down_bits += {key} // Mark as held
 }
 
-// ui_input_key_up - Report key release
-ui_input_key_up :: proc(ctx: ^UI_Context, key: UI_Key) {
+// _ui_input_key_up - Report key release
+@(private)
+_ui_input_key_up :: proc(ctx: ^UI_Context, key: UI_Key) {
 	ctx.key_down_bits -= {key} // Clear held state
 }
 
-// ui_input_text - Report character input (for textboxes)
+// _ui_input_text - Report character input (for textboxes)
 // text: The characters typed this frame (e.g., "abc")
-ui_input_text :: proc(ctx: ^UI_Context, text: string) {
+@(private)
+_ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 	strings.write_string(&ctx.text_input, text)
 }
 
@@ -920,11 +957,12 @@ ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 // After ui_end(), iterate through commands to actually render the UI.
 //==============================================================================
 
-// ui_push_command - Allocate space for a new command in the command list
+// _ui_push_command - Allocate space for a new command in the command list
 // Type: The command type to create
 // extra_size: Extra bytes to allocate (for variable-length data like text)
 // Returns pointer to the new command
-ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
+@(private)
+_ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
 	size := i32(size_of(Type) + extra_size)
 	cmd := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
 	assert(ctx.command_list.idx + size < UI_COMMAND_LIST_SIZE)
@@ -934,10 +972,11 @@ ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Ty
 	return cmd
 }
 
-// ui_next_command - Iterate to the next command in the list
+// _ui_next_command - Iterate to the next command in the list
 // pcmd: Pointer to current command pointer (will be updated)
 // Returns true if there is a next command, false at ui_end of list
-ui_next_command :: proc "contextless" (ctx: ^UI_Context, pcmd: ^^UI_Command) -> bool {
+@(private)
+_ui_next_command :: proc "contextless" (ctx: ^UI_Context, pcmd: ^^UI_Command) -> bool {
 	cmd := pcmd^
 	defer pcmd^ = cmd
 	if cmd != nil {
@@ -958,69 +997,74 @@ ui_next_command :: proc "contextless" (ctx: ^UI_Context, pcmd: ^^UI_Command) -> 
 	return false
 }
 
-// ui_next_command_iterator - Iterate through commands returning the variant
-// Convenience wrapper around ui_next_command
-ui_next_command_iterator :: proc "contextless" (
+// _ui_next_command_iterator - Iterate through commands returning the variant
+// Convenience wrapper around _ui_next_command
+@(private)
+_ui_next_command_iterator :: proc "contextless" (
 	ctx: ^UI_Context,
 	pcm: ^^UI_Command,
 ) -> (
 	UI_Command_Variant,
 	bool,
 ) {
-	if ui_next_command(ctx, pcm) {
+	if _ui_next_command(ctx, pcm) {
 		return pcm^.variant, true
 	}
 	return nil, false
 }
 
-// ui_push_jump - Add a jump command (for container flow control)
+// _ui_push_jump - Add a jump command (for container flow control)
 @(private)
-ui_push_jump :: proc(ctx: ^UI_Context, dst: ^UI_Command) -> ^UI_Command {
-	cmd := ui_push_command(ctx, UI_Command_Jump)
+_ui_push_jump :: proc(ctx: ^UI_Context, dst: ^UI_Command) -> ^UI_Command {
+	cmd := _ui_push_command(ctx, UI_Command_Jump)
 	cmd.dst = dst
 	return cmd
 }
 
-// ui_set_clip - Add a clipping rectangle command
-ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
-	cmd := ui_push_command(ctx, UI_Command_Clip)
+// _ui_set_clip - Add a clipping rectangle command
+@(private)
+_ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
+	cmd := _ui_push_command(ctx, UI_Command_Clip)
 	cmd.rect = rect
 }
 
-// ui_draw_rect - Add a filled rectangle command
-ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
+// _ui_draw_rect - Add a filled rectangle command
+@(private)
+_ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	rect := rect
-	rect = ui_intersect_rects(rect, ui_get_clip_rect(ctx))
+	rect = _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
 	if rect.w > 0 && rect.h > 0 {
-		cmd := ui_push_command(ctx, UI_Command_Rect)
+		cmd := _ui_push_command(ctx, UI_Command_Rect)
 		cmd.rect = rect
 		cmd.color = color
 	}
 }
 
-// ui_draw_box - Add a border/box outline command
+// _ui_draw_box - Add a border/box outline command
 // Draws 4 rectangles to form a border around the rect
-ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
-	ui_draw_rect(ctx, UI_Rect{rect.x + 1, rect.y, rect.w - 2, 1}, color)
-	ui_draw_rect(ctx, UI_Rect{rect.x + 1, rect.y + rect.h - 1, rect.w - 2, 1}, color)
-	ui_draw_rect(ctx, UI_Rect{rect.x, rect.y, 1, rect.h}, color)
-	ui_draw_rect(ctx, UI_Rect{rect.x + rect.w - 1, rect.y, 1, rect.h}, color)
+@(private)
+_ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
+	_ui_draw_rect(ctx, UI_Rect{rect.x + 1, rect.y, rect.w - 2, 1}, color)
+	_ui_draw_rect(ctx, UI_Rect{rect.x + 1, rect.y + rect.h - 1, rect.w - 2, 1}, color)
+	_ui_draw_rect(ctx, UI_Rect{rect.x, rect.y, 1, rect.h}, color)
+	_ui_draw_rect(ctx, UI_Rect{rect.x + rect.w - 1, rect.y, 1, rect.h}, color)
 }
 
-// ui_draw_text - Add a text drawing command
+// _ui_draw_text - Add a text drawing command
 // Checks clipping and handles partial visibility
-ui_draw_text :: proc(ctx: ^UI_Context, font: UI_Font, str: string, pos: UI_Vec2, color: UI_Color) {
+@(private)
+_ui_draw_text :: proc(ctx: ^UI_Context, font: UI_Font, str: string, pos: UI_Vec2, color: UI_Color) {
 	rect := UI_Rect{pos.x, pos.y, ctx.text_width(font, str), ctx.text_height(font)}
-	clipped := ui_check_clip(ctx, rect)
+	clipped := _ui_check_clip(ctx, rect)
 	switch clipped {
 	case .NONE: // okay
 	case .ALL:
 		return
 	case .PART:
-		ui_set_clip(ctx, ui_get_clip_rect(ctx))
+		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
 	/* add command */
-	text_cmd := ui_push_command(ctx, UI_Command_Text, len(str))
+	text_cmd := _ui_push_command(ctx, UI_Command_Text, len(str))
 	text_cmd.pos = pos
 	text_cmd.color = color
 	text_cmd.font = font
@@ -1030,30 +1074,31 @@ ui_draw_text :: proc(ctx: ^UI_Context, font: UI_Font, str: string, pos: UI_Vec2,
 	text_cmd.str = string(dst_str)
 	/* reset clipping if it was set */
 	if clipped != .NONE {
-		ui_set_clip(ctx, ui_unclipped_rect)
+		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}
 }
 
-// ui_draw_icon - Add an icon drawing command
+// _ui_draw_icon - Add an icon drawing command
 // id: Which icon to draw, rect: Position and size, color: UI_Icon color
-ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Color) {
+@(private)
+_ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Color) {
 	/* do clip command if the rect isn't fully contained within the cliprect */
-	clipped := ui_check_clip(ctx, rect)
+	clipped := _ui_check_clip(ctx, rect)
 	switch clipped {
 	case .NONE: // okay
 	case .ALL:
 		return
 	case .PART:
-		ui_set_clip(ctx, ui_get_clip_rect(ctx))
+		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
 	/* do icon command */
-	cmd := ui_push_command(ctx, UI_Command_Icon)
+	cmd := _ui_push_command(ctx, UI_Command_Icon)
 	cmd.id = id
 	cmd.rect = rect
 	cmd.color = color
 	/* reset clipping if it was set */
 	if clipped != .NONE {
-		ui_set_clip(ctx, ui_unclipped_rect)
+		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}
 }
 
@@ -1064,19 +1109,21 @@ ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Col
 // Use before calling widget functions.
 //==============================================================================
 
-// ui_layout_begin_column - Start a new column layout
-// Widgets will be placed vertically until ui_layout_end_column
-ui_layout_begin_column :: proc(ctx: ^UI_Context) {
-	ui_push_layout(ctx, ui_layout_next(ctx), UI_Vec2{0, 0})
+// _ui_layout_begin_column - Start a new column layout
+// Widgets will be placed vertically until _ui_layout_end_column
+@(private)
+_ui_layout_begin_column :: proc(ctx: ^UI_Context) {
+	_ui_push_layout(ctx, _ui_layout_next(ctx), UI_Vec2{0, 0})
 }
 
-// ui_layout_end_column - End the current column layout
+// _ui_layout_end_column - End the current column layout
 // Merges column dimensions back into parent layout
-ui_layout_end_column :: proc(ctx: ^UI_Context) {
-	b := ui_get_layout(ctx)
-	ui_pop(&ctx.layout_stack)
+@(private)
+_ui_layout_end_column :: proc(ctx: ^UI_Context) {
+	b := _ui_get_layout(ctx)
+	_ui_pop(&ctx.layout_stack)
 	/* inherit position/next_row/max from child layout if they are greater */
-	a := ui_get_layout(ctx)
+	a := _ui_get_layout(ctx)
 	a.position.x = max(a.position.x, b.position.x + b.body.x - a.body.x)
 	a.next_row = max(a.next_row, b.next_row + b.body.y - a.body.y)
 	a.max.x = max(a.max.x, b.max.x)
@@ -1084,9 +1131,9 @@ ui_layout_end_column :: proc(ctx: ^UI_Context) {
 }
 
 // ui_layout_column - Scoped column (use in if-statement)
-@(deferred_in = ui_layout_end_column)
+@(deferred_in = _ui_layout_end_column)
 ui_layout_column :: proc(ctx: ^UI_Context) -> bool {
-	ui_layout_begin_column(ctx)
+	_ui_layout_begin_column(ctx)
 	return true
 }
 
@@ -1094,7 +1141,7 @@ ui_layout_column :: proc(ctx: ^UI_Context) -> bool {
 // widths: Array of column widths (nil = auto-size each)
 // height: Fixed height for all items (0 = auto)
 ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
-	layout := ui_get_layout(ctx)
+	layout := _ui_get_layout(ctx)
 	items := len(widths)
 	if len(widths) > 0 {
 		items = copy(layout.widths[:], widths[:])
@@ -1105,11 +1152,12 @@ ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
 	layout.item_index = 0
 }
 
-// ui_layout_row_items - Start a row with a fixed ui_number of items
+// _ui_layout_row_items - Start a row with a fixed ui_number of items
 // items: Number of items in the row
 // height: Fixed height for all items (0 = auto)
-ui_layout_row_items :: proc(ctx: ^UI_Context, items: i32, height: i32 = 0) {
-	layout := ui_get_layout(ctx)
+@(private)
+_ui_layout_row_items :: proc(ctx: ^UI_Context, items: i32, height: i32 = 0) {
+	layout := _ui_get_layout(ctx)
 	layout.items = items
 	layout.position = UI_Vec2{layout.indent, layout.next_row}
 	layout.size.y = height
@@ -1117,34 +1165,38 @@ ui_layout_row_items :: proc(ctx: ^UI_Context, items: i32, height: i32 = 0) {
 }
 
 
-// ui_layout_width - Set the width for the next widget
-ui_layout_width :: proc(ctx: ^UI_Context, width: i32) {
-	ui_get_layout(ctx).size.x = width
+// _ui_layout_width - Set the width for the next widget
+@(private)
+_ui_layout_width :: proc(ctx: ^UI_Context, width: i32) {
+	_ui_get_layout(ctx).size.x = width
 }
 
-// ui_layout_height - Set the height for the next widget
-ui_layout_height :: proc(ctx: ^UI_Context, height: i32) {
-	ui_get_layout(ctx).size.y = height
+// _ui_layout_height - Set the height for the next widget
+@(private)
+_ui_layout_height :: proc(ctx: ^UI_Context, height: i32) {
+	_ui_get_layout(ctx).size.y = height
 }
 
-// ui_layout_set_next - Set explicit position/size for next widget
+// _ui_layout_set_next - Set explicit position/size for next widget
 // r: Rectangle to use
 // relative: If true, position is relative to current position
-ui_layout_set_next :: proc(ctx: ^UI_Context, r: UI_Rect, relative: bool) {
-	layout := ui_get_layout(ctx)
+@(private)
+_ui_layout_set_next :: proc(ctx: ^UI_Context, r: UI_Rect, relative: bool) {
+	layout := _ui_get_layout(ctx)
 	layout.next = r
 	layout.next_type = .RELATIVE if relative else .ABSOLUTE
 }
 
-// ui_layout_next - Get the rectangle for the next widget
+// _ui_layout_next - Get the rectangle for the next widget
 // This is called automatically by widget functions
-ui_layout_next :: proc(ctx: ^UI_Context) -> (res: UI_Rect) {
-	layout := ui_get_layout(ctx)
+@(private)
+_ui_layout_next :: proc(ctx: ^UI_Context) -> (res: UI_Rect) {
+	layout := _ui_get_layout(ctx)
 	style := ctx.style
 	defer ctx.last_rect = res
 
 	if layout.next_type != .NONE {
-		/* handle rect set by `ui_layout_set_next` */
+		/* handle rect set by `_ui_layout_set_next` */
 		type := layout.next_type
 		layout.next_type = .NONE
 		res = layout.next
@@ -1154,7 +1206,7 @@ ui_layout_next :: proc(ctx: ^UI_Context) -> (res: UI_Rect) {
 	} else {
 		/* handle next row */
 		if layout.item_index == layout.items {
-			ui_layout_row_items(ctx, layout.items, layout.size.y)
+			_ui_layout_row_items(ctx, layout.items, layout.size.y)
 		}
 
 		/* position */
@@ -1192,10 +1244,10 @@ ui_layout_next :: proc(ctx: ^UI_Context) -> (res: UI_Rect) {
 // These are helper functions used by widget implementations.
 //==============================================================================
 
-// ui_in_hover_root - Check if current container is in the hover root
+// _ui_in_hover_root - Check if current container is in the hover root
 // Used to determine if mouse input should be processed
 @(private)
-ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
+_ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
 	for i := ctx.container_stack.idx - 1; i >= 0; i -= 1 {
 		if ctx.container_stack.items[i] == ctx.hover_root {
 			return true
@@ -1209,10 +1261,11 @@ ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
 	return false
 }
 
-// ui_draw_control_frame - Draw the background frame for a control
+// _ui_draw_control_frame - Draw the background frame for a control
 // id: Widget ID, rect: Position/size, colorid: Base color type
 // Automatically adjusts for hover/focus state
-ui_draw_control_frame :: proc(
+@(private)
+_ui_draw_control_frame :: proc(
 	ctx: ^UI_Context,
 	id: UI_Id,
 	rect: UI_Rect,
@@ -1230,9 +1283,10 @@ ui_draw_control_frame :: proc(
 	ctx.draw_frame(ctx, rect, colorid)
 }
 
-// ui_draw_control_text - Draw text centered in a control area
+// _ui_draw_control_text - Draw text centered in a control area
 // Handles alignment options (center, right, left)
-ui_draw_control_text :: proc(
+@(private)
+_ui_draw_control_text :: proc(
 	ctx: ^UI_Context,
 	str: string,
 	rect: UI_Rect,
@@ -1242,7 +1296,7 @@ ui_draw_control_text :: proc(
 	pos: UI_Vec2
 	font := ctx.style.font
 	tw := ctx.text_width(font, str)
-	ui_push_clip_rect(ctx, rect)
+	_ui_push_clip_rect(ctx, rect)
 	pos.y = rect.y + (rect.h - ctx.text_height(font)) / 2
 	if .ALIGN_CENTER in opt {
 		pos.x = rect.x + (rect.w - tw) / 2
@@ -1251,26 +1305,28 @@ ui_draw_control_text :: proc(
 	} else {
 		pos.x = rect.x + ctx.style.padding
 	}
-	ui_draw_text(ctx, font, str, pos, ctx.style.colors[colorid])
-	ui_pop_clip_rect(ctx)
+	_ui_draw_text(ctx, font, str, pos, ctx.style.colors[colorid])
+	_ui_pop_clip_rect(ctx)
 }
 
-// ui_mouse_over - Check if mouse is over a given rectangle
+// _ui_mouse_over - Check if mouse is over a given rectangle
 // rect: Rectangle to check
 // Returns true if mouse is over the rect and not clipped
-ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
+@(private)
+_ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
 	return(
-		ui_rect_overlaps_vec2(rect, ctx.mouse_pos) &&
-		ui_rect_overlaps_vec2(ui_get_clip_rect(ctx), ctx.mouse_pos) &&
-		ui_in_hover_root(ctx) \
+		_ui_rect_overlaps_vec2(rect, ctx.mouse_pos) &&
+		_ui_rect_overlaps_vec2(_ui_get_clip_rect(ctx), ctx.mouse_pos) &&
+		_ui_in_hover_root(ctx) \
 	)
 }
 
-// ui_update_control - Update widget hover/focus state based on mouse input
+// _ui_update_control - Update widget hover/focus state based on mouse input
 // id: Widget ID, rect: Widget rectangle, opt: UI_Options
 // Handles hover detection, focus changes, and click handling
-ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, opt := UI_Options{}) {
-	mouseover := ui_mouse_over(ctx, rect)
+@(private)
+_ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, opt := UI_Options{}) {
+	mouseover := _ui_mouse_over(ctx, rect)
 
 	if ctx.focus_id == id {
 		ctx.updated_focus = true
@@ -1278,22 +1334,22 @@ ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, opt := UI_
 	if .NO_INTERACT in opt {
 		return
 	}
-	if mouseover && !ui_mouse_down(ctx) {
+	if mouseover && !_ui_mouse_down(ctx) {
 		ctx.hover_id = id
 	}
 
 	if ctx.focus_id == id {
-		if ui_mouse_pressed(ctx) && !mouseover {
-			ui_set_focus(ctx, 0)
+		if _ui_mouse_pressed(ctx) && !mouseover {
+			_ui_set_focus(ctx, 0)
 		}
-		if !ui_mouse_down(ctx) && .HOLD_FOCUS not_in opt {
-			ui_set_focus(ctx, 0)
+		if !_ui_mouse_down(ctx) && .HOLD_FOCUS not_in opt {
+			_ui_set_focus(ctx, 0)
 		}
 	}
 
 	if ctx.hover_id == id {
-		if ui_mouse_pressed(ctx) {
-			ui_set_focus(ctx, id)
+		if _ui_mouse_pressed(ctx) {
+			_ui_set_focus(ctx, id)
 		} else if !mouseover {
 			ctx.hover_id = 0
 		}
@@ -1313,13 +1369,13 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 	text := text
 	font := ctx.style.font
 	color := ctx.style.colors[.TEXT]
-	ui_layout_begin_column(ctx)
+	_ui_layout_begin_column(ctx)
 	ui_layout_row(ctx, {-1}, ctx.text_height(font))
 	for len(text) > 0 {
 		w: i32
 		start: int
 		ui_end: int = len(text)
-		r := ui_layout_next(ctx)
+		r := _ui_layout_next(ctx)
 		for ch, i in text {
 			if ch == ' ' || ch == '\n' {
 				word := text[start:i]
@@ -1336,16 +1392,16 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 				start = i + 1
 			}
 		}
-		ui_draw_text(ctx, font, text[:ui_end], UI_Vec2{r.x, r.y}, color)
+		_ui_draw_text(ctx, font, text[:ui_end], UI_Vec2{r.x, r.y}, color)
 		text = text[ui_end:]
 	}
-	ui_layout_end_column(ctx)
+	_ui_layout_end_column(ctx)
 }
 
 // ui_label - Draw a single-line non-interactive text ui_label
 // Used for displaying read-only information
 ui_label :: proc(ctx: ^UI_Context, text: string) {
-	ui_draw_control_text(ctx, text, ui_layout_next(ctx), .TEXT)
+	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .TEXT)
 }
 
 // ui_button - Create a clickable ui_button widget
@@ -1360,20 +1416,20 @@ ui_button :: proc(
 ) -> (
 	res: UI_Result_Set,
 ) {
-	id := len(ui_label) > 0 ? ui_get_id(ctx, ui_label) : ui_get_id(ctx, uintptr(icon))
-	r := ui_layout_next(ctx)
-	ui_update_control(ctx, id, r, opt)
+	id := len(ui_label) > 0 ? _ui_get_id(ctx, ui_label) : _ui_get_id(ctx, uintptr(icon))
+	r := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, r, opt)
 	/* handle click */
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		res += {.SUBMIT}
 	}
 	/* draw */
-	ui_draw_control_frame(ctx, id, r, .BUTTON, opt)
+	_ui_draw_control_frame(ctx, id, r, .BUTTON, opt)
 	if len(ui_label) > 0 {
-		ui_draw_control_text(ctx, ui_label, r, .TEXT, opt)
+		_ui_draw_control_text(ctx, ui_label, r, .TEXT, opt)
 	}
 	if icon != .NONE {
-		ui_draw_icon(ctx, icon, r, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, icon, r, ctx.style.colors[.TEXT])
 	}
 	return
 }
@@ -1383,32 +1439,33 @@ ui_button :: proc(
 // state: Pointer to bool - true = checked, false = unchecked
 // Returns UI_Result_Set with CHANGE when state changes
 ui_checkbox :: proc(ctx: ^UI_Context, ui_label: string, state: ^bool) -> (res: UI_Result_Set) {
-	id := ui_get_id(ctx, uintptr(state))
-	r := ui_layout_next(ctx)
+	id := _ui_get_id(ctx, uintptr(state))
+	r := _ui_layout_next(ctx)
 	box := UI_Rect{r.x, r.y, r.h, r.h}
-	ui_update_control(ctx, id, r, {})
+	_ui_update_control(ctx, id, r, {})
 	/* handle click */
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		res += {.CHANGE}
 		state^ = !state^
 	}
 	/* draw */
-	ui_draw_control_frame(ctx, id, box, .BASE, {})
+	_ui_draw_control_frame(ctx, id, box, .BASE, {})
 	if state^ {
-		ui_draw_icon(ctx, .CHECK, box, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, .CHECK, box, ctx.style.colors[.TEXT])
 	}
 	r = UI_Rect{r.x + box.w, r.y, r.w - box.w, r.h}
-	ui_draw_control_text(ctx, ui_label, r, .TEXT)
+	_ui_draw_control_text(ctx, ui_label, r, .TEXT)
 	return
 }
 
-// ui_textbox_raw - Low-level text input field
+// _ui_textbox_raw - Low-level text input field
 // textbuf: Buffer containing the text
 // textlen: Pointer to text length (will be updated)
 // id: Widget ID
 // r: Rectangle area
 // Returns UI_Result_Set with CHANGE on text modification, SUBMIT on Enter
-ui_textbox_raw :: proc(
+@(private)
+_ui_textbox_raw :: proc(
 	ctx: ^UI_Context,
 	textbuf: []u8,
 	textlen: ^int,
@@ -1418,7 +1475,7 @@ ui_textbox_raw :: proc(
 ) -> (
 	res: UI_Result_Set,
 ) {
-	ui_update_control(ctx, id, r, opt | {.HOLD_FOCUS})
+	_ui_update_control(ctx, id, r, opt | {.HOLD_FOCUS})
 
 	font := ctx.style.font
 
@@ -1521,7 +1578,7 @@ ui_textbox_raw :: proc(
 		}
 		/* handle return */
 		if .RETURN in ctx.key_pressed_bits {
-			ui_set_focus(ctx, 0)
+			_ui_set_focus(ctx, 0)
 			res += {.SUBMIT}
 		}
 
@@ -1549,7 +1606,7 @@ ui_textbox_raw :: proc(
 	textstr := string(textbuf[:textlen^])
 
 	/* draw */
-	ui_draw_control_frame(ctx, id, r, .BASE, opt)
+	_ui_draw_control_frame(ctx, id, r, .BASE, opt)
 	if ctx.focus_id == id {
 		text_color := ctx.style.colors[.TEXT]
 		sel_color := ctx.style.colors[.SELECTION_BG]
@@ -1562,42 +1619,43 @@ ui_textbox_raw :: proc(
 		ctx.textbox_offset = clamp(ctx.textbox_offset, ofmin, ofmax)
 		textx := r.x + ctx.textbox_offset
 		texty := r.y + (r.h - texth) / 2
-		ui_push_clip_rect(ctx, r)
-		ui_draw_rect(
+		_ui_push_clip_rect(ctx, r)
+		_ui_draw_rect(
 			ctx,
 			UI_Rect{textx + min(headx, tailx), texty, abs(headx - tailx), texth},
 			sel_color,
 		)
-		ui_draw_text(ctx, font, textstr, UI_Vec2{textx, texty}, text_color)
-		ui_draw_rect(ctx, UI_Rect{textx + headx, texty, 1, texth}, text_color)
-		ui_pop_clip_rect(ctx)
+		_ui_draw_text(ctx, font, textstr, UI_Vec2{textx, texty}, text_color)
+		_ui_draw_rect(ctx, UI_Rect{textx + headx, texty, 1, texth}, text_color)
+		_ui_pop_clip_rect(ctx)
 	} else {
-		ui_draw_control_text(ctx, textstr, r, .TEXT, opt)
+		_ui_draw_control_text(ctx, textstr, r, .TEXT, opt)
 	}
 
 	return
 }
 
-// ui_parse_real - Parse a string to a UI_Real (f32) value
+// _ui_parse_real - Parse a string to a UI_Real (f32) value
 @(private)
-ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
+_ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
 	f, ok := strconv.parse_f64(s)
 	return UI_Real(f), ok
 }
 
-// ui_number_textbox - Internal handler for editing ui_number values via text input
+// _ui_number_textbox - Internal handler for editing ui_number values via text input
 // Activates when shift+clicking on a ui_slider or ui_number widget
 // Returns true if in text editing mode
-ui_number_textbox :: proc(ctx: ^UI_Context, value: ^UI_Real, r: UI_Rect, id: UI_Id, fmt_string: string) -> bool {
+@(private)
+_ui_number_textbox :: proc(ctx: ^UI_Context, value: ^UI_Real, r: UI_Rect, id: UI_Id, fmt_string: string) -> bool {
 	if ctx.mouse_pressed_bits == {.LEFT} && .SHIFT in ctx.key_down_bits && ctx.hover_id == id {
 		ctx.number_edit_id = id
 		nstr := fmt.bprintf(ctx.number_edit_buf[:], fmt_string, value^)
 		ctx.number_edit_len = len(nstr)
 	}
 	if ctx.number_edit_id == id {
-		res := ui_textbox_raw(ctx, ctx.number_edit_buf[:], &ctx.number_edit_len, id, r, {})
+		res := _ui_textbox_raw(ctx, ctx.number_edit_buf[:], &ctx.number_edit_len, id, r, {})
 		if .SUBMIT in res || ctx.focus_id != id {
-			value^, _ = ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]))
+			value^, _ = _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]))
 			ctx.number_edit_id = 0
 		} else {
 			return true
@@ -1610,9 +1668,9 @@ ui_number_textbox :: proc(ctx: ^UI_Context, value: ^UI_Real, r: UI_Rect, id: UI_
 // buf: Buffer to hold/edit text, textlen: Pointer to current text length
 // Returns UI_Result_Set with CHANGE on edit, SUBMIT on Enter
 ui_textbox :: proc(ctx: ^UI_Context, buf: []u8, textlen: ^int, opt := UI_Options{}) -> UI_Result_Set {
-	id := ui_get_id(ctx, uintptr(&buf[0]))
-	r := ui_layout_next(ctx)
-	return ui_textbox_raw(ctx, buf, textlen, id, r, opt)
+	id := _ui_get_id(ctx, uintptr(&buf[0]))
+	r := _ui_layout_next(ctx)
+	return _ui_textbox_raw(ctx, buf, textlen, id, r, opt)
 }
 
 // ui_slider - Create a horizontal ui_slider widget
@@ -1635,16 +1693,16 @@ ui_slider :: proc(
 ) {
 	last := value^
 	v := last
-	id := ui_get_id(ctx, uintptr(value))
-	base := ui_layout_next(ctx)
+	id := _ui_get_id(ctx, uintptr(value))
+	base := _ui_layout_next(ctx)
 
 	/* handle text input mode */
-	if ui_number_textbox(ctx, &v, base, id, fmt_string) {
+	if _ui_number_textbox(ctx, &v, base, id, fmt_string) {
 		return
 	}
 
 	/* handle normal mode */
-	ui_update_control(ctx, id, base, opt)
+	_ui_update_control(ctx, id, base, opt)
 
 	/* handle input */
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
@@ -1660,15 +1718,15 @@ ui_slider :: proc(
 	}
 
 	/* draw base */
-	ui_draw_control_frame(ctx, id, base, .BASE, opt)
+	_ui_draw_control_frame(ctx, id, base, .BASE, opt)
 	/* draw thumb */
 	w := ctx.style.thumb_size
 	x := i32((v - low) * UI_Real(base.w - w) / (high - low))
 	thumb := UI_Rect{base.x + x, base.y, w, base.h}
-	ui_draw_control_frame(ctx, id, thumb, .BUTTON, opt)
+	_ui_draw_control_frame(ctx, id, thumb, .BUTTON, opt)
 	/* draw text  */
 	text_buf: [4096]byte
-	ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, v), base, .TEXT, opt)
+	_ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, v), base, .TEXT, opt)
 
 	return
 }
@@ -1688,17 +1746,17 @@ ui_number :: proc(
 ) -> (
 	res: UI_Result_Set,
 ) {
-	id := ui_get_id(ctx, uintptr(value))
-	base := ui_layout_next(ctx)
+	id := _ui_get_id(ctx, uintptr(value))
+	base := _ui_layout_next(ctx)
 	last := value^
 
 	/* handle text input mode */
-	if ui_number_textbox(ctx, value, base, id, fmt_string) {
+	if _ui_number_textbox(ctx, value, base, id, fmt_string) {
 		return
 	}
 
 	/* handle normal mode */
-	ui_update_control(ctx, id, base, opt)
+	_ui_update_control(ctx, id, base, opt)
 
 	/* handle input */
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
@@ -1710,24 +1768,24 @@ ui_number :: proc(
 	}
 
 	/* draw base */
-	ui_draw_control_frame(ctx, id, base, .BASE, opt)
+	_ui_draw_control_frame(ctx, id, base, .BASE, opt)
 	/* draw text  */
 	text_buf: [4096]byte
-	ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, value^), base, .TEXT, opt)
+	_ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, value^), base, .TEXT, opt)
 
 	return
 }
 
-// ui_header_internal - Internal implementation for ui_header/ui_treenode toggle
+// _ui_header_internal - Internal implementation for ui_header/ui_treenode toggle
 // is_treenode: If true, behaves like tree node (with indentation)
 @(private)
-ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool, opt := UI_Options{}) -> UI_Result_Set {
-	id := ui_get_id(ctx, ui_label)
-	idx, active := ui_pool_get(ctx, ctx.treenode_pool[:], id)
+_ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool, opt := UI_Options{}) -> UI_Result_Set {
+	id := _ui_get_id(ctx, ui_label)
+	idx, active := _ui_pool_get(ctx, ctx.treenode_pool[:], id)
 	expanded := .EXPANDED in opt ? !active : active
 	ui_layout_row(ctx, {-1})
-	r := ui_layout_next(ctx)
-	ui_update_control(ctx, id, r, {})
+	r := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, r, {})
 	/* handle click */
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		active = !active
@@ -1735,12 +1793,12 @@ ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool
 	/* update pool ref */
 	if idx >= 0 {
 		if active {
-			ui_pool_update(ctx, &ctx.treenode_pool[idx])
+			_ui_pool_update(ctx, &ctx.treenode_pool[idx])
 		} else {
 			ctx.treenode_pool[idx] = {}
 		}
 	} else if active {
-		ui_pool_init(ctx, ctx.treenode_pool[:], id)
+		_ui_pool_init(ctx, ctx.treenode_pool[:], id)
 	}
 	/* draw */
 	if is_treenode {
@@ -1748,9 +1806,9 @@ ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool
 			ctx.draw_frame(ctx, r, .BUTTON_HOVER)
 		}
 	} else {
-		ui_draw_control_frame(ctx, id, r, .BUTTON)
+		_ui_draw_control_frame(ctx, id, r, .BUTTON)
 	}
-	ui_draw_icon(
+	_ui_draw_icon(
 		ctx,
 		expanded ? .EXPANDED : .COLLAPSED,
 		UI_Rect{r.x, r.y, r.h, r.h},
@@ -1758,13 +1816,13 @@ ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool
 	)
 	r.x += r.h - ctx.style.padding
 	r.w -= r.h - ctx.style.padding
-	ui_draw_control_text(ctx, ui_label, r, .TEXT)
+	_ui_draw_control_text(ctx, ui_label, r, .TEXT)
 	return expanded ? {.ACTIVE} : {}
 }
 
 // ui_header - Simple non-collapsible ui_header (like tree node without children)
 ui_header :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	return ui_header_internal(ctx, ui_label, false, opt)
+	return _ui_header_internal(ctx, ui_label, false, opt)
 }
 
 //==============================================================================
@@ -1774,59 +1832,62 @@ ui_header :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI
 // Use the scoped version (ui_treenode()) in if-statements.
 //==============================================================================
 
-// ui_begin_treenode - Start a collapsible tree node
+// _ui_begin_treenode - Start a collapsible tree node
 // ui_label: Text to display in the ui_header
 // opt: UI_Options like EXPANDED (starts open)
 // Returns UI_Result_Set with ACTIVE when node is expanded
 // When ACTIVE is returned, add widgets inside the if-block
-ui_begin_treenode :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	res := ui_header_internal(ctx, ui_label, true, opt)
+@(private)
+_ui_begin_treenode :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
+	res := _ui_header_internal(ctx, ui_label, true, opt)
 	if .ACTIVE in res {
-		ui_get_layout(ctx).indent += ctx.style.indent
-		ui_push(&ctx.id_stack, ctx.last_id)
+		_ui_get_layout(ctx).indent += ctx.style.indent
+		_ui_push(&ctx.id_stack, ctx.last_id)
 	}
 	return res
 }
 
-// ui_end_treenode - Finish building the current tree node
-ui_end_treenode :: proc(ctx: ^UI_Context) {
-	ui_get_layout(ctx).indent -= ctx.style.indent
-	ui_pop_id(ctx)
+// _ui_end_treenode - Finish building the current tree node
+@(private)
+_ui_end_treenode :: proc(ctx: ^UI_Context) {
+	_ui_get_layout(ctx).indent -= ctx.style.indent
+	_ui_pop_id(ctx)
 }
 
 
-// ui_scoped_end_treenode - Deferred cleanup for scoped ui_treenode
+// _ui_scoped_end_treenode - Deferred cleanup for scoped ui_treenode
 // Automatically called when the ui_treenode if-block exits
-ui_scoped_end_treenode :: proc(ctx: ^UI_Context, _: string, _: UI_Options, result_set: UI_Result_Set) {
+@(private)
+_ui_scoped_end_treenode :: proc(ctx: ^UI_Context, _: string, _: UI_Options, result_set: UI_Result_Set) {
 	if result_set != nil {
-		ui_end_treenode(ctx)
+		_ui_end_treenode(ctx)
 	}
 }
 
 /* This is scoped and is intended to be use in the condition of a if-statement */
-@(deferred_in_out = ui_scoped_end_treenode)
+@(deferred_in_out = _ui_scoped_end_treenode)
 // ui_treenode - Scoped helper for tree nodes
 // Use in if-statement: if ui_treenode(ctx, "Label") { ... add widgets ... }
 // Returns UI_Result_Set - check for .ACTIVE to know if expanded
 ui_treenode :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	return ui_begin_treenode(ctx, ui_label, opt)
+	return _ui_begin_treenode(ctx, ui_label, opt)
 }
 
 
-// ui_scrollbar - Internal ui_scrollbar implementation
+// _ui_scrollbar - Internal _ui_scrollbar implementation
 // cnt: UI_Container, _b: Body rect, cs: Content size, id_string: ID, i: Axis (0=x, 1=y)
 @(private)
-ui_scrollbar :: proc(ctx: ^UI_Context, cnt: ^UI_Container, _b: ^UI_Rect, cs: UI_Vec2, id_string: string, i: int) {
+_ui_scrollbar :: proc(ctx: ^UI_Context, cnt: ^UI_Container, _b: ^UI_Rect, cs: UI_Vec2, id_string: string, i: int) {
 	b := (^struct {
 			pos, size: [2]i32,
 		})(_b)
 	#assert(size_of(b^) == size_of(_b^))
 
-	/* only add ui_scrollbar if content size is larger than body */
+	/* only add _ui_scrollbar if content size is larger than body */
 	maxscroll := cs[i] - b.size[i]
 	contentsize := b.size[i]
 	if maxscroll > 0 && contentsize > 0 {
-		id := ui_get_id(ctx, id_string)
+		id := _ui_get_id(ctx, id_string)
 
 		/* get sizing / positioning */
 		base := b^
@@ -1834,7 +1895,7 @@ ui_scrollbar :: proc(ctx: ^UI_Context, cnt: ^UI_Container, _b: ^UI_Rect, cs: UI_
 		base.size[1 - i] = ctx.style.scrollbar_size
 
 		/* handle input */
-		ui_update_control(ctx, id, transmute(UI_Rect)base)
+		_ui_update_control(ctx, id, transmute(UI_Rect)base)
 		if ctx.focus_id == id && .LEFT in ctx.mouse_down_bits {
 			cnt.scroll[i] += ctx.mouse_delta[i] * cs[i] / base.size[i]
 		}
@@ -1850,7 +1911,7 @@ ui_scrollbar :: proc(ctx: ^UI_Context, cnt: ^UI_Container, _b: ^UI_Rect, cs: UI_
 
 		/* set this as the scroll_target (will get scrolled on mousewheel) */
 		/* if the mouse is over it */
-		if ui_mouse_over(ctx, transmute(UI_Rect)b^) {
+		if _ui_mouse_over(ctx, transmute(UI_Rect)b^) {
 			ctx.scroll_target = cnt
 		}
 	} else {
@@ -1858,66 +1919,66 @@ ui_scrollbar :: proc(ctx: ^UI_Context, cnt: ^UI_Container, _b: ^UI_Rect, cs: UI_
 	}
 }
 
-// ui_scrollbars - Add ui_scrollbars to a container if content overflows
-// cnt: UI_Container to add ui_scrollbars to, body: Pointer to body rect (may be resized)
+// _ui_scrollbars - Add _ui_scrollbars to a container if content overflows
+// cnt: UI_Container to add _ui_scrollbars to, body: Pointer to body rect (may be resized)
 @(private)
-ui_scrollbars :: proc(ctx: ^UI_Context, cnt: ^UI_Container, body: ^UI_Rect) {
+_ui_scrollbars :: proc(ctx: ^UI_Context, cnt: ^UI_Container, body: ^UI_Rect) {
 	sz := ctx.style.scrollbar_size
 	cs := cnt.content_size
 	cs.x += ctx.style.padding * 2
 	cs.y += ctx.style.padding * 2
-	ui_push_clip_rect(ctx, body^)
-	/* resize body to make room for ui_scrollbars */
+	_ui_push_clip_rect(ctx, body^)
+	/* resize body to make room for _ui_scrollbars */
 	if cs.y > cnt.body.h {body.w -= sz}
 	if cs.x > cnt.body.w {body.h -= sz}
-	/* to create a horizontal or vertical ui_scrollbar almost-identical code is
+	/* to create a horizontal or vertical _ui_scrollbar almost-identical code is
 	** used; only the references to `x|y` `w|h` need to be switched */
-	ui_scrollbar(ctx, cnt, body, cs, "!scrollbarv", 1) // 1 = y,h
-	ui_scrollbar(ctx, cnt, body, cs, "!scrollbarh", 0) // 0 = x,w
-	ui_pop_clip_rect(ctx)
+	_ui_scrollbar(ctx, cnt, body, cs, "!scrollbarv", 1) // 1 = y,h
+	_ui_scrollbar(ctx, cnt, body, cs, "!scrollbarh", 0) // 0 = x,w
+	_ui_pop_clip_rect(ctx)
 }
 
-// ui_push_container_body - Set up the content area of a container
+// _ui_push_container_body - Set up the content area of a container
 @(private)
-ui_push_container_body :: proc(ctx: ^UI_Context, cnt: ^UI_Container, body: UI_Rect, opt := UI_Options{}) {
+_ui_push_container_body :: proc(ctx: ^UI_Context, cnt: ^UI_Container, body: UI_Rect, opt := UI_Options{}) {
 	body := body
 	if .NO_SCROLL not_in opt {
-		ui_scrollbars(ctx, cnt, &body)
+		_ui_scrollbars(ctx, cnt, &body)
 	}
-	ui_push_layout(ctx, ui_expand_rect(body, -ctx.style.padding), cnt.scroll)
+	_ui_push_layout(ctx, _ui_expand_rect(body, -ctx.style.padding), cnt.scroll)
 	cnt.body = body
 }
 
-// ui_begin_root_container - Start a root-level container (ui_window/ui_popup)
+// _ui_begin_root_container - Start a root-level container (ui_window/ui_popup)
 @(private)
-ui_begin_root_container :: proc(ctx: ^UI_Context, cnt: ^UI_Container) {
-	ui_push(&ctx.container_stack, cnt)
-	/* ui_push container to roots list and ui_push head command */
-	ui_push(&ctx.root_list, cnt)
-	cnt.head = ui_push_jump(ctx, nil)
+_ui_begin_root_container :: proc(ctx: ^UI_Context, cnt: ^UI_Container) {
+	_ui_push(&ctx.container_stack, cnt)
+	/* _ui_push container to roots list and _ui_push head command */
+	_ui_push(&ctx.root_list, cnt)
+	cnt.head = _ui_push_jump(ctx, nil)
 	/* set as hover root if the mouse is overlapping this container and it has a
 	** higher zindex than the current hover root */
-	if ui_rect_overlaps_vec2(cnt.rect, ctx.mouse_pos) &&
+	if _ui_rect_overlaps_vec2(cnt.rect, ctx.mouse_pos) &&
 	   (ctx.next_hover_root == nil || cnt.zindex > ctx.next_hover_root.zindex) {
 		ctx.next_hover_root = cnt
 	}
 	/* clipping is reset here in case a root-container is made within
 	** another root-containers's ui_begin/ui_end block; this prevents the inner
 	** root-container being clipped to the outer */
-	ui_push(&ctx.clip_stack, ui_unclipped_rect)
+	_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
 }
 
-// ui_end_root_container - Finish a root container and set up jump commands
+// _ui_end_root_container - Finish a root container and set up jump commands
 @(private)
-ui_end_root_container :: proc(ctx: ^UI_Context) {
-	/* ui_push tail 'goto' jump command and set head 'skip' command. the final steps
+_ui_end_root_container :: proc(ctx: ^UI_Context) {
+	/* _ui_push tail 'goto' jump command and set head 'skip' command. the final steps
 	** on initing these are done in ui_end() */
-	cnt := ui_get_current_container(ctx)
-	cnt.tail = ui_push_jump(ctx, nil)
+	cnt := _ui_get_current_container(ctx)
+	cnt.tail = _ui_push_jump(ctx, nil)
 	cnt.head.variant.(^UI_Command_Jump).dst = &ctx.command_list.items[ctx.command_list.idx]
-	/* ui_pop base clip rect and container */
-	ui_pop_clip_rect(ctx)
-	ui_pop_container(ctx)
+	/* _ui_pop base clip rect and container */
+	_ui_pop_clip_rect(ctx)
+	_ui_pop_container(ctx)
 }
 
 //==============================================================================
@@ -1927,25 +1988,26 @@ ui_end_root_container :: proc(ctx: ^UI_Context) {
 // Use the scoped versions (ui_window(), ui_panel()) in if-statements.
 //==============================================================================
 
-// ui_begin_window - Start building a ui_window's contents
+// _ui_begin_window - Start building a ui_window's contents
 // title: Window title (used as unique ID)
 // rect: Initial position and size {x, y, w, h}
 // opt: UI_Options like NO_FRAME, NO_TITLE, NO_RESIZE, etc.
 // Returns true if ui_window is open and being rendered
-ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := UI_Options{}) -> bool {
+@(private)
+_ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := UI_Options{}) -> bool {
 	assert(title != "", "missing ui_window title")
-	id := ui_get_id(ctx, title)
-	cnt := ui_internal_get_container(ctx, id, opt)
+	id := _ui_get_id(ctx, title)
+	cnt := _ui_internal_get_container(ctx, id, opt)
 	if cnt == nil || !cnt.open {
 		return false
 	}
-	ui_push(&ctx.id_stack, id)
+	_ui_push(&ctx.id_stack, id)
 	rect := rect
 
 	if cnt.rect.w == 0 {
 		cnt.rect = rect
 	}
-	ui_begin_root_container(ctx, cnt)
+	_ui_begin_root_container(ctx, cnt)
 	rect = cnt.rect
 	body := cnt.rect
 
@@ -1959,7 +2021,7 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 		if .NO_RESIZE not_in opt {
 			proj_body.h -= ctx.style.footer_height
 		}
-		proj_r := ui_expand_rect(proj_body, -ctx.style.padding)
+		proj_r := _ui_expand_rect(proj_body, -ctx.style.padding)
 
 		cnt.rect.w = cnt.content_size.x + (cnt.rect.w - proj_r.w)
 		cnt.rect.h = cnt.content_size.y + (cnt.rect.h - proj_r.h)
@@ -1981,9 +2043,9 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 
 		/* do title text */
 		if .NO_TITLE not_in opt {
-			tid := ui_get_id(ctx, "!title")
-			ui_update_control(ctx, tid, tr, opt)
-			ui_draw_control_text(ctx, title, tr, .TITLE_TEXT, opt)
+			tid := _ui_get_id(ctx, "!title")
+			_ui_update_control(ctx, tid, tr, opt)
+			_ui_draw_control_text(ctx, title, tr, .TITLE_TEXT, opt)
 			if tid == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
 				cnt.rect.x += ctx.mouse_delta.x
 				cnt.rect.y += ctx.mouse_delta.y
@@ -1994,11 +2056,11 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 
 		/* do `close` ui_button */
 		if .NO_CLOSE not_in opt {
-			cid := ui_get_id(ctx, "!close")
+			cid := _ui_get_id(ctx, "!close")
 			r := UI_Rect{tr.x + tr.w - tr.h, tr.y, tr.h, tr.h}
 			tr.w -= r.w
-			ui_draw_icon(ctx, .CLOSE, r, ctx.style.colors[.TITLE_TEXT])
-			ui_update_control(ctx, cid, r, opt)
+			_ui_draw_icon(ctx, .CLOSE, r, ctx.style.colors[.TITLE_TEXT])
+			_ui_update_control(ctx, cid, r, opt)
 			if .LEFT in ctx.mouse_released_bits && cid == ctx.hover_id {
 				cnt.open = false
 			}
@@ -2008,10 +2070,10 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 	/* do `resize` handle */
 	if .NO_RESIZE not_in opt {
 		sz := ctx.style.footer_height
-		rid := ui_get_id(ctx, "!resize")
+		rid := _ui_get_id(ctx, "!resize")
 		r := UI_Rect{rect.x + rect.w - sz, rect.y + rect.h - sz, sz, sz}
-		ui_draw_icon(ctx, .RESIZE, r, ctx.style.colors[.TEXT])
-		ui_update_control(ctx, rid, r, opt)
+		_ui_draw_icon(ctx, .RESIZE, r, ctx.style.colors[.TEXT])
+		_ui_update_control(ctx, rid, r, opt)
 		if rid == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
 			cnt.rect.w = max(96, cnt.rect.w + ctx.mouse_delta.x)
 			cnt.rect.h = max(64, cnt.rect.h + ctx.mouse_delta.y)
@@ -2019,117 +2081,124 @@ ui_begin_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := U
 		body.h -= sz
 	}
 
-	ui_push_container_body(ctx, cnt, body, opt)
+	_ui_push_container_body(ctx, cnt, body, opt)
 
 	/* close if this is a ui_popup ui_window and elsewhere was clicked */
-	if .POPUP in opt && ui_mouse_pressed(ctx) && ctx.hover_root != cnt {
+	if .POPUP in opt && _ui_mouse_pressed(ctx) && ctx.hover_root != cnt {
 		cnt.open = false
 	}
 
-	ui_push_clip_rect(ctx, cnt.body)
+	_ui_push_clip_rect(ctx, cnt.body)
 	return true
 }
 
-// ui_end_window - Finish building the current ui_window
-ui_end_window :: proc(ctx: ^UI_Context) {
-	ui_pop_clip_rect(ctx)
-	ui_end_root_container(ctx)
+// _ui_end_window - Finish building the current ui_window
+@(private)
+_ui_end_window :: proc(ctx: ^UI_Context) {
+	_ui_pop_clip_rect(ctx)
+	_ui_end_root_container(ctx)
 }
 
 
 /* This is scoped and is intended to be use in the condition of a if-statement */
-@(deferred_in_out = ui_scoped_end_window)
+@(deferred_in_out = _ui_scoped_end_window)
 // ui_window - Scoped helper for windows
 // Use in if-statement: if ui_window(ctx, "Title", {x,y,w,h}) { ... }
 ui_window :: proc(ctx: ^UI_Context, title: string, rect: UI_Rect, opt := UI_Options{}) -> bool {
-	return ui_begin_window(ctx, title, rect, opt)
+	return _ui_begin_window(ctx, title, rect, opt)
 }
 
-ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Options, ok: bool) {
+@(private)
+_ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Options, ok: bool) {
 	if ok {
-		ui_end_window(ctx)
+		_ui_end_window(ctx)
 	}
 }
 
 // ui_open_popup - Open a ui_popup at the current mouse position
 // name: Popup name (will be created if doesn't exist)
 ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
-	cnt := ui_get_container(ctx, name)
-	/* set as hover root so ui_popup isn't closed in ui_begin_window()  */
+	cnt := _ui_get_container(ctx, name)
+	/* set as hover root so ui_popup isn't closed in _ui_begin_window()  */
 	ctx.hover_root = cnt
 	ctx.next_hover_root = cnt
 	/* position at mouse cursor, open and bring-to-front */
 	cnt.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 1, 1}
 	cnt.open = true
-	ui_bring_to_front(ctx, cnt)
+	_ui_bring_to_front(ctx, cnt)
 }
 
-// ui_begin_popup - Start building a ui_popup ui_window
+// _ui_begin_popup - Start building a ui_popup ui_window
 // name: Popup identifier
 // Returns true if ui_popup is open
-ui_begin_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
+@(private)
+_ui_begin_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
 	opt := UI_Options{.POPUP, .AUTO_SIZE, .NO_RESIZE, .NO_SCROLL, .NO_TITLE, .CLOSED}
-	return ui_begin_window(ctx, name, UI_Rect{}, opt)
+	return _ui_begin_window(ctx, name, UI_Rect{}, opt)
 }
 
-// ui_end_popup - Finish building the current ui_popup
-ui_end_popup :: proc(ctx: ^UI_Context) {
-	ui_end_window(ctx)
+// _ui_end_popup - Finish building the current ui_popup
+@(private)
+_ui_end_popup :: proc(ctx: ^UI_Context) {
+	_ui_end_window(ctx)
 }
 
 
 /* This is scoped and is intended to be use in the condition of a if-statement */
-@(deferred_in_out = ui_scoped_end_popup)
+@(deferred_in_out = _ui_scoped_end_popup)
 // ui_popup - Scoped helper for popups
 // Use in if-statement: if ui_popup(ctx, "My Popup") { ... }
 ui_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
-	return ui_begin_popup(ctx, name)
+	return _ui_begin_popup(ctx, name)
 }
 
-// ui_scoped_end_popup - Deferred cleanup for scoped ui_popup
+// _ui_scoped_end_popup - Deferred cleanup for scoped ui_popup
 // Automatically called when the ui_popup if-block exits
-ui_scoped_end_popup :: proc(ctx: ^UI_Context, _: string, ok: bool) {
+@(private)
+_ui_scoped_end_popup :: proc(ctx: ^UI_Context, _: string, ok: bool) {
 	if ok {
-		ui_end_popup(ctx)
+		_ui_end_popup(ctx)
 	}
 }
 
-// ui_begin_panel - Start building a ui_panel (group of widgets)
+// _ui_begin_panel - Start building a ui_panel (group of widgets)
 // name: Panel name (used as unique ID)
 // opt: UI_Options like NO_FRAME
 // Panels group widgets together and can have their own layout
-ui_begin_panel :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) {
+@(private)
+_ui_begin_panel :: proc(ctx: ^UI_Context, name: string, opt := UI_Options{}) {
 	assert(name != "", "missing ui_panel name")
-	ui_push_id(ctx, name)
-	cnt := ui_internal_get_container(ctx, ctx.last_id, opt)
-	cnt.rect = ui_layout_next(ctx)
+	_ui_push_id(ctx, name)
+	cnt := _ui_internal_get_container(ctx, ctx.last_id, opt)
+	cnt.rect = _ui_layout_next(ctx)
 	if .NO_FRAME not_in opt {
 		ctx.draw_frame(ctx, cnt.rect, .PANEL_BG)
 	}
-	ui_push(&ctx.container_stack, cnt)
-	ui_push_container_body(ctx, cnt, cnt.rect, opt)
-	ui_push_clip_rect(ctx, cnt.body)
+	_ui_push(&ctx.container_stack, cnt)
+	_ui_push_container_body(ctx, cnt, cnt.rect, opt)
+	_ui_push_clip_rect(ctx, cnt.body)
 }
 
-// ui_end_panel - Finish building the current ui_panel
-ui_end_panel :: proc(ctx: ^UI_Context) {
-	ui_pop_clip_rect(ctx)
-	ui_pop_container(ctx)
+// _ui_end_panel - Finish building the current ui_panel
+@(private)
+_ui_end_panel :: proc(ctx: ^UI_Context) {
+	_ui_pop_clip_rect(ctx)
+	_ui_pop_container(ctx)
 }
 
 //==============================================================================
 // INTERNAL HELPERS - UI_Mouse state queries
 //==============================================================================
 
-// ui_mouse_released - Check if any mouse ui_button was released this frame
+// _ui_mouse_released - Check if any mouse ui_button was released this frame
 @(private)
-ui_mouse_released :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_released_bits != nil}
-// ui_mouse_pressed - Check if any mouse ui_button was pressed this frame
+_ui_mouse_released :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_released_bits != nil}
+// _ui_mouse_pressed - Check if any mouse ui_button was pressed this frame
 @(private)
-ui_mouse_pressed :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_pressed_bits != nil}
-// ui_mouse_down - Check if any mouse ui_button is currently held
+_ui_mouse_pressed :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_pressed_bits != nil}
+// _ui_mouse_down - Check if any mouse ui_button is currently held
 @(private)
-ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_down_bits != nil}
+_ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_down_bits != nil}
 
 //==============================================================================
 // USAGE FLOW - How to use MicroUI in your application
@@ -2148,11 +2217,11 @@ ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_
 // 2. EACH FRAME (game loop)
 //    -------------------
 //    a) Pass input to MicroUI BEFORE ui_begin():
-//        ui_input_mouse_move(ctx, mouse_x, mouse_y)
-//        ui_input_mouse_down(ctx, mouse_x, mouse_y, .LEFT)
-//        ui_input_key_down(ctx, .CTRL)
-//        ui_input_text(ctx, "typed characters")
-//        ui_input_scroll(ctx, 0, wheel_delta)
+//        _ui_input_mouse_move(ctx, mouse_x, mouse_y)
+//        _ui_input_mouse_down(ctx, mouse_x, mouse_y, .LEFT)
+//        _ui_input_key_down(ctx, .CTRL)
+//        _ui_input_text(ctx, "typed characters")
+//        _ui_input_scroll(ctx, 0, wheel_delta)
 //
 //    b) Call ui_begin(ctx) to start a new frame:
 //        ui_begin(ctx)
@@ -2183,19 +2252,19 @@ ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_
 // 3. RENDERING (after ui_end())
 //    -----------------------
 //    - Iterate through the command list to actually draw the UI
-//    - Use ui_next_command() to iterate:
+//    - Use _ui_next_command() to iterate:
 //
 //        cmd: ^UI_Command = nil
-//        for ui_next_command(ctx, \u0026cmd) {
+//        for _ui_next_command(ctx, \u0026cmd) {
 //            switch v in cmd.variant {
 //            case ^UI_Command_Text:
-//                ui_draw_text(v.pos, v.str, v.color)
+//                _ui_draw_text(v.pos, v.str, v.color)
 //            case ^UI_Command_Rect:
 //                draw_rectangle(v.rect, v.color)
 //            case ^UI_Command_Clip:
 //                set_clipping(v.rect)
 //            case ^UI_Command_Icon:
-//                ui_draw_icon(v.id, v.rect, v.color)
+//                _ui_draw_icon(v.id, v.rect, v.color)
 //            }
 //        }
 //
@@ -2233,12 +2302,12 @@ ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_
 //    // Game loop
 //    for {
 //        // Input
-//        ui_input_mouse_move(&ctx, win.mouse_x, win.mouse_y)
+//        _ui_input_mouse_move(&ctx, win.mouse_x, win.mouse_y)
 //        for btn in win.mouse_buttons {
-//            if win.just_pressed[btn] { ui_input_mouse_down(&ctx, ..., btn) }
-//            if win.just_released[btn] { ui_input_mouse_up(&ctx, ..., btn) }
+//            if win.just_pressed[btn] { _ui_input_mouse_down(&ctx, ..., btn) }
+//            if win.just_released[btn] { _ui_input_mouse_up(&ctx, ..., btn) }
 //        }
-//        ui_input_text(&ctx, win.input_text)
+//        _ui_input_text(&ctx, win.input_text)
 //
 //        // Build UI
 //        ui_begin(&ctx)
@@ -2250,12 +2319,12 @@ ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_
 //                ui_open_popup(&ctx, "My Popup")
 //            }
 //
-//            if ui_begin_popup(&ctx, "My Popup") {
+//            if _ui_begin_popup(&ctx, "My Popup") {
 //                ui_text(&ctx, "This is a ui_popup!")
 //                if ui_button(&ctx, "Close") == {.SUBMIT} {
 //                    close_popup(&ctx)
 //                }
-//                ui_end_popup(&ctx)
+//                _ui_end_popup(&ctx)
 //            }
 //
 //            ui_checkbox(&ctx, "Enable feature", \u0026feature_enabled)

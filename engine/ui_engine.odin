@@ -23,20 +23,20 @@ ui_begin :: proc(ui: ^UI) {
 
 	// Mouse position
 	pos := mouse_get_position()
-	ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
+	_ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
 
 	// Mouse buttons
-	if mouse_button_went_down(.Left)   { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-	if mouse_button_went_down(.Right)  { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-	if mouse_button_went_down(.Middle) { ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
-	if mouse_button_went_up(.Left)     { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-	if mouse_button_went_up(.Right)    { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-	if mouse_button_went_up(.Middle)   { ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+	if mouse_button_went_down(.Left)   { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+	if mouse_button_went_down(.Right)  { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+	if mouse_button_went_down(.Middle) { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+	if mouse_button_went_up(.Left)     { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+	if mouse_button_went_up(.Right)    { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+	if mouse_button_went_up(.Middle)   { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
 
 	// Scroll
 	scroll := mouse_get_wheel_delta()
 	if scroll != 0 {
-		ui_input_scroll(ctx, 0, i32(scroll))
+		_ui_input_scroll(ctx, 0, i32(scroll))
 	}
 
 	// Keyboard
@@ -51,7 +51,7 @@ ui_end :: proc(ui: ^UI) {
 
 ui_render :: proc(ui: ^UI) {
 	cmd: ^UI_Command = nil
-	for ui_next_command(&ui.ctx, &cmd) {
+	for _ui_next_command(&ui.ctx, &cmd) {
 		#partial switch v in cmd.variant {
 		case ^UI_Command_Clip:
 			screen_set_scissor_rect(_ui_rect_to_engine(v.rect))
@@ -62,7 +62,7 @@ ui_render :: proc(ui: ^UI) {
 			pos := Vec2{f32(v.pos.x), f32(v.pos.y)}
 			text_draw(v.str, pos, _ui_font_size, _ui_color_to_engine(v.color), font)
 		case ^UI_Command_Icon:
-			_ui_draw_icon(v.id, v.rect, _ui_color_to_engine(v.color))
+			_ui_render_icon(v.id, v.rect, _ui_color_to_engine(v.color))
 		}
 	}
 	screen_set_scissor_rect(nil)
@@ -93,7 +93,7 @@ _ui_rect_to_engine :: proc(r: UI_Rect) -> Rect {
 }
 
 @(private)
-_ui_draw_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
+_ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
 	w := f32(rect.w)
 	h := f32(rect.h)
 	x := f32(rect.x)
@@ -157,10 +157,10 @@ _ui_feed_key_input :: proc(ctx: ^UI_Context) {
 
 	for mapping in key_mappings {
 		if keyboard_key_went_down(mapping.engine_key) {
-			ui_input_key_down(ctx, mapping.ui_key)
+			_ui_input_key_down(ctx, mapping.ui_key)
 		}
 		if keyboard_key_went_up(mapping.engine_key) {
-			ui_input_key_up(ctx, mapping.ui_key)
+			_ui_input_key_up(ctx, mapping.ui_key)
 		}
 	}
 }
