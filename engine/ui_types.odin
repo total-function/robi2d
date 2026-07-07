@@ -1,0 +1,294 @@
+package engine
+
+import "core:strings"
+import textedit "core:text/edit"
+
+//==============================================================================
+// CONFIGURATION CONSTANTS
+//==============================================================================
+
+UI_COMMAND_LIST_SIZE :: #config(UI_COMMAND_LIST_SIZE, 256 * 1024)
+UI_ROOT_LIST_SIZE :: #config(UI_ROOT_LIST_SIZE, 32)
+UI_CONTAINER_STACK_SIZE :: #config(UI_CONTAINER_STACK_SIZE, 32)
+UI_CLIP_STACK_SIZE :: #config(UI_CLIP_STACK_SIZE, 32)
+UI_ID_STACK_SIZE :: #config(UI_ID_STACK_SIZE, 32)
+UI_LAYOUT_STACK_SIZE :: #config(UI_LAYOUT_STACK_SIZE, 16)
+UI_CONTAINER_POOL_SIZE :: #config(UI_CONTAINER_POOL_SIZE, 48)
+UI_TREENODE_POOL_SIZE :: #config(UI_TREENODE_POOL_SIZE, 48)
+UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
+UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
+UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
+UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
+
+//==============================================================================
+// ENUMS
+//==============================================================================
+
+UI_Clip :: enum u32 {
+	NONE,
+	PART,
+	ALL,
+}
+
+UI_Color_Type :: enum u32 {
+	TEXT,
+	SELECTION_BG,
+	BORDER,
+	WINDOW_BG,
+	TITLE_BG,
+	TITLE_TEXT,
+	PANEL_BG,
+	BUTTON,
+	BUTTON_HOVER = BUTTON + 1,
+	BUTTON_FOCUS = BUTTON + 2,
+	BASE,
+	BASE_HOVER = BASE + 1,
+	BASE_FOCUS = BASE + 2,
+	SCROLL_BASE,
+	SCROLL_THUMB,
+}
+
+UI_Icon :: enum u32 {
+	NONE,
+	CLOSE,
+	CHECK,
+	COLLAPSED,
+	EXPANDED,
+	RESIZE,
+}
+
+UI_Result :: enum u32 {
+	ACTIVE,
+	SUBMIT,
+	CHANGE,
+}
+UI_Result_Set :: bit_set[UI_Result;u32]
+
+UI_Opt :: enum u32 {
+	ALIGN_CENTER,
+	ALIGN_RIGHT,
+	NO_INTERACT,
+	NO_FRAME,
+	NO_RESIZE,
+	NO_SCROLL,
+	NO_CLOSE,
+	NO_TITLE,
+	HOLD_FOCUS,
+	AUTO_SIZE,
+	POPUP,
+	CLOSED,
+	EXPANDED,
+}
+UI_Options :: distinct bit_set[UI_Opt;u32]
+
+UI_Mouse :: enum u32 {
+	LEFT,
+	RIGHT,
+	MIDDLE,
+}
+UI_Mouse_Set :: distinct bit_set[UI_Mouse;u32]
+
+UI_Key :: enum u32 {
+	SHIFT,
+	CTRL,
+	ALT,
+	BACKSPACE,
+	DELETE,
+	RETURN,
+	LEFT,
+	RIGHT,
+	HOME,
+	END,
+	A,
+	X,
+	C,
+	V,
+}
+UI_Key_Set :: distinct bit_set[UI_Key;u32]
+
+//==============================================================================
+// BASIC TYPES
+//==============================================================================
+
+UI_Id :: distinct u32
+UI_Real :: f32
+UI_Font :: distinct rawptr
+UI_Vec2 :: distinct [2]i32
+
+UI_Rect :: struct {
+	x, y, w, h: i32,
+}
+
+UI_Color :: struct {
+	r, g, b, a: u8,
+}
+
+UI_Frame_Index :: distinct i32
+
+UI_Pool_Item :: struct {
+	id:          UI_Id,
+	last_update: UI_Frame_Index,
+}
+
+//==============================================================================
+// COMMAND STRUCTURES
+//==============================================================================
+
+UI_Command_Variant :: union {
+	^UI_Command_Jump,
+	^UI_Command_Clip,
+	^UI_Command_Rect,
+	^UI_Command_Text,
+	^UI_Command_Icon,
+}
+
+UI_Command :: struct {
+	variant: UI_Command_Variant,
+	size:    i32,
+}
+
+UI_Command_Jump :: struct {
+	using command: UI_Command,
+	dst:           rawptr,
+}
+
+UI_Command_Clip :: struct {
+	using command: UI_Command,
+	rect:          UI_Rect,
+}
+
+UI_Command_Rect :: struct {
+	using command: UI_Command,
+	rect:          UI_Rect,
+	color:         UI_Color,
+}
+
+UI_Command_Text :: struct {
+	using command: UI_Command,
+	font:          UI_Font,
+	pos:           UI_Vec2,
+	color:         UI_Color,
+	str:           string,
+}
+
+UI_Command_Icon :: struct {
+	using command: UI_Command,
+	rect:          UI_Rect,
+	id:            UI_Icon,
+	color:         UI_Color,
+}
+
+//==============================================================================
+// LAYOUT
+//==============================================================================
+
+UI_Layout_Type :: enum {
+	NONE     = 0,
+	RELATIVE = 1,
+	ABSOLUTE = 2,
+}
+
+UI_Layout :: struct {
+	body, next:                  UI_Rect,
+	position, size, max:         UI_Vec2,
+	widths:                      [UI_MAX_WIDTHS]i32,
+	items, item_index, next_row: i32,
+	next_type:                   UI_Layout_Type,
+	indent:                      i32,
+}
+
+//==============================================================================
+// CONTAINER
+//==============================================================================
+
+UI_Container :: struct {
+	head, tail:   ^UI_Command,
+	rect, body:   UI_Rect,
+	content_size: UI_Vec2,
+	scroll:       UI_Vec2,
+	zindex:       i32,
+	open:         b32,
+}
+
+//==============================================================================
+// STYLE
+//==============================================================================
+
+UI_Style :: struct {
+	font:           UI_Font,
+	size:           UI_Vec2,
+	padding:        i32,
+	spacing:        i32,
+	indent:         i32,
+	title_height:   i32,
+	footer_height:  i32,
+	scrollbar_size: i32,
+	thumb_size:     i32,
+	colors:         [UI_Color_Type]UI_Color,
+}
+
+//==============================================================================
+// CONTEXT
+//==============================================================================
+
+UI_Context :: struct {
+	text_width:                      proc(font: UI_Font, str: string) -> i32,
+	text_height:                     proc(font: UI_Font) -> i32,
+	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, colorid: UI_Color_Type),
+
+	_style:                          UI_Style,
+	style:                           ^UI_Style,
+	hover_id, focus_id, last_id:     UI_Id,
+	last_rect:                       UI_Rect,
+	last_zindex:                     i32,
+	updated_focus:                   b32,
+	frame:                           UI_Frame_Index,
+	hover_root, next_hover_root:     ^UI_Container,
+	scroll_target:                   ^UI_Container,
+	number_edit_buf:                 [UI_MAX_FMT]u8,
+	number_edit_len:                 int,
+	number_edit_id:                  UI_Id,
+
+	command_list:                    UI_Stack(u8, UI_COMMAND_LIST_SIZE),
+	root_list:                       UI_Stack(^UI_Container, UI_ROOT_LIST_SIZE),
+	container_stack:                 UI_Stack(^UI_Container, UI_CONTAINER_STACK_SIZE),
+	clip_stack:                      UI_Stack(UI_Rect, UI_CLIP_STACK_SIZE),
+	id_stack:                        UI_Stack(UI_Id, UI_ID_STACK_SIZE),
+	layout_stack:                    UI_Stack(UI_Layout, UI_LAYOUT_STACK_SIZE),
+
+	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
+	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
+	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,
+
+	mouse_pos, last_mouse_pos:       UI_Vec2,
+	mouse_delta, scroll_delta:       UI_Vec2,
+	mouse_down_bits:                 UI_Mouse_Set,
+	mouse_pressed_bits:              UI_Mouse_Set,
+	mouse_released_bits:             UI_Mouse_Set,
+	key_down_bits, key_pressed_bits: UI_Key_Set,
+
+	_text_store:                     [UI_MAX_TEXT_STORE]u8,
+	text_input:                      strings.Builder,
+	textbox_state:                   textedit.State,
+	textbox_offset:                  i32,
+}
+
+//==============================================================================
+// STACK TEMPLATE
+//==============================================================================
+
+UI_Stack :: struct($T: typeid, $N: int) {
+	idx:   i32,
+	items: [N]T,
+}
+
+_ui_push :: #force_inline proc(stk: ^$T/UI_Stack($V, $N), val: V) {
+	assert(stk.idx < len(stk.items))
+	stk.items[stk.idx] = val
+	stk.idx += 1
+}
+
+_ui_pop :: #force_inline proc(stk: ^$T/UI_Stack($V, $N)) {
+	assert(stk.idx > 0)
+	stk.idx -= 1
+}
