@@ -46,29 +46,29 @@ import textedit "core:text/edit"
 // These can be overridden at compile time with #config
 
 // Maximum size of the command buffer (stores all drawing commands for a frame)
-COMMAND_LIST_SIZE :: #config(MICROUI_COMMAND_LIST_SIZE, 256 * 1024)
+UI_COMMAND_LIST_SIZE :: #config(UI_COMMAND_LIST_SIZE, 256 * 1024)
 // Maximum ui_number of root-level containers (windows/panels) that can be open
-ROOT_LIST_SIZE :: #config(MICROUI_ROOT_LIST_SIZE, 32)
+UI_ROOT_LIST_SIZE :: #config(UI_ROOT_LIST_SIZE, 32)
 // Maximum nesting depth for containers
-CONTAINER_STACK_SIZE :: #config(MICROUI_CONTAINER_STACK_SIZE, 32)
+UI_CONTAINER_STACK_SIZE :: #config(UI_CONTAINER_STACK_SIZE, 32)
 // Maximum nesting depth for clipping rectangles
-CLIP_STACK_SIZE :: #config(MICROUI_CLIP_STACK_SIZE, 32)
+UI_CLIP_STACK_SIZE :: #config(UI_CLIP_STACK_SIZE, 32)
 // Maximum nesting depth for ID stack (for widget identification)
-ID_STACK_SIZE :: #config(MICROUI_ID_STACK_SIZE, 32)
+UI_ID_STACK_SIZE :: #config(UI_ID_STACK_SIZE, 32)
 // Maximum nesting depth for layouts
-LAYOUT_STACK_SIZE :: #config(MICROUI_LAYOUT_STACK_SIZE, 16)
+UI_LAYOUT_STACK_SIZE :: #config(UI_LAYOUT_STACK_SIZE, 16)
 // Maximum ui_number of windows/panels that can exist simultaneously
-CONTAINER_POOL_SIZE :: #config(MICROUI_CONTAINER_POOL_SIZE, 48)
+UI_CONTAINER_POOL_SIZE :: #config(UI_CONTAINER_POOL_SIZE, 48)
 // Maximum ui_number of tree nodes that can exist simultaneously
-TREENODE_POOL_SIZE :: #config(MICROUI_TREENODE_POOL_SIZE, 48)
+UI_TREENODE_POOL_SIZE :: #config(UI_TREENODE_POOL_SIZE, 48)
 // Maximum ui_number of column widths that can be specified in a row layout
-MAX_WIDTHS :: #config(MICROUI_MAX_WIDTHS, 16)
+UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
 // Format string for displaying ui_slider values
-SLIDER_FMT :: #config(MICROUI_SLIDER_FMT, "%.2f")
+UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
 // Maximum length of formatted ui_number string
-MAX_FMT :: #config(MICROUI_MAX_FMT, 127)
+UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
 // Maximum size of text input buffer
-MAX_TEXT_STORE :: #config(MICROUI_MAX_TEXT_STORE, 1024)
+UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
 
 //==============================================================================
 // ENUMS - Used throughout the UI library
@@ -289,7 +289,7 @@ UI_Layout_Type :: enum {
 UI_Layout :: struct {
 	body, next:                  UI_Rect, // Current body area and next position hint
 	position, size, max:         UI_Vec2, // Current position, element size, max extent
-	widths:                      [MAX_WIDTHS]i32, // Column widths for row layout
+	widths:                      [UI_MAX_WIDTHS]i32, // Column widths for row layout
 	items, item_index, next_row: i32, // Items in row, current index, next row Y
 	next_type:                   UI_Layout_Type, // How next position is determined
 	indent:                      i32, // Indentation for nested content
@@ -353,22 +353,22 @@ UI_Context :: struct {
 	frame:                           UI_Frame_Index,
 	hover_root, next_hover_root:     ^UI_Container,
 	scroll_target:                   ^UI_Container,
-	number_edit_buf:                 [MAX_FMT]u8,
+	number_edit_buf:                 [UI_MAX_FMT]u8,
 	number_edit_len:                 int,
 	number_edit_id:                  UI_Id,
 
 	// STACKS - For nested UI elements
-	command_list:                    UI_Stack(u8, COMMAND_LIST_SIZE),
-	root_list:                       UI_Stack(^UI_Container, ROOT_LIST_SIZE),
-	container_stack:                 UI_Stack(^UI_Container, CONTAINER_STACK_SIZE),
-	clip_stack:                      UI_Stack(UI_Rect, CLIP_STACK_SIZE),
-	id_stack:                        UI_Stack(UI_Id, ID_STACK_SIZE),
-	layout_stack:                    UI_Stack(UI_Layout, LAYOUT_STACK_SIZE),
+	command_list:                    UI_Stack(u8, UI_COMMAND_LIST_SIZE),
+	root_list:                       UI_Stack(^UI_Container, UI_ROOT_LIST_SIZE),
+	container_stack:                 UI_Stack(^UI_Container, UI_CONTAINER_STACK_SIZE),
+	clip_stack:                      UI_Stack(UI_Rect, UI_CLIP_STACK_SIZE),
+	id_stack:                        UI_Stack(UI_Id, UI_ID_STACK_SIZE),
+	layout_stack:                    UI_Stack(UI_Layout, UI_LAYOUT_STACK_SIZE),
 
 	// RETAINED STATE - Persistent objects
-	container_pool:                  [CONTAINER_POOL_SIZE]UI_Pool_Item,
-	containers:                      [CONTAINER_POOL_SIZE]UI_Container,
-	treenode_pool:                   [TREENODE_POOL_SIZE]UI_Pool_Item,
+	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
+	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
+	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,
 
 	// INPUT STATE - Current frame input
 	mouse_pos, last_mouse_pos:       UI_Vec2,
@@ -379,7 +379,7 @@ UI_Context :: struct {
 	key_down_bits, key_pressed_bits: UI_Key_Set,
 
 	// TEXT INPUT - For ui_textbox editing
-	_text_store:                     [MAX_TEXT_STORE]u8,
+	_text_store:                     [UI_MAX_TEXT_STORE]u8,
 	text_input:                      strings.Builder,
 	textbox_state:                   textedit.State,
 	textbox_offset:                  i32,
@@ -927,7 +927,7 @@ ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
 	size := i32(size_of(Type) + extra_size)
 	cmd := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
-	assert(ctx.command_list.idx + size < COMMAND_LIST_SIZE)
+	assert(ctx.command_list.idx + size < UI_COMMAND_LIST_SIZE)
 	ctx.command_list.idx += size
 	cmd.variant = cmd
 	cmd.size = size
@@ -1628,7 +1628,7 @@ ui_slider :: proc(
 	value: ^UI_Real,
 	low, high: UI_Real,
 	step: UI_Real = 0.0,
-	fmt_string: string = SLIDER_FMT,
+	fmt_string: string = UI_SLIDER_FMT,
 	opt: UI_Options = {.ALIGN_CENTER},
 ) -> (
 	res: UI_Result_Set,
@@ -1683,7 +1683,7 @@ ui_number :: proc(
 	ctx: ^UI_Context,
 	value: ^UI_Real,
 	step: UI_Real,
-	fmt_string: string = SLIDER_FMT,
+	fmt_string: string = UI_SLIDER_FMT,
 	opt: UI_Options = {.ALIGN_CENTER},
 ) -> (
 	res: UI_Result_Set,
