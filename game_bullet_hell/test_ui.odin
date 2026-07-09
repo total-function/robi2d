@@ -2,6 +2,13 @@ package game_bullet_hell
 
 import "../engine"
 import "core:fmt"
+import "core:math"
+import "core:strings"
+
+@(private)
+textbox_buf: [256]u8
+@(private)
+textbox_len: int
 
 @(private)
 draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
@@ -10,7 +17,7 @@ draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 	engine.ui_label(ctx, text)
 }
 
-test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_Pool) {
+test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	if engine.ui_window(&game_state.ui.ctx, "Stats", {10, 10, 380, 240}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
@@ -20,8 +27,8 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_P
 			ctx,
 			fmt.tprintf(
 				"bullet_pool: %v/%v, fps: %.0f",
-				bullet_pool_cap(bullet_pool),
-				bullet_pool_len(bullet_pool),
+				bullet_pool_cap(bullet_pool^),
+				bullet_pool_len(bullet_pool^),
 				1 / game_state.delta_time,
 			),
 		)
@@ -33,6 +40,24 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_P
 		draw_label_size_to_text(ctx, fmt.tprintf("camera target: %.3f", game_state.camera.target))
 		draw_label_size_to_text(ctx, fmt.tprintf("camera offset: %.3f", game_state.camera.offset))
 		draw_label_size_to_text(ctx, fmt.tprintf("mouse world pos: %.3f", game_state.mouse_world_position))
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_textbox(ctx, textbox_buf[:], &textbox_len)
+
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Shoot Bullet") {
+			direction := math.atan2_f32(
+				game_state.mouse_world_position.y - game_state.camera.target.y,
+				game_state.mouse_world_position.x - game_state.camera.target.x,
+			)
+			bullet_pool_spawn_to_direction(
+				bullet_pool,
+				game_state.camera.target,
+				200,
+				direction,
+				engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+			)
+		}
 	}
 }
 
@@ -47,7 +72,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 	}
 }
 
-test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: Bullet_Pool) {
+test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	test_ui_draw_stats(game_state, bullet_pool)
 	test_ui_draw_hints(game_state)
 }

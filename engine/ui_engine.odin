@@ -18,31 +18,44 @@ ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 1
 	ui.ctx.style.font = UI_Font(rawptr(uintptr(font)))
 }
 
-ui_begin :: proc(ui: ^UI) {
+ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
 	// Mouse position
 	pos := mouse_get_position()
 	_ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
 
-	// Mouse buttons
-	if mouse_button_went_down(.Left)   { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-	if mouse_button_went_down(.Right)  { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-	if mouse_button_went_down(.Middle) { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
-	if mouse_button_went_up(.Left)     { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-	if mouse_button_went_up(.Right)    { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-	if mouse_button_went_up(.Middle)   { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+	if input_manager_is_layer_active(input_manager^, .UI) {
+		// Mouse buttons
+		if mouse_button_went_down(.Left)   { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+		if mouse_button_went_down(.Right)  { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+		if mouse_button_went_down(.Middle) { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
+		if mouse_button_went_up(.Left)     { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
+		if mouse_button_went_up(.Right)    { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
+		if mouse_button_went_up(.Middle)   { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
 
-	// Scroll
-	scroll := mouse_get_wheel_delta()
-	if scroll != 0 {
-		_ui_input_scroll(ctx, 0, i32(scroll))
+		// Scroll
+		scroll := mouse_get_wheel_delta()
+		if scroll != 0 {
+			_ui_input_scroll(ctx, 0, i32(scroll))
+		}
+
+		// Keyboard
+		_ui_feed_key_input(ctx)
 	}
 
-	// Keyboard
-	_ui_feed_key_input(ctx)
-
 	_ui_begin(ctx)
+
+	if input_manager_is_layer_active(input_manager^, .UI) {
+		if mouse_button_went_down(.Left) && ctx.hover_root != nil {
+			input_manager_consume_peripheral_event(input_manager, .Mouse)
+		}
+		if _ui_has_focus(ctx) {
+			input_manager_block_other_layers(input_manager, .UI)
+		} else {
+			input_manager_clear_layer_blocks(input_manager)
+		}
+	}
 }
 
 ui_end :: proc(ui: ^UI) {
@@ -163,4 +176,60 @@ _ui_feed_key_input :: proc(ctx: ^UI_Context) {
 			_ui_input_key_up(ctx, mapping.ui_key)
 		}
 	}
+
+	events := event_get_events()
+	for event in events {
+		#partial switch e in event {
+		case Event_Key_Went_Down:
+			if char := _keyboard_key_to_char(e.key); char != "" {
+				_ui_input_text(ctx, char)
+			}
+		}
+	}
+}
+
+@(private)
+_keyboard_key_to_char :: proc(key: Keyboard_Key) -> string {
+	modifiers := keyboard_get_held_modifiers()
+	shift := .Shift in modifiers
+
+	#partial switch key {
+	case .Space:
+		return " "
+	case .A ..= .Z:
+		if shift {
+			return string([]u8{u8(u32(key))})
+		}
+		return string([]u8{u8(u32(key) + 32)})
+	case .N0 ..= .N9:
+		if shift {
+			shifted := ")!@#$%^&*("
+			idx := int(u32(key) - u32(Keyboard_Key.N0))
+			return string([]u8{shifted[idx]})
+		}
+		return string([]u8{u8(u32(key))})
+	case .Apostrophe:
+		return shift ? "\"" : "'"
+	case .Comma:
+		return shift ? "<" : ","
+	case .Minus:
+		return shift ? "_" : "-"
+	case .Period:
+		return shift ? ">" : "."
+	case .Slash:
+		return shift ? "?" : "/"
+	case .Semicolon:
+		return shift ? ":" : ";"
+	case .Equal:
+		return shift ? "+" : "="
+	case .Left_Bracket:
+		return shift ? "{" : "["
+	case .Backslash:
+		return shift ? "|" : "\\"
+	case .Right_Bracket:
+		return shift ? "}" : "]"
+	case .Backtick:
+		return shift ? "~" : "`"
+	}
+	return ""
 }
