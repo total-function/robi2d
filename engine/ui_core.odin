@@ -172,6 +172,11 @@ _ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 	ctx.updated_focus = true
 }
 
+@(private)
+_ui_has_focus :: proc(ctx: ^UI_Context) -> bool {
+	return ctx.focus_id != 0
+}
+
 //==============================================================================
 // ID MANAGEMENT
 //==============================================================================

@@ -30,6 +30,21 @@ test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
 
 test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	scene_data := &scene_data.(Test_Scene_Data)
+	if engine.input_manager_is_layer_active(game_state.input_manager, .Gameplay) &&
+	   engine.mouse_button_went_down(.Left) &&
+	   engine.input_manager_has_peripheral_event_to_process(game_state.input_manager, .Mouse) {
+		direction := math.atan2_f32(
+			game_state.mouse_world_position.y - game_state.camera.target.y,
+			game_state.mouse_world_position.x - game_state.camera.target.x,
+		)
+		bullet_pool_spawn_to_direction(
+			&scene_data.bullet_pool,
+			game_state.camera.target,
+			100,
+			direction,
+			engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		)
+	}
 	bullet_pool_update(&scene_data.bullet_pool, game_state^)
 }
 
@@ -56,7 +71,7 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_S
 	scene_map_draw(scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
-	test_ui_draw(game_state, scene_data.bullet_pool)
+	test_ui_draw(game_state, &scene_data.bullet_pool)
 
 }
 

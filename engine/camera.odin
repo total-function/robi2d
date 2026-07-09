@@ -70,10 +70,12 @@ camera_handle_rotation :: proc(camera: ^Camera, game_state: Game_State) {
 }
 
 camera_update :: proc(camera: ^Camera, game_state: Game_State) {
-	camera_handle_movement(camera, game_state)
-	camera_handle_reset(camera)
-	camera_handle_zoom(camera, game_state)
-	camera_handle_rotation(camera, game_state)
+	if input_manager_is_layer_active(game_state.input_manager, .Gameplay) {
+		camera_handle_movement(camera, game_state)
+		camera_handle_reset(camera)
+		camera_handle_zoom(camera, game_state)
+		camera_handle_rotation(camera, game_state)
+	}
 }
 
 camera_begin :: proc(camera: Camera) {
