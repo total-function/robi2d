@@ -3,7 +3,6 @@ package game_bullet_hell
 import "../engine"
 import "core:fmt"
 import "core:math"
-import "core:strings"
 
 @(private)
 textbox_buf: [256]u8
