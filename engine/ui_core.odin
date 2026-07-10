@@ -177,6 +177,11 @@ _ui_has_focus :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.focus_id != 0
 }
 
+@(private)
+_ui_is_hovered :: proc(ctx: ^UI_Context) -> bool {
+	return ctx.hover_root != nil
+}
+
 //==============================================================================
 // ID MANAGEMENT
 //==============================================================================
