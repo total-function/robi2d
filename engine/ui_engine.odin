@@ -26,32 +26,40 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	_ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
-		// Mouse buttons
-		if mouse_button_went_down(.Left)   { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-		if mouse_button_went_down(.Right)  { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-		if mouse_button_went_down(.Middle) { _ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
-		if mouse_button_went_up(.Left)     { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .LEFT) }
-		if mouse_button_went_up(.Right)    { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .RIGHT) }
-		if mouse_button_went_up(.Middle)   { _ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), .MIDDLE) }
-
-		// Scroll
-		scroll := mouse_get_wheel_delta()
-		if scroll != 0 {
-			_ui_input_scroll(ctx, 0, i32(scroll))
+		for event in event_get_events() {
+			#partial switch e in event {
+			case Event_Mouse_Button_Went_Down:
+				_ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), mouse_button_to_ui(e.button))
+			case Event_Mouse_Button_Went_Up:
+				_ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), mouse_button_to_ui(e.button))
+			case Event_Mouse_Wheel:
+				_ui_input_scroll(ctx, 0, i32(e.delta))
+			case Event_Mouse_Move:
+				_ui_input_mouse_move(ctx, i32(e.position.x), i32(e.position.y))
+			case Event_Key_Went_Down:
+				if key, ok := keyboard_to_ui_key(e.key).?; ok {
+					_ui_input_key_down(ctx, key)
+				}
+				if char := _keyboard_key_to_char(e.key); char != "" {
+					_ui_input_text(ctx, char)
+				}
+			case Event_Key_Went_Up:
+				if key, ok := keyboard_to_ui_key(e.key).?; ok {
+					_ui_input_key_up(ctx, key)
+				}
+			}
 		}
-
-		// Keyboard
-		_ui_feed_key_input(ctx)
 	}
 
 	_ui_begin(ctx)
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
-		if mouse_button_went_down(.Left) && ctx.hover_root != nil {
+		if _ui_is_hovered(ctx) {
 			input_manager_consume_peripheral_event(input_manager, .Mouse)
 		}
 		if _ui_has_focus(ctx) {
 			input_manager_block_other_layers(input_manager, .UI)
+			input_manager_consume_peripheral_event(input_manager, .Keyboard)
 		} else {
 			input_manager_clear_layer_blocks(input_manager)
 		}
@@ -144,48 +152,34 @@ _ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
 }
 
 @(private)
-_ui_feed_key_input :: proc(ctx: ^UI_Context) {
-	key_mappings := [?]struct {
-		engine_key: Keyboard_Key,
-		ui_key:     UI_Key,
-	} {
-		{.Backspace,       .BACKSPACE},
-		{.Delete,          .DELETE},
-		{.Enter,           .RETURN},
-		{.Left,            .LEFT},
-		{.Right,           .RIGHT},
-		{.Home,            .HOME},
-		{.End,             .END},
-		{.A,               .A},
-		{.X,               .X},
-		{.C,               .C},
-		{.V,               .V},
-		{.Left_Shift,      .SHIFT},
-		{.Right_Shift,     .SHIFT},
-		{.Left_Control,    .CTRL},
-		{.Right_Control,   .CTRL},
-		{.Left_Alt,        .ALT},
-		{.Right_Alt,       .ALT},
+keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
+	#partial switch key {
+	case .Backspace:     return .BACKSPACE
+	case .Delete:        return .DELETE
+	case .Enter:         return .RETURN
+	case .Left:          return .LEFT
+	case .Right:         return .RIGHT
+	case .Home:          return .HOME
+	case .End:           return .END
+	case .A:             return .A
+	case .X:             return .X
+	case .C:             return .C
+	case .V:             return .V
+	case .Left_Shift, .Right_Shift: return .SHIFT
+	case .Left_Control, .Right_Control: return .CTRL
+	case .Left_Alt, .Right_Alt: return .ALT
 	}
+	return nil
+}
 
-	for mapping in key_mappings {
-		if keyboard_key_went_down(mapping.engine_key) {
-			_ui_input_key_down(ctx, mapping.ui_key)
-		}
-		if keyboard_key_went_up(mapping.engine_key) {
-			_ui_input_key_up(ctx, mapping.ui_key)
-		}
+@(private)
+mouse_button_to_ui :: proc(button: Mouse_Button) -> UI_Mouse {
+	#partial switch button {
+	case .Left:   return .LEFT
+	case .Right:  return .RIGHT
+	case .Middle: return .MIDDLE
 	}
-
-	events := event_get_events()
-	for event in events {
-		#partial switch e in event {
-		case Event_Key_Went_Down:
-			if char := _keyboard_key_to_char(e.key); char != "" {
-				_ui_input_text(ctx, char)
-			}
-		}
-	}
+	return .LEFT
 }
 
 @(private)
