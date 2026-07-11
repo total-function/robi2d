@@ -78,6 +78,7 @@ _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, color_type: UI_C
 // CORE LIFECYCLE
 //==============================================================================
 
+//TODO: Add copyboard support
 @(private)
 _ui_init :: proc(
 	ctx: ^UI_Context,
