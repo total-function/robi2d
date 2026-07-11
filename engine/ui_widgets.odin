@@ -150,21 +150,21 @@ ui_label :: proc(ctx: ^UI_Context, text: string) {
 
 ui_button :: proc(
 	ctx: ^UI_Context,
-	ui_label: string,
+	label: string,
 	icon: UI_Icon = .NONE,
 	options: UI_Options = {.ALIGN_CENTER},
 ) -> (
 	result: UI_Result_Set,
 ) {
-	id := len(ui_label) > 0 ? _ui_get_id(ctx, ui_label) : _ui_get_id(ctx, uintptr(icon))
+	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
 	rect := _ui_layout_next(ctx)
 	_ui_update_control(ctx, id, rect, options)
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		result += {.SUBMIT}
 	}
 	_ui_draw_control_frame(ctx, id, rect, .BUTTON, options)
-	if len(ui_label) > 0 {
-		_ui_draw_control_text(ctx, ui_label, rect, .TEXT, options)
+	if len(label) > 0 {
+		_ui_draw_control_text(ctx, label, rect, .TEXT, options)
 	}
 	if icon != .NONE {
 		_ui_draw_icon(ctx, icon, rect, ctx.style.colors[.TEXT])
@@ -172,7 +172,7 @@ ui_button :: proc(
 	return
 }
 
-ui_checkbox :: proc(ctx: ^UI_Context, ui_label: string, state: ^bool) -> (result: UI_Result_Set) {
+ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: UI_Result_Set) {
 	id := _ui_get_id(ctx, uintptr(state))
 	rect := _ui_layout_next(ctx)
 	box_rect := UI_Rect{rect.x, rect.y, rect.h, rect.h}
@@ -186,7 +186,7 @@ ui_checkbox :: proc(ctx: ^UI_Context, ui_label: string, state: ^bool) -> (result
 		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.colors[.TEXT])
 	}
 	rect = UI_Rect{rect.x + box_rect.w, rect.y, rect.w - box_rect.w, rect.h}
-	_ui_draw_control_text(ctx, ui_label, rect, .TEXT)
+	_ui_draw_control_text(ctx, label, rect, .TEXT)
 	return
 }
 
@@ -494,11 +494,11 @@ ui_number :: proc(
 @(private)
 _ui_header_internal :: proc(
 	ctx: ^UI_Context,
-	ui_label: string,
+	label: string,
 	is_treenode: bool,
 	options := UI_Options{},
 ) -> UI_Result_Set {
-	id := _ui_get_id(ctx, ui_label)
+	id := _ui_get_id(ctx, label)
 	index, active := _ui_pool_get(ctx, ctx.treenode_pool[:], id)
 	expanded := .EXPANDED in options ? !active : active
 	ui_layout_row(ctx, {-1})
@@ -531,21 +531,21 @@ _ui_header_internal :: proc(
 	)
 	rect.x += rect.h - ctx.style.padding
 	rect.w -= rect.h - ctx.style.padding
-	_ui_draw_control_text(ctx, ui_label, rect, .TEXT)
+	_ui_draw_control_text(ctx, label, rect, .TEXT)
 	return expanded ? {.ACTIVE} : {}
 }
 
-ui_header :: proc(ctx: ^UI_Context, ui_label: string, options := UI_Options{}) -> UI_Result_Set {
-	return _ui_header_internal(ctx, ui_label, false, options)
+ui_header :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_header_internal(ctx, label, false, options)
 }
 
 @(private)
 _ui_begin_treenode :: proc(
 	ctx: ^UI_Context,
-	ui_label: string,
+	label: string,
 	options := UI_Options{},
 ) -> UI_Result_Set {
-	result := _ui_header_internal(ctx, ui_label, true, options)
+	result := _ui_header_internal(ctx, label, true, options)
 	if .ACTIVE in result {
 		_ui_get_layout(ctx).indent += ctx.style.indent
 		_ui_push(&ctx.id_stack, ctx.last_id)
@@ -572,6 +572,6 @@ _ui_scoped_end_treenode :: proc(
 }
 
 @(deferred_in_out = _ui_scoped_end_treenode)
-ui_treenode :: proc(ctx: ^UI_Context, ui_label: string, options := UI_Options{}) -> UI_Result_Set {
-	return _ui_begin_treenode(ctx, ui_label, options)
+ui_treenode :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_begin_treenode(ctx, label, options)
 }
