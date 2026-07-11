@@ -22,29 +22,43 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
 	// Mouse position
-	pos := mouse_get_position()
-	_ui_input_mouse_move(ctx, i32(pos.x), i32(pos.y))
+	mouse_position := mouse_get_position()
+	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
 		for event in event_get_events() {
-			#partial switch e in event {
+			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
-				_ui_input_mouse_down(ctx, i32(pos.x), i32(pos.y), mouse_button_to_ui(e.button))
+				_ui_input_mouse_down(
+					ctx,
+					i32(mouse_position.x),
+					i32(mouse_position.y),
+					mouse_button_to_ui(event_variant.button),
+				)
 			case Event_Mouse_Button_Went_Up:
-				_ui_input_mouse_up(ctx, i32(pos.x), i32(pos.y), mouse_button_to_ui(e.button))
+				_ui_input_mouse_up(
+					ctx,
+					i32(mouse_position.x),
+					i32(mouse_position.y),
+					mouse_button_to_ui(event_variant.button),
+				)
 			case Event_Mouse_Wheel:
-				_ui_input_scroll(ctx, 0, i32(e.delta))
+				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
-				_ui_input_mouse_move(ctx, i32(e.position.x), i32(e.position.y))
+				_ui_input_mouse_move(
+					ctx,
+					i32(event_variant.position.x),
+					i32(event_variant.position.y),
+				)
 			case Event_Key_Went_Down:
-				if key, ok := keyboard_to_ui_key(e.key).?; ok {
+				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if char := _keyboard_key_to_char(e.key); char != "" {
+				if char := _keyboard_key_to_char(event_variant.key); char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
-				if key, ok := keyboard_to_ui_key(e.key).?; ok {
+				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_up(ctx, key)
 				}
 			}
@@ -71,19 +85,32 @@ ui_end :: proc(ui: ^UI) {
 }
 
 ui_render :: proc(ui: ^UI) {
-	cmd: ^UI_Command = nil
-	for _ui_next_command(&ui.ctx, &cmd) {
-		#partial switch v in cmd.variant {
+	command: ^UI_Command = nil
+	for _ui_next_command(&ui.ctx, &command) {
+		#partial switch command_variant in command.variant {
 		case ^UI_Command_Clip:
-			screen_set_scissor_rect(_ui_rect_to_engine(v.rect))
+			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect))
 		case ^UI_Command_Rect:
-			shapes_draw_rectangle(_ui_rect_to_engine(v.rect), _ui_color_to_engine(v.color))
+			shapes_draw_rectangle(
+				_ui_rect_to_engine(command_variant.rect),
+				_ui_color_to_engine(command_variant.color),
+			)
 		case ^UI_Command_Text:
-			font := Text_Font(uintptr(v.font))
-			pos := Vec2{f32(v.pos.x), f32(v.pos.y)}
-			text_draw(v.str, pos, _ui_font_size, _ui_color_to_engine(v.color), font)
+			font := Text_Font(uintptr(command_variant.font))
+			pos := Vec2{f32(command_variant.pos.x), f32(command_variant.pos.y)}
+			text_draw(
+				command_variant.str,
+				pos,
+				_ui_font_size,
+				_ui_color_to_engine(command_variant.color),
+				font,
+			)
 		case ^UI_Command_Icon:
-			_ui_render_icon(v.id, v.rect, _ui_color_to_engine(v.color))
+			_ui_render_icon(
+				command_variant.id,
+				command_variant.rect,
+				_ui_color_to_engine(command_variant.color),
+			)
 		}
 	}
 	screen_set_scissor_rect(nil)
@@ -92,25 +119,25 @@ ui_render :: proc(ui: ^UI) {
 @(private)
 _ui_text_width :: proc(font: UI_Font, str: string) -> i32 {
 	engine_font := Text_Font(uintptr(font))
-	m := text_measure(str, _ui_font_size, engine_font)
-	return i32(m.x)
+	measurement := text_measure(str, _ui_font_size, engine_font)
+	return i32(measurement.x)
 }
 
 @(private)
 _ui_text_height :: proc(font: UI_Font) -> i32 {
 	engine_font := Text_Font(uintptr(font))
-	m := text_measure(" ", _ui_font_size, engine_font)
-	return i32(m.y)
+	measurement := text_measure(" ", _ui_font_size, engine_font)
+	return i32(measurement.y)
 }
 
 @(private)
-_ui_color_to_engine :: proc(c: UI_Color) -> Color {
-	return Color{c.r, c.g, c.b, c.a}
+_ui_color_to_engine :: proc(color: UI_Color) -> Color {
+	return Color{color.r, color.g, color.b, color.a}
 }
 
 @(private)
-_ui_rect_to_engine :: proc(r: UI_Rect) -> Rect {
-	return Rect{f32(r.x), f32(r.y), f32(r.w), f32(r.h)}
+_ui_rect_to_engine :: proc(rect: UI_Rect) -> Rect {
+	return Rect{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)}
 }
 
 @(private)
@@ -123,15 +150,25 @@ _ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
 
 	switch id {
 	case .NONE:
-		// No icon to draw
+	// No icon to draw
 	case .CLOSE:
 		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, 0.5, color)
 		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, 0.5, color)
 	case .CHECK:
-		cx := x + w * 0.3
-		cy := y + h * 0.5
-		shapes_draw_line({cx, cy}, {cx + w * 0.2, cy + h * 0.3}, 0.5, color)
-		shapes_draw_line({cx + w * 0.2, cy + h * 0.3}, {x + w - pad, y + pad}, 0.5, color)
+		center_x := x + w * 0.3
+		center_y := y + h * 0.5
+		shapes_draw_line(
+			{center_x, center_y},
+			{center_x + w * 0.2, center_y + h * 0.3},
+			0.5,
+			color,
+		)
+		shapes_draw_line(
+			{center_x + w * 0.2, center_y + h * 0.3},
+			{x + w - pad, y + pad},
+			0.5,
+			color,
+		)
 	case .COLLAPSED:
 		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, 0.5, color)
 		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, 0.5, color)
@@ -139,8 +176,8 @@ _ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
 		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, 0.5, color)
 		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, 0.5, color)
 	case .RESIZE:
-		for i in 0 ..< 3 {
-			offset := f32(i) * (w * 0.15)
+		for line_index in 0 ..< 3 {
+			offset := f32(line_index) * (w * 0.15)
 			shapes_draw_line(
 				{x + w - pad - offset, y + h - pad},
 				{x + w - pad, y + h - pad - offset},
@@ -154,20 +191,34 @@ _ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
 @(private)
 keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	#partial switch key {
-	case .Backspace:     return .BACKSPACE
-	case .Delete:        return .DELETE
-	case .Enter:         return .RETURN
-	case .Left:          return .LEFT
-	case .Right:         return .RIGHT
-	case .Home:          return .HOME
-	case .End:           return .END
-	case .A:             return .A
-	case .X:             return .X
-	case .C:             return .C
-	case .V:             return .V
-	case .Left_Shift, .Right_Shift: return .SHIFT
-	case .Left_Control, .Right_Control: return .CTRL
-	case .Left_Alt, .Right_Alt: return .ALT
+	case .Backspace:
+		return .BACKSPACE
+	case .Delete:
+		return .DELETE
+	case .Enter:
+		return .RETURN
+	case .Left:
+		return .LEFT
+	case .Right:
+		return .RIGHT
+	case .Home:
+		return .HOME
+	case .End:
+		return .END
+	case .A:
+		return .A
+	case .X:
+		return .X
+	case .C:
+		return .C
+	case .V:
+		return .V
+	case .Left_Shift, .Right_Shift:
+		return .SHIFT
+	case .Left_Control, .Right_Control:
+		return .CTRL
+	case .Left_Alt, .Right_Alt:
+		return .ALT
 	}
 	return nil
 }
@@ -175,9 +226,12 @@ keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 @(private)
 mouse_button_to_ui :: proc(button: Mouse_Button) -> UI_Mouse {
 	#partial switch button {
-	case .Left:   return .LEFT
-	case .Right:  return .RIGHT
-	case .Middle: return .MIDDLE
+	case .Left:
+		return .LEFT
+	case .Right:
+		return .RIGHT
+	case .Middle:
+		return .MIDDLE
 	}
 	return .LEFT
 }
@@ -197,9 +251,9 @@ _keyboard_key_to_char :: proc(key: Keyboard_Key) -> string {
 		return string([]u8{u8(u32(key) + 32)})
 	case .N0 ..= .N9:
 		if shift {
-			shifted := ")!@#$%^&*("
-			idx := int(u32(key) - u32(Keyboard_Key.N0))
-			return string([]u8{shifted[idx]})
+			shifted_chars := ")!@#$%^&*("
+			index := int(u32(key) - u32(Keyboard_Key.N0))
+			return string([]u8{shifted_chars[index]})
 		}
 		return string([]u8{u8(u32(key))})
 	case .Apostrophe:
