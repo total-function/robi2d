@@ -234,7 +234,7 @@ UI_Style :: struct {
 UI_Context :: struct {
 	text_width:                      proc(font: UI_Font, str: string) -> i32,
 	text_height:                     proc(font: UI_Font) -> i32,
-	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, colorid: UI_Color_Type),
+	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, color_type: UI_Color_Type),
 
 	_style:                          UI_Style,
 	style:                           ^UI_Style,
@@ -277,18 +277,18 @@ UI_Context :: struct {
 // STACK TEMPLATE
 //==============================================================================
 
-UI_Stack :: struct($T: typeid, $N: int) {
+UI_Stack :: struct($Type: typeid, $Count: int) {
 	idx:   i32,
-	items: [N]T,
+	items: [Count]Type,
 }
 
-_ui_push :: #force_inline proc(stk: ^$T/UI_Stack($V, $N), val: V) {
-	assert(stk.idx < len(stk.items))
-	stk.items[stk.idx] = val
-	stk.idx += 1
+_ui_push :: #force_inline proc(stack: ^$Type/UI_Stack($Value, $Count), value: Value) {
+	assert(stack.idx < len(stack.items))
+	stack.items[stack.idx] = value
+	stack.idx += 1
 }
 
-_ui_pop :: #force_inline proc(stk: ^$T/UI_Stack($V, $N)) {
-	assert(stk.idx > 0)
-	stk.idx -= 1
+_ui_pop :: #force_inline proc(stack: ^$Type/UI_Stack($Value, $Count)) {
+	assert(stack.idx > 0)
+	stack.idx -= 1
 }
