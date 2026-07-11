@@ -29,19 +29,13 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 		for event in event_get_events() {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
-				_ui_input_mouse_down(
-					ctx,
-					i32(mouse_position.x),
-					i32(mouse_position.y),
-					mouse_button_to_ui(event_variant.button),
-				)
+				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+					_ui_input_mouse_down(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
+				}
 			case Event_Mouse_Button_Went_Up:
-				_ui_input_mouse_up(
-					ctx,
-					i32(mouse_position.x),
-					i32(mouse_position.y),
-					mouse_button_to_ui(event_variant.button),
-				)
+				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+					_ui_input_mouse_up(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
+				}
 			case Event_Mouse_Wheel:
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
@@ -224,7 +218,7 @@ keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 }
 
 @(private)
-mouse_button_to_ui :: proc(button: Mouse_Button) -> UI_Mouse {
+mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	#partial switch button {
 	case .Left:
 		return .LEFT
@@ -233,7 +227,7 @@ mouse_button_to_ui :: proc(button: Mouse_Button) -> UI_Mouse {
 	case .Middle:
 		return .MIDDLE
 	}
-	return .LEFT
+	return nil
 }
 
 @(private)
