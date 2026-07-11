@@ -38,30 +38,35 @@ _ui_default_style := UI_Style {
 }
 
 @(private)
-_ui_expand_rect :: proc(rect: UI_Rect, n: i32) -> UI_Rect {
-	return UI_Rect{rect.x - n, rect.y - n, rect.w + n * 2, rect.h + n * 2}
+_ui_expand_rect :: proc(rect: UI_Rect, offset: i32) -> UI_Rect {
+	return UI_Rect{rect.x - offset, rect.y - offset, rect.w + offset * 2, rect.h + offset * 2}
 }
 
 @(private)
-_ui_intersect_rects :: proc(r1, r2: UI_Rect) -> UI_Rect {
-	x1 := max(r1.x, r2.x)
-	y1 := max(r1.y, r2.y)
-	x2 := min(r1.x + r1.w, r2.x + r2.w)
-	y2 := min(r1.y + r1.h, r2.y + r2.h)
-	if x2 < x1 {x2 = x1}
-	if y2 < y1 {y2 = y1}
-	return UI_Rect{x1, y1, x2 - x1, y2 - y1}
+_ui_intersect_rects :: proc(rect_a, rect_b: UI_Rect) -> UI_Rect {
+	x_min := max(rect_a.x, rect_b.x)
+	y_min := max(rect_a.y, rect_b.y)
+	x_max := min(rect_a.x + rect_a.w, rect_b.x + rect_b.w)
+	y_max := min(rect_a.y + rect_a.h, rect_b.y + rect_b.h)
+	if x_max < x_min {x_max = x_min}
+	if y_max < y_min {y_max = y_min}
+	return UI_Rect{x_min, y_min, x_max - x_min, y_max - y_min}
 }
 
 @(private)
-_ui_rect_overlaps_vec2 :: proc(r: UI_Rect, p: UI_Vec2) -> bool {
-	return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h
+_ui_rect_overlaps_vec2 :: proc(rect: UI_Rect, point: UI_Vec2) -> bool {
+	return(
+		point.x >= rect.x &&
+		point.x < rect.x + rect.w &&
+		point.y >= rect.y &&
+		point.y < rect.y + rect.h \
+	)
 }
 
 @(private)
-_ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, colorid: UI_Color_Type) {
-	_ui_draw_rect(ctx, rect, ctx.style.colors[colorid])
-	if colorid == .SCROLL_BASE || colorid == .SCROLL_THUMB || colorid == .TITLE_BG {
+_ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, color_type: UI_Color_Type) {
+	_ui_draw_rect(ctx, rect, ctx.style.colors[color_type])
+	if color_type == .SCROLL_BASE || color_type == .SCROLL_THUMB || color_type == .TITLE_BG {
 		return
 	}
 	if ctx.style.colors[.BORDER].a != 0 {
@@ -138,24 +143,27 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	ctx.scroll_delta = UI_Vec2{0, 0}
 	ctx.last_mouse_pos = ctx.mouse_pos
 
-	n := ctx.root_list.idx
-	sort.quick_sort_proc(ctx.root_list.items[:n], proc(a, b: ^UI_Container) -> int {
-		return int(a.zindex) - int(b.zindex)
-	})
+	container_count := ctx.root_list.idx
+	sort.quick_sort_proc(
+		ctx.root_list.items[:container_count],
+		proc(left, right: ^UI_Container) -> int {
+			return int(left.zindex) - int(right.zindex)
+		},
+	)
 
-	for i: i32 = 0; i < n; i += 1 {
-		cnt := ctx.root_list.items[i]
-		if i == 0 {
-			cmd := (^UI_Command_Jump)(&ctx.command_list.items[0])
-			cmd.dst = rawptr(uintptr(cnt.head) + size_of(UI_Command_Jump))
+	for index: i32 = 0; index < container_count; index += 1 {
+		container := ctx.root_list.items[index]
+		if index == 0 {
+			jump_command := (^UI_Command_Jump)(&ctx.command_list.items[0])
+			jump_command.dst = rawptr(uintptr(container.head) + size_of(UI_Command_Jump))
 		} else {
-			prev := ctx.root_list.items[i - 1]
-			prev.tail.variant.(^UI_Command_Jump).dst = rawptr(
-				uintptr(cnt.head) + size_of(UI_Command_Jump),
+			previous := ctx.root_list.items[index - 1]
+			previous.tail.variant.(^UI_Command_Jump).dst = rawptr(
+				uintptr(container.head) + size_of(UI_Command_Jump),
 			)
 		}
-		if i == n - 1 {
-			cnt.tail.variant.(^UI_Command_Jump).dst = rawptr(
+		if index == container_count - 1 {
+			container.tail.variant.(^UI_Command_Jump).dst = rawptr(
 				&ctx.command_list.items[ctx.command_list.idx],
 			)
 		}
@@ -195,10 +203,10 @@ _ui_get_id :: proc {
 }
 
 @(private)
-_ui_get_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) -> UI_Id {return _ui_get_id_bytes(
-		ctx,
-		transmute([]byte)str,
-	)}
+_ui_get_id_string :: #force_inline proc(
+	ctx: ^UI_Context,
+	str: string,
+) -> UI_Id {return _ui_get_id_bytes(ctx, transmute([]byte)str)}
 
 @(private)
 _ui_get_id_rawptr :: #force_inline proc(
@@ -217,19 +225,19 @@ _ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_I
 _ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 	UI_HASH_INITIAL :: 2166136261
 	ui_hash :: proc(ui_hash: ^UI_Id, data: []byte) {
-		size := len(data)
-		cptr := ([^]u8)(raw_data(data))
-		for ; size > 0; size -= 1 {
-			ui_hash^ = UI_Id(u32(ui_hash^) ~ u32(cptr[0])) * 16777619
-			cptr = cptr[1:]
+		data_size := len(data)
+		current_ptr := ([^]u8)(raw_data(data))
+		for ; data_size > 0; data_size -= 1 {
+			ui_hash^ = UI_Id(u32(ui_hash^) ~ u32(current_ptr[0])) * 16777619
+			current_ptr = current_ptr[1:]
 		}
 	}
 
-	idx := ctx.id_stack.idx
-	res := ctx.id_stack.items[idx - 1] if idx > 0 else UI_HASH_INITIAL
-	ui_hash(&res, bytes)
-	ctx.last_id = res
-	return res
+	index := ctx.id_stack.idx
+	result := ctx.id_stack.items[index - 1] if index > 0 else UI_HASH_INITIAL
+	ui_hash(&result, bytes)
+	ctx.last_id = result
+	return result
 }
 
 //==============================================================================
@@ -278,8 +286,8 @@ _ui_pop_id :: proc(ctx: ^UI_Context) {
 
 @(private)
 _ui_push_clip_rect :: proc(ctx: ^UI_Context, rect: UI_Rect) {
-	last := _ui_get_clip_rect(ctx)
-	_ui_push(&ctx.clip_stack, _ui_intersect_rects(rect, last))
+	last_rect := _ui_get_clip_rect(ctx)
+	_ui_push(&ctx.clip_stack, _ui_intersect_rects(rect, last_rect))
 }
 
 @(private)
@@ -294,12 +302,18 @@ _ui_get_clip_rect :: proc(ctx: ^UI_Context) -> UI_Rect {
 }
 
 @(private)
-_ui_check_clip :: proc(ctx: ^UI_Context, r: UI_Rect) -> UI_Clip {
-	cr := _ui_get_clip_rect(ctx)
-	if r.x > cr.x + cr.w || r.x + r.w < cr.x || r.y > cr.y + cr.h || r.y + r.h < cr.y {
+_ui_check_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) -> UI_Clip {
+	clip_rect := _ui_get_clip_rect(ctx)
+	if rect.x > clip_rect.x + clip_rect.w ||
+	   rect.x + rect.w < clip_rect.x ||
+	   rect.y > clip_rect.y + clip_rect.h ||
+	   rect.y + rect.h < clip_rect.y {
 		return .ALL
 	}
-	if r.x >= cr.x && r.x + r.w <= cr.x + cr.w && r.y >= cr.y && r.y + r.h <= cr.y + cr.h {
+	if rect.x >= clip_rect.x &&
+	   rect.x + rect.w <= clip_rect.x + clip_rect.w &&
+	   rect.y >= clip_rect.y &&
+	   rect.y + rect.h <= clip_rect.y + clip_rect.h {
 		return .NONE
 	}
 	return .PART
@@ -311,25 +325,25 @@ _ui_check_clip :: proc(ctx: ^UI_Context, r: UI_Rect) -> UI_Clip {
 
 @(private)
 _ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int {
-	f := ctx.frame
-	n := -1
-	for _, i in items {
-		if items[i].last_update < f {
-			f = items[i].last_update
-			n = i
+	oldest_frame := ctx.frame
+	oldest_index := -1
+	for _, item_index in items {
+		if items[item_index].last_update < oldest_frame {
+			oldest_frame = items[item_index].last_update
+			oldest_index = item_index
 		}
 	}
-	assert(n > -1)
-	items[n].id = id
-	_ui_pool_update(ctx, &items[n])
-	return n
+	assert(oldest_index > -1)
+	items[oldest_index].id = id
+	_ui_pool_update(ctx, &items[oldest_index])
+	return oldest_index
 }
 
 @(private)
 _ui_pool_get :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> (int, bool) {
-	for _, i in items {
-		if items[i].id == id {
-			return i, true
+	for _, item_index in items {
+		if items[item_index].id == id {
+			return item_index, true
 		}
 	}
 	return -1, false
@@ -391,30 +405,30 @@ _ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 
 @(private)
 _ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
-	size := i32(size_of(Type) + extra_size)
-	cmd := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
-	assert(ctx.command_list.idx + size < UI_COMMAND_LIST_SIZE)
-	ctx.command_list.idx += size
-	cmd.variant = cmd
-	cmd.size = size
-	return cmd
+	command_size := i32(size_of(Type) + extra_size)
+	command := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
+	assert(ctx.command_list.idx + command_size < UI_COMMAND_LIST_SIZE)
+	ctx.command_list.idx += command_size
+	command.variant = command
+	command.size = command_size
+	return command
 }
 
 @(private)
-_ui_next_command :: proc "contextless" (ctx: ^UI_Context, pcmd: ^^UI_Command) -> bool {
-	cmd := pcmd^
-	defer pcmd^ = cmd
-	if cmd != nil {
-		cmd = (^UI_Command)(uintptr(cmd) + uintptr(cmd.size))
+_ui_next_command :: proc "contextless" (ctx: ^UI_Context, p_command: ^^UI_Command) -> bool {
+	command := p_command^
+	defer p_command^ = command
+	if command != nil {
+		command = (^UI_Command)(uintptr(command) + uintptr(command.size))
 	} else {
-		cmd = (^UI_Command)(&ctx.command_list.items[0])
+		command = (^UI_Command)(&ctx.command_list.items[0])
 	}
 	ui_invalid_command :: #force_inline proc "contextless" (ctx: ^UI_Context) -> ^UI_Command {
 		return (^UI_Command)(&ctx.command_list.items[ctx.command_list.idx])
 	}
-	for cmd != ui_invalid_command(ctx) {
-		if jmp, ok := cmd.variant.(^UI_Command_Jump); ok {
-			cmd = (^UI_Command)(jmp.dst)
+	for command != ui_invalid_command(ctx) {
+		if jump, ok := command.variant.(^UI_Command_Jump); ok {
+			command = (^UI_Command)(jump.dst)
 			continue
 		}
 		return true
@@ -425,28 +439,28 @@ _ui_next_command :: proc "contextless" (ctx: ^UI_Context, pcmd: ^^UI_Command) ->
 @(private)
 _ui_next_command_iterator :: proc "contextless" (
 	ctx: ^UI_Context,
-	pcm: ^^UI_Command,
+	p_command: ^^UI_Command,
 ) -> (
 	UI_Command_Variant,
 	bool,
 ) {
-	if _ui_next_command(ctx, pcm) {
-		return pcm^.variant, true
+	if _ui_next_command(ctx, p_command) {
+		return p_command^.variant, true
 	}
 	return nil, false
 }
 
 @(private)
-_ui_push_jump :: proc(ctx: ^UI_Context, dst: ^UI_Command) -> ^UI_Command {
-	cmd := _ui_push_command(ctx, UI_Command_Jump)
-	cmd.dst = dst
-	return cmd
+_ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command {
+	command := _ui_push_command(ctx, UI_Command_Jump)
+	command.dst = destination
+	return command
 }
 
 @(private)
 _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
-	cmd := _ui_push_command(ctx, UI_Command_Clip)
-	cmd.rect = rect
+	command := _ui_push_command(ctx, UI_Command_Clip)
+	command.rect = rect
 }
 
 @(private)
@@ -454,9 +468,9 @@ _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	rect := rect
 	rect = _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
 	if rect.w > 0 && rect.h > 0 {
-		cmd := _ui_push_command(ctx, UI_Command_Rect)
-		cmd.rect = rect
-		cmd.color = color
+		command := _ui_push_command(ctx, UI_Command_Rect)
+		command.rect = rect
+		command.color = color
 	}
 }
 
@@ -469,43 +483,49 @@ _ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 }
 
 @(private)
-_ui_draw_text :: proc(ctx: ^UI_Context, font: UI_Font, str: string, pos: UI_Vec2, color: UI_Color) {
-	rect := UI_Rect{pos.x, pos.y, ctx.text_width(font, str), ctx.text_height(font)}
-	clipped := _ui_check_clip(ctx, rect)
-	switch clipped {
+_ui_draw_text :: proc(
+	ctx: ^UI_Context,
+	font: UI_Font,
+	str: string,
+	pos: UI_Vec2,
+	color: UI_Color,
+) {
+	text_rect := UI_Rect{pos.x, pos.y, ctx.text_width(font, str), ctx.text_height(font)}
+	clip_state := _ui_check_clip(ctx, text_rect)
+	switch clip_state {
 	case .NONE:
 	case .ALL:
 		return
 	case .PART:
 		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
-	text_cmd := _ui_push_command(ctx, UI_Command_Text, len(str))
-	text_cmd.pos = pos
-	text_cmd.color = color
-	text_cmd.font = font
-	dst_str := ([^]byte)(text_cmd)[size_of(UI_Command_Text):][:len(str)]
-	copy(dst_str, str)
-	text_cmd.str = string(dst_str)
-	if clipped != .NONE {
+	text_command := _ui_push_command(ctx, UI_Command_Text, len(str))
+	text_command.pos = pos
+	text_command.color = color
+	text_command.font = font
+	dest_str := ([^]byte)(text_command)[size_of(UI_Command_Text):][:len(str)]
+	copy(dest_str, str)
+	text_command.str = string(dest_str)
+	if clip_state != .NONE {
 		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}
 }
 
 @(private)
 _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Color) {
-	clipped := _ui_check_clip(ctx, rect)
-	switch clipped {
+	clip_state := _ui_check_clip(ctx, rect)
+	switch clip_state {
 	case .NONE:
 	case .ALL:
 		return
 	case .PART:
 		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
-	cmd := _ui_push_command(ctx, UI_Command_Icon)
-	cmd.id = id
-	cmd.rect = rect
-	cmd.color = color
-	if clipped != .NONE {
+	command := _ui_push_command(ctx, UI_Command_Icon)
+	command.id = id
+	command.rect = rect
+	command.color = color
+	if clip_state != .NONE {
 		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}
 }
@@ -515,8 +535,14 @@ _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Co
 //==============================================================================
 
 @(private)
-_ui_mouse_released :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_released_bits != nil}
+_ui_mouse_released :: #force_inline proc(ctx: ^UI_Context) -> bool {return(
+		ctx.mouse_released_bits !=
+		nil \
+	)}
 @(private)
-_ui_mouse_pressed :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_pressed_bits != nil}
+_ui_mouse_pressed :: #force_inline proc(ctx: ^UI_Context) -> bool {return(
+		ctx.mouse_pressed_bits !=
+		nil \
+	)}
 @(private)
 _ui_mouse_down :: #force_inline proc(ctx: ^UI_Context) -> bool {return ctx.mouse_down_bits != nil}

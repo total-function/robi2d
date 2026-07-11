@@ -12,11 +12,11 @@ import textedit "core:text/edit"
 
 @(private)
 _ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
-	for i := ctx.container_stack.idx - 1; i >= 0; i -= 1 {
-		if ctx.container_stack.items[i] == ctx.hover_root {
+	for index := ctx.container_stack.idx - 1; index >= 0; index -= 1 {
+		if ctx.container_stack.items[index] == ctx.hover_root {
 			return true
 		}
-		if ctx.container_stack.items[i].head != nil {
+		if ctx.container_stack.items[index].head != nil {
 			break
 		}
 	}
@@ -28,18 +28,18 @@ _ui_draw_control_frame :: proc(
 	ctx: ^UI_Context,
 	id: UI_Id,
 	rect: UI_Rect,
-	colorid: UI_Color_Type,
-	opt := UI_Options{},
+	color_type: UI_Color_Type,
+	options := UI_Options{},
 ) {
-	if .NO_FRAME in opt {
+	if .NO_FRAME in options {
 		return
 	}
-	assert(colorid == .BUTTON || colorid == .BASE)
-	colorid := colorid
-	colorid = UI_Color_Type(
-		int(colorid) + int((ctx.focus_id == id) ? 2 : (ctx.hover_id == id) ? 1 : 0),
+	assert(color_type == .BUTTON || color_type == .BASE)
+	color_type := color_type
+	color_type = UI_Color_Type(
+		int(color_type) + int((ctx.focus_id == id) ? 2 : (ctx.hover_id == id) ? 1 : 0),
 	)
-	ctx.draw_frame(ctx, rect, colorid)
+	ctx.draw_frame(ctx, rect, color_type)
 }
 
 @(private)
@@ -47,22 +47,22 @@ _ui_draw_control_text :: proc(
 	ctx: ^UI_Context,
 	str: string,
 	rect: UI_Rect,
-	colorid: UI_Color_Type,
-	opt := UI_Options{},
+	color_type: UI_Color_Type,
+	options := UI_Options{},
 ) {
 	pos: UI_Vec2
 	font := ctx.style.font
-	tw := ctx.text_width(font, str)
+	text_width := ctx.text_width(font, str)
 	_ui_push_clip_rect(ctx, rect)
 	pos.y = rect.y + (rect.h - ctx.text_height(font)) / 2
-	if .ALIGN_CENTER in opt {
-		pos.x = rect.x + (rect.w - tw) / 2
-	} else if .ALIGN_RIGHT in opt {
-		pos.x = rect.x + rect.w - tw - ctx.style.padding
+	if .ALIGN_CENTER in options {
+		pos.x = rect.x + (rect.w - text_width) / 2
+	} else if .ALIGN_RIGHT in options {
+		pos.x = rect.x + rect.w - text_width - ctx.style.padding
 	} else {
 		pos.x = rect.x + ctx.style.padding
 	}
-	_ui_draw_text(ctx, font, str, pos, ctx.style.colors[colorid])
+	_ui_draw_text(ctx, font, str, pos, ctx.style.colors[color_type])
 	_ui_pop_clip_rect(ctx)
 }
 
@@ -76,24 +76,24 @@ _ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
 }
 
 @(private)
-_ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, opt := UI_Options{}) {
-	mouseover := _ui_mouse_over(ctx, rect)
+_ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options := UI_Options{}) {
+	mouse_over := _ui_mouse_over(ctx, rect)
 
 	if ctx.focus_id == id {
 		ctx.updated_focus = true
 	}
-	if .NO_INTERACT in opt {
+	if .NO_INTERACT in options {
 		return
 	}
-	if mouseover && !_ui_mouse_down(ctx) {
+	if mouse_over && !_ui_mouse_down(ctx) {
 		ctx.hover_id = id
 	}
 
 	if ctx.focus_id == id {
-		if _ui_mouse_pressed(ctx) && !mouseover {
+		if _ui_mouse_pressed(ctx) && !mouse_over {
 			_ui_set_focus(ctx, 0)
 		}
-		if !_ui_mouse_down(ctx) && .HOLD_FOCUS not_in opt {
+		if !_ui_mouse_down(ctx) && .HOLD_FOCUS not_in options {
 			_ui_set_focus(ctx, 0)
 		}
 	}
@@ -101,7 +101,7 @@ _ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, opt := UI
 	if ctx.hover_id == id {
 		if _ui_mouse_pressed(ctx) {
 			_ui_set_focus(ctx, id)
-		} else if !mouseover {
+		} else if !mouse_over {
 			ctx.hover_id = 0
 		}
 	}
@@ -118,28 +118,28 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 	_ui_layout_begin_column(ctx)
 	ui_layout_row(ctx, {-1}, ctx.text_height(font))
 	for len(text) > 0 {
-		w: i32
+		word_width: i32
 		start: int
-		ui_end: int = len(text)
-		r := _ui_layout_next(ctx)
-		for ch, i in text {
+		end: int = len(text)
+		rect := _ui_layout_next(ctx)
+		for ch, char_index in text {
 			if ch == ' ' || ch == '\n' {
-				word := text[start:i]
-				w += ctx.text_width(font, word)
-				if w > r.w && start != 0 {
-					ui_end = start
+				word := text[start:char_index]
+				word_width += ctx.text_width(font, word)
+				if word_width > rect.w && start != 0 {
+					end = start
 					break
 				}
-				w += ctx.text_width(font, text[i:i + 1])
+				word_width += ctx.text_width(font, text[char_index:char_index + 1])
 				if ch == '\n' {
-					ui_end = i + 1
+					end = char_index + 1
 					break
 				}
-				start = i + 1
+				start = char_index + 1
 			}
 		}
-		_ui_draw_text(ctx, font, text[:ui_end], UI_Vec2{r.x, r.y}, color)
-		text = text[ui_end:]
+		_ui_draw_text(ctx, font, text[:end], UI_Vec2{rect.x, rect.y}, color)
+		text = text[end:]
 	}
 	_ui_layout_end_column(ctx)
 }
@@ -152,41 +152,41 @@ ui_button :: proc(
 	ctx: ^UI_Context,
 	ui_label: string,
 	icon: UI_Icon = .NONE,
-	opt: UI_Options = {.ALIGN_CENTER},
+	options: UI_Options = {.ALIGN_CENTER},
 ) -> (
-	res: UI_Result_Set,
+	result: UI_Result_Set,
 ) {
 	id := len(ui_label) > 0 ? _ui_get_id(ctx, ui_label) : _ui_get_id(ctx, uintptr(icon))
-	r := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, r, opt)
+	rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, rect, options)
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-		res += {.SUBMIT}
+		result += {.SUBMIT}
 	}
-	_ui_draw_control_frame(ctx, id, r, .BUTTON, opt)
+	_ui_draw_control_frame(ctx, id, rect, .BUTTON, options)
 	if len(ui_label) > 0 {
-		_ui_draw_control_text(ctx, ui_label, r, .TEXT, opt)
+		_ui_draw_control_text(ctx, ui_label, rect, .TEXT, options)
 	}
 	if icon != .NONE {
-		_ui_draw_icon(ctx, icon, r, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, icon, rect, ctx.style.colors[.TEXT])
 	}
 	return
 }
 
-ui_checkbox :: proc(ctx: ^UI_Context, ui_label: string, state: ^bool) -> (res: UI_Result_Set) {
+ui_checkbox :: proc(ctx: ^UI_Context, ui_label: string, state: ^bool) -> (result: UI_Result_Set) {
 	id := _ui_get_id(ctx, uintptr(state))
-	r := _ui_layout_next(ctx)
-	box := UI_Rect{r.x, r.y, r.h, r.h}
-	_ui_update_control(ctx, id, r, {})
+	rect := _ui_layout_next(ctx)
+	box_rect := UI_Rect{rect.x, rect.y, rect.h, rect.h}
+	_ui_update_control(ctx, id, rect, {})
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
-		res += {.CHANGE}
+		result += {.CHANGE}
 		state^ = !state^
 	}
-	_ui_draw_control_frame(ctx, id, box, .BASE, {})
+	_ui_draw_control_frame(ctx, id, box_rect, .BASE, {})
 	if state^ {
-		_ui_draw_icon(ctx, .CHECK, box, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.colors[.TEXT])
 	}
-	r = UI_Rect{r.x + box.w, r.y, r.w - box.w, r.h}
-	_ui_draw_control_text(ctx, ui_label, r, .TEXT)
+	rect = UI_Rect{rect.x + box_rect.w, rect.y, rect.w - box_rect.w, rect.h}
+	_ui_draw_control_text(ctx, ui_label, rect, .TEXT)
 	return
 }
 
@@ -196,12 +196,12 @@ _ui_textbox_raw :: proc(
 	textbuf: []u8,
 	textlen: ^int,
 	id: UI_Id,
-	r: UI_Rect,
-	opt := UI_Options{},
+	rect: UI_Rect,
+	options := UI_Options{},
 ) -> (
-	res: UI_Result_Set,
+	result: UI_Result_Set,
 ) {
-	_ui_update_control(ctx, id, r, opt | {.HOLD_FOCUS})
+	_ui_update_control(ctx, id, rect, options | {.HOLD_FOCUS})
 
 	font := ctx.style.font
 
@@ -221,7 +221,7 @@ _ui_textbox_raw :: proc(
 		if strings.builder_len(ctx.text_input) > 0 {
 			if textedit.input_text(&ctx.textbox_state, strings.to_string(ctx.text_input)) > 0 {
 				textlen^ = strings.builder_len(builder)
-				res += {.CHANGE}
+				result += {.CHANGE}
 			}
 		}
 		if .A in ctx.key_pressed_bits &&
@@ -234,7 +234,7 @@ _ui_textbox_raw :: proc(
 		   .ALT not_in ctx.key_down_bits {
 			if textedit.cut(&ctx.textbox_state) {
 				textlen^ = strings.builder_len(builder)
-				res += {.CHANGE}
+				result += {.CHANGE}
 			}
 		}
 		if .C in ctx.key_pressed_bits &&
@@ -247,7 +247,7 @@ _ui_textbox_raw :: proc(
 		   .ALT not_in ctx.key_down_bits {
 			if textedit.paste(&ctx.textbox_state) {
 				textlen^ = strings.builder_len(builder)
-				res += {.CHANGE}
+				result += {.CHANGE}
 			}
 		}
 		if .LEFT in ctx.key_pressed_bits {
@@ -284,64 +284,66 @@ _ui_textbox_raw :: proc(
 			move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
 			textedit.delete_to(&ctx.textbox_state, move)
 			textlen^ = strings.builder_len(builder)
-			res += {.CHANGE}
+			result += {.CHANGE}
 		}
 		if .DELETE in ctx.key_pressed_bits && textlen^ > 0 {
 			move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
 			textedit.delete_to(&ctx.textbox_state, move)
 			textlen^ = strings.builder_len(builder)
-			res += {.CHANGE}
+			result += {.CHANGE}
 		}
 		if .RETURN in ctx.key_pressed_bits {
 			_ui_set_focus(ctx, 0)
-			res += {.SUBMIT}
+			result += {.SUBMIT}
 		}
 
 		if .LEFT in ctx.mouse_down_bits {
-			idx := textlen^
-			for i in 0 ..< textlen^ {
-				if textbuf[i] >= 0x80 && textbuf[i] < 0xc0 {
+			cursor_index := textlen^
+			for char_index in 0 ..< textlen^ {
+				if textbuf[char_index] >= 0x80 && textbuf[char_index] < 0xc0 {
 					continue
 				}
 				if ctx.mouse_pos.x <
-				   r.x + ctx.textbox_offset + ctx.text_width(font, string(textbuf[:i])) {
-					idx = i
+				   rect.x +
+					   ctx.textbox_offset +
+					   ctx.text_width(font, string(textbuf[:char_index])) {
+					cursor_index = char_index
 					break
 				}
 			}
-			ctx.textbox_state.selection[0] = idx
+			ctx.textbox_state.selection[0] = cursor_index
 			if .LEFT in ctx.mouse_pressed_bits && .SHIFT not_in ctx.key_down_bits {
-				ctx.textbox_state.selection[1] = idx
+				ctx.textbox_state.selection[1] = cursor_index
 			}
 		}
 	}
 
-	textstr := string(textbuf[:textlen^])
+	text_string := string(textbuf[:textlen^])
 
-	_ui_draw_control_frame(ctx, id, r, .BASE, opt)
+	_ui_draw_control_frame(ctx, id, rect, .BASE, options)
 	if ctx.focus_id == id {
 		text_color := ctx.style.colors[.TEXT]
-		sel_color := ctx.style.colors[.SELECTION_BG]
-		textw := ctx.text_width(font, textstr)
-		texth := ctx.text_height(font)
-		headx := ctx.text_width(font, textstr[:ctx.textbox_state.selection[0]])
-		tailx := ctx.text_width(font, textstr[:ctx.textbox_state.selection[1]])
-		ofmin := max(ctx.style.padding - headx, r.w - textw - ctx.style.padding)
-		ofmax := min(r.w - headx - ctx.style.padding, ctx.style.padding)
-		ctx.textbox_offset = clamp(ctx.textbox_offset, ofmin, ofmax)
-		textx := r.x + ctx.textbox_offset
-		texty := r.y + (r.h - texth) / 2
-		_ui_push_clip_rect(ctx, r)
+		selection_color := ctx.style.colors[.SELECTION_BG]
+		text_width := ctx.text_width(font, text_string)
+		text_height := ctx.text_height(font)
+		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]])
+		tail_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[1]])
+		offset_min := max(ctx.style.padding - head_x, rect.w - text_width - ctx.style.padding)
+		offset_max := min(rect.w - head_x - ctx.style.padding, ctx.style.padding)
+		ctx.textbox_offset = clamp(ctx.textbox_offset, offset_min, offset_max)
+		text_x := rect.x + ctx.textbox_offset
+		text_y := rect.y + (rect.h - text_height) / 2
+		_ui_push_clip_rect(ctx, rect)
 		_ui_draw_rect(
 			ctx,
-			UI_Rect{textx + min(headx, tailx), texty, abs(headx - tailx), texth},
-			sel_color,
+			UI_Rect{text_x + min(head_x, tail_x), text_y, abs(head_x - tail_x), text_height},
+			selection_color,
 		)
-		_ui_draw_text(ctx, font, textstr, UI_Vec2{textx, texty}, text_color)
-		_ui_draw_rect(ctx, UI_Rect{textx + headx, texty, 1, texth}, text_color)
+		_ui_draw_text(ctx, font, text_string, UI_Vec2{text_x, text_y}, text_color)
+		_ui_draw_rect(ctx, UI_Rect{text_x + head_x, text_y, 1, text_height}, text_color)
 		_ui_pop_clip_rect(ctx)
 	} else {
-		_ui_draw_control_text(ctx, textstr, r, .TEXT, opt)
+		_ui_draw_control_text(ctx, text_string, rect, .TEXT, options)
 	}
 
 	return
@@ -354,15 +356,28 @@ _ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
 }
 
 @(private)
-_ui_number_textbox :: proc(ctx: ^UI_Context, value: ^UI_Real, r: UI_Rect, id: UI_Id, fmt_string: string) -> bool {
+_ui_number_textbox :: proc(
+	ctx: ^UI_Context,
+	value: ^UI_Real,
+	rect: UI_Rect,
+	id: UI_Id,
+	fmt_string: string,
+) -> bool {
 	if ctx.mouse_pressed_bits == {.LEFT} && .SHIFT in ctx.key_down_bits && ctx.hover_id == id {
 		ctx.number_edit_id = id
-		nstr := fmt.bprintf(ctx.number_edit_buf[:], fmt_string, value^)
-		ctx.number_edit_len = len(nstr)
+		num_string := fmt.bprintf(ctx.number_edit_buf[:], fmt_string, value^)
+		ctx.number_edit_len = len(num_string)
 	}
 	if ctx.number_edit_id == id {
-		res := _ui_textbox_raw(ctx, ctx.number_edit_buf[:], &ctx.number_edit_len, id, r, {})
-		if .SUBMIT in res || ctx.focus_id != id {
+		inner_result := _ui_textbox_raw(
+			ctx,
+			ctx.number_edit_buf[:],
+			&ctx.number_edit_len,
+			id,
+			rect,
+			{},
+		)
+		if .SUBMIT in inner_result || ctx.focus_id != id {
 			value^, _ = _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]))
 			ctx.number_edit_id = 0
 		} else {
@@ -372,10 +387,15 @@ _ui_number_textbox :: proc(ctx: ^UI_Context, value: ^UI_Real, r: UI_Rect, id: UI
 	return false
 }
 
-ui_textbox :: proc(ctx: ^UI_Context, buf: []u8, textlen: ^int, opt := UI_Options{}) -> UI_Result_Set {
+ui_textbox :: proc(
+	ctx: ^UI_Context,
+	buf: []u8,
+	textlen: ^int,
+	options := UI_Options{},
+) -> UI_Result_Set {
 	id := _ui_get_id(ctx, uintptr(&buf[0]))
-	r := _ui_layout_next(ctx)
-	return _ui_textbox_raw(ctx, buf, textlen, id, r, opt)
+	rect := _ui_layout_next(ctx)
+	return _ui_textbox_raw(ctx, buf, textlen, id, rect, options)
 }
 
 ui_slider :: proc(
@@ -384,39 +404,46 @@ ui_slider :: proc(
 	low, high: UI_Real,
 	step: UI_Real = 0.0,
 	fmt_string: string = UI_SLIDER_FMT,
-	opt: UI_Options = {.ALIGN_CENTER},
+	options: UI_Options = {.ALIGN_CENTER},
 ) -> (
-	res: UI_Result_Set,
+	result: UI_Result_Set,
 ) {
-	last := value^
-	v := last
+	last_value := value^
+	current_value := last_value
 	id := _ui_get_id(ctx, uintptr(value))
-	base := _ui_layout_next(ctx)
+	base_rect := _ui_layout_next(ctx)
 
-	if _ui_number_textbox(ctx, &v, base, id, fmt_string) {
+	if _ui_number_textbox(ctx, &current_value, base_rect, id, fmt_string) {
 		return
 	}
 
-	_ui_update_control(ctx, id, base, opt)
+	_ui_update_control(ctx, id, base_rect, options)
 
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
-		v = low + UI_Real(ctx.mouse_pos.x - base.x) * (high - low) / UI_Real(base.w)
+		current_value =
+			low + UI_Real(ctx.mouse_pos.x - base_rect.x) * (high - low) / UI_Real(base_rect.w)
 		if step != 0.0 {
-			v = math.floor((v + step / 2) / step) * step
+			current_value = math.floor((current_value + step / 2) / step) * step
 		}
 	}
-	v = clamp(v, low, high); value^ = v
-	if last != v {
-		res += {.CHANGE}
+	current_value = clamp(current_value, low, high); value^ = current_value
+	if last_value != current_value {
+		result += {.CHANGE}
 	}
 
-	_ui_draw_control_frame(ctx, id, base, .BASE, opt)
-	w := ctx.style.thumb_size
-	x := i32((v - low) * UI_Real(base.w - w) / (high - low))
-	thumb := UI_Rect{base.x + x, base.y, w, base.h}
-	_ui_draw_control_frame(ctx, id, thumb, .BUTTON, opt)
+	_ui_draw_control_frame(ctx, id, base_rect, .BASE, options)
+	thumb_width := ctx.style.thumb_size
+	thumb_x := i32((current_value - low) * UI_Real(base_rect.w - thumb_width) / (high - low))
+	thumb_rect := UI_Rect{base_rect.x + thumb_x, base_rect.y, thumb_width, base_rect.h}
+	_ui_draw_control_frame(ctx, id, thumb_rect, .BUTTON, options)
 	text_buf: [4096]byte
-	_ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, v), base, .TEXT, opt)
+	_ui_draw_control_text(
+		ctx,
+		fmt.bprintf(text_buf[:], fmt_string, current_value),
+		base_rect,
+		.TEXT,
+		options,
+	)
 
 	return
 }
@@ -426,30 +453,36 @@ ui_number :: proc(
 	value: ^UI_Real,
 	step: UI_Real,
 	fmt_string: string = UI_SLIDER_FMT,
-	opt: UI_Options = {.ALIGN_CENTER},
+	options: UI_Options = {.ALIGN_CENTER},
 ) -> (
-	res: UI_Result_Set,
+	result: UI_Result_Set,
 ) {
 	id := _ui_get_id(ctx, uintptr(value))
-	base := _ui_layout_next(ctx)
-	last := value^
+	base_rect := _ui_layout_next(ctx)
+	last_value := value^
 
-	if _ui_number_textbox(ctx, value, base, id, fmt_string) {
+	if _ui_number_textbox(ctx, value, base_rect, id, fmt_string) {
 		return
 	}
 
-	_ui_update_control(ctx, id, base, opt)
+	_ui_update_control(ctx, id, base_rect, options)
 
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
 		value^ += UI_Real(ctx.mouse_delta.x) * step
 	}
-	if value^ != last {
-		res += {.CHANGE}
+	if value^ != last_value {
+		result += {.CHANGE}
 	}
 
-	_ui_draw_control_frame(ctx, id, base, .BASE, opt)
+	_ui_draw_control_frame(ctx, id, base_rect, .BASE, options)
 	text_buf: [4096]byte
-	_ui_draw_control_text(ctx, fmt.bprintf(text_buf[:], fmt_string, value^), base, .TEXT, opt)
+	_ui_draw_control_text(
+		ctx,
+		fmt.bprintf(text_buf[:], fmt_string, value^),
+		base_rect,
+		.TEXT,
+		options,
+	)
 
 	return
 }
@@ -459,56 +492,65 @@ ui_number :: proc(
 //==============================================================================
 
 @(private)
-_ui_header_internal :: proc(ctx: ^UI_Context, ui_label: string, is_treenode: bool, opt := UI_Options{}) -> UI_Result_Set {
+_ui_header_internal :: proc(
+	ctx: ^UI_Context,
+	ui_label: string,
+	is_treenode: bool,
+	options := UI_Options{},
+) -> UI_Result_Set {
 	id := _ui_get_id(ctx, ui_label)
-	idx, active := _ui_pool_get(ctx, ctx.treenode_pool[:], id)
-	expanded := .EXPANDED in opt ? !active : active
+	index, active := _ui_pool_get(ctx, ctx.treenode_pool[:], id)
+	expanded := .EXPANDED in options ? !active : active
 	ui_layout_row(ctx, {-1})
-	r := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, r, {})
+	rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, rect, {})
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		active = !active
 	}
-	if idx >= 0 {
+	if index >= 0 {
 		if active {
-			_ui_pool_update(ctx, &ctx.treenode_pool[idx])
+			_ui_pool_update(ctx, &ctx.treenode_pool[index])
 		} else {
-			ctx.treenode_pool[idx] = {}
+			ctx.treenode_pool[index] = {}
 		}
 	} else if active {
 		_ui_pool_init(ctx, ctx.treenode_pool[:], id)
 	}
 	if is_treenode {
 		if ctx.hover_id == id {
-			ctx.draw_frame(ctx, r, .BUTTON_HOVER)
+			ctx.draw_frame(ctx, rect, .BUTTON_HOVER)
 		}
 	} else {
-		_ui_draw_control_frame(ctx, id, r, .BUTTON)
+		_ui_draw_control_frame(ctx, id, rect, .BUTTON)
 	}
 	_ui_draw_icon(
 		ctx,
 		expanded ? .EXPANDED : .COLLAPSED,
-		UI_Rect{r.x, r.y, r.h, r.h},
+		UI_Rect{rect.x, rect.y, rect.h, rect.h},
 		ctx.style.colors[.TEXT],
 	)
-	r.x += r.h - ctx.style.padding
-	r.w -= r.h - ctx.style.padding
-	_ui_draw_control_text(ctx, ui_label, r, .TEXT)
+	rect.x += rect.h - ctx.style.padding
+	rect.w -= rect.h - ctx.style.padding
+	_ui_draw_control_text(ctx, ui_label, rect, .TEXT)
 	return expanded ? {.ACTIVE} : {}
 }
 
-ui_header :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	return _ui_header_internal(ctx, ui_label, false, opt)
+ui_header :: proc(ctx: ^UI_Context, ui_label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_header_internal(ctx, ui_label, false, options)
 }
 
 @(private)
-_ui_begin_treenode :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	res := _ui_header_internal(ctx, ui_label, true, opt)
-	if .ACTIVE in res {
+_ui_begin_treenode :: proc(
+	ctx: ^UI_Context,
+	ui_label: string,
+	options := UI_Options{},
+) -> UI_Result_Set {
+	result := _ui_header_internal(ctx, ui_label, true, options)
+	if .ACTIVE in result {
 		_ui_get_layout(ctx).indent += ctx.style.indent
 		_ui_push(&ctx.id_stack, ctx.last_id)
 	}
-	return res
+	return result
 }
 
 @(private)
@@ -518,13 +560,18 @@ _ui_end_treenode :: proc(ctx: ^UI_Context) {
 }
 
 @(private)
-_ui_scoped_end_treenode :: proc(ctx: ^UI_Context, _: string, _: UI_Options, result_set: UI_Result_Set) {
+_ui_scoped_end_treenode :: proc(
+	ctx: ^UI_Context,
+	_: string,
+	_: UI_Options,
+	result_set: UI_Result_Set,
+) {
 	if result_set != nil {
 		_ui_end_treenode(ctx)
 	}
 }
 
 @(deferred_in_out = _ui_scoped_end_treenode)
-ui_treenode :: proc(ctx: ^UI_Context, ui_label: string, opt := UI_Options{}) -> UI_Result_Set {
-	return _ui_begin_treenode(ctx, ui_label, opt)
+ui_treenode :: proc(ctx: ^UI_Context, ui_label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_begin_treenode(ctx, ui_label, options)
 }
