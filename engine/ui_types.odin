@@ -30,23 +30,29 @@ UI_Clip :: enum u32 {
 	ALL,
 }
 
-UI_Color_Type :: enum u32 {
-	TEXT,
-	SELECTION_BG,
-	BORDER,
-	WINDOW_BG,
-	TITLE_BG,
-	TITLE_TEXT,
-	PANEL_BG,
-	BUTTON,
-	BUTTON_HOVER = BUTTON + 1,
-	BUTTON_FOCUS = BUTTON + 2,
-	BASE,
-	BASE_HOVER = BASE + 1,
-	BASE_FOCUS = BASE + 2,
-	SCROLL_BASE,
+UI_Color_Role :: enum u32 {
+	ACCENT,
+	ACCENT_HOVER,
+	ACCENT_FOCUS,
+	ACCENT_ACTIVE,
+	SURFACE,
+	SURFACE_HOVER,
+	SURFACE_FOCUS,
+	SURFACE_ACTIVE,
+	SURFACE_TITLE,
+	SURFACE_TITLE_HOVER,
+	SURFACE_TITLE_ACTIVE,
+	SCROLL_TRACK,
 	SCROLL_THUMB,
-	PROGRESS_FILL,
+	BACKGROUND,
+	ERROR,
+	OUTLINE,
+	SELECTION,
+	ON_ACCENT,
+	ON_SURFACE,
+	ON_SURFACE_TITLE,
+	ON_BACKGROUND,
+	ON_ERROR,
 }
 
 UI_Icon :: enum u32 {
@@ -225,7 +231,7 @@ UI_Style :: struct {
 	footer_height:  i32,
 	scrollbar_size: i32,
 	thumb_size:     i32,
-	colors:         [UI_Color_Type]UI_Color,
+	roles:         [UI_Color_Role]UI_Color,
 }
 
 //==============================================================================
@@ -235,7 +241,7 @@ UI_Style :: struct {
 UI_Context :: struct {
 	text_width:                      proc(font: UI_Font, str: string) -> i32,
 	text_height:                     proc(font: UI_Font) -> i32,
-	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, color_type: UI_Color_Type),
+	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
 
 	_style:                          UI_Style,
 	style:                           ^UI_Style,

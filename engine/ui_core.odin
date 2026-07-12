@@ -18,23 +18,29 @@ _ui_default_style := UI_Style {
 	footer_height = 20,
 	scrollbar_size = 12,
 	thumb_size = 8,
-	colors = {
-		.TEXT = {230, 230, 230, 255},
-		.SELECTION_BG = {90, 90, 90, 255},
-		.BORDER = {25, 25, 25, 255},
-		.WINDOW_BG = {50, 50, 50, 255},
-		.TITLE_BG = {25, 25, 25, 255},
-		.TITLE_TEXT = {240, 240, 240, 255},
-		.PANEL_BG = {0, 0, 0, 0},
-		.BUTTON = {75, 75, 75, 255},
-		.BUTTON_HOVER = {95, 95, 95, 255},
-		.BUTTON_FOCUS = {115, 115, 115, 255},
-		.BASE = {30, 30, 30, 255},
-		.BASE_HOVER = {35, 35, 35, 255},
-		.BASE_FOCUS = {40, 40, 40, 255},
-		.SCROLL_BASE = {43, 43, 43, 255},
+	roles = {
+		.ACCENT = {75, 75, 75, 255},
+		.ACCENT_HOVER = {95, 95, 95, 255},
+		.ACCENT_FOCUS = {115, 115, 115, 255},
+		.ACCENT_ACTIVE = {65, 65, 65, 255},
+		.SURFACE = {50, 50, 50, 255},
+		.SURFACE_HOVER = {55, 55, 55, 255},
+		.SURFACE_FOCUS = {60, 60, 60, 255},
+		.SURFACE_ACTIVE = {40, 40, 40, 255},
+		.SURFACE_TITLE = {25, 25, 25, 255},
+		.SURFACE_TITLE_HOVER = {40, 40, 40, 255},
+		.SURFACE_TITLE_ACTIVE = {35, 35, 35, 255},
+		.SCROLL_TRACK = {43, 43, 43, 255},
 		.SCROLL_THUMB = {30, 30, 30, 255},
-		.PROGRESS_FILL = {115, 180, 75, 255},
+		.BACKGROUND = {20, 20, 20, 255},
+		.ERROR = {200, 50, 50, 255},
+		.OUTLINE = {25, 25, 25, 255},
+		.SELECTION = {90, 90, 90, 255},
+		.ON_ACCENT = {230, 230, 230, 255},
+		.ON_SURFACE = {230, 230, 230, 255},
+		.ON_SURFACE_TITLE = {240, 240, 240, 255},
+		.ON_BACKGROUND = {200, 200, 200, 255},
+		.ON_ERROR = {255, 255, 255, 255},
 	},
 }
 
@@ -65,13 +71,14 @@ _ui_rect_overlaps_vec2 :: proc(rect: UI_Rect, point: UI_Vec2) -> bool {
 }
 
 @(private)
-_ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, color_type: UI_Color_Type) {
-	_ui_draw_rect(ctx, rect, ctx.style.colors[color_type])
-	if color_type == .SCROLL_BASE || color_type == .SCROLL_THUMB || color_type == .TITLE_BG {
+_ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role) {
+	_ui_draw_rect(ctx, rect, ctx.style.roles[role])
+	#partial switch role {
+	case .SCROLL_TRACK, .SCROLL_THUMB, .SURFACE_TITLE, .SURFACE_TITLE_HOVER, .SURFACE_TITLE_ACTIVE:
 		return
 	}
-	if ctx.style.colors[.BORDER].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.colors[.BORDER])
+	if ctx.style.roles[.OUTLINE].a != 0 {
+		_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.roles[.OUTLINE])
 	}
 }
 

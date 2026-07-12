@@ -34,7 +34,7 @@ _ui_scrollbar :: proc(
 		}
 		container.scroll[axis] = clamp(container.scroll[axis], 0, max_scroll)
 
-		ctx.draw_frame(ctx, transmute(UI_Rect)bar_rect, .SCROLL_BASE)
+		ctx.draw_frame(ctx, transmute(UI_Rect)bar_rect, .SCROLL_TRACK)
 		thumb_rect := bar_rect
 		thumb_rect.size[axis] = max(
 			ctx.style.thumb_size,
@@ -154,18 +154,18 @@ _ui_begin_window :: proc(
 	}
 
 	if .NO_FRAME not_in options {
-		ctx.draw_frame(ctx, window_rect, .WINDOW_BG)
+		ctx.draw_frame(ctx, window_rect, .SURFACE)
 	}
 
 	if .NO_TITLE not_in options {
 		title_rect := window_rect
 		title_rect.h = ctx.style.title_height
-		ctx.draw_frame(ctx, title_rect, .TITLE_BG)
+		ctx.draw_frame(ctx, title_rect, .SURFACE_TITLE)
 
 		if .NO_TITLE not_in options {
 			title_id := _ui_get_id(ctx, "!title")
 			_ui_update_control(ctx, title_id, title_rect, options)
-			_ui_draw_control_text(ctx, title, title_rect, .TITLE_TEXT, options)
+			_ui_draw_control_text(ctx, title, title_rect, .ON_SURFACE_TITLE, options)
 			if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
 				container.rect.x += ctx.mouse_delta.x
 				container.rect.y += ctx.mouse_delta.y
@@ -183,7 +183,7 @@ _ui_begin_window :: proc(
 				title_rect.h,
 			}
 			title_rect.w -= close_rect.w
-			_ui_draw_icon(ctx, .CLOSE, close_rect, ctx.style.colors[.TITLE_TEXT])
+			_ui_draw_icon(ctx, .CLOSE, close_rect, ctx.style.roles[.ON_SURFACE_TITLE])
 			_ui_update_control(ctx, close_id, close_rect, options)
 			if .LEFT in ctx.mouse_released_bits && close_id == ctx.hover_id {
 				container.open = false
@@ -200,7 +200,7 @@ _ui_begin_window :: proc(
 			footer_size,
 			footer_size,
 		}
-		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
 		_ui_update_control(ctx, resize_id, resize_rect, options)
 		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
 			container.rect.w = max(96, container.rect.w + ctx.mouse_delta.x)
@@ -288,7 +288,7 @@ ui_begin_panel :: proc(ctx: ^UI_Context, name: string, options := UI_Options{}) 
 	container := _ui_internal_get_container(ctx, ctx.last_id, options)
 	container.rect = _ui_layout_next(ctx)
 	if .NO_FRAME not_in options {
-		ctx.draw_frame(ctx, container.rect, .PANEL_BG)
+		ctx.draw_frame(ctx, container.rect, .SURFACE)
 	}
 	_ui_push(&ctx.container_stack, container)
 	_ui_push_container_body(ctx, container, container.rect, options)
