@@ -14,21 +14,11 @@
 
 - [x] **Progress bar** — `ui_progressbar(ctx, current, max, overlay)`. Non-interactive filled bar. Background uses `SURFACE`, fill uses `ACCENT`.
 - [x] **Color role system** — Replaced `UI_Color_Type` with `UI_Color_Role` (semantic roles: `ACCENT`, `SURFACE`, `ERROR`, `ON_SURFACE`, etc.). Enables clean theme swapping via `ctx.style.roles = THEME`.
+- [x] **Toggle button** — `ui_toggle(ctx, label, &state, options) -> UI_Result_Set`. Pressed/unpressed state button. When on: fill rect with `ACCENT` before drawing frame. When off: normal `SURFACE` frame. Used for settings toggles (fullscreen, mute, show hitboxes).
 
 ---
 
 ## High Priority (HUD/gameplay)
-
-### Toggle button
-
-`ui_toggle(ctx, label, &state, options) -> UI_Result_Set`
-
-Pressed/unpressed state button. Visually: entire button changes appearance when toggled on (lit/accent), vs checkbox which has a separate indicator. Used for settings toggles (fullscreen, mute, show hitboxes).
-
-- [ ] Create `ui_toggle` in `ui_widgets.odin`
-- [ ] On click: flip `state`, return `.CHANGE`
-- [ ] When `state^ == true`: fill rect with `ACCENT` before drawing frame
-- [ ] Otherwise: normal `SURFACE` frame
 
 ### Radio buttons
 
