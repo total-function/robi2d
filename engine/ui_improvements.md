@@ -15,29 +15,11 @@
 - [x] **Progress bar** — `ui_progressbar(ctx, current, max, overlay)`. Non-interactive filled bar. Background uses `SURFACE`, fill uses `ACCENT`.
 - [x] **Color role system** — Replaced `UI_Color_Type` with `UI_Color_Role` (semantic roles: `ACCENT`, `SURFACE`, `ERROR`, `ON_SURFACE`, etc.). Enables clean theme swapping via `ctx.style.roles = THEME`.
 - [x] **Toggle button** — `ui_toggle(ctx, label, &state, options) -> UI_Result_Set`. Pressed/unpressed state button. When on: fill rect with `ACCENT` before drawing frame. When off: normal `SURFACE` frame. Used for settings toggles (fullscreen, mute, show hitboxes).
+- [x] **Radio button** — `ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`. Mutually exclusive options within an enum group. Uses polymorphic `$E` for type safety. Square indicator with `.SURFACE` frame, filled with `ON_SURFACE` when selected. Only flips on click if `selected^ != value`. Example in `test_ui.odin` Settings window.
 
 ---
 
 ## High Priority (HUD/gameplay)
-
-### Radio buttons
-
-`ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`
-
-Mutually exclusive options within an enum group. Type-safe — uses `$E: enum` polymorphic parameter.
-
-```odin
-Difficulty :: enum { Easy, Normal, Hard }
-diff: Difficulty = .Normal
-ui_radio(ctx, "Easy",   &diff, .Easy)
-ui_radio(ctx, "Normal", &diff, .Normal)
-ui_radio(ctx, "Hard",   &diff, .Hard)
-```
-
-- [ ] Create `ui_radio` in `ui_widgets.odin`
-- [ ] ID = `uintptr(selected) ^ label` for unique per-group identification
-- [ ] Draw indicator circle (`.SURFACE` frame, filled with `ON_SURFACE` when selected)
-- [ ] On click: only flip if `selected^ != value`
 
 ### Toast / notification
 
