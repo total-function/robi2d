@@ -34,6 +34,7 @@ _ui_default_style := UI_Style {
 		.BASE_FOCUS = {40, 40, 40, 255},
 		.SCROLL_BASE = {43, 43, 43, 255},
 		.SCROLL_THUMB = {30, 30, 30, 255},
+		.PROGRESS_FILL = {115, 180, 75, 255},
 	},
 }
 
