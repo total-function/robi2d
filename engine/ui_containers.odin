@@ -1,0 +1,301 @@
+package engine
+
+//==============================================================================
+// SCROLLBARS
+//==============================================================================
+
+@(private)
+_ui_scrollbar :: proc(
+	ctx: ^UI_Context,
+	container: ^UI_Container,
+	rect: ^UI_Rect,
+	content_size: UI_Vec2,
+	id_string: string,
+	axis: int,
+) {
+	rect_arr := (^struct {
+			pos, size: [2]i32,
+		})(rect)
+	#assert(size_of(rect_arr^) == size_of(rect^))
+
+	max_scroll := content_size[axis] - rect_arr.size[axis]
+	visible_size := rect_arr.size[axis]
+	if max_scroll > 0 && visible_size > 0 {
+		id := _ui_get_id(ctx, id_string)
+
+		bar_rect := rect_arr^
+		bar_rect.pos[1 - axis] = rect_arr.pos[1 - axis] + rect_arr.size[1 - axis]
+		bar_rect.size[1 - axis] = ctx.style.scrollbar_size
+
+		_ui_update_control(ctx, id, transmute(UI_Rect)bar_rect)
+		if ctx.focus_id == id && .LEFT in ctx.mouse_down_bits {
+			container.scroll[axis] +=
+				ctx.mouse_delta[axis] * content_size[axis] / bar_rect.size[axis]
+		}
+		container.scroll[axis] = clamp(container.scroll[axis], 0, max_scroll)
+
+		ctx.draw_frame(ctx, transmute(UI_Rect)bar_rect, .SCROLL_TRACK)
+		thumb_rect := bar_rect
+		thumb_rect.size[axis] = max(
+			ctx.style.thumb_size,
+			bar_rect.size[axis] * rect_arr.size[axis] / content_size[axis],
+		)
+		thumb_rect.pos[axis] +=
+			container.scroll[axis] * (bar_rect.size[axis] - thumb_rect.size[axis]) / max_scroll
+		ctx.draw_frame(ctx, transmute(UI_Rect)thumb_rect, .SCROLL_THUMB)
+
+		if _ui_mouse_over(ctx, transmute(UI_Rect)rect_arr^) {
+			ctx.scroll_target = container
+		}
+	} else {
+		container.scroll[axis] = 0
+	}
+}
+
+@(private)
+_ui_scrollbars :: proc(ctx: ^UI_Context, container: ^UI_Container, body_rect: ^UI_Rect) {
+	scrollbar_size := ctx.style.scrollbar_size
+	content_size := container.content_size
+	content_size.x += ctx.style.padding * 2
+	content_size.y += ctx.style.padding * 2
+	_ui_push_clip_rect(ctx, body_rect^)
+	if content_size.y > container.body.h {body_rect.w -= scrollbar_size}
+	if content_size.x > container.body.w {body_rect.h -= scrollbar_size}
+	_ui_scrollbar(ctx, container, body_rect, content_size, "!scrollbarv", 1)
+	_ui_scrollbar(ctx, container, body_rect, content_size, "!scrollbarh", 0)
+	_ui_pop_clip_rect(ctx)
+}
+
+@(private)
+_ui_push_container_body :: proc(
+	ctx: ^UI_Context,
+	container: ^UI_Container,
+	body_rect: UI_Rect,
+	options := UI_Options{},
+) {
+	body_rect := body_rect
+	if .NO_SCROLL not_in options {
+		_ui_scrollbars(ctx, container, &body_rect)
+	}
+	_ui_push_layout(ctx, _ui_expand_rect(body_rect, -ctx.style.padding), container.scroll)
+	container.body = body_rect
+}
+
+//==============================================================================
+// ROOT CONTAINER
+//==============================================================================
+
+@(private)
+_ui_begin_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
+	_ui_push(&ctx.container_stack, container)
+	_ui_push(&ctx.root_list, container)
+	container.head = _ui_push_jump(ctx, nil)
+	if _ui_rect_overlaps_vec2(container.rect, ctx.mouse_pos) &&
+	   (ctx.next_hover_root == nil || container.zindex > ctx.next_hover_root.zindex) {
+		ctx.next_hover_root = container
+	}
+	_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
+}
+
+@(private)
+_ui_end_root_container :: proc(ctx: ^UI_Context) {
+	container := _ui_get_current_container(ctx)
+	container.tail = _ui_push_jump(ctx, nil)
+	container.head.variant.(^UI_Command_Jump).dst = &ctx.command_list.items[ctx.command_list.idx]
+	_ui_pop_clip_rect(ctx)
+	_ui_pop_container(ctx)
+}
+
+//==============================================================================
+// WINDOW
+//==============================================================================
+
+@(private)
+_ui_begin_window :: proc(
+	ctx: ^UI_Context,
+	title: string,
+	initial_rect: UI_Rect,
+	options := UI_Options{},
+) -> bool {
+	assert(title != "", "missing ui_window title")
+	id := _ui_get_id(ctx, title)
+	container := _ui_internal_get_container(ctx, id, options)
+	if container == nil || !container.open {
+		return false
+	}
+	_ui_push(&ctx.id_stack, id)
+	window_rect := initial_rect
+
+	if container.rect.w == 0 {
+		container.rect = window_rect
+	}
+	_ui_begin_root_container(ctx, container)
+	window_rect = container.rect
+	body_rect := container.rect
+
+	if .AUTO_SIZE in options {
+		projected_body := body_rect
+		if .NO_TITLE not_in options {
+			projected_body.y += ctx.style.title_height
+			projected_body.h -= ctx.style.title_height
+		}
+		if .NO_RESIZE not_in options {
+			projected_body.h -= ctx.style.footer_height
+		}
+		projected_rect := _ui_expand_rect(projected_body, -ctx.style.padding)
+
+		if container.content_size.x > 0 || container.content_size.y > 0 {
+			container.rect.w = container.content_size.x + (container.rect.w - projected_rect.w)
+			container.rect.h = container.content_size.y + (container.rect.h - projected_rect.h)
+		}
+
+		window_rect = container.rect
+		body_rect = container.rect
+	}
+
+	if .NO_FRAME not_in options {
+		ctx.draw_frame(ctx, window_rect, .SURFACE)
+	}
+
+	if .NO_TITLE not_in options {
+		title_rect := window_rect
+		title_rect.h = ctx.style.title_height
+		ctx.draw_frame(ctx, title_rect, .SURFACE_TITLE)
+
+		if .NO_TITLE not_in options {
+			title_id := _ui_get_id(ctx, "!title")
+			_ui_update_control(ctx, title_id, title_rect, options)
+			_ui_draw_control_text(ctx, title, title_rect, .ON_SURFACE_TITLE, options)
+			if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
+				container.rect.x += ctx.mouse_delta.x
+				container.rect.y += ctx.mouse_delta.y
+			}
+			body_rect.y += title_rect.h
+			body_rect.h -= title_rect.h
+		}
+
+		if .NO_CLOSE not_in options {
+			close_id := _ui_get_id(ctx, "!close")
+			close_rect := UI_Rect {
+				title_rect.x + title_rect.w - title_rect.h,
+				title_rect.y,
+				title_rect.h,
+				title_rect.h,
+			}
+			title_rect.w -= close_rect.w
+			_ui_draw_icon(ctx, .CLOSE, close_rect, ctx.style.roles[.ON_SURFACE_TITLE])
+			_ui_update_control(ctx, close_id, close_rect, options)
+			if .LEFT in ctx.mouse_released_bits && close_id == ctx.hover_id {
+				container.open = false
+			}
+		}
+	}
+
+	if .NO_RESIZE not_in options {
+		footer_size := ctx.style.footer_height
+		resize_id := _ui_get_id(ctx, "!resize")
+		resize_rect := UI_Rect {
+			window_rect.x + window_rect.w - footer_size,
+			window_rect.y + window_rect.h - footer_size,
+			footer_size,
+			footer_size,
+		}
+		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
+		_ui_update_control(ctx, resize_id, resize_rect, options)
+		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
+			container.rect.w = max(96, container.rect.w + ctx.mouse_delta.x)
+			container.rect.h = max(64, container.rect.h + ctx.mouse_delta.y)
+		}
+		body_rect.h -= footer_size
+	}
+
+	_ui_push_container_body(ctx, container, body_rect, options)
+
+	if .POPUP in options && _ui_mouse_pressed(ctx) && ctx.hover_root != container {
+		container.open = false
+	}
+
+	_ui_push_clip_rect(ctx, container.body)
+	return true
+}
+
+@(private)
+_ui_end_window :: proc(ctx: ^UI_Context) {
+	_ui_pop_clip_rect(ctx)
+	_ui_end_root_container(ctx)
+}
+
+@(deferred_in_out = _ui_scoped_end_window)
+ui_window :: proc(
+	ctx: ^UI_Context,
+	title: string,
+	rect: UI_Rect,
+	options := UI_Options{},
+) -> bool {
+	return _ui_begin_window(ctx, title, rect, options)
+}
+
+@(private)
+_ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Options, ok: bool) {
+	if ok {
+		_ui_end_window(ctx)
+	}
+}
+
+//==============================================================================
+// POPUP
+//==============================================================================
+
+ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
+	container := _ui_get_container(ctx, name)
+	ctx.hover_root = container
+	ctx.next_hover_root = container
+	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 1, 1}
+	container.open = true
+	_ui_bring_to_front(ctx, container)
+}
+
+@(private)
+_ui_begin_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
+	options := UI_Options{.POPUP, .AUTO_SIZE, .NO_RESIZE, .NO_SCROLL, .NO_TITLE, .CLOSED}
+	return _ui_begin_window(ctx, name, UI_Rect{}, options)
+}
+
+@(private)
+_ui_end_popup :: proc(ctx: ^UI_Context) {
+	_ui_end_window(ctx)
+}
+
+@(deferred_in_out = _ui_scoped_end_popup)
+ui_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
+	return _ui_begin_popup(ctx, name)
+}
+
+@(private)
+_ui_scoped_end_popup :: proc(ctx: ^UI_Context, _: string, ok: bool) {
+	if ok {
+		_ui_end_popup(ctx)
+	}
+}
+
+//==============================================================================
+// PANEL
+//==============================================================================
+
+ui_begin_panel :: proc(ctx: ^UI_Context, name: string, options := UI_Options{}) {
+	assert(name != "", "missing ui_panel name")
+	_ui_push_id(ctx, name)
+	container := _ui_internal_get_container(ctx, ctx.last_id, options)
+	container.rect = _ui_layout_next(ctx)
+	if .NO_FRAME not_in options {
+		ctx.draw_frame(ctx, container.rect, .SURFACE)
+	}
+	_ui_push(&ctx.container_stack, container)
+	_ui_push_container_body(ctx, container, container.rect, options)
+	_ui_push_clip_rect(ctx, container.body)
+}
+
+ui_end_panel :: proc(ctx: ^UI_Context) {
+	_ui_pop_clip_rect(ctx)
+	_ui_pop_container(ctx)
+}

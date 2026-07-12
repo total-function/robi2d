@@ -1,0 +1,186 @@
+package engine
+
+//==============================================================================
+// LAYOUT SYSTEM
+//==============================================================================
+
+@(private)
+_ui_get_layout :: proc(ctx: ^UI_Context) -> ^UI_Layout {
+	return &ctx.layout_stack.items[ctx.layout_stack.idx - 1]
+}
+
+@(private)
+_ui_push_layout :: proc(ctx: ^UI_Context, body: UI_Rect, scroll: UI_Vec2) {
+	layout: UI_Layout
+	layout.body = UI_Rect{body.x - scroll.x, body.y - scroll.y, body.w, body.h}
+	layout.max = UI_Vec2{-0x1000000, -0x1000000}
+	_ui_push(&ctx.layout_stack, layout)
+	ui_layout_row(ctx, {0})
+}
+
+@(private)
+_ui_pop_container :: proc(ctx: ^UI_Context) {
+	container := _ui_get_current_container(ctx)
+	layout := _ui_get_layout(ctx)
+	container.content_size.x = layout.max.x - layout.body.x
+	container.content_size.y = layout.max.y - layout.body.y
+	_ui_pop(&ctx.container_stack)
+	_ui_pop(&ctx.layout_stack)
+	_ui_pop_id(ctx)
+}
+
+@(private)
+_ui_get_current_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
+	assert(ctx.container_stack.idx > 0)
+	return ctx.container_stack.items[ctx.container_stack.idx - 1]
+}
+
+@(private)
+_ui_internal_get_container :: proc(
+	ctx: ^UI_Context,
+	id: UI_Id,
+	options: UI_Options,
+) -> ^UI_Container {
+	index, ok := _ui_pool_get(ctx, ctx.container_pool[:], id)
+	if ok {
+		if ctx.containers[index].open || .CLOSED not_in options {
+			_ui_pool_update(ctx, &ctx.container_pool[index])
+		}
+		return &ctx.containers[index]
+	}
+	if .CLOSED in options {return nil}
+	index = _ui_pool_init(ctx, ctx.container_pool[:], id)
+	container := &ctx.containers[index]
+	container^ = {}
+	container.open = true
+	_ui_bring_to_front(ctx, container)
+	return container
+}
+
+@(private)
+_ui_get_container :: proc(
+	ctx: ^UI_Context,
+	name: string,
+	options := UI_Options{},
+) -> ^UI_Container {
+	id := _ui_get_id(ctx, name)
+	return _ui_internal_get_container(ctx, id, options)
+}
+
+@(private)
+_ui_bring_to_front :: proc(ctx: ^UI_Context, container: ^UI_Container) {
+	ctx.last_zindex += 1
+	container.zindex = ctx.last_zindex
+}
+
+//==============================================================================
+// LAYOUT FUNCTIONS
+//==============================================================================
+
+@(private)
+_ui_layout_begin_column :: proc(ctx: ^UI_Context) {
+	_ui_push_layout(ctx, _ui_layout_next(ctx), UI_Vec2{0, 0})
+}
+
+@(private)
+_ui_layout_end_column :: proc(ctx: ^UI_Context) {
+	child_layout := _ui_get_layout(ctx)
+	_ui_pop(&ctx.layout_stack)
+	parent_layout := _ui_get_layout(ctx)
+	parent_layout.position.x = max(
+		parent_layout.position.x,
+		child_layout.position.x + child_layout.body.x - parent_layout.body.x,
+	)
+	parent_layout.next_row = max(
+		parent_layout.next_row,
+		child_layout.next_row + child_layout.body.y - parent_layout.body.y,
+	)
+	parent_layout.max.x = max(parent_layout.max.x, child_layout.max.x)
+	parent_layout.max.y = max(parent_layout.max.y, child_layout.max.y)
+}
+
+@(deferred_in = _ui_layout_end_column)
+ui_layout_column :: proc(ctx: ^UI_Context) -> bool {
+	_ui_layout_begin_column(ctx)
+	return true
+}
+
+ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
+	layout := _ui_get_layout(ctx)
+	items_count := len(widths)
+	if len(widths) > 0 {
+		items_count = copy(layout.widths[:], widths[:])
+	}
+	layout.items = i32(items_count)
+	layout.position = UI_Vec2{layout.indent, layout.next_row}
+	layout.size.y = height
+	layout.item_index = 0
+}
+
+@(private)
+_ui_layout_row_items :: proc(ctx: ^UI_Context, items_count: i32, height: i32 = 0) {
+	layout := _ui_get_layout(ctx)
+	layout.items = items_count
+	layout.position = UI_Vec2{layout.indent, layout.next_row}
+	layout.size.y = height
+	layout.item_index = 0
+}
+
+@(private)
+_ui_layout_width :: proc(ctx: ^UI_Context, width: i32) {
+	_ui_get_layout(ctx).size.x = width
+}
+
+@(private)
+_ui_layout_height :: proc(ctx: ^UI_Context, height: i32) {
+	_ui_get_layout(ctx).size.y = height
+}
+
+@(private)
+_ui_layout_set_next :: proc(ctx: ^UI_Context, rect: UI_Rect, relative: bool) {
+	layout := _ui_get_layout(ctx)
+	layout.next = rect
+	layout.next_type = .RELATIVE if relative else .ABSOLUTE
+}
+
+@(private)
+_ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
+	layout := _ui_get_layout(ctx)
+	style := ctx.style
+	defer ctx.last_rect = result
+
+	if layout.next_type != .NONE {
+		saved_type := layout.next_type
+		layout.next_type = .NONE
+		result = layout.next
+		if saved_type == .ABSOLUTE {
+			return
+		}
+	} else {
+		if layout.item_index == layout.items {
+			_ui_layout_row_items(ctx, layout.items, layout.size.y)
+		}
+
+		result.x = layout.position.x
+		result.y = layout.position.y
+
+		result.w = layout.items > 0 ? layout.widths[layout.item_index] : layout.size.x
+		result.h = layout.size.y
+		if result.w == 0 {result.w = style.size.x + style.padding * 2}
+		if result.h == 0 {result.h = style.size.y + style.padding * 2}
+		if result.w < 0 {result.w += layout.body.w - result.x + 1}
+		if result.h < 0 {result.h += layout.body.h - result.y + 1}
+
+		layout.item_index += 1
+	}
+
+	layout.position.x += result.w + style.spacing
+	layout.next_row = max(layout.next_row, result.y + result.h + style.spacing)
+
+	result.x += layout.body.x
+	result.y += layout.body.y
+
+	layout.max.x = max(layout.max.x, result.x + result.w)
+	layout.max.y = max(layout.max.y, result.y + result.h)
+	return
+}

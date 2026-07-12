@@ -1,7 +1,7 @@
 package engine
 
 Input_Layer :: enum {
-	Cinamatic,
+	Cinematic,
 	UI,
 	Dialog,
 	Gameplay,
@@ -38,14 +38,6 @@ input_manager_begin :: proc(input_manager: ^Input_Manager) {
 	}
 }
 
-input_manager_end :: proc(input_manager: ^Input_Manager) {
-	logger_warnf(
-		"input_manager_end unprocessed events: %v",
-		input_manager.peripheral_events_to_process,
-	)
-	input_manager.peripheral_events_to_process = {}
-}
-
 input_manager_block_layers :: proc(
 	input_manager: ^Input_Manager,
 	input_layers: bit_set[Input_Layer],
@@ -61,11 +53,11 @@ input_manager_clear_layer_blocks :: proc(input_manager: ^Input_Manager) {
 	input_manager.input_layer_block_set = {}
 }
 
-input_manager_is_layer_blocked :: proc(
+input_manager_is_layer_active :: proc(
 	input_manager: Input_Manager,
 	input_layer: Input_Layer,
 ) -> bool {
-	return input_layer in input_manager.input_layer_block_set
+	return !(input_layer in input_manager.input_layer_block_set)
 }
 
 input_manager_consume_peripheral_event :: proc(
