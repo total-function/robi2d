@@ -497,6 +497,31 @@ ui_number :: proc(
 }
 
 //==============================================================================
+// TOGGLE BUTTON
+//==============================================================================
+
+ui_toggle :: proc(ctx: ^UI_Context, label: string, state: ^bool, options: UI_Options = {.ALIGN_CENTER}) -> (result: UI_Result_Set) {
+	id := _ui_get_id(ctx, uintptr(state))
+	rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, rect, options)
+
+	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+		state^ = !state^
+		result += {.CHANGE}
+	}
+
+	if state^ {
+		_ui_draw_rect(ctx, rect, ctx.style.roles[.ACCENT])
+		_ui_draw_control_frame(ctx, id, rect, .ACCENT, options)
+		_ui_draw_control_text(ctx, label, rect, .ON_ACCENT, options)
+	} else {
+		_ui_draw_control_frame(ctx, id, rect, .SURFACE, options)
+		_ui_draw_control_text(ctx, label, rect, .ON_SURFACE, options)
+	}
+	return
+}
+
+//==============================================================================
 // PROGRESS BAR
 //==============================================================================
 

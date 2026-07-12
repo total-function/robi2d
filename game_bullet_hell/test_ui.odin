@@ -10,6 +10,13 @@ textbox_buf: [256]u8
 textbox_len: int
 
 @(private)
+toggle_fullscreen: bool
+@(private)
+toggle_mute: bool
+@(private)
+toggle_hitboxes: bool = true
+
+@(private)
 draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 	tw := ctx.text_width(ctx.style.font, text)
 	engine.ui_layout_row(ctx, {tw + ctx.style.padding * 2})
@@ -72,6 +79,27 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 }
 
 @(private)
+test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
+	if engine.ui_window(&game_state.ui.ctx, "Settings", {410, 10, 200, 160}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}) {
+		ctx := &game_state.ui.ctx
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_toggle(ctx, "Fullscreen", &toggle_fullscreen)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_toggle(ctx, "Mute", &toggle_mute)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_toggle(ctx, "Show Hitboxes", &toggle_hitboxes)
+
+		engine.ui_layout_row(ctx, {-1})
+		draw_label_size_to_text(ctx, fmt.tprintf("Fullscreen: %v", toggle_fullscreen))
+		draw_label_size_to_text(ctx, fmt.tprintf("Mute: %v", toggle_mute))
+		draw_label_size_to_text(ctx, fmt.tprintf("Hitboxes: %v", toggle_hitboxes))
+	}
+}
+
+@(private)
 test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	if engine.ui_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
@@ -94,5 +122,6 @@ test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bull
 test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	test_ui_draw_stats(game_state, bullet_pool)
 	test_ui_draw_hints(game_state)
+	test_ui_draw_toggles(game_state)
 	test_ui_draw_progress(game_state, bullet_pool)
 }
