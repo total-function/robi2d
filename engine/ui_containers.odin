@@ -8,15 +8,15 @@ package engine
 _ui_scrollbar :: proc(
 	ctx: ^UI_Context,
 	container: ^UI_Container,
-	rect: ^UI_Rect,
+	body_rect: ^UI_Rect,
 	content_size: UI_Vec2,
 	id_string: string,
 	axis: int,
 ) {
 	rect_arr := (^struct {
 			pos, size: [2]i32,
-		})(rect)
-	#assert(size_of(rect_arr^) == size_of(rect^))
+		})(body_rect)
+	#assert(size_of(rect_arr^) == size_of(body_rect^))
 
 	max_scroll := content_size[axis] - rect_arr.size[axis]
 	visible_size := rect_arr.size[axis]
@@ -229,10 +229,10 @@ _ui_end_window :: proc(ctx: ^UI_Context) {
 ui_window :: proc(
 	ctx: ^UI_Context,
 	title: string,
-	rect: UI_Rect,
+	initial_rect: UI_Rect,
 	options := UI_Options{},
 ) -> bool {
-	return _ui_begin_window(ctx, title, rect, options)
+	return _ui_begin_window(ctx, title, initial_rect, options)
 }
 
 @(private)
