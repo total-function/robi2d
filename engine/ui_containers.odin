@@ -144,8 +144,10 @@ _ui_begin_window :: proc(
 		}
 		projected_rect := _ui_expand_rect(projected_body, -ctx.style.padding)
 
-		container.rect.w = container.content_size.x + (container.rect.w - projected_rect.w)
-		container.rect.h = container.content_size.y + (container.rect.h - projected_rect.h)
+		if container.content_size.x > 0 || container.content_size.y > 0 {
+			container.rect.w = container.content_size.x + (container.rect.w - projected_rect.w)
+			container.rect.h = container.content_size.y + (container.rect.h - projected_rect.h)
+		}
 
 		window_rect = container.rect
 		body_rect = container.rect
