@@ -28,18 +28,27 @@ _ui_draw_control_frame :: proc(
 	ctx: ^UI_Context,
 	id: UI_Id,
 	rect: UI_Rect,
-	color_type: UI_Color_Type,
+	base_role: UI_Color_Role,
 	options := UI_Options{},
 ) {
 	if .NO_FRAME in options {
 		return
 	}
-	assert(color_type == .BUTTON || color_type == .BASE)
-	color_type := color_type
-	color_type = UI_Color_Type(
-		int(color_type) + int((ctx.focus_id == id) ? 2 : (ctx.hover_id == id) ? 1 : 0),
-	)
-	ctx.draw_frame(ctx, rect, color_type)
+	role := base_role
+	if id != 0 {
+		if ctx.focus_id == id {
+			#partial switch base_role {
+			case .ACCENT: role = .ACCENT_FOCUS
+			case .SURFACE: role = .SURFACE_FOCUS
+			}
+		} else if ctx.hover_id == id {
+			#partial switch base_role {
+			case .ACCENT: role = .ACCENT_HOVER
+			case .SURFACE: role = .SURFACE_HOVER
+			}
+		}
+	}
+	ctx.draw_frame(ctx, rect, role)
 }
 
 @(private)
@@ -47,7 +56,7 @@ _ui_draw_control_text :: proc(
 	ctx: ^UI_Context,
 	str: string,
 	rect: UI_Rect,
-	color_type: UI_Color_Type,
+	role: UI_Color_Role,
 	options := UI_Options{},
 ) {
 	pos: UI_Vec2
@@ -62,7 +71,7 @@ _ui_draw_control_text :: proc(
 	} else {
 		pos.x = rect.x + ctx.style.padding
 	}
-	_ui_draw_text(ctx, font, str, pos, ctx.style.colors[color_type])
+	_ui_draw_text(ctx, font, str, pos, ctx.style.roles[role])
 	_ui_pop_clip_rect(ctx)
 }
 
@@ -114,7 +123,7 @@ _ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options :
 ui_text :: proc(ctx: ^UI_Context, text: string) {
 	text := text
 	font := ctx.style.font
-	color := ctx.style.colors[.TEXT]
+	color := ctx.style.roles[.ON_SURFACE]
 	_ui_layout_begin_column(ctx)
 	ui_layout_row(ctx, {-1}, ctx.text_height(font))
 	for len(text) > 0 {
@@ -145,7 +154,7 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 }
 
 ui_label :: proc(ctx: ^UI_Context, text: string) {
-	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .TEXT)
+	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .ON_SURFACE)
 }
 
 ui_button :: proc(
@@ -162,12 +171,12 @@ ui_button :: proc(
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		result += {.SUBMIT}
 	}
-	_ui_draw_control_frame(ctx, id, rect, .BUTTON, options)
+	_ui_draw_control_frame(ctx, id, rect, .ACCENT, options)
 	if len(label) > 0 {
-		_ui_draw_control_text(ctx, label, rect, .TEXT, options)
+		_ui_draw_control_text(ctx, label, rect, .ON_ACCENT, options)
 	}
 	if icon != .NONE {
-		_ui_draw_icon(ctx, icon, rect, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, icon, rect, ctx.style.roles[.ON_ACCENT])
 	}
 	return
 }
@@ -181,12 +190,12 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 		result += {.CHANGE}
 		state^ = !state^
 	}
-	_ui_draw_control_frame(ctx, id, box_rect, .BASE, {})
+	_ui_draw_control_frame(ctx, id, box_rect, .SURFACE, {})
 	if state^ {
-		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.colors[.TEXT])
+		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.roles[.ON_SURFACE])
 	}
 	rect = UI_Rect{rect.x + box_rect.w, rect.y, rect.w - box_rect.w, rect.h}
-	_ui_draw_control_text(ctx, label, rect, .TEXT)
+	_ui_draw_control_text(ctx, label, rect, .ON_SURFACE)
 	return
 }
 
@@ -320,10 +329,10 @@ _ui_textbox_raw :: proc(
 
 	text_string := string(textbuf[:textlen^])
 
-	_ui_draw_control_frame(ctx, id, rect, .BASE, options)
+	_ui_draw_control_frame(ctx, id, rect, .SURFACE, options)
 	if ctx.focus_id == id {
-		text_color := ctx.style.colors[.TEXT]
-		selection_color := ctx.style.colors[.SELECTION_BG]
+		text_color := ctx.style.roles[.ON_SURFACE]
+		selection_color := ctx.style.roles[.SELECTION]
 		text_width := ctx.text_width(font, text_string)
 		text_height := ctx.text_height(font)
 		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]])
@@ -343,7 +352,7 @@ _ui_textbox_raw :: proc(
 		_ui_draw_rect(ctx, UI_Rect{text_x + head_x, text_y, 1, text_height}, text_color)
 		_ui_pop_clip_rect(ctx)
 	} else {
-		_ui_draw_control_text(ctx, text_string, rect, .TEXT, options)
+		_ui_draw_control_text(ctx, text_string, rect, .ON_SURFACE, options)
 	}
 
 	return
@@ -431,17 +440,17 @@ ui_slider :: proc(
 		result += {.CHANGE}
 	}
 
-	_ui_draw_control_frame(ctx, id, base_rect, .BASE, options)
+	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
 	thumb_width := ctx.style.thumb_size
 	thumb_x := i32((current_value - low) * UI_Real(base_rect.w - thumb_width) / (high - low))
 	thumb_rect := UI_Rect{base_rect.x + thumb_x, base_rect.y, thumb_width, base_rect.h}
-	_ui_draw_control_frame(ctx, id, thumb_rect, .BUTTON, options)
+	_ui_draw_control_frame(ctx, id, thumb_rect, .ACCENT, options)
 	text_buf: [4096]byte
 	_ui_draw_control_text(
 		ctx,
 		fmt.bprintf(text_buf[:], fmt_string, current_value),
 		base_rect,
-		.TEXT,
+		.ON_SURFACE,
 		options,
 	)
 
@@ -474,13 +483,13 @@ ui_number :: proc(
 		result += {.CHANGE}
 	}
 
-	_ui_draw_control_frame(ctx, id, base_rect, .BASE, options)
+	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
 	text_buf: [4096]byte
 	_ui_draw_control_text(
 		ctx,
 		fmt.bprintf(text_buf[:], fmt_string, value^),
 		base_rect,
-		.TEXT,
+		.ON_SURFACE,
 		options,
 	)
 
@@ -496,20 +505,20 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 
     fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
 
-    _ui_draw_rect(ctx, progressbar_rect, ctx.style.colors[.BASE])
+    _ui_draw_rect(ctx, progressbar_rect, ctx.style.roles[.SURFACE])
 
     if fill_ratio > 0 && progressbar_rect.w > 0 {
         progress_rect := progressbar_rect
         progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
-        _ui_draw_rect(ctx, progress_rect, ctx.style.colors[.PROGRESS_FILL])
+        _ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT])
     }
 
-    if ctx.style.colors[.BORDER].a != 0 {
-        _ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.colors[.BORDER])
+    if ctx.style.roles[.OUTLINE].a != 0 {
+        _ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.roles[.OUTLINE])
     }
 
     if len(overlay) > 0 {
-        _ui_draw_control_text(ctx, overlay, progressbar_rect, .TEXT, {.ALIGN_CENTER})
+        _ui_draw_control_text(ctx, overlay, progressbar_rect, .ON_SURFACE, {.ALIGN_CENTER})
     }
 }
 
@@ -544,20 +553,20 @@ _ui_header_internal :: proc(
 	}
 	if is_treenode {
 		if ctx.hover_id == id {
-			ctx.draw_frame(ctx, rect, .BUTTON_HOVER)
+			ctx.draw_frame(ctx, rect, .ACCENT_HOVER)
 		}
 	} else {
-		_ui_draw_control_frame(ctx, id, rect, .BUTTON)
+		_ui_draw_control_frame(ctx, id, rect, .ACCENT)
 	}
 	_ui_draw_icon(
 		ctx,
 		expanded ? .EXPANDED : .COLLAPSED,
 		UI_Rect{rect.x, rect.y, rect.h, rect.h},
-		ctx.style.colors[.TEXT],
+		ctx.style.roles[.ON_SURFACE],
 	)
 	rect.x += rect.h - ctx.style.padding
 	rect.w -= rect.h - ctx.style.padding
-	_ui_draw_control_text(ctx, label, rect, .TEXT)
+	_ui_draw_control_text(ctx, label, rect, .ON_SURFACE)
 	return expanded ? {.ACTIVE} : {}
 }
 
