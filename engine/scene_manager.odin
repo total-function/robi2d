@@ -29,14 +29,14 @@ scene_manager_add_scene :: proc(
 
 scene_manager_update_scene :: proc(
 	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
-	game_state: Game_State,
+	game_state: ^Game_State,
 ) {
 	scene_manager.current_scene.scene_update(&scene_manager.current_scene.scene_data, game_state)
 }
 
 scene_manager_draw_scene :: proc(
 	scene_manager: Scene_Manager($Scene_Id, $Scene_Data),
-	game_state: Game_State,
+	game_state: ^Game_State,
 ) {
 	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, game_state)
 }

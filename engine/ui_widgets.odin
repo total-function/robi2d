@@ -1,0 +1,612 @@
+package engine
+
+import "core:fmt"
+import "core:math"
+import "core:strconv"
+import "core:strings"
+import textedit "core:text/edit"
+
+//==============================================================================
+// CONTROL HELPERS
+//==============================================================================
+
+@(private)
+_ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
+	for index := ctx.container_stack.idx - 1; index >= 0; index -= 1 {
+		if ctx.container_stack.items[index] == ctx.hover_root {
+			return true
+		}
+		if ctx.container_stack.items[index].head != nil {
+			break
+		}
+	}
+	return false
+}
+
+@(private)
+_ui_draw_control_frame :: proc(
+	ctx: ^UI_Context,
+	id: UI_Id,
+	rect: UI_Rect,
+	base_role: UI_Color_Role,
+	options := UI_Options{},
+) {
+	if .NO_FRAME in options {
+		return
+	}
+	role := base_role
+	if id != 0 {
+		if ctx.focus_id == id {
+			#partial switch base_role {
+			case .ACCENT: role = .ACCENT_FOCUS
+			case .SURFACE: role = .SURFACE_FOCUS
+			}
+		} else if ctx.hover_id == id {
+			#partial switch base_role {
+			case .ACCENT: role = .ACCENT_HOVER
+			case .SURFACE: role = .SURFACE_HOVER
+			}
+		}
+	}
+	ctx.draw_frame(ctx, rect, role)
+}
+
+@(private)
+_ui_draw_control_text :: proc(
+	ctx: ^UI_Context,
+	str: string,
+	rect: UI_Rect,
+	role: UI_Color_Role,
+	options := UI_Options{},
+) {
+	pos: UI_Vec2
+	font := ctx.style.font
+	text_width := ctx.text_width(font, str)
+	_ui_push_clip_rect(ctx, rect)
+	pos.y = rect.y + (rect.h - ctx.text_height(font)) / 2
+	if .ALIGN_CENTER in options {
+		pos.x = rect.x + (rect.w - text_width) / 2
+	} else if .ALIGN_RIGHT in options {
+		pos.x = rect.x + rect.w - text_width - ctx.style.padding
+	} else {
+		pos.x = rect.x + ctx.style.padding
+	}
+	_ui_draw_text(ctx, font, str, pos, ctx.style.roles[role])
+	_ui_pop_clip_rect(ctx)
+}
+
+@(private)
+_ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
+	return(
+		_ui_rect_overlaps_vec2(rect, ctx.mouse_pos) &&
+		_ui_rect_overlaps_vec2(_ui_get_clip_rect(ctx), ctx.mouse_pos) &&
+		_ui_in_hover_root(ctx) \
+	)
+}
+
+@(private)
+_ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options := UI_Options{}) {
+	mouse_over := _ui_mouse_over(ctx, rect)
+
+	if ctx.focus_id == id {
+		ctx.updated_focus = true
+	}
+	if .NO_INTERACT in options {
+		return
+	}
+	if mouse_over && !_ui_mouse_down(ctx) {
+		ctx.hover_id = id
+	}
+
+	if ctx.focus_id == id {
+		if _ui_mouse_pressed(ctx) && !mouse_over {
+			_ui_set_focus(ctx, 0)
+		}
+		if !_ui_mouse_down(ctx) && .HOLD_FOCUS not_in options {
+			_ui_set_focus(ctx, 0)
+		}
+	}
+
+	if ctx.hover_id == id {
+		if _ui_mouse_pressed(ctx) {
+			_ui_set_focus(ctx, id)
+		} else if !mouse_over {
+			ctx.hover_id = 0
+		}
+	}
+}
+
+//==============================================================================
+// WIDGET FUNCTIONS
+//==============================================================================
+
+ui_text :: proc(ctx: ^UI_Context, text: string) {
+	text := text
+	font := ctx.style.font
+	color := ctx.style.roles[.ON_SURFACE]
+	_ui_layout_begin_column(ctx)
+	ui_layout_row(ctx, {-1}, ctx.text_height(font))
+	for len(text) > 0 {
+		word_width: i32
+		start: int
+		end: int = len(text)
+		rect := _ui_layout_next(ctx)
+		for ch, char_index in text {
+			if ch == ' ' || ch == '\n' {
+				word := text[start:char_index]
+				word_width += ctx.text_width(font, word)
+				if word_width > rect.w && start != 0 {
+					end = start
+					break
+				}
+				word_width += ctx.text_width(font, text[char_index:char_index + 1])
+				if ch == '\n' {
+					end = char_index + 1
+					break
+				}
+				start = char_index + 1
+			}
+		}
+		_ui_draw_text(ctx, font, text[:end], UI_Vec2{rect.x, rect.y}, color)
+		text = text[end:]
+	}
+	_ui_layout_end_column(ctx)
+}
+
+ui_label :: proc(ctx: ^UI_Context, text: string) {
+	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .ON_SURFACE)
+}
+
+ui_button :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	icon: UI_Icon = .NONE,
+	options: UI_Options = {.ALIGN_CENTER},
+) -> (
+	result: UI_Result_Set,
+) {
+	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
+	rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, rect, options)
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+		result += {.SUBMIT}
+	}
+	_ui_draw_control_frame(ctx, id, rect, .ACCENT, options)
+	if len(label) > 0 {
+		_ui_draw_control_text(ctx, label, rect, .ON_ACCENT, options)
+	}
+	if icon != .NONE {
+		_ui_draw_icon(ctx, icon, rect, ctx.style.roles[.ON_ACCENT])
+	}
+	return
+}
+
+ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: UI_Result_Set) {
+	id := _ui_get_id(ctx, uintptr(state))
+	rect := _ui_layout_next(ctx)
+	box_rect := UI_Rect{rect.x, rect.y, rect.h, rect.h}
+	_ui_update_control(ctx, id, rect, {})
+	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+		result += {.CHANGE}
+		state^ = !state^
+	}
+	_ui_draw_control_frame(ctx, id, box_rect, .SURFACE, {})
+	if state^ {
+		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.roles[.ON_SURFACE])
+	}
+	rect = UI_Rect{rect.x + box_rect.w, rect.y, rect.w - box_rect.w, rect.h}
+	_ui_draw_control_text(ctx, label, rect, .ON_SURFACE)
+	return
+}
+
+@(private)
+_ui_textbox_raw :: proc(
+	ctx: ^UI_Context,
+	textbuf: []u8,
+	textlen: ^int,
+	id: UI_Id,
+	rect: UI_Rect,
+	options := UI_Options{},
+) -> (
+	result: UI_Result_Set,
+) {
+	_ui_update_control(ctx, id, rect, options | {.HOLD_FOCUS})
+
+	font := ctx.style.font
+
+	if ctx.focus_id == id {
+		builder := strings.builder_from_bytes(textbuf)
+		non_zero_resize(&builder.buf, textlen^)
+		ctx.textbox_state.builder = &builder
+		if ctx.textbox_state.id != u64(id) {
+			ctx.textbox_state.id = u64(id)
+			ctx.textbox_state.selection = {}
+		}
+
+		if ctx.textbox_state.selection[0] > textlen^ || ctx.textbox_state.selection[1] > textlen^ {
+			ctx.textbox_state.selection = {}
+		}
+
+		if strings.builder_len(ctx.text_input) > 0 {
+			if textedit.input_text(&ctx.textbox_state, strings.to_string(ctx.text_input)) > 0 {
+				textlen^ = strings.builder_len(builder)
+				result += {.CHANGE}
+			}
+		}
+		if .A in ctx.key_pressed_bits &&
+		   .CTRL in ctx.key_down_bits &&
+		   .ALT not_in ctx.key_down_bits {
+			ctx.textbox_state.selection = {textlen^, 0}
+		}
+		if .X in ctx.key_pressed_bits &&
+		   .CTRL in ctx.key_down_bits &&
+		   .ALT not_in ctx.key_down_bits {
+			if textedit.cut(&ctx.textbox_state) {
+				textlen^ = strings.builder_len(builder)
+				result += {.CHANGE}
+			}
+		}
+		if .C in ctx.key_pressed_bits &&
+		   .CTRL in ctx.key_down_bits &&
+		   .ALT not_in ctx.key_down_bits {
+			textedit.copy(&ctx.textbox_state)
+		}
+		if .V in ctx.key_pressed_bits &&
+		   .CTRL in ctx.key_down_bits &&
+		   .ALT not_in ctx.key_down_bits {
+			if textedit.paste(&ctx.textbox_state) {
+				textlen^ = strings.builder_len(builder)
+				result += {.CHANGE}
+			}
+		}
+		if .LEFT in ctx.key_pressed_bits {
+			move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
+			if .SHIFT in ctx.key_down_bits {
+				textedit.select_to(&ctx.textbox_state, move)
+			} else {
+				textedit.move_to(&ctx.textbox_state, move)
+			}
+		}
+		if .RIGHT in ctx.key_pressed_bits {
+			move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
+			if .SHIFT in ctx.key_down_bits {
+				textedit.select_to(&ctx.textbox_state, move)
+			} else {
+				textedit.move_to(&ctx.textbox_state, move)
+			}
+		}
+		if .HOME in ctx.key_pressed_bits {
+			if .SHIFT in ctx.key_down_bits {
+				textedit.select_to(&ctx.textbox_state, .Start)
+			} else {
+				textedit.move_to(&ctx.textbox_state, .Start)
+			}
+		}
+		if .END in ctx.key_pressed_bits {
+			if .SHIFT in ctx.key_down_bits {
+				textedit.select_to(&ctx.textbox_state, .End)
+			} else {
+				textedit.move_to(&ctx.textbox_state, .End)
+			}
+		}
+		if .BACKSPACE in ctx.key_pressed_bits && textlen^ > 0 {
+			move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
+			textedit.delete_to(&ctx.textbox_state, move)
+			textlen^ = strings.builder_len(builder)
+			result += {.CHANGE}
+		}
+		if .DELETE in ctx.key_pressed_bits && textlen^ > 0 {
+			move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
+			textedit.delete_to(&ctx.textbox_state, move)
+			textlen^ = strings.builder_len(builder)
+			result += {.CHANGE}
+		}
+		if .RETURN in ctx.key_pressed_bits {
+			_ui_set_focus(ctx, 0)
+			result += {.SUBMIT}
+		}
+
+		if .LEFT in ctx.mouse_down_bits {
+			cursor_index := textlen^
+			for char_index in 0 ..< textlen^ {
+				if textbuf[char_index] >= 0x80 && textbuf[char_index] < 0xc0 {
+					continue
+				}
+				if ctx.mouse_pos.x <
+				   rect.x +
+					   ctx.textbox_offset +
+					   ctx.text_width(font, string(textbuf[:char_index])) {
+					cursor_index = char_index
+					break
+				}
+			}
+			ctx.textbox_state.selection[0] = cursor_index
+			if .LEFT in ctx.mouse_pressed_bits && .SHIFT not_in ctx.key_down_bits {
+				ctx.textbox_state.selection[1] = cursor_index
+			}
+		}
+	}
+
+	text_string := string(textbuf[:textlen^])
+
+	_ui_draw_control_frame(ctx, id, rect, .SURFACE, options)
+	if ctx.focus_id == id {
+		text_color := ctx.style.roles[.ON_SURFACE]
+		selection_color := ctx.style.roles[.SELECTION]
+		text_width := ctx.text_width(font, text_string)
+		text_height := ctx.text_height(font)
+		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]])
+		tail_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[1]])
+		offset_min := max(ctx.style.padding - head_x, rect.w - text_width - ctx.style.padding)
+		offset_max := min(rect.w - head_x - ctx.style.padding, ctx.style.padding)
+		ctx.textbox_offset = clamp(ctx.textbox_offset, offset_min, offset_max)
+		text_x := rect.x + ctx.textbox_offset
+		text_y := rect.y + (rect.h - text_height) / 2
+		_ui_push_clip_rect(ctx, rect)
+		_ui_draw_rect(
+			ctx,
+			UI_Rect{text_x + min(head_x, tail_x), text_y, abs(head_x - tail_x), text_height},
+			selection_color,
+		)
+		_ui_draw_text(ctx, font, text_string, UI_Vec2{text_x, text_y}, text_color)
+		_ui_draw_rect(ctx, UI_Rect{text_x + head_x, text_y, 1, text_height}, text_color)
+		_ui_pop_clip_rect(ctx)
+	} else {
+		_ui_draw_control_text(ctx, text_string, rect, .ON_SURFACE, options)
+	}
+
+	return
+}
+
+@(private)
+_ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
+	f, ok := strconv.parse_f64(s)
+	return UI_Real(f), ok
+}
+
+@(private)
+_ui_number_textbox :: proc(
+	ctx: ^UI_Context,
+	value: ^UI_Real,
+	rect: UI_Rect,
+	id: UI_Id,
+	fmt_string: string,
+) -> bool {
+	if ctx.mouse_pressed_bits == {.LEFT} && .SHIFT in ctx.key_down_bits && ctx.hover_id == id {
+		ctx.number_edit_id = id
+		num_string := fmt.bprintf(ctx.number_edit_buf[:], fmt_string, value^)
+		ctx.number_edit_len = len(num_string)
+	}
+	if ctx.number_edit_id == id {
+		inner_result := _ui_textbox_raw(
+			ctx,
+			ctx.number_edit_buf[:],
+			&ctx.number_edit_len,
+			id,
+			rect,
+			{},
+		)
+		if .SUBMIT in inner_result || ctx.focus_id != id {
+			value^, _ = _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]))
+			ctx.number_edit_id = 0
+		} else {
+			return true
+		}
+	}
+	return false
+}
+
+ui_textbox :: proc(
+	ctx: ^UI_Context,
+	buf: []u8,
+	textlen: ^int,
+	options := UI_Options{},
+) -> UI_Result_Set {
+	id := _ui_get_id(ctx, uintptr(&buf[0]))
+	rect := _ui_layout_next(ctx)
+	return _ui_textbox_raw(ctx, buf, textlen, id, rect, options)
+}
+
+ui_slider :: proc(
+	ctx: ^UI_Context,
+	value: ^UI_Real,
+	low, high: UI_Real,
+	step: UI_Real = 0.0,
+	fmt_string: string = UI_SLIDER_FMT,
+	options: UI_Options = {.ALIGN_CENTER},
+) -> (
+	result: UI_Result_Set,
+) {
+	last_value := value^
+	current_value := last_value
+	id := _ui_get_id(ctx, uintptr(value))
+	base_rect := _ui_layout_next(ctx)
+
+	if _ui_number_textbox(ctx, &current_value, base_rect, id, fmt_string) {
+		return
+	}
+
+	_ui_update_control(ctx, id, base_rect, options)
+
+	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
+		current_value =
+			low + UI_Real(ctx.mouse_pos.x - base_rect.x) * (high - low) / UI_Real(base_rect.w)
+		if step != 0.0 {
+			current_value = math.floor((current_value + step / 2) / step) * step
+		}
+	}
+	current_value = clamp(current_value, low, high); value^ = current_value
+	if last_value != current_value {
+		result += {.CHANGE}
+	}
+
+	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
+	thumb_width := ctx.style.thumb_size
+	thumb_x := i32((current_value - low) * UI_Real(base_rect.w - thumb_width) / (high - low))
+	thumb_rect := UI_Rect{base_rect.x + thumb_x, base_rect.y, thumb_width, base_rect.h}
+	_ui_draw_control_frame(ctx, id, thumb_rect, .ACCENT, options)
+	text_buf: [4096]byte
+	_ui_draw_control_text(
+		ctx,
+		fmt.bprintf(text_buf[:], fmt_string, current_value),
+		base_rect,
+		.ON_SURFACE,
+		options,
+	)
+
+	return
+}
+
+ui_number :: proc(
+	ctx: ^UI_Context,
+	value: ^UI_Real,
+	step: UI_Real,
+	fmt_string: string = UI_SLIDER_FMT,
+	options: UI_Options = {.ALIGN_CENTER},
+) -> (
+	result: UI_Result_Set,
+) {
+	id := _ui_get_id(ctx, uintptr(value))
+	base_rect := _ui_layout_next(ctx)
+	last_value := value^
+
+	if _ui_number_textbox(ctx, value, base_rect, id, fmt_string) {
+		return
+	}
+
+	_ui_update_control(ctx, id, base_rect, options)
+
+	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
+		value^ += UI_Real(ctx.mouse_delta.x) * step
+	}
+	if value^ != last_value {
+		result += {.CHANGE}
+	}
+
+	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
+	text_buf: [4096]byte
+	_ui_draw_control_text(
+		ctx,
+		fmt.bprintf(text_buf[:], fmt_string, value^),
+		base_rect,
+		.ON_SURFACE,
+		options,
+	)
+
+	return
+}
+
+//==============================================================================
+// PROGRESS BAR
+//==============================================================================
+
+ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay: string = "") {
+    progressbar_rect := _ui_layout_next(ctx)
+
+    fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
+
+    _ui_draw_rect(ctx, progressbar_rect, ctx.style.roles[.SURFACE])
+
+    if fill_ratio > 0 && progressbar_rect.w > 0 {
+        progress_rect := progressbar_rect
+        progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
+        _ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT])
+    }
+
+    if ctx.style.roles[.OUTLINE].a != 0 {
+        _ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.roles[.OUTLINE])
+    }
+
+    if len(overlay) > 0 {
+        _ui_draw_control_text(ctx, overlay, progressbar_rect, .ON_SURFACE, {.ALIGN_CENTER})
+    }
+}
+
+//==============================================================================
+// HEADER / TREENODE
+//==============================================================================
+
+@(private)
+_ui_header_internal :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	is_treenode: bool,
+	options := UI_Options{},
+) -> UI_Result_Set {
+	id := _ui_get_id(ctx, label)
+	index, active := _ui_pool_get(ctx, ctx.treenode_pool[:], id)
+	expanded := .EXPANDED in options ? !active : active
+	ui_layout_row(ctx, {-1})
+	rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, rect, {})
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+		active = !active
+	}
+	if index >= 0 {
+		if active {
+			_ui_pool_update(ctx, &ctx.treenode_pool[index])
+		} else {
+			ctx.treenode_pool[index] = {}
+		}
+	} else if active {
+		_ui_pool_init(ctx, ctx.treenode_pool[:], id)
+	}
+	if is_treenode {
+		if ctx.hover_id == id {
+			ctx.draw_frame(ctx, rect, .ACCENT_HOVER)
+		}
+	} else {
+		_ui_draw_control_frame(ctx, id, rect, .ACCENT)
+	}
+	_ui_draw_icon(
+		ctx,
+		expanded ? .EXPANDED : .COLLAPSED,
+		UI_Rect{rect.x, rect.y, rect.h, rect.h},
+		ctx.style.roles[.ON_SURFACE],
+	)
+	rect.x += rect.h - ctx.style.padding
+	rect.w -= rect.h - ctx.style.padding
+	_ui_draw_control_text(ctx, label, rect, .ON_SURFACE)
+	return expanded ? {.ACTIVE} : {}
+}
+
+ui_header :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_header_internal(ctx, label, false, options)
+}
+
+@(private)
+_ui_begin_treenode :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	options := UI_Options{},
+) -> UI_Result_Set {
+	result := _ui_header_internal(ctx, label, true, options)
+	if .ACTIVE in result {
+		_ui_get_layout(ctx).indent += ctx.style.indent
+		_ui_push(&ctx.id_stack, ctx.last_id)
+	}
+	return result
+}
+
+@(private)
+_ui_end_treenode :: proc(ctx: ^UI_Context) {
+	_ui_get_layout(ctx).indent -= ctx.style.indent
+	_ui_pop_id(ctx)
+}
+
+@(private)
+_ui_scoped_end_treenode :: proc(
+	ctx: ^UI_Context,
+	_: string,
+	_: UI_Options,
+	result_set: UI_Result_Set,
+) {
+	if result_set != nil {
+		_ui_end_treenode(ctx)
+	}
+}
+
+@(deferred_in_out = _ui_scoped_end_treenode)
+ui_treenode :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
+	return _ui_begin_treenode(ctx, label, options)
+}

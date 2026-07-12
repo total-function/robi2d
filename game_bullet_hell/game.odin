@@ -35,30 +35,33 @@ init :: proc() {
 	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
 	engine.screen_init(&game_state.screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
 	engine.camera_init(&game_state.camera, game_state)
+	engine.ui_init(&game_state.ui)
 	// TODO: screen_set_size doesn't work
 	// engine.screen_set_size(&game_screen, 800, 600)
 	// engine.logger_info(game_state)
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
+	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
 	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test)
 }
 
 step :: proc() -> bool {
+	// Logic update
 	if !engine.engine_update() {
 		return false
 	}
-
 	engine.game_state_update(&game_state)
+	engine.input_manager_begin(&game_state.input_manager)
+	engine.camera_update(&game_state.camera, &game_state)
+	engine.ui_begin(&game_state.ui, &game_state.input_manager)
+	engine.scene_manager_update_scene(game_scene_manager, &game_state)
 
-	engine.camera_update(&game_state.camera, game_state)
-
-	engine.scene_manager_update_scene(game_scene_manager, game_state)
-
+	//Draw update
 	engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
-
-	engine.scene_manager_draw_scene(game_scene_manager, game_state)
-
+	engine.scene_manager_draw_scene(game_scene_manager, &game_state)
+	engine.ui_end(&game_state.ui)
+	engine.ui_render(&game_state.ui)
 	engine.screen_present()
 
 	free_all(context.temp_allocator)
