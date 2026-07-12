@@ -488,6 +488,32 @@ ui_number :: proc(
 }
 
 //==============================================================================
+// PROGRESS BAR
+//==============================================================================
+
+ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay: string = "") {
+    progressbar_rect := _ui_layout_next(ctx)
+
+    fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
+
+    _ui_draw_rect(ctx, progressbar_rect, ctx.style.colors[.BASE])
+
+    if fill_ratio > 0 && progressbar_rect.w > 0 {
+        progress_rect := progressbar_rect
+        progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
+        _ui_draw_rect(ctx, progress_rect, ctx.style.colors[.PROGRESS_FILL])
+    }
+
+    if ctx.style.colors[.BORDER].a != 0 {
+        _ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.colors[.BORDER])
+    }
+
+    if len(overlay) > 0 {
+        _ui_draw_control_text(ctx, overlay, progressbar_rect, .TEXT, {.ALIGN_CENTER})
+    }
+}
+
+//==============================================================================
 // HEADER / TREENODE
 //==============================================================================
 

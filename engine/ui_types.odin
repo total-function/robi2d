@@ -46,6 +46,7 @@ UI_Color_Type :: enum u32 {
 	BASE_FOCUS = BASE + 2,
 	SCROLL_BASE,
 	SCROLL_THUMB,
+	PROGRESS_FILL,
 }
 
 UI_Icon :: enum u32 {

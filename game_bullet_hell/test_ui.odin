@@ -71,7 +71,28 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 	}
 }
 
+@(private)
+test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
+	if engine.ui_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL}) {
+		ctx := &game_state.ui.ctx
+	
+		pool_cap := f32(bullet_pool_cap(bullet_pool^))
+		pool_len := f32(bullet_pool_len(bullet_pool^))
+		engine.ui_layout_row(ctx, {-1}, 20)
+		engine.ui_progressbar(ctx, pool_len, pool_cap, fmt.tprintf("Bullets: %.0f / %.0f", pool_len, pool_cap))
+	
+		engine.ui_layout_row(ctx, {-1}, 20)
+		health := f32(math.sin_f32(f32(game_state.elapsed_time) * 1.5)) * 0.5 + 0.5
+		engine.ui_progressbar(ctx, health, 1, fmt.tprintf("HP: %.0f%%", health * 100))
+	
+		engine.ui_layout_row(ctx, {-1}, 20)
+		power := f32(math.sin_f32(f32(game_state.elapsed_time) * 0.75)) * 0.5 + 0.5
+		engine.ui_progressbar(ctx, power, 1, fmt.tprintf("Power: %.0f%%", power * 100))
+	}
+}
+
 test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	test_ui_draw_stats(game_state, bullet_pool)
 	test_ui_draw_hints(game_state)
+	test_ui_draw_progress(game_state, bullet_pool)
 }
