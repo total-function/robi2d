@@ -73,7 +73,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 
 @(private)
 test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	if engine.ui_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL}) {
+	if engine.ui_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 	
 		pool_cap := f32(bullet_pool_cap(bullet_pool^))
