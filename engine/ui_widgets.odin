@@ -170,26 +170,26 @@ ui_button :: proc(
 	result: UI_Result_Set,
 ) {
 	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
-	rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, rect, options)
+	base_rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, base_rect, options)
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		result += {.SUBMIT}
 	}
-	_ui_draw_control_frame(ctx, id, rect, .ACCENT, options)
+	_ui_draw_control_frame(ctx, id, base_rect, .ACCENT, options)
 	if len(label) > 0 {
-		_ui_draw_control_text(ctx, label, rect, .ON_ACCENT, options)
+		_ui_draw_control_text(ctx, label, base_rect, .ON_ACCENT, options)
 	}
 	if icon != .NONE {
-		_ui_draw_icon(ctx, icon, rect, ctx.style.roles[.ON_ACCENT])
+		_ui_draw_icon(ctx, icon, base_rect, ctx.style.roles[.ON_ACCENT])
 	}
 	return
 }
 
 ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: UI_Result_Set) {
 	id := _ui_get_id(ctx, uintptr(state))
-	rect := _ui_layout_next(ctx)
-	box_rect := UI_Rect{rect.x, rect.y, rect.h, rect.h}
-	_ui_update_control(ctx, id, rect, {})
+	base_rect := _ui_layout_next(ctx)
+	box_rect := UI_Rect{base_rect.x, base_rect.y, base_rect.h, base_rect.h}
+	_ui_update_control(ctx, id, base_rect, {})
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		result += {.CHANGE}
 		state^ = !state^
@@ -198,8 +198,8 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 	if state^ {
 		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.roles[.ON_SURFACE])
 	}
-	rect = UI_Rect{rect.x + box_rect.w, rect.y, rect.w - box_rect.w, rect.h}
-	_ui_draw_control_text(ctx, label, rect, .ON_SURFACE)
+	label_rect := UI_Rect{base_rect.x + box_rect.w, base_rect.y, base_rect.w - box_rect.w, base_rect.h}
+	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
 	return
 }
 
@@ -209,12 +209,12 @@ _ui_textbox_raw :: proc(
 	textbuf: []u8,
 	textlen: ^int,
 	id: UI_Id,
-	rect: UI_Rect,
+	base_rect: UI_Rect,
 	options := UI_Options{},
 ) -> (
 	result: UI_Result_Set,
 ) {
-	_ui_update_control(ctx, id, rect, options | {.HOLD_FOCUS})
+	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS})
 
 	font := ctx.style.font
 
@@ -317,7 +317,7 @@ _ui_textbox_raw :: proc(
 					continue
 				}
 				if ctx.mouse_pos.x <
-				   rect.x +
+				   base_rect.x +
 					   ctx.textbox_offset +
 					   ctx.text_width(font, string(textbuf[:char_index])) {
 					cursor_index = char_index
@@ -333,7 +333,7 @@ _ui_textbox_raw :: proc(
 
 	text_string := string(textbuf[:textlen^])
 
-	_ui_draw_control_frame(ctx, id, rect, .SURFACE, options)
+	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
 	if ctx.focus_id == id {
 		text_color := ctx.style.roles[.ON_SURFACE]
 		selection_color := ctx.style.roles[.SELECTION]
@@ -341,12 +341,12 @@ _ui_textbox_raw :: proc(
 		text_height := ctx.text_height(font)
 		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]])
 		tail_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[1]])
-		offset_min := max(ctx.style.padding - head_x, rect.w - text_width - ctx.style.padding)
-		offset_max := min(rect.w - head_x - ctx.style.padding, ctx.style.padding)
+		offset_min := max(ctx.style.padding - head_x, base_rect.w - text_width - ctx.style.padding)
+		offset_max := min(base_rect.w - head_x - ctx.style.padding, ctx.style.padding)
 		ctx.textbox_offset = clamp(ctx.textbox_offset, offset_min, offset_max)
-		text_x := rect.x + ctx.textbox_offset
-		text_y := rect.y + (rect.h - text_height) / 2
-		_ui_push_clip_rect(ctx, rect)
+		text_x := base_rect.x + ctx.textbox_offset
+		text_y := base_rect.y + (base_rect.h - text_height) / 2
+		_ui_push_clip_rect(ctx, base_rect)
 		_ui_draw_rect(
 			ctx,
 			UI_Rect{text_x + min(head_x, tail_x), text_y, abs(head_x - tail_x), text_height},
@@ -356,7 +356,7 @@ _ui_textbox_raw :: proc(
 		_ui_draw_rect(ctx, UI_Rect{text_x + head_x, text_y, 1, text_height}, text_color)
 		_ui_pop_clip_rect(ctx)
 	} else {
-		_ui_draw_control_text(ctx, text_string, rect, .ON_SURFACE, options)
+		_ui_draw_control_text(ctx, text_string, base_rect, .ON_SURFACE, options)
 	}
 
 	return
@@ -372,7 +372,7 @@ _ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
 _ui_number_textbox :: proc(
 	ctx: ^UI_Context,
 	value: ^UI_Real,
-	rect: UI_Rect,
+	base_rect: UI_Rect,
 	id: UI_Id,
 	fmt_string: string,
 ) -> bool {
@@ -387,7 +387,7 @@ _ui_number_textbox :: proc(
 			ctx.number_edit_buf[:],
 			&ctx.number_edit_len,
 			id,
-			rect,
+			base_rect,
 			{},
 		)
 		if .SUBMIT in inner_result || ctx.focus_id != id {
@@ -407,8 +407,8 @@ ui_textbox :: proc(
 	options := UI_Options{},
 ) -> UI_Result_Set {
 	id := _ui_get_id(ctx, uintptr(&buf[0]))
-	rect := _ui_layout_next(ctx)
-	return _ui_textbox_raw(ctx, buf, textlen, id, rect, options)
+	base_rect := _ui_layout_next(ctx)
+	return _ui_textbox_raw(ctx, buf, textlen, id, base_rect, options)
 }
 
 ui_slider :: proc(
@@ -513,8 +513,8 @@ ui_toggle :: proc(
 	result: UI_Result_Set,
 ) {
 	id := _ui_get_id(ctx, uintptr(state))
-	rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, rect, options)
+	base_rect := _ui_layout_next(ctx)
+	_ui_update_control(ctx, id, base_rect, options)
 
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		state^ = !state^
@@ -522,12 +522,12 @@ ui_toggle :: proc(
 	}
 
 	if state^ {
-		_ui_draw_rect(ctx, rect, ctx.style.roles[.ACCENT])
-		_ui_draw_control_frame(ctx, id, rect, .ACCENT, options)
-		_ui_draw_control_text(ctx, label, rect, .ON_ACCENT, options)
+		_ui_draw_rect(ctx, base_rect, ctx.style.roles[.ACCENT])
+		_ui_draw_control_frame(ctx, id, base_rect, .ACCENT, options)
+		_ui_draw_control_text(ctx, label, base_rect, .ON_ACCENT, options)
 	} else {
-		_ui_draw_control_frame(ctx, id, rect, .SURFACE, options)
-		_ui_draw_control_text(ctx, label, rect, .ON_SURFACE, options)
+		_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
+		_ui_draw_control_text(ctx, label, base_rect, .ON_SURFACE, options)
 	}
 	return
 }
@@ -548,11 +548,11 @@ ui_radio :: proc(
 	buf: [128]byte
 	id_str := fmt.bprintf(buf[:], "radio.%p.%v", selected_radio_option, current_radio_option)
 	id := _ui_get_id(ctx, id_str)
-	rect := _ui_layout_next(ctx)
-	indicator_size := rect.h
-	indicator_rect := UI_Rect{rect.x, rect.y, indicator_size, indicator_size}
+	base_rect := _ui_layout_next(ctx)
+	indicator_size := base_rect.h
+	indicator_rect := UI_Rect{base_rect.x, base_rect.y, indicator_size, indicator_size}
 
-	_ui_update_control(ctx, id, rect, options)
+	_ui_update_control(ctx, id, base_rect, options)
 
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		if selected_radio_option^ != current_radio_option {
@@ -573,7 +573,7 @@ ui_radio :: proc(
 		_ui_draw_rect(ctx, inner_rect, ctx.style.roles[.ON_SURFACE])
 	}
 
-	label_rect := UI_Rect{rect.x + indicator_size, rect.y, rect.w - indicator_size, rect.h}
+	label_rect := UI_Rect{base_rect.x + indicator_size, base_rect.y, base_rect.w - indicator_size, base_rect.h}
 	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
 	return
 }
