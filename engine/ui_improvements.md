@@ -12,8 +12,8 @@
 
 ## Completed
 
-- [x] **Progress bar** — `ui_progressbar(ctx, current, max, overlay)`. Non-interactive filled bar. Background uses `SURFACE`, fill uses `PRIMARY`.
-- [x] **Color role system** — Replaced `UI_Color_Type` with `UI_Color_Role` (semantic roles: `PRIMARY`, `SURFACE`, `ERROR`, `ON_SURFACE`, etc.). Enables clean theme swapping via `ctx.style.roles = THEME`.
+- [x] **Progress bar** — `ui_progressbar(ctx, current, max, overlay)`. Non-interactive filled bar. Background uses `SURFACE`, fill uses `ACCENT`.
+- [x] **Color role system** — Replaced `UI_Color_Type` with `UI_Color_Role` (semantic roles: `ACCENT`, `SURFACE`, `ERROR`, `ON_SURFACE`, etc.). Enables clean theme swapping via `ctx.style.roles = THEME`.
 
 ---
 
@@ -27,8 +27,8 @@ Pressed/unpressed state button. Visually: entire button changes appearance when 
 
 - [ ] Create `ui_toggle` in `ui_widgets.odin`
 - [ ] On click: flip `state`, return `.CHANGE`
-- [ ] When `state^ == true`: fill rect with `PRIMARY` before drawing frame
-- [ ] Otherwise: normal `PRIMARY`/`SURFACE` frame depending on design
+- [ ] When `state^ == true`: fill rect with `ACCENT` before drawing frame
+- [ ] Otherwise: normal `SURFACE` frame
 
 ### Radio buttons
 
@@ -71,7 +71,7 @@ Used for: level select, high scores, save slots.
 
 - [ ] `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)` — returns CHANGE on selection
 - [ ] Manages its own scroll internally
-- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `PRIMARY` when selected
+- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `SELECTION` when selected
 - [ ] Click to select, keyboard nav (up/down)
 
 ### Dropdown / ComboBox
@@ -121,7 +121,7 @@ For settings panels (Audio / Video / Controls).
 
 - [ ] `ui_tab_bar(ctx, tabs: []string, active: ^int)` — row of tab headers
 - [ ] Content area visibility tied to active tab
-- [ ] Active tab styled with `PRIMARY`, inactive with `SURFACE`
+- [ ] Active tab styled with `ACCENT`, inactive with `SURFACE`
 
 ### Modal dialog
 
