@@ -1,8 +1,8 @@
 package game_bullet_hell
 
 import "../engine"
-import "core:mem"
 import "core:fmt"
+import "core:mem"
 
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
@@ -18,7 +18,7 @@ Game_Scene_Id :: enum {
 }
 
 Game_Scene_Data :: union {
-	Test_Scene_Data
+	Test_Scene_Data,
 }
 
 game_texture_atlas: engine.Texture_Atlas

@@ -38,13 +38,17 @@ _ui_draw_control_frame :: proc(
 	if id != 0 {
 		if ctx.focus_id == id {
 			#partial switch base_role {
-			case .ACCENT: role = .ACCENT_FOCUS
-			case .SURFACE: role = .SURFACE_FOCUS
+			case .ACCENT:
+				role = .ACCENT_FOCUS
+			case .SURFACE:
+				role = .SURFACE_FOCUS
 			}
 		} else if ctx.hover_id == id {
 			#partial switch base_role {
-			case .ACCENT: role = .ACCENT_HOVER
-			case .SURFACE: role = .SURFACE_HOVER
+			case .ACCENT:
+				role = .ACCENT_HOVER
+			case .SURFACE:
+				role = .SURFACE_HOVER
 			}
 		}
 	}
@@ -500,7 +504,14 @@ ui_number :: proc(
 // TOGGLE BUTTON
 //==============================================================================
 
-ui_toggle :: proc(ctx: ^UI_Context, label: string, state: ^bool, options: UI_Options = {.ALIGN_CENTER}) -> (result: UI_Result_Set) {
+ui_toggle :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	state: ^bool,
+	options: UI_Options = {.ALIGN_CENTER},
+) -> (
+	result: UI_Result_Set,
+) {
 	id := _ui_get_id(ctx, uintptr(state))
 	rect := _ui_layout_next(ctx)
 	_ui_update_control(ctx, id, rect, options)
@@ -522,29 +533,75 @@ ui_toggle :: proc(ctx: ^UI_Context, label: string, state: ^bool, options: UI_Opt
 }
 
 //==============================================================================
+// RADIO BUTTON
+//==============================================================================
+
+ui_radio :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	selected_radio_option: ^$Radio_Option,
+	current_radio_option: Radio_Option,
+	options: UI_Options = {.ALIGN_CENTER},
+) -> (
+	result: UI_Result_Set,
+) {
+	buf: [128]byte
+	id_str := fmt.bprintf(buf[:], "radio.%p.%v", selected_radio_option, current_radio_option)
+	id := _ui_get_id(ctx, id_str)
+	rect := _ui_layout_next(ctx)
+	indicator_size := rect.h
+	indicator_rect := UI_Rect{rect.x, rect.y, indicator_size, indicator_size}
+
+	_ui_update_control(ctx, id, rect, options)
+
+	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+		if selected_radio_option^ != current_radio_option {
+			selected_radio_option^ = current_radio_option
+			result += {.CHANGE}
+		}
+	}
+
+	_ui_draw_control_frame(ctx, id, indicator_rect, .SURFACE, {})
+	if selected_radio_option^ == current_radio_option {
+		inner_margin := i32(f32(indicator_size) * 0.25)
+		inner_rect := UI_Rect {
+			indicator_rect.x + inner_margin,
+			indicator_rect.y + inner_margin,
+			indicator_size - inner_margin * 2,
+			indicator_size - inner_margin * 2,
+		}
+		_ui_draw_rect(ctx, inner_rect, ctx.style.roles[.ON_SURFACE])
+	}
+
+	label_rect := UI_Rect{rect.x + indicator_size, rect.y, rect.w - indicator_size, rect.h}
+	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
+	return
+}
+
+//==============================================================================
 // PROGRESS BAR
 //==============================================================================
 
 ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay: string = "") {
-    progressbar_rect := _ui_layout_next(ctx)
+	progressbar_rect := _ui_layout_next(ctx)
 
-    fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
+	fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
 
-    _ui_draw_rect(ctx, progressbar_rect, ctx.style.roles[.SURFACE])
+	_ui_draw_rect(ctx, progressbar_rect, ctx.style.roles[.SURFACE])
 
-    if fill_ratio > 0 && progressbar_rect.w > 0 {
-        progress_rect := progressbar_rect
-        progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
-        _ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT])
-    }
+	if fill_ratio > 0 && progressbar_rect.w > 0 {
+		progress_rect := progressbar_rect
+		progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
+		_ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT])
+	}
 
-    if ctx.style.roles[.OUTLINE].a != 0 {
-        _ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.roles[.OUTLINE])
-    }
+	if ctx.style.roles[.OUTLINE].a != 0 {
+		_ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.roles[.OUTLINE])
+	}
 
-    if len(overlay) > 0 {
-        _ui_draw_control_text(ctx, overlay, progressbar_rect, .ON_SURFACE, {.ALIGN_CENTER})
-    }
+	if len(overlay) > 0 {
+		_ui_draw_control_text(ctx, overlay, progressbar_rect, .ON_SURFACE, {.ALIGN_CENTER})
+	}
 }
 
 //==============================================================================
