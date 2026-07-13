@@ -19,6 +19,7 @@ UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
 UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
 UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
 UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
+UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
 
 //==============================================================================
 // ENUMS
@@ -135,6 +136,19 @@ UI_Frame_Index :: distinct i32
 UI_Pool_Item :: struct {
 	id:          UI_Id,
 	last_update: UI_Frame_Index,
+}
+
+//==============================================================================
+// TOAST
+//==============================================================================
+
+UI_Toast :: struct {
+	text:     string,
+	icon:     UI_Icon,
+	duration: i32,
+	lifetime: i32,
+	rect:     UI_Rect,
+	spacing:  i32,
 }
 
 //==============================================================================
@@ -278,6 +292,8 @@ UI_Context :: struct {
 	text_input:                      strings.Builder,
 	textbox_state:                   textedit.State,
 	textbox_offset:                  i32,
+
+	toasts:                          [dynamic]UI_Toast,
 }
 
 //==============================================================================
