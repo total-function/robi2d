@@ -16,20 +16,7 @@
 - [x] **Color role system** — Replaced `UI_Color_Type` with `UI_Color_Role` (semantic roles: `ACCENT`, `SURFACE`, `ERROR`, `ON_SURFACE`, etc.). Enables clean theme swapping via `ctx.style.roles = THEME`.
 - [x] **Toggle button** — `ui_toggle(ctx, label, &state, options) -> UI_Result_Set`. Pressed/unpressed state button. When on: fill rect with `ACCENT` before drawing frame. When off: normal `SURFACE` frame. Used for settings toggles (fullscreen, mute, show hitboxes).
 - [x] **Radio button** — `ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`. Mutually exclusive options within an enum group. Uses polymorphic `$E` for type safety. Square indicator with `.SURFACE` frame, filled with `ON_SURFACE` when selected. Only flips on click if `selected^ != value`. Example in `test_ui.odin` Settings window.
-
----
-
-## High Priority (HUD/gameplay)
-
-### Toast / notification
-
-Fade-in, auto-dismiss message popup for transient game events ("Wave 5!", "+1000 pts", "Achievement Unlocked!").
-
-- [ ] `ui_toast(ctx, text, icon, duration_frames)` — draw overlay message with fade-in/fade-out based on remaining lifetime
-- [ ] Lifetime tracked via `ctx.toasts: [dynamic]UI_Toast`
-- [ ] Default position: center or top-center
-- [ ] Optional animation: slide in from top, fade out
-- [ ] Icon support if image rendering exists
+- [x] **Toast / notification** — `ui_toast(ctx, text, icon, duration_frames)` draws an overlay message with auto-dismiss. Lifetime tracked via `ctx.toasts: [dynamic]UI_Toast`. Positioned at top-center by default. Icons supported.
 
 ---
 

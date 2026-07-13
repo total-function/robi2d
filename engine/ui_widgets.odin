@@ -605,6 +605,56 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 }
 
 //==============================================================================
+// TOAST / NOTIFICATION
+//==============================================================================
+
+ui_toast :: proc(
+	ctx: ^UI_Context,
+	text: string,
+	icon: UI_Icon = .NONE,
+	duration_frames: i32 = 180,
+	rect: UI_Rect = {480, 16, 320, 36},
+	spacing: i32 = 8,
+) {
+	if len(ctx.toasts) >= UI_MAX_TOASTS {
+		delete(ctx.toasts[0].text)
+		ordered_remove(&ctx.toasts, 0)
+	}
+	append(&ctx.toasts, UI_Toast{text = strings.clone(text), icon = icon, duration = duration_frames, lifetime = duration_frames, rect = rect, spacing = spacing})
+}
+
+@(private)
+_ui_draw_toasts :: proc(ctx: ^UI_Context) {
+	if len(ctx.toasts) == 0 {
+		return
+	}
+
+	for i := len(ctx.toasts) - 1; i >= 0; i -= 1 {
+		ctx.toasts[i].lifetime -= 1
+		if ctx.toasts[i].lifetime <= 0 {
+			delete(ctx.toasts[i].text)
+			ordered_remove(&ctx.toasts, i)
+		}
+	}
+
+	for toast, idx in ctx.toasts {
+		rect := UI_Rect{toast.rect.x, toast.rect.y + i32(idx) * (toast.rect.h + toast.spacing), toast.rect.w, toast.rect.h}
+
+		_ui_draw_rect(ctx, rect, ctx.style.roles[.SURFACE])
+		if ctx.style.roles[.OUTLINE].a != 0 {
+			_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.roles[.OUTLINE])
+		}
+
+		if toast.icon != .NONE {
+			icon_rect := UI_Rect{rect.x + 4, rect.y + 4, rect.h - 8, rect.h - 8}
+			_ui_draw_icon(ctx, toast.icon, icon_rect, ctx.style.roles[.ON_SURFACE])
+		}
+
+		_ui_draw_control_text(ctx, toast.text, rect, .ON_SURFACE, {.ALIGN_CENTER})
+	}
+}
+
+//==============================================================================
 // HEADER / TREENODE
 //==============================================================================
 

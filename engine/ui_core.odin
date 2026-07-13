@@ -177,6 +177,19 @@ _ui_end :: proc(ctx: ^UI_Context) {
 			)
 		}
 	}
+
+	if len(ctx.toasts) > 0 {
+		toasts_start := ctx.command_list.idx
+		_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
+		_ui_draw_toasts(ctx)
+		_ui_pop(&ctx.clip_stack)
+		if container_count > 0 {
+			last := ctx.root_list.items[container_count - 1]
+			last.tail.variant.(^UI_Command_Jump).dst = rawptr(
+				&ctx.command_list.items[toasts_start],
+			)
+		}
+	}
 }
 
 //==============================================================================

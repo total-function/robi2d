@@ -136,6 +136,11 @@ test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
 		engine.ui_radio(ctx, "Hard", &difficulty, Difficulty.Hard)
 
 		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Send Toast") {
+			engine.ui_toast(ctx, "Achievement Unlocked!", .CHECK, 240)
+		}
+
+		engine.ui_layout_row(ctx, {-1})
 		draw_label_size_to_text(ctx, fmt.tprintf("Fullscreen: %v", toggle_fullscreen))
 		draw_label_size_to_text(ctx, fmt.tprintf("Mute: %v", toggle_mute))
 		draw_label_size_to_text(ctx, fmt.tprintf("Hitboxes: %v", toggle_hitboxes))
