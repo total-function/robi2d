@@ -20,44 +20,15 @@
 
 ---
 
-## Medium Priority (menus/settings)
+## High Priority (blocking game screens)
 
-### ListBox
+### `ui_hud_window`
 
-Scrollable list of items with single/multi selection. Different from dropdown: shows multiple items at once in a fixed scrollable area.
+Wrapper around `ui_window` that applies `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default — the common HUD pattern used everywhere in game code. Reduces repetitive flag combos.
 
-Used for: level select, high scores, save slots.
-
-- [ ] `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)` — returns CHANGE on selection
-- [ ] Manages its own scroll internally
-- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `SELECTION` when selected
-- [ ] Click to select, keyboard nav (up/down)
-
-### Dropdown / ComboBox
-
-Compact single-item selector. Shows currently selected item; clicking expands a popup overlay to pick from options.
-
-Used for: resolution, quality, control scheme settings.
-
-- [ ] `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`
-- [ ] Button-like display of current selection
-- [ ] On click: open popup with items as clickable rows
-- [ ] Selection closes the popup
-
-### Context menu
-
-Right-click popup with menu items. Can be built from existing `ui_popup` + right-click support.
-
-- [ ] `ui_menuitem(ctx, label) -> UI_Result_Set` — styled button, returns SUBMIT on click, auto-closes parent popup
-- [ ] Pattern: check right-click on widget, open popup, render menu items
-- [ ] Optional: nested submenus via hover-triggered additional popups
-
-### Tooltip
-
-Hover tooltip with optional delay. Small popup that appears near the cursor when hovering over a widget.
-
-- [ ] Helper: `ui_tooltip(ctx, text, hover_id)` — if `hover_id == ctx.hover_id`, draw a small popup with text at cursor position + offset
-- [ ] Optional frame delay before showing (to avoid flicker when moving cursor)
+- [ ] `ui_hud_window(ctx, id, rect) -> UI_Result_Set`
+- [ ] Internally calls `ui_window` with the four flags above
+- [ ] Optional `opts: UI_Window_Opts` vararg for any overrides (e.g. `.BACKGROUND`)
 
 ### Grid layout
 
@@ -70,9 +41,47 @@ Used for: level select, inventory, power-up grids, save slots.
 - [ ] Internally calls `ui_layout_push` with auto-calculated row positions
 - [ ] Returns index on click for callback-free item selection
 
+### ListBox
+
+Scrollable list of items with single/multi selection. Different from dropdown: shows multiple items at once in a fixed scrollable area.
+
+Used for: level select, high scores, save slots.
+
+- [ ] `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)` — returns CHANGE on selection
+- [ ] Manages its own scroll internally
+- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `SELECTION` when selected
+- [ ] Click to select, keyboard nav (up/down)
+
+### Modal dialog
+
+Pause confirmations, quit prompts, error dialogs. Mostly already doable with `ui_window` + input blocking via the input manager.
+
+- [ ] Create `ui_modal(ctx, title, message, buttons: []string) -> int`
+- [ ] Blocks input to other layers
+- [ ] Darkened overlay behind dialog
+
+### Named theme constants
+
+Package-level `UI_Style` constants for one-line theme swaps.
+
+- [ ] `DARK_THEME` — current default (dark surfaces, light text)
+- [ ] `LIGHT_THEME` — light surfaces, dark text
+- [ ] Usage: `game_state.ui.ctx.style^ = LIGHT_THEME`
+
 ---
 
-## Future / Nice-to-have
+## Medium Priority (settings/menu polish)
+
+### Dropdown / ComboBox
+
+Compact single-item selector. Shows currently selected item; clicking expands a popup overlay to pick from options.
+
+Used for: resolution, quality, control scheme settings.
+
+- [ ] `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`
+- [ ] Button-like display of current selection
+- [ ] On click: open popup with items as clickable rows
+- [ ] Selection closes the popup
 
 ### Tab control
 
@@ -82,13 +91,12 @@ For settings panels (Audio / Video / Controls).
 - [ ] Content area visibility tied to active tab
 - [ ] Active tab styled with `ACCENT`, inactive with `SURFACE`
 
-### Modal dialog
+### Tooltip
 
-Pause confirmations, quit prompts, error dialogs. Mostly already doable with `ui_window` + input blocking via the input manager.
+Hover tooltip with optional delay. Small popup that appears near the cursor when hovering over a widget.
 
-- [ ] Create `ui_modal(ctx, title, message, buttons: []string) -> int`
-- [ ] Blocks input to other layers
-- [ ] Darkened overlay behind dialog
+- [ ] Helper: `ui_tooltip(ctx, text, hover_id)` — if `hover_id == ctx.hover_id`, draw a small popup with text at cursor position + offset
+- [ ] Optional frame delay before showing (to avoid flicker when moving cursor)
 
 ### Image rendering in UI
 
@@ -99,6 +107,18 @@ Draw textures/sprites within the UI layout. Currently the UI only supports solid
 - [ ] Handle in `ui_render` (`ui_engine.odin`), call `texture_draw_fit`
 - [ ] Expose `ui_image(ctx, texture, source, tint)`
 
+---
+
+## Future / Nice-to-have
+
+### Context menu
+
+Right-click popup with menu items. Can be built from existing `ui_popup` + right-click support.
+
+- [ ] `ui_menuitem(ctx, label) -> UI_Result_Set` — styled button, returns SUBMIT on click, auto-closes parent popup
+- [ ] Pattern: check right-click on widget, open popup, render menu items
+- [ ] Optional: nested submenus via hover-triggered additional popups
+
 ### UI inspector overlay
 
 Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, hover/active state, color role overlaid on screen.
@@ -107,14 +127,6 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 - [ ] Hovered widget gets a highlighted outline + info popup near cursor
 - [ ] Shows: widget rect, type tag (button/slider/etc.), interaction state, computed size
 - [ ] Optionally log to console on click
-
-### `ui_hud_window`
-
-Wrapper around `ui_window` that applies `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default — the common HUD pattern used everywhere in game code. Reduces repetitive flag combos.
-
-- [ ] `ui_hud_window(ctx, id, rect) -> UI_Result_Set`
-- [ ] Internally calls `ui_window` with the four flags above
-- [ ] Optional `opts: UI_Window_Opts` vararg for any overrides (e.g. `.BACKGROUND`)
 
 ### Widget shadows
 
@@ -138,15 +150,3 @@ Implementation: in `_ui_draw_control_text`, draw the text string twice — first
 - [ ] Add `UI_Style.text_shadow_color: UI_Color_Role` (maps to same `.SHADOW` role, or separate `.TEXT_SHADOW`)
 - [ ] In `_ui_draw_control_text`: if `text_shadow_offset > 0`, draw text at `pos + offset` in shadow color before actual text
 - [ ] Pairs with `.NO_FRAME` windows: overlay text over gameplay without an opaque background box
-
----
-
-## Theming
-
-### Named theme constants
-
-Package-level `UI_Style` constants for one-line theme swaps.
-
-- [ ] `DARK_THEME` — current default (dark surfaces, light text)
-- [ ] `LIGHT_THEME` — light surfaces, dark text
-- [ ] Usage: `game_state.ui.ctx.style^ = LIGHT_THEME`
