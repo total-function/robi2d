@@ -7,8 +7,7 @@ import textedit "core:text/edit"
 @(private)
 _ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
 
-@(private)
-_ui_default_style := UI_Style {
+DARK_THEME := UI_Style {
 	font = nil,
 	size = {68, 10},
 	padding = 5,
@@ -40,6 +39,42 @@ _ui_default_style := UI_Style {
 		.ON_SURFACE = {230, 230, 230, 255},
 		.ON_SURFACE_TITLE = {240, 240, 240, 255},
 		.ON_BACKGROUND = {200, 200, 200, 255},
+		.ON_ERROR = {255, 255, 255, 255},
+	},
+}
+
+LIGHT_THEME := UI_Style {
+	font = nil,
+	size = {68, 10},
+	padding = 5,
+	spacing = 4,
+	indent = 24,
+	title_height = 24,
+	footer_height = 20,
+	scrollbar_size = 12,
+	thumb_size = 8,
+	roles = {
+		.ACCENT = {50, 120, 220, 255},
+		.ACCENT_HOVER = {70, 140, 240, 255},
+		.ACCENT_FOCUS = {90, 160, 255, 255},
+		.ACCENT_ACTIVE = {40, 100, 200, 255},
+		.SURFACE = {240, 240, 240, 255},
+		.SURFACE_HOVER = {230, 230, 230, 255},
+		.SURFACE_FOCUS = {220, 220, 220, 255},
+		.SURFACE_ACTIVE = {200, 200, 200, 255},
+		.SURFACE_TITLE = {220, 220, 220, 255},
+		.SURFACE_TITLE_HOVER = {210, 210, 210, 255},
+		.SURFACE_TITLE_ACTIVE = {200, 200, 200, 255},
+		.SCROLL_TRACK = {215, 215, 215, 255},
+		.SCROLL_THUMB = {190, 190, 190, 255},
+		.BACKGROUND = {255, 255, 255, 255},
+		.ERROR = {220, 50, 50, 255},
+		.OUTLINE = {180, 180, 180, 255},
+		.SELECTION = {180, 200, 230, 255},
+		.ON_ACCENT = {255, 255, 255, 255},
+		.ON_SURFACE = {30, 30, 30, 255},
+		.ON_SURFACE_TITLE = {20, 20, 20, 255},
+		.ON_BACKGROUND = {60, 60, 60, 255},
 		.ON_ERROR = {255, 255, 255, 255},
 	},
 }
@@ -96,7 +131,7 @@ _ui_init :: proc(
 ) {
 	ctx^ = {}
 	ctx.draw_frame = _ui_default_draw_frame
-	ctx._style = _ui_default_style
+	ctx._style = DARK_THEME
 	ctx.style = &ctx._style
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
 

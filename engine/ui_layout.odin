@@ -143,6 +143,15 @@ _ui_layout_set_next :: proc(ctx: ^UI_Context, rect: UI_Rect, relative: bool) {
 	layout.next_type = .RELATIVE if relative else .ABSOLUTE
 }
 
+ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: i32) {
+	ctx.style.spacing = spacing
+	widths: [UI_MAX_WIDTHS]i32
+	for i in 0 ..< min(int(columns), UI_MAX_WIDTHS) {
+		widths[i] = item_size
+	}
+	ui_layout_row(ctx, widths[:columns], item_size)
+}
+
 @(private)
 _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 	layout := _ui_get_layout(ctx)
