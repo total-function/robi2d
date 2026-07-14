@@ -655,6 +655,157 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 }
 
 //==============================================================================
+// IMAGE RENDERING
+//==============================================================================
+
+ui_image :: proc(ctx: ^UI_Context, texture: Texture, source: Rect, tint: UI_Color = {255, 255, 255, 255}) {
+	rect := _ui_layout_next(ctx)
+	clip_state := _ui_check_clip(ctx, rect)
+	if clip_state == .ALL {return}
+	if clip_state == .PART {
+		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
+	}
+	cmd := _ui_push_command(ctx, UI_Command_Image)
+	cmd.rect = rect
+	cmd.texture = texture
+	cmd.source = source
+	cmd.tint = tint
+	if clip_state != .NONE {
+		_ui_set_clip(ctx, _ui_unclipped_rect)
+	}
+}
+
+//==============================================================================
+// LISTBOX
+//==============================================================================
+
+ui_listbox :: proc(ctx: ^UI_Context, items: []string, selected: ^int, item_height: i32) -> UI_Result_Set {
+	result: UI_Result_Set
+
+	ui_begin_panel(ctx, "!listbox")
+	defer ui_end_panel(ctx)
+
+	for item, idx in items {
+		ui_layout_row(ctx, {-1}, item_height)
+		rect := _ui_layout_next(ctx)
+
+		id := _ui_get_id(ctx, uintptr(uintptr(selected) + uintptr(idx)))
+		_ui_update_control(ctx, id, rect)
+
+		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+			if selected^ != idx {
+				selected^ = idx
+				result += {.CHANGE}
+			}
+		}
+
+		if selected^ == idx {
+			_ui_draw_rect(ctx, rect, ctx.style.roles[.SELECTION])
+		}
+		_ui_draw_control_text(ctx, item, rect, .ON_SURFACE)
+	}
+
+	return result
+}
+
+//==============================================================================
+// DROPDOWN / COMBOBOX
+//==============================================================================
+
+ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: string) {
+	ui_layout_row(ctx, {-1})
+
+	display_text := items[selected^] if selected^ >= 0 && selected^ < len(items) else ""
+	full_buf: [256]byte
+	full_label := fmt.bprintf(full_buf[:], "%s: %s", label, display_text)
+
+	popup_buf: [256]byte
+	popup_name := fmt.bprintf(popup_buf[:], "!dropdown_%s", label)
+
+	// Capture the popup container ID before entering the popup's id scope
+	popup_id := _ui_get_id(ctx, popup_name)
+
+	if .SUBMIT in ui_button(ctx, full_label) {
+		ui_open_popup(ctx, popup_name)
+		if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
+			container.rect = UI_Rect{ctx.last_rect.x, ctx.last_rect.y + ctx.last_rect.h, ctx.last_rect.w, ctx.style.padding * 2}
+		}
+	}
+
+	if ui_popup(ctx, popup_name) {
+		for item, idx in items {
+			ui_layout_row(ctx, {-1})
+			if .SUBMIT in ui_button(ctx, item) {
+				selected^ = idx
+				if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
+					container.open = false
+				}
+			}
+		}
+	}
+}
+
+//==============================================================================
+// TAB BAR
+//==============================================================================
+
+ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
+	if len(tabs) == 0 {return}
+	layout := _ui_get_layout(ctx)
+	available := layout.body.w - layout.indent
+	tab_count := min(len(tabs), int(UI_MAX_WIDTHS))
+	total_spacing := ctx.style.spacing * i32(max(tab_count - 1, 0))
+	tab_width := max((available - total_spacing) / i32(max(tab_count, 1)), 1)
+	widths: [UI_MAX_WIDTHS]i32
+	for i in 0 ..< tab_count {
+		widths[i] = tab_width
+	}
+	ui_layout_row(ctx, widths[:tab_count])
+
+	for tab, idx in tabs {
+		rect := _ui_layout_next(ctx)
+		buf: [128]byte
+		id_str := fmt.bprintf(buf[:], "!tab_%s", tab)
+		id := _ui_get_id(ctx, string(id_str))
+		_ui_update_control(ctx, id, rect)
+
+		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+			active^ = idx
+		}
+
+		if idx == active^ {
+			_ui_draw_control_frame(ctx, id, rect, .ACCENT)
+			_ui_draw_control_text(ctx, tab, rect, .ON_ACCENT, {.ALIGN_CENTER})
+		} else {
+			_ui_draw_control_frame(ctx, id, rect, .SURFACE)
+			_ui_draw_control_text(ctx, tab, rect, .ON_SURFACE, {.ALIGN_CENTER})
+		}
+	}
+	ui_layout_row(ctx, {-1})
+}
+
+//==============================================================================
+// TOOLTIP
+//==============================================================================
+
+ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
+	if ctx.hover_id != hover_id {return}
+	tooltip_width := ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + 4
+	tooltip_height := ctx.text_height(ctx.style.font) + ctx.style.padding + 2
+	tooltip_rect := UI_Rect {
+		ctx.mouse_pos.x + 12,
+		ctx.mouse_pos.y + 12,
+		tooltip_width,
+		tooltip_height,
+	}
+	_ui_draw_rect(ctx, tooltip_rect, ctx.style.roles[.SURFACE])
+	if ctx.style.roles[.OUTLINE].a != 0 {
+		_ui_draw_box(ctx, _ui_expand_rect(tooltip_rect, 1), ctx.style.roles[.OUTLINE])
+	}
+	_ui_draw_control_text(ctx, text, tooltip_rect, .ON_SURFACE, {.ALIGN_CENTER})
+}
+
+//==============================================================================
 // HEADER / TREENODE
 //==============================================================================
 

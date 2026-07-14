@@ -105,6 +105,15 @@ ui_render :: proc(ui: ^UI) {
 				command_variant.rect,
 				_ui_color_to_engine(command_variant.color),
 			)
+		case ^UI_Command_Image:
+			texture_draw_fit(
+				command_variant.texture,
+				command_variant.source,
+				_ui_rect_to_engine(command_variant.rect),
+				{},
+				0,
+				_ui_color_to_engine(command_variant.tint),
+			)
 		}
 	}
 	screen_set_scissor_rect(nil)

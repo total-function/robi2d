@@ -161,6 +161,7 @@ UI_Command_Variant :: union {
 	^UI_Command_Rect,
 	^UI_Command_Text,
 	^UI_Command_Icon,
+	^UI_Command_Image,
 }
 
 UI_Command :: struct {
@@ -197,6 +198,14 @@ UI_Command_Icon :: struct {
 	rect:          UI_Rect,
 	id:            UI_Icon,
 	color:         UI_Color,
+}
+
+UI_Command_Image :: struct {
+	using command: UI_Command,
+	rect:          UI_Rect,
+	texture:       Texture,
+	source:        Rect,
+	tint:          UI_Color,
 }
 
 //==============================================================================

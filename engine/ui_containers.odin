@@ -243,6 +243,37 @@ _ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Opt
 }
 
 //==============================================================================
+// HUD WINDOW (wrapper with common HUD defaults)
+//==============================================================================
+
+@(deferred_in_out = _ui_scoped_end_window)
+ui_hud_window :: proc(ctx: ^UI_Context, title: string, initial_rect: UI_Rect, extra_options: UI_Options = {}) -> bool {
+	options := UI_Options{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}
+	options += extra_options
+	return _ui_begin_window(ctx, title, initial_rect, options)
+}
+
+//==============================================================================
+// MODAL DIALOG
+//==============================================================================
+
+ui_modal :: proc(ctx: ^UI_Context, title: string, message: string, buttons: []string) -> int {
+	result := -1
+
+	if ui_window(ctx, title, {200, 150, 400, 200}, {.NO_RESIZE}) {
+		ui_text(ctx, message)
+		ui_layout_row(ctx, {-1})
+		for button, idx in buttons {
+			if .SUBMIT in ui_button(ctx, button) {
+				result = idx
+			}
+		}
+	}
+
+	return result
+}
+
+//==============================================================================
 // POPUP
 //==============================================================================
 
@@ -250,7 +281,7 @@ ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
 	container := _ui_get_container(ctx, name)
 	ctx.hover_root = container
 	ctx.next_hover_root = container
-	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 1, 1}
+	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 120, 40}
 	container.open = true
 	_ui_bring_to_front(ctx, container)
 }
