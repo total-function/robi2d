@@ -247,10 +247,10 @@ _ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Opt
 //==============================================================================
 
 @(deferred_in_out = _ui_scoped_end_window)
-ui_hud_window :: proc(ctx: ^UI_Context, title: string, initial_rect: UI_Rect, extra_options: UI_Options = {}) -> bool {
+ui_hud_window :: proc(ctx: ^UI_Context, title: string, body_rect: UI_Rect, extra_options: UI_Options = {}) -> bool {
 	options := UI_Options{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}
 	options += extra_options
-	return _ui_begin_window(ctx, title, initial_rect, options)
+	return _ui_begin_window(ctx, title, body_rect, options)
 }
 
 //==============================================================================
@@ -262,14 +262,14 @@ ui_modal :: proc(
 	title: string,
 	message: string,
 	buttons: []string,
-	rect: UI_Rect = {200, 150, 400, 200},
+	body_rect: UI_Rect,
 	extra_options: UI_Options = {},
 ) -> int {
 	result := -1
 
 	options := UI_Options{.NO_RESIZE}
 	options += extra_options
-	if ui_window(ctx, title, rect, options) {
+	if ui_window(ctx, title, body_rect, options) {
 		ui_text(ctx, message)
 		ui_layout_row(ctx, {-1})
 		for button, idx in buttons {
