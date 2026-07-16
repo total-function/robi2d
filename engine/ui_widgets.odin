@@ -198,7 +198,12 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 	if state^ {
 		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.roles[.ON_SURFACE])
 	}
-	label_rect := UI_Rect{base_rect.x + box_rect.w, base_rect.y, base_rect.w - box_rect.w, base_rect.h}
+	label_rect := UI_Rect {
+		base_rect.x + box_rect.w,
+		base_rect.y,
+		base_rect.w - box_rect.w,
+		base_rect.h,
+	}
 	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
 	return
 }
@@ -573,7 +578,12 @@ ui_radio :: proc(
 		_ui_draw_rect(ctx, inner_rect, ctx.style.roles[.ON_SURFACE])
 	}
 
-	label_rect := UI_Rect{base_rect.x + indicator_size, base_rect.y, base_rect.w - indicator_size, base_rect.h}
+	label_rect := UI_Rect {
+		base_rect.x + indicator_size,
+		base_rect.y,
+		base_rect.w - indicator_size,
+		base_rect.h,
+	}
 	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
 	return
 }
@@ -596,7 +606,11 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 	}
 
 	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
+		_ui_draw_box(
+			ctx,
+			_ui_expand_rect(progressbar_rect, ctx.style.border_width),
+			ctx.style.roles[.OUTLINE],
+		)
 	}
 
 	if len(overlay) > 0 {
@@ -620,7 +634,17 @@ ui_toast :: proc(
 		delete(ctx.toasts[0].text)
 		ordered_remove(&ctx.toasts, 0)
 	}
-	append(&ctx.toasts, UI_Toast{text = strings.clone(text), icon = icon, duration = duration_frames, lifetime = duration_frames, rect = rect, spacing = spacing})
+	append(
+		&ctx.toasts,
+		UI_Toast {
+			text = strings.clone(text),
+			icon = icon,
+			duration = duration_frames,
+			lifetime = duration_frames,
+			rect = rect,
+			spacing = spacing,
+		},
+	)
 }
 
 @(private)
@@ -638,11 +662,20 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 	}
 
 	for toast, idx in ctx.toasts {
-		rect := UI_Rect{toast.rect.x, toast.rect.y + i32(idx) * (toast.rect.h + toast.spacing), toast.rect.w, toast.rect.h}
+		rect := UI_Rect {
+			toast.rect.x,
+			toast.rect.y + i32(idx) * (toast.rect.h + toast.spacing),
+			toast.rect.w,
+			toast.rect.h,
+		}
 
 		_ui_draw_rect(ctx, rect, ctx.style.roles[.SURFACE])
 		if ctx.style.roles[.OUTLINE].a != 0 {
-			_ui_draw_box(ctx, _ui_expand_rect(rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
+			_ui_draw_box(
+				ctx,
+				_ui_expand_rect(rect, ctx.style.border_width),
+				ctx.style.roles[.OUTLINE],
+			)
 		}
 
 		if toast.icon != .NONE {
@@ -658,7 +691,12 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 // IMAGE RENDERING
 //==============================================================================
 
-ui_image :: proc(ctx: ^UI_Context, texture: Texture, source: Rect, tint: UI_Color = {255, 255, 255, 255}) {
+ui_image :: proc(
+	ctx: ^UI_Context,
+	texture: Texture,
+	source: Rect,
+	tint: UI_Color = {255, 255, 255, 255},
+) {
 	rect := _ui_layout_next(ctx)
 	clip_state := _ui_check_clip(ctx, rect)
 	if clip_state == .ALL {return}
@@ -679,7 +717,12 @@ ui_image :: proc(ctx: ^UI_Context, texture: Texture, source: Rect, tint: UI_Colo
 // LISTBOX
 //==============================================================================
 
-ui_listbox :: proc(ctx: ^UI_Context, items: []string, selected: ^int, item_height: i32) -> UI_Result_Set {
+ui_listbox :: proc(
+	ctx: ^UI_Context,
+	items: []string,
+	selected: ^int,
+	item_height: i32,
+) -> UI_Result_Set {
 	result: UI_Result_Set
 
 	ui_begin_panel(ctx, "!listbox")
@@ -728,7 +771,12 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	if .SUBMIT in ui_button(ctx, full_label) {
 		ui_open_popup(ctx, popup_name)
 		if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
-			container.rect = UI_Rect{ctx.last_rect.x, ctx.last_rect.y + ctx.last_rect.h, ctx.last_rect.w, ctx.style.padding * 2}
+			container.rect = UI_Rect {
+				ctx.last_rect.x,
+				ctx.last_rect.y + ctx.last_rect.h,
+				ctx.last_rect.w,
+				ctx.style.padding * 2,
+			}
 		}
 	}
 
@@ -789,16 +837,18 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
 //==============================================================================
 
 @(private)
-_UI_TOOLTIP_EXTRA_WIDTH   :: 4
+_UI_TOOLTIP_EXTRA_WIDTH :: 4
 @(private)
-_UI_TOOLTIP_EXTRA_HEIGHT  :: 2
+_UI_TOOLTIP_EXTRA_HEIGHT :: 2
 @(private)
 _UI_TOOLTIP_CURSOR_OFFSET :: 12
 
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
-	tooltip_width := ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
-	tooltip_height := ctx.text_height(ctx.style.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
+	tooltip_width :=
+		ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
+	tooltip_height :=
+		ctx.text_height(ctx.style.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
 	tooltip_rect := UI_Rect {
 		ctx.mouse_pos.x + _UI_TOOLTIP_CURSOR_OFFSET,
 		ctx.mouse_pos.y + _UI_TOOLTIP_CURSOR_OFFSET,
@@ -807,7 +857,11 @@ ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	}
 	_ui_draw_rect(ctx, tooltip_rect, ctx.style.roles[.SURFACE])
 	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(tooltip_rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
+		_ui_draw_box(
+			ctx,
+			_ui_expand_rect(tooltip_rect, ctx.style.border_width),
+			ctx.style.roles[.OUTLINE],
+		)
 	}
 	_ui_draw_control_text(ctx, text, tooltip_rect, .ON_SURFACE, {.ALIGN_CENTER})
 }
