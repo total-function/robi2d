@@ -243,7 +243,7 @@ _ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Opt
 }
 
 //==============================================================================
-// HUD WINDOW (wrapper with common HUD defaults)
+// HUD WINDOW
 //==============================================================================
 
 @(deferred_in_out = _ui_scoped_end_window)
