@@ -277,11 +277,11 @@ ui_modal :: proc(ctx: ^UI_Context, title: string, message: string, buttons: []st
 // POPUP
 //==============================================================================
 
-ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
+ui_open_popup:: proc(ctx: ^UI_Context, name: string) {
 	container := _ui_get_container(ctx, name)
 	ctx.hover_root = container
 	ctx.next_hover_root = container
-	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 120, 40}
+	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 1, 1}
 	container.open = true
 	_ui_bring_to_front(ctx, container)
 }

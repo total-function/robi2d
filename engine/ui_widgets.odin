@@ -596,7 +596,7 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 	}
 
 	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, 1), ctx.style.roles[.OUTLINE])
+		_ui_draw_box(ctx, _ui_expand_rect(progressbar_rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
 	}
 
 	if len(overlay) > 0 {
@@ -642,7 +642,7 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 
 		_ui_draw_rect(ctx, rect, ctx.style.roles[.SURFACE])
 		if ctx.style.roles[.OUTLINE].a != 0 {
-			_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.roles[.OUTLINE])
+			_ui_draw_box(ctx, _ui_expand_rect(rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
 		}
 
 		if toast.icon != .NONE {
@@ -788,19 +788,26 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
 // TOOLTIP
 //==============================================================================
 
+@(private)
+_UI_TOOLTIP_EXTRA_WIDTH   :: 4
+@(private)
+_UI_TOOLTIP_EXTRA_HEIGHT  :: 2
+@(private)
+_UI_TOOLTIP_CURSOR_OFFSET :: 12
+
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
-	tooltip_width := ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + 4
-	tooltip_height := ctx.text_height(ctx.style.font) + ctx.style.padding + 2
+	tooltip_width := ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
+	tooltip_height := ctx.text_height(ctx.style.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
 	tooltip_rect := UI_Rect {
-		ctx.mouse_pos.x + 12,
-		ctx.mouse_pos.y + 12,
+		ctx.mouse_pos.x + _UI_TOOLTIP_CURSOR_OFFSET,
+		ctx.mouse_pos.y + _UI_TOOLTIP_CURSOR_OFFSET,
 		tooltip_width,
 		tooltip_height,
 	}
 	_ui_draw_rect(ctx, tooltip_rect, ctx.style.roles[.SURFACE])
 	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(tooltip_rect, 1), ctx.style.roles[.OUTLINE])
+		_ui_draw_box(ctx, _ui_expand_rect(tooltip_rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
 	}
 	_ui_draw_control_text(ctx, text, tooltip_rect, .ON_SURFACE, {.ALIGN_CENTER})
 }
