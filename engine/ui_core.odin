@@ -17,6 +17,7 @@ DARK_THEME := UI_Style {
 	footer_height = 20,
 	scrollbar_size = 12,
 	thumb_size = 8,
+	border_width = 1,
 	roles = {
 		.ACCENT = {75, 75, 75, 255},
 		.ACCENT_HOVER = {95, 95, 95, 255},
@@ -53,6 +54,7 @@ LIGHT_THEME := UI_Style {
 	footer_height = 20,
 	scrollbar_size = 12,
 	thumb_size = 8,
+	border_width = 1,
 	roles = {
 		.ACCENT = {50, 120, 220, 255},
 		.ACCENT_HOVER = {70, 140, 240, 255},
@@ -113,7 +115,7 @@ _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_R
 		return
 	}
 	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(rect, 1), ctx.style.roles[.OUTLINE])
+		_ui_draw_box(ctx, _ui_expand_rect(rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
 	}
 }
 

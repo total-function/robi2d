@@ -254,6 +254,7 @@ UI_Style :: struct {
 	footer_height:  i32,
 	scrollbar_size: i32,
 	thumb_size:     i32,
+	border_width:   i32,
 	roles:         [UI_Color_Role]UI_Color,
 }
 
