@@ -235,7 +235,7 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 	}
 
 	if show_modal {
-		modal_result = engine.ui_modal(ctx, "Confirm", "Are you sure you want to quit?", {"Cancel", "Quit"})
+		modal_result = engine.ui_modal(ctx, "Confirm", "Are you sure you want to quit?", {"Cancel", "Quit"}, {200, 150, 400, 200})
 		if modal_result >= 0 {
 			show_modal = false
 		}
