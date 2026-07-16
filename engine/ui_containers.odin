@@ -257,10 +257,19 @@ ui_hud_window :: proc(ctx: ^UI_Context, title: string, initial_rect: UI_Rect, ex
 // MODAL DIALOG
 //==============================================================================
 
-ui_modal :: proc(ctx: ^UI_Context, title: string, message: string, buttons: []string) -> int {
+ui_modal :: proc(
+	ctx: ^UI_Context,
+	title: string,
+	message: string,
+	buttons: []string,
+	rect: UI_Rect = {200, 150, 400, 200},
+	extra_options: UI_Options = {},
+) -> int {
 	result := -1
 
-	if ui_window(ctx, title, {200, 150, 400, 200}, {.NO_RESIZE}) {
+	options := UI_Options{.NO_RESIZE}
+	options += extra_options
+	if ui_window(ctx, title, rect, options) {
 		ui_text(ctx, message)
 		ui_layout_row(ctx, {-1})
 		for button, idx in buttons {
