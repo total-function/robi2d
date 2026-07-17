@@ -166,14 +166,22 @@ ui_button :: proc(
 	label: string,
 	icon: UI_Icon = .NONE,
 	options: UI_Options = {.ALIGN_CENTER},
+	trigger := UI_Button_Trigger.PRESS,
 ) -> (
 	result: UI_Result_Set,
 ) {
 	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
 	base_rect := _ui_layout_next(ctx)
 	_ui_update_control(ctx, id, base_rect, options)
-	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-		result += {.SUBMIT}
+	switch trigger {
+	case .RELEASE:
+		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+			result += {.SUBMIT}
+		}
+	case .PRESS:
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+			result += {.SUBMIT}
+		}
 	}
 	_ui_draw_control_frame(ctx, id, base_rect, .ACCENT, options)
 	if len(label) > 0 {
@@ -784,7 +792,7 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	if ui_popup(ctx, popup_name) {
 		for item, idx in items {
 			ui_layout_row(ctx, {-1})
-			if .SUBMIT in ui_button(ctx, item) {
+			if .SUBMIT in ui_button(ctx, item, trigger = .RELEASE) {
 				selected^ = idx
 				if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
 					container.open = false
