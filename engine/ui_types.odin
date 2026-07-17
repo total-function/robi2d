@@ -272,8 +272,7 @@ UI_Context :: struct {
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
 
 	font:                            UI_Font,
-	_style:                          UI_Style,
-	style:                           ^UI_Style,
+	style:                           UI_Style,
 	hover_id, focus_id, last_id:     UI_Id,
 	last_rect:                       UI_Rect,
 	last_zindex:                     i32,
