@@ -228,6 +228,13 @@ if podman container exists "$CONTAINER_NAME" 2>/dev/null; then
     echo "Container '$CONTAINER_NAME' is running, attaching..."
     podman exec -it -w "/home/$(whoami)/$PROJECT_NAME" "$CONTAINER_NAME" /bin/bash
   else
+    # Ensure Podman socket is active before starting (needed for socket volume mount)
+    PODMAN_SOCK="${XDG_RUNTIME_DIR}/podman/podman.sock"
+    if [ ! -S "$PODMAN_SOCK" ]; then
+      echo "Starting podman socket..."
+      systemctl --user start podman.socket
+    fi
+
     echo "Container '$CONTAINER_NAME' exists but stopped, starting..."
     podman start "$CONTAINER_NAME"
     podman exec -it -w "/home/$(whoami)/$PROJECT_NAME" "$CONTAINER_NAME" /bin/bash
