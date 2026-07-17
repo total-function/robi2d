@@ -551,8 +551,8 @@ ui_radio :: proc(
 	result: UI_Result_Set,
 ) {
 	buf: [128]byte
-	id_str := fmt.bprintf(buf[:], "radio.%p.%v", selected_radio_option, current_radio_option)
-	id := _ui_get_id(ctx, id_str)
+	id_string := fmt.bprintf(buf[:], "radio.%p.%v", selected_radio_option, current_radio_option)
+	id := _ui_get_id(ctx, id_string)
 	base_rect := _ui_layout_next(ctx)
 	indicator_size := base_rect.h
 	indicator_rect := UI_Rect{base_rect.x, base_rect.y, indicator_size, indicator_size}
@@ -725,14 +725,15 @@ ui_listbox :: proc(
 ) -> UI_Result_Set {
 	result: UI_Result_Set
 
-	ui_begin_panel(ctx, "!listbox")
+	buf: [64]byte
+	ui_begin_panel(ctx, fmt.bprintf(buf[:], "listbox_%p", selected))
 	defer ui_end_panel(ctx)
 
 	for item, idx in items {
 		ui_layout_row(ctx, {-1}, item_height)
 		rect := _ui_layout_next(ctx)
 
-		id := _ui_get_id(ctx, uintptr(uintptr(selected) + uintptr(idx)))
+		id := _ui_get_id(ctx, uintptr(&items[idx]))
 		_ui_update_control(ctx, id, rect)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
@@ -763,7 +764,7 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	full_label := fmt.bprintf(full_buf[:], "%s: %s", label, display_text)
 
 	popup_buf: [256]byte
-	popup_name := fmt.bprintf(popup_buf[:], "!dropdown_%s", label)
+	popup_name := fmt.bprintf(popup_buf[:], "dropdown_%s", label)
 
 	// Capture the popup container ID before entering the popup's id scope
 	popup_id := _ui_get_id(ctx, popup_name)
@@ -813,8 +814,8 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
 	for tab, idx in tabs {
 		rect := _ui_layout_next(ctx)
 		buf: [128]byte
-		id_str := fmt.bprintf(buf[:], "!tab_%s", tab)
-		id := _ui_get_id(ctx, string(id_str))
+		id_string := fmt.bprintf(buf[:], "tab_%s", tab)
+		id := _ui_get_id(ctx, string(id_string))
 		_ui_update_control(ctx, id, rect)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
