@@ -89,6 +89,11 @@ UI_Opt :: enum u32 {
 }
 UI_Options :: distinct bit_set[UI_Opt;u32]
 
+UI_Button_Trigger :: enum {
+	PRESS,
+	RELEASE,
+}
+
 UI_Mouse :: enum u32 {
 	LEFT,
 	RIGHT,

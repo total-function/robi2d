@@ -221,6 +221,11 @@ _ui_begin_window :: proc(
 
 @(private)
 _ui_end_window :: proc(ctx: ^UI_Context) {
+	container := _ui_get_current_container(ctx)
+	if !container.open {
+		ctx.mouse_released_bits = {}
+		ctx.mouse_pressed_bits = {}
+	}
 	_ui_pop_clip_rect(ctx)
 	_ui_end_root_container(ctx)
 }
