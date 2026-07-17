@@ -79,8 +79,7 @@ ui_end :: proc(ui: ^UI) {
 }
 
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
-    ui.ctx._style = theme
-    ui.ctx.style = &ui.ctx._style
+    ui.ctx.style = theme
 }
 
 ui_render :: proc(ui: ^UI) {

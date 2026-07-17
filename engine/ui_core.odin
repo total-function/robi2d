@@ -131,8 +131,7 @@ _ui_init :: proc(
 ) {
 	ctx^ = {}
 	ctx.draw_frame = _ui_default_draw_frame
-	ctx._style = DARK_THEME
-	ctx.style = &ctx._style
+	ctx.style = DARK_THEME
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
 
 	ctx.textbox_state.set_clipboard = set_clipboard
