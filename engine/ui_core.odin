@@ -8,7 +8,6 @@ import textedit "core:text/edit"
 _ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
 
 DARK_THEME := UI_Style {
-	font = nil,
 	size = {68, 10},
 	padding = 5,
 	spacing = 4,
@@ -45,7 +44,6 @@ DARK_THEME := UI_Style {
 }
 
 LIGHT_THEME := UI_Style {
-	font = nil,
 	size = {68, 10},
 	padding = 5,
 	spacing = 4,

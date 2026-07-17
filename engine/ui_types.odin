@@ -250,7 +250,6 @@ UI_Container :: struct {
 //==============================================================================
 
 UI_Style :: struct {
-	font:           UI_Font,
 	size:           UI_Vec2,
 	padding:        i32,
 	spacing:        i32,
@@ -272,6 +271,7 @@ UI_Context :: struct {
 	text_height:                     proc(font: UI_Font) -> i32,
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
 
+	font:                            UI_Font,
 	_style:                          UI_Style,
 	style:                           ^UI_Style,
 	hover_id, focus_id, last_id:     UI_Id,
