@@ -17,95 +17,15 @@
 - [x] **Toggle button** — `ui_toggle(ctx, label, &state, options) -> UI_Result_Set`. Pressed/unpressed state button. When on: fill rect with `ACCENT` before drawing frame. When off: normal `SURFACE` frame. Used for settings toggles (fullscreen, mute, show hitboxes).
 - [x] **Radio button** — `ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`. Mutually exclusive options within an enum group. Uses polymorphic `$E` for type safety. Square indicator with `.SURFACE` frame, filled with `ON_SURFACE` when selected. Only flips on click if `selected^ != value`. Example in `test_ui.odin` Settings window.
 - [x] **Toast / notification** — `ui_toast(ctx, text, icon, duration_frames)` draws an overlay message with auto-dismiss. Lifetime tracked via `ctx.toasts: [dynamic]UI_Toast`. Positioned at top-center by default. Icons supported.
-
----
-
-## High Priority (blocking game screens)
-
-### `ui_hud_window`
-
-Wrapper around `ui_window` that applies `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default — the common HUD pattern used everywhere in game code. Reduces repetitive flag combos.
-
-- [ ] `ui_hud_window(ctx, id, rect) -> UI_Result_Set`
-- [ ] Internally calls `ui_window` with the four flags above
-- [ ] Optional `opts: UI_Window_Opts` vararg for any overrides (e.g. `.BACKGROUND`)
-
-### Grid layout
-
-`ui_layout_grid(ctx, columns, item_size, spacing)` — arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Eliminates manual row/col calculation.
-
-Used for: level select, inventory, power-up grids, save slots.
-
-- [ ] `item_size: i32` — uniform cell size (width = height)
-- [ ] `spacing: i32` — gap between cells
-- [ ] Internally calls `ui_layout_push` with auto-calculated row positions
-- [ ] Returns index on click for callback-free item selection
-
-### ListBox
-
-Scrollable list of items with single/multi selection. Different from dropdown: shows multiple items at once in a fixed scrollable area.
-
-Used for: level select, high scores, save slots.
-
-- [ ] `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)` — returns CHANGE on selection
-- [ ] Manages its own scroll internally
-- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `SELECTION` when selected
-- [ ] Click to select, keyboard nav (up/down)
-
-### Modal dialog
-
-Pause confirmations, quit prompts, error dialogs. Mostly already doable with `ui_window` + input blocking via the input manager.
-
-- [ ] Create `ui_modal(ctx, title, message, buttons: []string) -> int`
-- [ ] Blocks input to other layers
-- [ ] Darkened overlay behind dialog
-
-### Named theme constants
-
-Package-level `UI_Style` constants for one-line theme swaps.
-
-- [ ] `DARK_THEME` — current default (dark surfaces, light text)
-- [ ] `LIGHT_THEME` — light surfaces, dark text
-- [ ] Usage: `game_state.ui.ctx.style^ = LIGHT_THEME`
-
----
-
-## Medium Priority (settings/menu polish)
-
-### Dropdown / ComboBox
-
-Compact single-item selector. Shows currently selected item; clicking expands a popup overlay to pick from options.
-
-Used for: resolution, quality, control scheme settings.
-
-- [ ] `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`
-- [ ] Button-like display of current selection
-- [ ] On click: open popup with items as clickable rows
-- [ ] Selection closes the popup
-
-### Tab control
-
-For settings panels (Audio / Video / Controls).
-
-- [ ] `ui_tab_bar(ctx, tabs: []string, active: ^int)` — row of tab headers
-- [ ] Content area visibility tied to active tab
-- [ ] Active tab styled with `ACCENT`, inactive with `SURFACE`
-
-### Tooltip
-
-Hover tooltip with optional delay. Small popup that appears near the cursor when hovering over a widget.
-
-- [ ] Helper: `ui_tooltip(ctx, text, hover_id)` — if `hover_id == ctx.hover_id`, draw a small popup with text at cursor position + offset
-- [ ] Optional frame delay before showing (to avoid flicker when moving cursor)
-
-### Image rendering in UI
-
-Draw textures/sprites within the UI layout. Currently the UI only supports solid rects, text, and line-based icons. For HUD sprites (lives icons, bomb icons, power-ups, portraits).
-
-- [ ] Add `UI_Command_Image` struct to `ui_types.odin`
-- [ ] Add `^UI_Command_Image` to `UI_Command_Variant`
-- [ ] Handle in `ui_render` (`ui_engine.odin`), call `texture_draw_fit`
-- [ ] Expose `ui_image(ctx, texture, source, tint)`
+- [x] **`ui_hud_window`** — `ui_hud_window(ctx, id, rect) -> UI_Result_Set`. Wrapper around `ui_window` with `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default. Optional `opts: UI_Window_Opts` vararg for overrides. Defined in `ui_containers.odin`.
+- [x] **Grid layout** — `ui_layout_grid(ctx, columns, item_size, spacing)`. Arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Calls `ui_layout_push` internally; returns index on click. Defined in `ui_layout.odin`.
+- [x] **ListBox** — `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)`. Scrollable list with single selection. Manages internal scroll; `SURFACE` bg rows, `SELECTION` highlight; click + keyboard nav. Defined in `ui_widgets.odin`.
+- [x] **Modal dialog** — `ui_modal(ctx, title, message, buttons: []string) -> int`. Blocks input to other layers with darkened overlay. Defined in `ui_containers.odin`.
+- [x] **Named theme constants** — `DARK_THEME` and `LIGHT_THEME` package-level `UI_Style` constants. Usage: `ctx.style^ = LIGHT_THEME`. Defined in `ui_core.odin`.
+- [x] **Dropdown / ComboBox** — `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`. Button-like display of current selection; click opens popup with clickable rows. Defined in `ui_widgets.odin`.
+- [x] **Tab control** — `ui_tab_bar(ctx, tabs: []string, active: ^int)`. Row of tab headers; content area visibility tied to active tab; active styled with `ACCENT`. Defined in `ui_widgets.odin`.
+- [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
+- [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
 
 ---
 
