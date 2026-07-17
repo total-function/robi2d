@@ -21,15 +21,72 @@
 - [x] **Grid layout** — `ui_layout_grid(ctx, columns, item_size, spacing)`. Arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Calls `ui_layout_push` internally; returns index on click. Defined in `ui_layout.odin`.
 - [x] **ListBox** — `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)`. Scrollable list with single selection. Manages internal scroll; `SURFACE` bg rows, `SELECTION` highlight; click + keyboard nav. Defined in `ui_widgets.odin`.
 - [x] **Modal dialog** — `ui_modal(ctx, title, message, buttons: []string) -> int`. Blocks input to other layers with darkened overlay. Defined in `ui_containers.odin`.
-- [x] **Named theme constants** — `DARK_THEME` and `LIGHT_THEME` package-level `UI_Style` constants. Usage: `ctx.style^ = LIGHT_THEME`. Defined in `ui_core.odin`.
+- [x] **Named theme constants** — `DARK_THEME` and `LIGHT_THEME` package-level `UI_Style` constants. Usage: `ui_set_theme(ui, LIGHT_THEME)`. Defined in `ui_core.odin`.
 - [x] **Dropdown / ComboBox** — `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`. Button-like display of current selection; click opens popup with clickable rows. Defined in `ui_widgets.odin`.
 - [x] **Tab control** — `ui_tab_bar(ctx, tabs: []string, active: ^int)`. Row of tab headers; content area visibility tied to active tab; active styled with `ACCENT`. Defined in `ui_widgets.odin`.
 - [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
 - [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
+- [x] **Style simplification** — Removed `_style`/`style` pointer indirection from `UI_Context`. `ctx.style` is now a direct `UI_Style` value instead of `^UI_Style`. Eliminated redundant 8-byte pointer field.
 
 ---
 
-## Future / Nice-to-have
+## High priority
+
+### Separator
+
+Horizontal divider line to visually separate sections within a window. Pure cosmetic, one rect draw.
+
+- [ ] `ui_separator(ctx)` — draws a horizontal line using `OUTLINE` color across the current layout width
+- [ ] Optional: `ui_separator_text(ctx, label)` — separator with a text label in the middle
+
+### Begin disabled / End disabled
+
+Grey out an entire block of widgets so they don't respond to input. Essential for settings panels where one toggle gates a group of options (e.g. mute → volume slider).
+
+- [ ] `ui_begin_disabled(ctx)` / `ui_end_disabled(ctx)` — pushes/pops a disabled state, widgets check a `disabled` depth counter on `UI_Context`
+- [ ] Disabled widgets render with reduced opacity / greyed-out accent color and skip input handling
+
+### Group box
+
+Framed titled box grouping related widgets together. Title rendered in the top border.
+
+- [ ] `ui_begin_groupbox(ctx, label)` / `ui_end_groupbox(ctx)` — draws a bordered rect with `OUTLINE`, title text sits on the top border line
+- [ ] Body area uses standard layout so any widgets can be placed inside
+
+## Medium priority
+
+### Same-line layout
+
+Place multiple small widgets on one row without manual row sizing.
+
+- [ ] `ui_same_line(ctx, spacing)` — advances to the next horizontal position on the same row, with optional spacing override
+- [ ] Works by adjusting the layout `next` position instead of advancing to a new row
+
+### Spinner / indeterminate progress
+
+Animated loading indicator for asset loading screens. No specific value, just spins.
+
+- [ ] `ui_spinner(ctx, label, radius)` — draws a rotating arc using elapsed time; uses `ACCENT` color
+- [ ] Optional: text label next to spinner
+
+### Dummy / spacer
+
+Explicit blank space for layout control. Useful for pushing widgets apart or reserving space.
+
+- [ ] `ui_dummy(ctx, size: UI_Vec2)` — adds an invisible rect of the given size to the layout, advancing the cursor
+
+### Font size stack
+
+Per-widget font and font size overrides. Add a font state stack to `UI_Context` so nested widgets can push/pop custom fonts and sizes.
+
+- [ ] Add `UI_Font_State` struct (`font: UI_Font, size: f32`) and stack to `UI_Context`
+- [ ] Add `ui_push_font(ctx, font, size)` / `ui_pop_font(ctx)` API
+- [ ] Add `size: f32` field to `UI_Command_Text` so each draw command carries its own size
+- [ ] Update `_ui_draw_text` to accept and store `size` in command
+- [ ] Update `_ui_text_width`/`_ui_text_height` signatures to accept `size` param
+- [ ] Update `ui_render` to read `size` from command instead of global `_ui_font_size`
+- [ ] Update `test_ui.odin` direct `text_width` call to pass size
+- [ ] Remove global `_ui_font_size`, store current size on context
 
 ### Context menu
 
@@ -47,6 +104,10 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 - [ ] Hovered widget gets a highlighted outline + info popup near cursor
 - [ ] Shows: widget rect, type tag (button/slider/etc.), interaction state, computed size
 - [ ] Optionally log to console on click
+
+---
+
+## Low priority
 
 ### Widget shadows
 
