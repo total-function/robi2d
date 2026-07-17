@@ -15,7 +15,7 @@ ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 1
 	_ui_init(&ui.ctx)
 	ui.ctx.text_width = _ui_text_width
 	ui.ctx.text_height = _ui_text_height
-	ui.ctx.style.font = UI_Font(rawptr(uintptr(font)))
+	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
 }
 
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
@@ -76,6 +76,11 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 
 ui_end :: proc(ui: ^UI) {
 	_ui_end(&ui.ctx)
+}
+
+ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
+    ui.ctx._style = theme
+    ui.ctx.style = &ui.ctx._style
 }
 
 ui_render :: proc(ui: ^UI) {

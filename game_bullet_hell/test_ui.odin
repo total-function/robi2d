@@ -27,8 +27,8 @@ difficulty: Difficulty = .Normal
 
 @(private)
 draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
-	tw := ctx.text_width(ctx.style.font, text)
-	engine.ui_layout_row(ctx, {tw + ctx.style.padding * 2})
+	content_width := ctx.text_width(ctx.font, text)
+	engine.ui_layout_row(ctx, {content_width + ctx.style.padding * 2})
 	engine.ui_label(ctx, text)
 }
 

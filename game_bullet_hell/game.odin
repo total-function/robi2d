@@ -36,6 +36,7 @@ init :: proc() {
 	engine.screen_init(&game_state.screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
 	engine.camera_init(&game_state.camera, game_state)
 	engine.ui_init(&game_state.ui)
+	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
 	// TODO: screen_set_size doesn't work
 	// engine.screen_set_size(&game_screen, 800, 600)
 	// engine.logger_info(game_state)

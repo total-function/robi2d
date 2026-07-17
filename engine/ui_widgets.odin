@@ -64,7 +64,7 @@ _ui_draw_control_text :: proc(
 	options := UI_Options{},
 ) {
 	pos: UI_Vec2
-	font := ctx.style.font
+	font := ctx.font
 	text_width := ctx.text_width(font, str)
 	_ui_push_clip_rect(ctx, rect)
 	pos.y = rect.y + (rect.h - ctx.text_height(font)) / 2
@@ -126,7 +126,7 @@ _ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options :
 
 ui_text :: proc(ctx: ^UI_Context, text: string) {
 	text := text
-	font := ctx.style.font
+	font := ctx.font
 	color := ctx.style.roles[.ON_SURFACE]
 	_ui_layout_begin_column(ctx)
 	ui_layout_row(ctx, {-1}, ctx.text_height(font))
@@ -229,7 +229,7 @@ _ui_textbox_raw :: proc(
 ) {
 	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS})
 
-	font := ctx.style.font
+	font := ctx.font
 
 	if ctx.focus_id == id {
 		builder := strings.builder_from_bytes(textbuf)
@@ -855,9 +855,9 @@ _UI_TOOLTIP_CURSOR_OFFSET :: 12
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
 	tooltip_width :=
-		ctx.text_width(ctx.style.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
+		ctx.text_width(ctx.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
 	tooltip_height :=
-		ctx.text_height(ctx.style.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
+		ctx.text_height(ctx.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
 	tooltip_rect := UI_Rect {
 		ctx.mouse_pos.x + _UI_TOOLTIP_CURSOR_OFFSET,
 		ctx.mouse_pos.y + _UI_TOOLTIP_CURSOR_OFFSET,
