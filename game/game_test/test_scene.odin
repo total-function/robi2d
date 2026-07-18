@@ -1,6 +1,6 @@
-package game_bullet_hell
+package game_test
 
-import "../engine"
+import "../../engine"
 import "core:math"
 
 Test_Scene_Data :: struct {
