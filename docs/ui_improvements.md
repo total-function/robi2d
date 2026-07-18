@@ -17,99 +17,76 @@
 - [x] **Toggle button** — `ui_toggle(ctx, label, &state, options) -> UI_Result_Set`. Pressed/unpressed state button. When on: fill rect with `ACCENT` before drawing frame. When off: normal `SURFACE` frame. Used for settings toggles (fullscreen, mute, show hitboxes).
 - [x] **Radio button** — `ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`. Mutually exclusive options within an enum group. Uses polymorphic `$E` for type safety. Square indicator with `.SURFACE` frame, filled with `ON_SURFACE` when selected. Only flips on click if `selected^ != value`. Example in `test_ui.odin` Settings window.
 - [x] **Toast / notification** — `ui_toast(ctx, text, icon, duration_frames)` draws an overlay message with auto-dismiss. Lifetime tracked via `ctx.toasts: [dynamic]UI_Toast`. Positioned at top-center by default. Icons supported.
+- [x] **`ui_hud_window`** — `ui_hud_window(ctx, id, rect) -> UI_Result_Set`. Wrapper around `ui_window` with `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default. Optional `opts: UI_Window_Opts` vararg for overrides. Defined in `ui_containers.odin`.
+- [x] **Grid layout** — `ui_layout_grid(ctx, columns, item_size, spacing)`. Arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Calls `ui_layout_push` internally; returns index on click. Defined in `ui_layout.odin`.
+- [x] **ListBox** — `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)`. Scrollable list with single selection. Manages internal scroll; `SURFACE` bg rows, `SELECTION` highlight; click + keyboard nav. Defined in `ui_widgets.odin`.
+- [x] **Modal dialog** — `ui_modal(ctx, title, message, buttons: []string) -> int`. Blocks input to other layers with darkened overlay. Defined in `ui_containers.odin`.
+- [x] **Named theme constants** — `DARK_THEME` and `LIGHT_THEME` package-level `UI_Style` constants. Usage: `ui_set_theme(ui, LIGHT_THEME)`. Defined in `ui_core.odin`.
+- [x] **Dropdown / ComboBox** — `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`. Button-like display of current selection; click opens popup with clickable rows. Defined in `ui_widgets.odin`.
+- [x] **Tab control** — `ui_tab_bar(ctx, tabs: []string, active: ^int)`. Row of tab headers; content area visibility tied to active tab; active styled with `ACCENT`. Defined in `ui_widgets.odin`.
+- [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
+- [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
+- [x] **Style simplification** — Removed `_style`/`style` pointer indirection from `UI_Context`. `ctx.style` is now a direct `UI_Style` value instead of `^UI_Style`. Eliminated redundant 8-byte pointer field.
 
 ---
 
-## High Priority (blocking game screens)
+## High priority
 
-### `ui_hud_window`
+### Separator
 
-Wrapper around `ui_window` that applies `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default — the common HUD pattern used everywhere in game code. Reduces repetitive flag combos.
+Horizontal divider line to visually separate sections within a window. Pure cosmetic, one rect draw.
 
-- [ ] `ui_hud_window(ctx, id, rect) -> UI_Result_Set`
-- [ ] Internally calls `ui_window` with the four flags above
-- [ ] Optional `opts: UI_Window_Opts` vararg for any overrides (e.g. `.BACKGROUND`)
+- [ ] `ui_separator(ctx)` — draws a horizontal line using `OUTLINE` color across the current layout width
+- [ ] Optional: `ui_separator_text(ctx, label)` — separator with a text label in the middle
 
-### Grid layout
+### Begin disabled / End disabled
 
-`ui_layout_grid(ctx, columns, item_size, spacing)` — arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Eliminates manual row/col calculation.
+Grey out an entire block of widgets so they don't respond to input. Essential for settings panels where one toggle gates a group of options (e.g. mute → volume slider).
 
-Used for: level select, inventory, power-up grids, save slots.
+- [ ] `ui_begin_disabled(ctx)` / `ui_end_disabled(ctx)` — pushes/pops a disabled state, widgets check a `disabled` depth counter on `UI_Context`
+- [ ] Disabled widgets render with reduced opacity / greyed-out accent color and skip input handling
 
-- [ ] `item_size: i32` — uniform cell size (width = height)
-- [ ] `spacing: i32` — gap between cells
-- [ ] Internally calls `ui_layout_push` with auto-calculated row positions
-- [ ] Returns index on click for callback-free item selection
+### Group box
 
-### ListBox
+Framed titled box grouping related widgets together. Title rendered in the top border.
 
-Scrollable list of items with single/multi selection. Different from dropdown: shows multiple items at once in a fixed scrollable area.
+- [ ] `ui_begin_groupbox(ctx, label)` / `ui_end_groupbox(ctx)` — draws a bordered rect with `OUTLINE`, title text sits on the top border line
+- [ ] Body area uses standard layout so any widgets can be placed inside
 
-Used for: level select, high scores, save slots.
+## Medium priority
 
-- [ ] `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)` — returns CHANGE on selection
-- [ ] Manages its own scroll internally
-- [ ] Each item rendered as a row: `SURFACE` bg, highlighted with `SELECTION` when selected
-- [ ] Click to select, keyboard nav (up/down)
+### Same-line layout
 
-### Modal dialog
+Place multiple small widgets on one row without manual row sizing.
 
-Pause confirmations, quit prompts, error dialogs. Mostly already doable with `ui_window` + input blocking via the input manager.
+- [ ] `ui_same_line(ctx, spacing)` — advances to the next horizontal position on the same row, with optional spacing override
+- [ ] Works by adjusting the layout `next` position instead of advancing to a new row
 
-- [ ] Create `ui_modal(ctx, title, message, buttons: []string) -> int`
-- [ ] Blocks input to other layers
-- [ ] Darkened overlay behind dialog
+### Spinner / indeterminate progress
 
-### Named theme constants
+Animated loading indicator for asset loading screens. No specific value, just spins.
 
-Package-level `UI_Style` constants for one-line theme swaps.
+- [ ] `ui_spinner(ctx, label, radius)` — draws a rotating arc using elapsed time; uses `ACCENT` color
+- [ ] Optional: text label next to spinner
 
-- [ ] `DARK_THEME` — current default (dark surfaces, light text)
-- [ ] `LIGHT_THEME` — light surfaces, dark text
-- [ ] Usage: `game_state.ui.ctx.style^ = LIGHT_THEME`
+### Dummy / spacer
 
----
+Explicit blank space for layout control. Useful for pushing widgets apart or reserving space.
 
-## Medium Priority (settings/menu polish)
+- [ ] `ui_dummy(ctx, size: UI_Vec2)` — adds an invisible rect of the given size to the layout, advancing the cursor
 
-### Dropdown / ComboBox
+### Font size stack
 
-Compact single-item selector. Shows currently selected item; clicking expands a popup overlay to pick from options.
+Per-widget font and font size overrides. Add a font state stack to `UI_Context` so nested widgets can push/pop custom fonts and sizes.
 
-Used for: resolution, quality, control scheme settings.
-
-- [ ] `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`
-- [ ] Button-like display of current selection
-- [ ] On click: open popup with items as clickable rows
-- [ ] Selection closes the popup
-
-### Tab control
-
-For settings panels (Audio / Video / Controls).
-
-- [ ] `ui_tab_bar(ctx, tabs: []string, active: ^int)` — row of tab headers
-- [ ] Content area visibility tied to active tab
-- [ ] Active tab styled with `ACCENT`, inactive with `SURFACE`
-
-### Tooltip
-
-Hover tooltip with optional delay. Small popup that appears near the cursor when hovering over a widget.
-
-- [ ] Helper: `ui_tooltip(ctx, text, hover_id)` — if `hover_id == ctx.hover_id`, draw a small popup with text at cursor position + offset
-- [ ] Optional frame delay before showing (to avoid flicker when moving cursor)
-
-### Image rendering in UI
-
-Draw textures/sprites within the UI layout. Currently the UI only supports solid rects, text, and line-based icons. For HUD sprites (lives icons, bomb icons, power-ups, portraits).
-
-- [ ] Add `UI_Command_Image` struct to `ui_types.odin`
-- [ ] Add `^UI_Command_Image` to `UI_Command_Variant`
-- [ ] Handle in `ui_render` (`ui_engine.odin`), call `texture_draw_fit`
-- [ ] Expose `ui_image(ctx, texture, source, tint)`
-
----
-
-## Future / Nice-to-have
+- [ ] Add `UI_Font_State` struct (`font: UI_Font, size: f32`) and stack to `UI_Context`
+- [ ] Add `ui_push_font(ctx, font, size)` / `ui_pop_font(ctx)` API
+- [ ] Add `size: f32` field to `UI_Command_Text` so each draw command carries its own size
+- [ ] Update `_ui_draw_text` to accept and store `size` in command
+- [ ] Update `_ui_text_width`/`_ui_text_height` signatures to accept `size` param
+- [ ] Update `ui_render` to read `size` from command instead of global `_ui_font_size`
+- [ ] Update `test_ui.odin` direct `text_width` call to pass size
+- [ ] Remove global `_ui_font_size`, store current size on context
 
 ### Context menu
 
@@ -127,6 +104,10 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 - [ ] Hovered widget gets a highlighted outline + info popup near cursor
 - [ ] Shows: widget rect, type tag (button/slider/etc.), interaction state, computed size
 - [ ] Optionally log to console on click
+
+---
+
+## Low priority
 
 ### Widget shadows
 

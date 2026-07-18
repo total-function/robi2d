@@ -89,6 +89,11 @@ UI_Opt :: enum u32 {
 }
 UI_Options :: distinct bit_set[UI_Opt;u32]
 
+UI_Button_Trigger :: enum {
+	PRESS,
+	RELEASE,
+}
+
 UI_Mouse :: enum u32 {
 	LEFT,
 	RIGHT,
@@ -161,6 +166,7 @@ UI_Command_Variant :: union {
 	^UI_Command_Rect,
 	^UI_Command_Text,
 	^UI_Command_Icon,
+	^UI_Command_Image,
 }
 
 UI_Command :: struct {
@@ -197,6 +203,14 @@ UI_Command_Icon :: struct {
 	rect:          UI_Rect,
 	id:            UI_Icon,
 	color:         UI_Color,
+}
+
+UI_Command_Image :: struct {
+	using command: UI_Command,
+	rect:          UI_Rect,
+	texture:       Texture,
+	source:        Rect,
+	tint:          UI_Color,
 }
 
 //==============================================================================
@@ -236,7 +250,6 @@ UI_Container :: struct {
 //==============================================================================
 
 UI_Style :: struct {
-	font:           UI_Font,
 	size:           UI_Vec2,
 	padding:        i32,
 	spacing:        i32,
@@ -245,6 +258,7 @@ UI_Style :: struct {
 	footer_height:  i32,
 	scrollbar_size: i32,
 	thumb_size:     i32,
+	border_width:   i32,
 	roles:         [UI_Color_Role]UI_Color,
 }
 
@@ -257,8 +271,8 @@ UI_Context :: struct {
 	text_height:                     proc(font: UI_Font) -> i32,
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
 
-	_style:                          UI_Style,
-	style:                           ^UI_Style,
+	font:                            UI_Font,
+	style:                           UI_Style,
 	hover_id, focus_id, last_id:     UI_Id,
 	last_rect:                       UI_Rect,
 	last_zindex:                     i32,
