@@ -2,7 +2,7 @@ package tests_game_bullet_hell
 
 import "core:testing"
 
-import under_test "../../game_bullet_hell"
+import under_test "../../game/game_test"
 import engine "../../engine"
 
 @(test)
@@ -206,9 +206,9 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	under_test.bullet_pool_init(&bullet_pool, context.allocator)
 	defer under_test.bullet_pool_destroy(&bullet_pool)
 
-	game_state: engine.Game_State = {
-		camera = engine.Camera{zoom = 1},
-	}
+	game_state := new(engine.Game_State)
+	game_state^ = {camera = engine.Camera{zoom = 1}}
+	defer free(game_state)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
