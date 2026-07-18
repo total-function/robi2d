@@ -88,4 +88,3 @@ fmt:
 
 clean:
 	rm -rf bin/
-	rm -rf game/*/build
