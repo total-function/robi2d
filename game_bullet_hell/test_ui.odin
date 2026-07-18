@@ -27,18 +27,13 @@ difficulty: Difficulty = .Normal
 
 @(private)
 draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
-	tw := ctx.text_width(ctx.style.font, text)
-	engine.ui_layout_row(ctx, {tw + ctx.style.padding * 2})
+	content_width := ctx.text_width(ctx.font, text)
+	engine.ui_layout_row(ctx, {content_width + ctx.style.padding * 2})
 	engine.ui_label(ctx, text)
 }
 
 test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	if engine.ui_window(
-		&game_state.ui.ctx,
-		"Stats",
-		{10, 10, 380, 240},
-		{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE},
-	) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Stats", {10, 10, 380, 240}) {
 		ctx := &game_state.ui.ctx
 
 		draw_label_size_to_text(
@@ -94,12 +89,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 }
 
 test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_window(
-		&game_state.ui.ctx,
-		"Controls",
-		{10, 260, 380, 130},
-		{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE},
-	) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Controls", {10, 260, 380, 130}) {
 		ctx := &game_state.ui.ctx
 
 		draw_label_size_to_text(ctx, "use R to reset")
@@ -111,12 +101,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 
 @(private)
 test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_window(
-		&game_state.ui.ctx,
-		"Settings",
-		{410, 10, 200, 160},
-		{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE},
-	) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Settings", {410, 10, 200, 160}) {
 		ctx := &game_state.ui.ctx
 
 		engine.ui_layout_row(ctx, {-1})
@@ -149,12 +134,7 @@ test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
 
 @(private)
 test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	if engine.ui_window(
-		&game_state.ui.ctx,
-		"Progress",
-		{10, 400, 380, 100},
-		{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE},
-	) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}) {
 		ctx := &game_state.ui.ctx
 
 		pool_cap := f32(bullet_pool_cap(bullet_pool^))
@@ -177,9 +157,95 @@ test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bull
 	}
 }
 
+@(private)
+listbox_items := []string{"Save Slot 1", "Save Slot 2", "Save Slot 3", "Save Slot 4", "Save Slot 5"}
+@(private)
+listbox_selected: int
+@(private)
+dropdown_selected: int
+@(private)
+dropdown_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
+@(private)
+tab_active: int
+@(private)
+tab_items := []string{"Audio", "Video", "Controls"}
+@(private)
+modal_result: int = -1
+@(private)
+show_modal: bool
+
+@(private)
+test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
+	ctx := &game_state.ui.ctx
+
+	if engine.ui_hud_window(ctx, "Demos", {620, 10, 260, 360}) {
+		engine.ui_tab_bar(ctx, tab_items, &tab_active)
+
+		switch tab_active {
+		case 0:
+			engine.ui_label(ctx, "Audio settings here")
+			engine.ui_layout_row(ctx, {-1})
+			engine.ui_toggle(ctx, "Mute", &toggle_mute)
+		case 1:
+			engine.ui_label(ctx, "Video settings here")
+			engine.ui_dropdown(ctx, dropdown_items, &dropdown_selected, "Resolution")
+		case 2:
+			engine.ui_label(ctx, "Control settings here")
+		}
+
+		engine.ui_layout_row(ctx, {-1}, 100)
+		engine.ui_listbox(ctx, listbox_items, &listbox_selected, 20)
+
+		engine.ui_layout_row(ctx, {-1})
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("Selected slot: %v", listbox_selected),
+		)
+	}
+
+	if engine.ui_hud_window(ctx, "Grid Demo", {620, 390, 220, 200}) {
+		engine.ui_layout_grid(ctx, 3, 48, 6)
+		for i in 0 ..< 9 {
+			if .SUBMIT in engine.ui_button(ctx, fmt.tprintf("%d", i + 1)) {
+				ctx.last_id = ctx.last_id
+			}
+		}
+	}
+
+	if engine.ui_hud_window(ctx, "Tooltip Demo", {620, 610, 220, 50}) {
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Hover me") {
+			ctx.last_id = ctx.last_id
+		}
+		engine.ui_tooltip(ctx, "This is a tooltip!", ctx.last_id)
+	}
+
+	if engine.ui_hud_window(ctx, "Image Demo", {10, 520, 380, 100}) {
+		engine.ui_layout_row(ctx, {-1}, 64)
+		engine.ui_image(ctx, game_texture_atlas.texture, engine.Rect{0, 0, 32, 32})
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
+	}
+
+	if engine.ui_hud_window(ctx, "Modal Demo", {620, 680, 220, 50}) {
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Show Modal") {
+			show_modal = true
+		}
+	}
+
+	if show_modal {
+		modal_result = engine.ui_modal(ctx, "Confirm", "Are you sure you want to quit?", {"Cancel", "Quit"}, {200, 150, 400, 200})
+		if modal_result >= 0 {
+			show_modal = false
+		}
+	}
+}
+
 test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	test_ui_draw_stats(game_state, bullet_pool)
 	test_ui_draw_hints(game_state)
 	test_ui_draw_toggles(game_state)
 	test_ui_draw_progress(game_state, bullet_pool)
+	test_ui_draw_new_widgets(game_state)
 }

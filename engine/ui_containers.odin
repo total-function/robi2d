@@ -221,6 +221,11 @@ _ui_begin_window :: proc(
 
 @(private)
 _ui_end_window :: proc(ctx: ^UI_Context) {
+	container := _ui_get_current_container(ctx)
+	if !container.open {
+		ctx.mouse_released_bits = {}
+		ctx.mouse_pressed_bits = {}
+	}
 	_ui_pop_clip_rect(ctx)
 	_ui_end_root_container(ctx)
 }
@@ -243,10 +248,50 @@ _ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Opt
 }
 
 //==============================================================================
+// HUD WINDOW
+//==============================================================================
+
+@(deferred_in_out = _ui_scoped_end_window)
+ui_hud_window :: proc(ctx: ^UI_Context, title: string, body_rect: UI_Rect, extra_options: UI_Options = {}) -> bool {
+	options := UI_Options{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}
+	options += extra_options
+	return _ui_begin_window(ctx, title, body_rect, options)
+}
+
+//==============================================================================
+// MODAL DIALOG
+//==============================================================================
+
+ui_modal :: proc(
+	ctx: ^UI_Context,
+	title: string,
+	message: string,
+	buttons: []string,
+	body_rect: UI_Rect,
+	extra_options: UI_Options = {},
+) -> int {
+	result := -1
+
+	options := UI_Options{.NO_RESIZE}
+	options += extra_options
+	if ui_window(ctx, title, body_rect, options) {
+		ui_text(ctx, message)
+		ui_layout_row(ctx, {-1})
+		for button, idx in buttons {
+			if .SUBMIT in ui_button(ctx, button) {
+				result = idx
+			}
+		}
+	}
+
+	return result
+}
+
+//==============================================================================
 // POPUP
 //==============================================================================
 
-ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
+ui_open_popup:: proc(ctx: ^UI_Context, name: string) {
 	container := _ui_get_container(ctx, name)
 	ctx.hover_root = container
 	ctx.next_hover_root = container
