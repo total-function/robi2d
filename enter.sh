@@ -291,9 +291,6 @@ CONTAINERFILE
   if [ -d "$HOME/.config/opencode" ]; then
     OPTIONAL_MOUNTS+=(-v "$HOME/.config/opencode:/home/$(whoami)/.config/opencode:ro")
   fi
-  if [ -d "$HOME/.local/share/opencode" ]; then
-    OPTIONAL_MOUNTS+=(-v "$HOME/.local/share/opencode:/home/$(whoami)/.local/share/opencode")
-  fi
 
   save_checksums
 
