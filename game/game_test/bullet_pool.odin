@@ -105,7 +105,7 @@ bullet_pool_get_bullet :: proc(
 	return engine.object_pool_get(bullet_pool, bullet_handle)
 }
 
-bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: engine.Game_State) {
+bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_State) {
 	bullet_pool_update_position(bullet_pool, game_state.delta_time)
 	bullet_pool_cull_bullets(bullet_pool, game_state)
 }
@@ -129,7 +129,7 @@ bullet_pool_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) 
 	}
 }
 
-bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, game_state: engine.Game_State) {
+bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_State) {
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet, bullet_handle in engine.object_pool_iterate(&it) {
 		if !engine.camera_is_target_visible(

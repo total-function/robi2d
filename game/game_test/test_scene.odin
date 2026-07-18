@@ -43,7 +43,7 @@ test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game
 			engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 		)
 	}
-	bullet_pool_update(&scene_data.bullet_pool, game_state^)
+	bullet_pool_update(&scene_data.bullet_pool, game_state)
 }
 
 test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {

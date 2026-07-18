@@ -36,7 +36,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check fmt check_fmt clean debug release
+.PHONY: all build run check test fmt clean debug release
 
 all: run
 
@@ -74,6 +74,13 @@ check:
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs $(ODIN_FLAGS)
+
+test:
+	mkdir -p bin
+	@for dir in tests/*/; do \
+		name=$$(basename $$dir); \
+		$(ODIN) test $$dir -out:bin/test_$$name $(ODIN_FLAGS) || exit 1; \
+	done
 
 fmt:
 	odinfmt -path:game/ -w

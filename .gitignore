@@ -1,6 +1,4 @@
 bin
-game_*
-!game_*/
 assets
 .idea
 .kilo
