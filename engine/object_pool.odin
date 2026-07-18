@@ -38,14 +38,14 @@ object_pool_remove :: proc(
 	return hm.dynamic_remove(object_pool, object_handle)
 }
 
-object_pool_is_valid :: proc (
+object_pool_is_valid :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 	object_handle: Object_Handle,
 ) -> bool {
 	return hm.dynamic_is_valid(object_pool, object_handle)
 }
 
-object_pool_get :: proc  (
+object_pool_get :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 	object_handle: Object_Handle,
 ) -> (
@@ -55,21 +55,21 @@ object_pool_get :: proc  (
 	return hm.dynamic_get(object_pool, object_handle)
 }
 
-object_pool_len :: proc (object_pool: Object_Pool($Object, Object_Handle)) -> uint {
+object_pool_len :: proc(object_pool: Object_Pool($Object, Object_Handle)) -> uint {
 	return hm.dynamic_len(object_pool)
 }
 
-object_pool_cap :: proc (object_pool: Object_Pool($Object, Object_Handle)) -> uint {
+object_pool_cap :: proc(object_pool: Object_Pool($Object, Object_Handle)) -> uint {
 	return hm.dynamic_cap(object_pool)
 }
 
-object_pool_iterator_make :: proc (
+object_pool_iterator_make :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 ) -> Object_Pool_Iterator(Object_Pool(Object, Object_Handle)) {
 	return hm.dynamic_iterator_make(object_pool)
 }
 
-object_pool_iterate :: proc (
+object_pool_iterate :: proc(
 	object_pool: ^Object_Pool_Iterator(Object_Pool($Object, Object_Handle)),
 ) -> (
 	object: ^Object,
