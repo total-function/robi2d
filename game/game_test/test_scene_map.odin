@@ -1,6 +1,6 @@
-package game_bullet_hell
+package game_test
 
-import "../engine"
+import "../../engine"
 
 SCENE_MAP_WIDTH_IN_PIXELS :: 1000
 SCENE_MAP_HEIGHT_IN_PIXELS :: 1000
