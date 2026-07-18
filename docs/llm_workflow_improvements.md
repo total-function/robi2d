@@ -110,6 +110,21 @@ Skill file that injects engine API reference into LLM context when making games/
   - Known bugs section
   - Build commands
 
+### Parallel worktree workflow
+
+Run multiple independent OpenCode sessions on separate branches simultaneously using Git worktrees + tmux. Each worktree is a full working directory backed by the same `.git/` objects — no duplication, no re-downloading, no pushing between them.
+
+**Lifecycle:**
+
+1. `./tools/worktree-start.sh <name> <branch>` — create worktree + open tmux window with opencode
+2. Work in the tmux window, commit changes
+3. `./tools/worktree-merge.sh <name>` — merge branch into main and clean up
+
+Project name is derived from `git rev-parse --show-toplevel`, so renaming the repo folder works without changes.
+
+- [x] **`tools/worktree-start.sh`** — creates git worktree at `~/<project>-<name>` from branch `<branch>`, opens tmux window with `opencode`. Idempotent: skips existing worktrees/switches to existing windows.
+- [x] **`tools/worktree-merge.sh`** — merges worktree branch into `main` from the main checkout (not worktree). Guards against uncommitted changes and orphaned worktrees. Interactive cleanup deletes worktree + branch + tmux window.
+
 ---
 
 ## Medium priority
