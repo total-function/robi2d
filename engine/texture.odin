@@ -13,17 +13,11 @@ texture_create :: proc(width: int, height: int, format: Pixel_Format) -> Texture
 	return k2.create_texture(width, height, format)
 }
 
-texture_load_from_file :: proc(
-	filename: string,
-	options: Texture_Load_Options = {},
-) -> Texture {
+texture_load_from_file :: proc(filename: string, options: Texture_Load_Options = {}) -> Texture {
 	return k2.load_texture_from_file(filename, options)
 }
 
-texture_load_from_bytes :: proc(
-	bytes: []u8,
-	options: Texture_Load_Options = {},
-) -> Texture {
+texture_load_from_bytes :: proc(bytes: []u8, options: Texture_Load_Options = {}) -> Texture {
 	return k2.load_texture_from_bytes(bytes, options)
 }
 

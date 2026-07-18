@@ -1,3 +1,4 @@
+bin
 game_*
 !game_*/
 assets

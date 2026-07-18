@@ -158,7 +158,13 @@ test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bull
 }
 
 @(private)
-listbox_items := []string{"Save Slot 1", "Save Slot 2", "Save Slot 3", "Save Slot 4", "Save Slot 5"}
+listbox_items := []string {
+	"Save Slot 1",
+	"Save Slot 2",
+	"Save Slot 3",
+	"Save Slot 4",
+	"Save Slot 5",
+}
 @(private)
 listbox_selected: int
 @(private)
@@ -197,10 +203,7 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 		engine.ui_listbox(ctx, listbox_items, &listbox_selected, 20)
 
 		engine.ui_layout_row(ctx, {-1})
-		draw_label_size_to_text(
-			ctx,
-			fmt.tprintf("Selected slot: %v", listbox_selected),
-		)
+		draw_label_size_to_text(ctx, fmt.tprintf("Selected slot: %v", listbox_selected))
 	}
 
 	if engine.ui_hud_window(ctx, "Grid Demo", {620, 390, 220, 200}) {
@@ -235,7 +238,13 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 	}
 
 	if show_modal {
-		modal_result = engine.ui_modal(ctx, "Confirm", "Are you sure you want to quit?", {"Cancel", "Quit"}, {200, 150, 400, 200})
+		modal_result = engine.ui_modal(
+			ctx,
+			"Confirm",
+			"Are you sure you want to quit?",
+			{"Cancel", "Quit"},
+			{200, 150, 400, 200},
+		)
 		if modal_result >= 0 {
 			show_modal = false
 		}

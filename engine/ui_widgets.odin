@@ -855,8 +855,7 @@ ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
 	tooltip_width :=
 		ctx.text_width(ctx.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
-	tooltip_height :=
-		ctx.text_height(ctx.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
+	tooltip_height := ctx.text_height(ctx.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
 	tooltip_rect := UI_Rect {
 		ctx.mouse_pos.x + _UI_TOOLTIP_CURSOR_OFFSET,
 		ctx.mouse_pos.y + _UI_TOOLTIP_CURSOR_OFFSET,

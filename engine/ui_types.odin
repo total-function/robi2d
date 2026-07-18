@@ -259,7 +259,7 @@ UI_Style :: struct {
 	scrollbar_size: i32,
 	thumb_size:     i32,
 	border_width:   i32,
-	roles:         [UI_Color_Role]UI_Color,
+	roles:          [UI_Color_Role]UI_Color,
 }
 
 //==============================================================================
@@ -270,7 +270,6 @@ UI_Context :: struct {
 	text_width:                      proc(font: UI_Font, str: string) -> i32,
 	text_height:                     proc(font: UI_Font) -> i32,
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
-
 	font:                            UI_Font,
 	style:                           UI_Style,
 	hover_id, focus_id, last_id:     UI_Id,
@@ -283,30 +282,25 @@ UI_Context :: struct {
 	number_edit_buf:                 [UI_MAX_FMT]u8,
 	number_edit_len:                 int,
 	number_edit_id:                  UI_Id,
-
 	command_list:                    UI_Stack(u8, UI_COMMAND_LIST_SIZE),
 	root_list:                       UI_Stack(^UI_Container, UI_ROOT_LIST_SIZE),
 	container_stack:                 UI_Stack(^UI_Container, UI_CONTAINER_STACK_SIZE),
 	clip_stack:                      UI_Stack(UI_Rect, UI_CLIP_STACK_SIZE),
 	id_stack:                        UI_Stack(UI_Id, UI_ID_STACK_SIZE),
 	layout_stack:                    UI_Stack(UI_Layout, UI_LAYOUT_STACK_SIZE),
-
 	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
 	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
 	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,
-
 	mouse_pos, last_mouse_pos:       UI_Vec2,
 	mouse_delta, scroll_delta:       UI_Vec2,
 	mouse_down_bits:                 UI_Mouse_Set,
 	mouse_pressed_bits:              UI_Mouse_Set,
 	mouse_released_bits:             UI_Mouse_Set,
 	key_down_bits, key_pressed_bits: UI_Key_Set,
-
 	_text_store:                     [UI_MAX_TEXT_STORE]u8,
 	text_input:                      strings.Builder,
 	textbox_state:                   textedit.State,
 	textbox_offset:                  i32,
-
 	toasts:                          [dynamic]UI_Toast,
 }
 

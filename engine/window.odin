@@ -17,12 +17,12 @@ Window :: struct {
 }
 
 window_init :: proc(window: ^Window, title: string, window_mode: Window_Mode) {
-    window.title = title
-    window.mode = window_mode
+	window.title = title
+	window.mode = window_mode
 }
 
 window_update :: proc(window: ^Window) {
-    window.scale = k2.get_window_scale()
+	window.scale = k2.get_window_scale()
 }
 
 window_set_position :: proc(window: ^Window, window_position: Window_Position) {
@@ -31,6 +31,6 @@ window_set_position :: proc(window: ^Window, window_position: Window_Position) {
 }
 
 window_set_mode :: proc(window: ^Window, window_mode: Window_Mode) {
-    k2.set_window_mode(window_mode)
-    window.mode = window_mode
+	k2.set_window_mode(window_mode)
+	window.mode = window_mode
 }

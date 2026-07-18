@@ -4,7 +4,11 @@ import k2 "../vendor/karl2d"
 
 Mouse_Button :: k2.Mouse_Button
 
-mouse_button_went_down :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button) -> bool {
+mouse_button_went_down :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	mouse_button: Mouse_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return false
 	if !k2.mouse_button_went_down(mouse_button) do return false
@@ -12,7 +16,11 @@ mouse_button_went_down :: proc(input_manager: ^Input_Manager, input_layer: Input
 	return true
 }
 
-mouse_button_went_up :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button) -> bool {
+mouse_button_went_up :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	mouse_button: Mouse_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return false
 	if !k2.mouse_button_went_up(mouse_button) do return false
@@ -20,7 +28,11 @@ mouse_button_went_up :: proc(input_manager: ^Input_Manager, input_layer: Input_L
 	return true
 }
 
-mouse_button_is_held :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button) -> bool {
+mouse_button_is_held :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	mouse_button: Mouse_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	return k2.mouse_button_is_held(mouse_button)
 }

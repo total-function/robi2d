@@ -10,7 +10,12 @@ gamepad_is_active :: proc(gamepad: Gamepad_Index) -> bool {
 	return k2.is_gamepad_active(gamepad)
 }
 
-gamepad_button_went_down :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button) -> bool {
+gamepad_button_went_down :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	gamepad_index: Gamepad_Index,
+	gamepad_button: Gamepad_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_down(gamepad_index, gamepad_button) do return false
@@ -18,7 +23,12 @@ gamepad_button_went_down :: proc(input_manager: ^Input_Manager, input_layer: Inp
 	return true
 }
 
-gamepad_button_went_up :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button) -> bool {
+gamepad_button_went_up :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	gamepad_index: Gamepad_Index,
+	gamepad_button: Gamepad_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_up(gamepad_index, gamepad_button) do return false
@@ -26,7 +36,12 @@ gamepad_button_went_up :: proc(input_manager: ^Input_Manager, input_layer: Input
 	return true
 }
 
-gamepad_button_is_held :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button) -> bool {
+gamepad_button_is_held :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	gamepad_index: Gamepad_Index,
+	gamepad_button: Gamepad_Button,
+) -> bool {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	return k2.gamepad_button_is_held(gamepad_index, gamepad_button)
 }
