@@ -1,0 +1,84 @@
+SHELL := /bin/bash
+
+GAME       ?= game_test
+TARGET     ?= native
+ODIN       ?= odin
+ODIN_FLAGS ?=
+
+GAME_DIR   := game/$(GAME)
+GAME_BIN   := bin/$(GAME)
+
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Linux)
+  RENDER_native := gl
+  AUDIO_native  := alsa
+else ifeq ($(UNAME_S),Darwin)
+  RENDER_native := gl
+  AUDIO_native  := core_audio
+else
+  RENDER_native := gl
+  AUDIO_native  := nil
+endif
+
+ODIN_TARGET_native  :=
+ODIN_TARGET_web     := -target:js_wasm32
+ODIN_TARGET_linux   := -target:linux_amd64
+ODIN_TARGET_windows := -target:windows_amd64
+ODIN_TARGET_mac     := -target:darwin_amd64
+
+RENDER_linux   := gl
+RENDER_windows := d3d11
+RENDER_mac     := gl
+RENDER_web     := webgl
+
+AUDIO_linux   := alsa
+AUDIO_windows := waveout
+AUDIO_mac     := core_audio
+AUDIO_web     := web_audio
+
+.PHONY: all build run check fmt check_fmt clean debug release
+
+all: run
+
+debug: ODIN_FLAGS += -debug -o:none
+debug: run
+
+release: ODIN_FLAGS += -o:aggressive
+release: run
+
+TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
+RENDER_BACKEND := $(RENDER_$(TARGET))
+AUDIO_BACKEND  := $(AUDIO_$(TARGET))
+
+build:
+ifeq ($(TARGET),web)
+	$(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
+	mkdir -p bin
+	cp -r $(GAME_DIR)/bin/web bin/web
+else
+	mkdir -p bin
+	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN) $(TARGET_FLAGS) \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) $(ODIN_FLAGS)
+endif
+
+run: build
+ifeq ($(TARGET),web)
+	python3 -m http.server -d bin/web
+else
+	./$(GAME_BIN)
+endif
+
+check:
+	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs $(ODIN_FLAGS)
+
+fmt:
+	odinfmt -path:game/ -w
+	odinfmt -path:engine/ -w
+
+clean:
+	rm -rf bin/
+	rm -rf game/*/build
