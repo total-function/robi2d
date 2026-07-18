@@ -9,10 +9,10 @@
 # If no Containerfile.dev exists, a sensible default is generated automatically.
 #
 # Usage:
-#   ./enter.sh           # Create (first run) or attach to existing container
-#   ./enter.sh --force   # Remove and recreate container (keeps image)
-#   ./enter.sh --rebuild # Rebuild image from Containerfile.dev, then recreate container
-#   ./enter.sh --verbose # Show full podman build/create output (no spinner)
+#   ./tools/enter.sh           # Create (first run) or attach to existing container
+#   ./tools/enter.sh --force   # Remove and recreate container (keeps image)
+#   ./tools/enter.sh --rebuild # Rebuild image from Containerfile.dev, then recreate container
+#   ./tools/enter.sh --verbose # Show full podman build/create output (no spinner)
 #
 # ## How it works
 #
@@ -141,7 +141,7 @@ if [ "$OS" != "Linux" ]; then
   exit 1
 fi
 
-PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_DIR="$(git rev-parse --show-toplevel)"
 PROJECT_NAME="$(basename "$PROJECT_DIR")"
 IMAGE_NAME="${PROJECT_NAME}-dev"
 CONTAINER_NAME="$PROJECT_NAME"
@@ -201,9 +201,9 @@ check_for_changes() {
     echo ""
     echo "=== Changes detected since container was created ==="
     if [ "$containerfile_changed" = true ]; then
-      echo "  Containerfile.dev has changed  -> run: ./enter.sh --rebuild"
+      echo "  Containerfile.dev has changed  -> run: ./tools/enter.sh --rebuild"
     else
-      echo "  enter.sh has changed           -> run: ./enter.sh --force"
+      echo "  enter.sh has changed           -> run: ./tools/enter.sh --force"
     fi
     echo "==================================================="
     echo ""
