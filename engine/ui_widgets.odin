@@ -774,7 +774,6 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	popup_buf: [256]byte
 	popup_name := fmt.bprintf(popup_buf[:], "dropdown_%s", label)
 
-	// Capture the popup container ID before entering the popup's id scope
 	popup_id := _ui_get_id(ctx, popup_name)
 
 	if .SUBMIT in ui_button(ctx, full_label) {
