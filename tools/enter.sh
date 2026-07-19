@@ -39,7 +39,7 @@
 # | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                     |
 # | ~/.config                              | ~/.config                       | ro   | Editor/tool configs from host   |
 # | $PODMAN_SOCK                           | $PODMAN_SOCK                    | rw   | Podman socket for nested containers |
-# | ~/.tmux.conf                           | ~/.tmux.conf                    | ro   | Tmux config from host (if exists) |
+# | .container-home/tmux/tmux.conf         | ~/.tmux.conf                    | rw   | Tmux config (persisted per-project) |
 #
 # ## Environment variables set in container
 #
@@ -277,7 +277,8 @@ CONTAINERFILE
   fi
 
   # --- Create persistent cache directories ---
-  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode}
+  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode,tmux}
+  touch "$PROJECT_DIR/.container-home/tmux/tmux.conf"
 
   # --- Ensure Podman socket is active (required for nested containers) ---
   PODMAN_SOCK="${XDG_RUNTIME_DIR}/podman/podman.sock"
@@ -309,6 +310,7 @@ CONTAINERFILE
       -v "$PROJECT_DIR/.container-home/local:/home/$(whoami)/.local" \
       -v "$PROJECT_DIR/.container-home/cache:/home/$(whoami)/.cache" \
       -v "$PROJECT_DIR/.container-home/config/opencode:/home/$(whoami)/.config/opencode" \
+      -v "$PROJECT_DIR/.container-home/tmux/tmux.conf:/home/$(whoami)/.tmux.conf" \
       -w "/home/$(whoami)/$PROJECT_NAME" \
       "$IMAGE_NAME" \
       sleep infinity

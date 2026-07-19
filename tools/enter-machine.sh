@@ -56,7 +56,7 @@
 # | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                     |
 # | ~/.config                              | ~/.config                       | ro   | Editor/tool configs from host   |
 # | ~/.claude                              | ~/.claude                       | rw   | Claude Code auth (if exists)    |
-# | ~/.tmux.conf                           | ~/.tmux.conf                    | ro   | Tmux config from host (if exists) |
+# | .container-home/tmux/tmux.conf         | ~/.tmux.conf                    | rw   | Tmux config (persisted per-project) |
 #
 # ## Ports
 #
@@ -332,7 +332,8 @@ CONTAINERFILE
   fi
 
   # --- Create persistent cache directories ---
-  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode}
+  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode,tmux}
+  touch "$PROJECT_DIR/.container-home/tmux/tmux.conf"
 
   # --- Create and start the dev container ---
   # Key differences from enter.sh:
@@ -361,6 +362,7 @@ CONTAINERFILE
       -v "$PROJECT_DIR/.container-home/local:/home/$CONTAINER_USER/.local" \
       -v "$PROJECT_DIR/.container-home/cache:/home/$CONTAINER_USER/.cache" \
       -v "$PROJECT_DIR/.container-home/config/opencode:/home/$CONTAINER_USER/.config/opencode" \
+      -v "$PROJECT_DIR/.container-home/tmux/tmux.conf:/home/$CONTAINER_USER/.tmux.conf" \
       -w "/home/$CONTAINER_USER/$PROJECT_NAME" \
       "$IMAGE_NAME" \
       sleep infinity
