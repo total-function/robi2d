@@ -34,6 +34,7 @@
 # | Host path                              | Container path                  | Mode | Purpose                         |
 # |----------------------------------------|---------------------------------|------|---------------------------------|
 # | $PROJECT_DIR                           | ~/$PROJECT_NAME                 | rw   | Project source code             |
+# | .container-home/bash                   | ~/.bash_history_dir             | rw   | Persistent bash history         |
 # | .container-home/local                  | ~/.local                        | rw   | Tool data (~/.local/share, bin) |
 # | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                     |
 # | ~/.config                              | ~/.config                       | ro   | Editor/tool configs from host   |
@@ -45,6 +46,7 @@
 # | Variable      | Purpose                                               |
 # |---------------|-------------------------------------------------------|
 # | DOCKER_HOST   | Points Docker-compatible clients to Podman socket     |
+# | HISTFILE      | Persists bash history to .container-home/bash/        |
 #
 # ## Container config
 #
@@ -275,7 +277,7 @@ CONTAINERFILE
   fi
 
   # --- Create persistent cache directories ---
-  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache}
+  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode}
 
   # --- Ensure Podman socket is active (required for nested containers) ---
   PODMAN_SOCK="${XDG_RUNTIME_DIR}/podman/podman.sock"
@@ -285,12 +287,6 @@ CONTAINERFILE
   fi
 
   # --- Create and start the dev container ---
-
-  # Build optional mount flags
-  OPTIONAL_MOUNTS=()
-  if [ -d "$HOME/.config/opencode" ]; then
-    OPTIONAL_MOUNTS+=(-v "$HOME/.config/opencode:/home/$(whoami)/.config/opencode:ro")
-  fi
 
   save_checksums
 
@@ -307,10 +303,12 @@ CONTAINERFILE
       --tmpfs /tmp --tmpfs /var/tmp \
       -v "$PODMAN_SOCK:$PODMAN_SOCK" \
       -e DOCKER_HOST=unix://$PODMAN_SOCK \
+      -e HISTFILE="/home/$(whoami)/.bash_history_dir/.bash_history" \
       -v "$PROJECT_DIR:/home/$(whoami)/$PROJECT_NAME" \
+      -v "$PROJECT_DIR/.container-home/bash:/home/$(whoami)/.bash_history_dir" \
       -v "$PROJECT_DIR/.container-home/local:/home/$(whoami)/.local" \
       -v "$PROJECT_DIR/.container-home/cache:/home/$(whoami)/.cache" \
-      "${OPTIONAL_MOUNTS[@]}" \
+      -v "$PROJECT_DIR/.container-home/config/opencode:/home/$(whoami)/.config/opencode" \
       -w "/home/$(whoami)/$PROJECT_NAME" \
       "$IMAGE_NAME" \
       sleep infinity
