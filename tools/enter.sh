@@ -31,15 +31,15 @@
 #
 # ## Volume mounts
 #
-# | Host path                              | Container path                  | Mode | Purpose                         |
-# |----------------------------------------|---------------------------------|------|---------------------------------|
-# | $PROJECT_DIR                           | ~/$PROJECT_NAME                 | rw   | Project source code             |
-# | .container-home/bash                   | ~/.bash_history_dir             | rw   | Persistent bash history         |
-# | .container-home/local                  | ~/.local                        | rw   | Tool data (~/.local/share, bin) |
-# | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                     |
-# | ~/.config                              | ~/.config                       | ro   | Editor/tool configs from host   |
+# | Host path                              | Container path                  | Mode | Purpose                             |
+# |----------------------------------------|---------------------------------|------|-------------------------------------|
+# | $PROJECT_DIR                           | ~/$PROJECT_NAME                 | rw   | Project source code                 |
+# | .container-home/bash                   | ~/.bash_history_dir             | rw   | Persistent bash history             |
+# | .container-home/local                  | ~/.local                        | rw   | Tool data (~/.local/share, bin)     |
+# | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                         |
+# | .container-home/config                 | ~/.config                       | rw   | Tool configs                        |
 # | $PODMAN_SOCK                           | $PODMAN_SOCK                    | rw   | Podman socket for nested containers |
-# | .container-home/tmux/tmux.conf         | ~/.tmux.conf                    | rw   | Tmux config (persisted per-project) |
+# | .container-home/tmux/tmux.conf         | ~/.tmux.conf                    | rw   | Tmux config                         |
 #
 # ## Environment variables set in container
 #
@@ -277,7 +277,7 @@ CONTAINERFILE
   fi
 
   # --- Create persistent cache directories ---
-  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config/opencode,tmux}
+  mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config,tmux}
   touch "$PROJECT_DIR/.container-home/tmux/tmux.conf"
 
   # --- Ensure Podman socket is active (required for nested containers) ---
@@ -309,7 +309,7 @@ CONTAINERFILE
       -v "$PROJECT_DIR/.container-home/bash:/home/$(whoami)/.bash_history_dir" \
       -v "$PROJECT_DIR/.container-home/local:/home/$(whoami)/.local" \
       -v "$PROJECT_DIR/.container-home/cache:/home/$(whoami)/.cache" \
-      -v "$PROJECT_DIR/.container-home/config/opencode:/home/$(whoami)/.config/opencode" \
+      -v "$PROJECT_DIR/.container-home/config:/home/$(whoami)/.config" \
       -v "$PROJECT_DIR/.container-home/tmux/tmux.conf:/home/$(whoami)/.tmux.conf" \
       -w "/home/$(whoami)/$PROJECT_NAME" \
       "$IMAGE_NAME" \
