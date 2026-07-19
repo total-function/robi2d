@@ -20,12 +20,19 @@ RUN curl -fsSL https://github.com/odin-lang/Odin/releases/download/dev-2026-07a/
 # Compile STB libraries (required by Odin)
 RUN make -C /opt/odin/vendor/stb/src
 
+# Install Odin language server and formatter
+RUN curl -fsSL -o /tmp/ols.zip https://github.com/DanielGavin/ols/releases/download/dev-2026-05/ols-x86_64-unknown-linux-gnu.zip && \
+    unzip /tmp/ols.zip -d /opt/ols && \
+    rm /tmp/ols.zip && \
+    mv /opt/ols/ols-x86_64-unknown-linux-gnu /opt/ols/ols && \
+    mv /opt/ols/odinfmt-x86_64-unknown-linux-gnu /opt/ols/odinfmt
+
 # Install OpenCode AI coding agent
 RUN mkdir -p /opt/opencode && \
     curl -fsSL https://github.com/anomalyco/opencode/releases/download/v1.17.20/opencode-linux-x64.tar.gz | \
     tar -xz -C /opt/opencode
 
-ENV PATH="/opt/odin:/opt/opencode:${PATH}"
+ENV PATH="/opt/odin:/opt/ols:/opt/opencode:${PATH}"
 
 USER $USER_NAME
 WORKDIR /home/$USER_NAME
