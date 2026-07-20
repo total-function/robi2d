@@ -244,6 +244,7 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 			"Are you sure you want to quit?",
 			{"Cancel", "Quit"},
 			{200, 150, 400, 200},
+			{.AUTO_SIZE},
 		)
 		if modal_result >= 0 {
 			show_modal = false
