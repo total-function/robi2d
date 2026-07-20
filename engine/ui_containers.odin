@@ -258,7 +258,7 @@ ui_hud_window :: proc(
 	body_rect: UI_Rect,
 	extra_options: UI_Options = {},
 ) -> bool {
-	options := UI_Options{.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE}
+	options := UI_Options{.NO_TITLE, .NO_RESIZE, .NO_SCROLL}
 	options += extra_options
 	return _ui_begin_window(ctx, title, body_rect, options)
 }
