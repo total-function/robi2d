@@ -33,7 +33,7 @@ draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 }
 
 test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Stats", {10, 10, 380, 240}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Stats", {10, 10, 380, 240}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
 		draw_label_size_to_text(
@@ -89,7 +89,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 }
 
 test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Controls", {10, 260, 380, 130}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Controls", {10, 260, 380, 130}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
 		draw_label_size_to_text(ctx, "use R to reset")
@@ -101,7 +101,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 
 @(private)
 test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Settings", {410, 10, 200, 160}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Settings", {410, 10, 200, 160}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
 		engine.ui_layout_row(ctx, {-1})
@@ -134,7 +134,7 @@ test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
 
 @(private)
 test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
 		pool_cap := f32(bullet_pool_cap(bullet_pool^))
@@ -184,7 +184,7 @@ show_modal: bool
 test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 	ctx := &game_state.ui.ctx
 
-	if engine.ui_hud_window(ctx, "Demos", {620, 10, 260, 360}) {
+	if engine.ui_hud_window(ctx, "Demos", {620, 10, 260, 360}, {.AUTO_SIZE}) {
 		engine.ui_tab_bar(ctx, tab_items, &tab_active)
 
 		switch tab_active {
@@ -206,7 +206,7 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 		draw_label_size_to_text(ctx, fmt.tprintf("Selected slot: %v", listbox_selected))
 	}
 
-	if engine.ui_hud_window(ctx, "Grid Demo", {620, 390, 220, 200}) {
+	if engine.ui_hud_window(ctx, "Grid Demo", {620, 390, 220, 200}, {.AUTO_SIZE}) {
 		engine.ui_layout_grid(ctx, 3, 48, 6)
 		for i in 0 ..< 9 {
 			if .SUBMIT in engine.ui_button(ctx, fmt.tprintf("%d", i + 1)) {
@@ -215,7 +215,7 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 		}
 	}
 
-	if engine.ui_hud_window(ctx, "Tooltip Demo", {620, 610, 220, 50}) {
+	if engine.ui_hud_window(ctx, "Tooltip Demo", {620, 610, 220, 50}, {.AUTO_SIZE}) {
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Hover me") {
 			ctx.last_id = ctx.last_id
@@ -223,14 +223,14 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 		engine.ui_tooltip(ctx, "This is a tooltip!", ctx.last_id)
 	}
 
-	if engine.ui_hud_window(ctx, "Image Demo", {10, 520, 380, 100}) {
+	if engine.ui_hud_window(ctx, "Image Demo", {10, 520, 380, 100}, {.AUTO_SIZE}) {
 		engine.ui_layout_row(ctx, {-1}, 64)
 		engine.ui_image(ctx, game_texture_atlas.texture, engine.Rect{0, 0, 32, 32})
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
 	}
 
-	if engine.ui_hud_window(ctx, "Modal Demo", {620, 680, 220, 50}) {
+	if engine.ui_hud_window(ctx, "Modal Demo", {620, 680, 220, 50}, {.AUTO_SIZE}) {
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Show Modal") {
 			show_modal = true
