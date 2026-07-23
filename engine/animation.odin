@@ -42,6 +42,15 @@ animation_set_follow :: proc(animation: ^Animation($T), end: T, speed: f32) {
 	animation.speed = speed
 }
 
+animation_set_go_to :: proc(animation: ^Animation($T), start, end: T, duration: f32, ease: Tween_Ease) {
+	animation.mode = .GoTo
+	animation.start = start
+	animation.end = end
+	animation.duration = duration
+	animation.elapsed = 0
+	animation.ease = ease
+}
+
 animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32) {
 	switch animation.mode {
 	case .Follow:

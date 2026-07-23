@@ -43,6 +43,9 @@ DEFAULT_CAMERA :: Camera {
 	mode                    = .Interactive,
 	follow_speed            = 5,
 	default_rotation        = 0,
+	animation_target        = Animation(Vec2){},
+	animation_zoom          = Animation(f32){},
+	animation_rotation      = Animation(f32){},
 }
 
 camera_init :: proc(camera: ^Camera, game_state: Game_State) {
@@ -121,7 +124,6 @@ camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
 	   ) {camera.zoom -= camera.zoom_delta}
 
 	camera.zoom = clamp(camera.zoom, camera.min_zoom, camera.max_zoom)
-	camera.offset = game_state.screen.size / 2
 }
 
 camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
@@ -187,8 +189,8 @@ camera_follow :: proc(camera: ^Camera, target: Vec2, zoom: f32 = DEFAULT_CAMERA.
 }
 
 camera_go_to :: proc(camera: ^Camera, target: Vec2, duration: f32, zoom: f32 = DEFAULT_CAMERA.default_zoom, rotation: f32 = DEFAULT_CAMERA.default_rotation, ease: Tween_Ease = .SmoothStep) {
-	camera.animation_target = Animation(Vec2){mode = .GoTo, start = camera.target, end = target, duration = duration, ease = ease}
-	camera.animation_zoom = Animation(f32){mode = .GoTo, start = camera.zoom, end = zoom, duration = duration, ease = ease}
-	camera.animation_rotation = Animation(f32){mode = .GoTo, start = camera.rotation, end = rotation, duration = duration, ease = ease}
+	animation_set_go_to(&camera.animation_target, camera.target, target, duration, ease)
+	animation_set_go_to(&camera.animation_zoom, camera.zoom, zoom, duration, ease)
+	animation_set_go_to(&camera.animation_rotation, camera.rotation, rotation, duration, ease)
 	camera.mode = .GoTo
 }
