@@ -186,7 +186,7 @@ camera_follow :: proc(camera: ^Camera, target: Vec2, zoom: f32 = DEFAULT_CAMERA.
 	camera.mode = .Follow
 }
 
-camera_go_to :: proc(camera: ^Camera, target: Vec2, zoom: f32, rotation: f32, duration: f32, ease: Tween_Ease = .SmoothStep) {
+camera_go_to :: proc(camera: ^Camera, target: Vec2, duration: f32, zoom: f32 = DEFAULT_CAMERA.default_zoom, rotation: f32 = DEFAULT_CAMERA.default_rotation, ease: Tween_Ease = .SmoothStep) {
 	camera.animation_target = Animation(Vec2){mode = .GoTo, start = camera.target, end = target, duration = duration, ease = ease}
 	camera.animation_zoom = Animation(f32){mode = .GoTo, start = camera.zoom, end = zoom, duration = duration, ease = ease}
 	camera.animation_rotation = Animation(f32){mode = .GoTo, start = camera.rotation, end = rotation, duration = duration, ease = ease}
