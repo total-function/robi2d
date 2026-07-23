@@ -3,26 +3,52 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math/linalg"
 
-Camera :: k2.Camera
+Camera_Mode :: enum {
+	Interactive,
+	Static,
+	Follow,
+	GoTo,
+}
 
-//TODO: We should be able to set this up from the game
-CAMERA_MOVE_SPEED :: 300
+Camera :: struct {
+	using k2Camera:     k2.Camera,
+	move_speed:         f32,
+	rotation_speed:     f32,
+	zoom_delta:         f32,
+	default_zoom:       f32,
+	min_zoom:           f32,
+	max_zoom:           f32,
+	visibility_padding: f32,
+	off_target_padding: f32,
+	follow_speed:       f32,
+	default_rotation:   f32,
+	mode:               Camera_Mode,
+	animation_target:   Animation(Vec2),
+	animation_zoom:     Animation(f32),
+	animation_rotation: Animation(f32),
+}
 
-CAMERA_ROTATION_SPEED :: 1
-
-CAMERA_ZOOM_DELTA :: 0.3
-CAMERA_DEFAULT_ZOOM :: 1
-CAMERA_MINIMUM_ZOOM :: 1
-CAMERA_MAXIMUM_ZOOM :: 4
-
-CAMERA_VISIBILITY_PADDING :: 100
-CAMERA_OFF_TARGET_MOVEMENT_PADDING :: 1000
+DEFAULT_CAMERA :: Camera {
+	move_speed         = 300,
+	rotation_speed     = 1,
+	zoom_delta         = 0.3,
+	default_zoom       = 1,
+	min_zoom           = 1,
+	max_zoom           = 4,
+	visibility_padding = 100,
+	off_target_padding = 1000,
+	mode               = .Interactive,
+	follow_speed       = 5,
+	default_rotation   = 0,
+	animation_target   = Animation(Vec2){},
+	animation_zoom     = Animation(f32){},
+	animation_rotation = Animation(f32){},
+}
 
 camera_init :: proc(camera: ^Camera, game_state: Game_State) {
-	camera^ = {
-		zoom   = CAMERA_DEFAULT_ZOOM,
-		offset = game_state.screen.size / 2,
-	}
+	camera^ = DEFAULT_CAMERA
+	camera.zoom = camera.default_zoom
+	camera.offset = game_state.screen.size / 2
 }
 
 camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
@@ -31,7 +57,7 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 		camera_target_movement -= mouse_get_delta() / camera.zoom
 	}
 
-	camera_move_delta := CAMERA_MOVE_SPEED * game_state.delta_time / camera.zoom
+	camera_move_delta := camera.move_speed * game_state.delta_time / camera.zoom
 	if keyboard_key_is_held(
 		&game_state.input_manager,
 		.Gameplay,
@@ -57,24 +83,17 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 	camera.target += camera_rotation_matrix * camera_target_movement
 
 	camera.target = {
-		clamp(
-			camera.target.x,
-			-CAMERA_OFF_TARGET_MOVEMENT_PADDING,
-			CAMERA_OFF_TARGET_MOVEMENT_PADDING,
-		),
-		clamp(
-			camera.target.y,
-			-CAMERA_OFF_TARGET_MOVEMENT_PADDING,
-			CAMERA_OFF_TARGET_MOVEMENT_PADDING,
-		),
+		clamp(camera.target.x, -camera.off_target_padding, camera.off_target_padding),
+		clamp(camera.target.y, -camera.off_target_padding, camera.off_target_padding),
 	}
 }
 
 camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 	if keyboard_key_went_down(&game_state.input_manager, .Gameplay, .R) {
-		camera^ = {
-			zoom = CAMERA_DEFAULT_ZOOM,
-		}
+		camera.target = {}
+		camera.rotation = camera.default_rotation
+		camera.zoom = camera.default_zoom
+		camera.offset = game_state.screen.size / 2
 	}
 }
 
@@ -85,20 +104,19 @@ camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
 		   &game_state.input_manager,
 		   .Gameplay,
 		   .NP_Add,
-	   ) {camera.zoom += CAMERA_ZOOM_DELTA}
+	   ) {camera.zoom += camera.zoom_delta}
 	if mouse_wheel_delta < 0 ||
 	   keyboard_key_went_down(
 		   &game_state.input_manager,
 		   .Gameplay,
 		   .NP_Subtract,
-	   ) {camera.zoom -= CAMERA_ZOOM_DELTA}
+	   ) {camera.zoom -= camera.zoom_delta}
 
-	camera.zoom = clamp(camera.zoom, CAMERA_MINIMUM_ZOOM, CAMERA_MAXIMUM_ZOOM)
-	camera.offset = game_state.screen.size / 2
+	camera.zoom = clamp(camera.zoom, camera.min_zoom, camera.max_zoom)
 }
 
 camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
-	camera_rotation_delta := CAMERA_ROTATION_SPEED * game_state.delta_time
+	camera_rotation_delta := camera.rotation_speed * game_state.delta_time
 	if keyboard_key_is_held(
 		&game_state.input_manager,
 		.Gameplay,
@@ -112,14 +130,22 @@ camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
 }
 
 camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
-	camera_handle_movement(camera, game_state)
-	camera_handle_reset(camera, game_state)
-	camera_handle_zoom(camera, game_state)
-	camera_handle_rotation(camera, game_state)
+	switch camera.mode {
+	case .Interactive:
+		camera_handle_movement(camera, game_state)
+		camera_handle_reset(camera, game_state)
+		camera_handle_zoom(camera, game_state)
+		camera_handle_rotation(camera, game_state)
+	case .Static:
+	case .Follow, .GoTo:
+		animation_update(&camera.animation_target, &camera.target, game_state.delta_time)
+		animation_update(&camera.animation_zoom, &camera.zoom, game_state.delta_time)
+		animation_update(&camera.animation_rotation, &camera.rotation, game_state.delta_time)
+	}
 }
 
 camera_begin :: proc(camera: Camera) {
-	k2.set_camera(camera)
+	k2.set_camera(camera.k2Camera)
 }
 
 camera_end :: proc() {
@@ -129,17 +155,43 @@ camera_end :: proc() {
 camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
 	visible_size := screen_size / camera.zoom
 	return(
-		target.x >= camera.target.x - visible_size.x / 2 - CAMERA_VISIBILITY_PADDING &&
-		target.x <= camera.target.x + visible_size.x / 2 + CAMERA_VISIBILITY_PADDING &&
-		target.y >= camera.target.y - visible_size.y / 2 - CAMERA_VISIBILITY_PADDING &&
-		target.y <= camera.target.y + visible_size.y / 2 + CAMERA_VISIBILITY_PADDING \
+		target.x >= camera.target.x - visible_size.x / 2 - camera.visibility_padding &&
+		target.x <= camera.target.x + visible_size.x / 2 + camera.visibility_padding &&
+		target.y >= camera.target.y - visible_size.y / 2 - camera.visibility_padding &&
+		target.y <= camera.target.y + visible_size.y / 2 + camera.visibility_padding \
 	)
 }
 
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
-	return k2.world_to_screen(world_pos, camera)
+	return k2.world_to_screen(world_pos, camera.k2Camera)
 }
 
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
-	return k2.screen_to_world(screen_pos, camera)
+	return k2.screen_to_world(screen_pos, camera.k2Camera)
+}
+
+camera_follow :: proc(
+	camera: ^Camera,
+	target: Vec2,
+	zoom: f32 = DEFAULT_CAMERA.default_zoom,
+	rotation: f32 = DEFAULT_CAMERA.default_rotation,
+) {
+	animation_set_follow(&camera.animation_target, target, camera.follow_speed)
+	animation_set_follow(&camera.animation_zoom, zoom, camera.follow_speed)
+	animation_set_follow(&camera.animation_rotation, rotation, camera.follow_speed)
+	camera.mode = .Follow
+}
+
+camera_go_to :: proc(
+	camera: ^Camera,
+	target: Vec2,
+	duration: f32,
+	zoom: f32 = DEFAULT_CAMERA.default_zoom,
+	rotation: f32 = DEFAULT_CAMERA.default_rotation,
+	ease: Tween_Ease = .SmoothStep,
+) {
+	animation_set_go_to(&camera.animation_target, camera.target, target, duration, ease)
+	animation_set_go_to(&camera.animation_zoom, camera.zoom, zoom, duration, ease)
+	animation_set_go_to(&camera.animation_rotation, camera.rotation, rotation, duration, ease)
+	camera.mode = .GoTo
 }
