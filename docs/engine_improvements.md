@@ -10,6 +10,14 @@
 
 ---
 
+## Finished
+
+### Camera configurability
+
+- [x] **Expose camera constants** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
+
+---
+
 ## Critical bugs
 
 - [ ] **`world_map.odin` references undefined type `Size_In_Chunk`** — `world_map.odin:13-14` uses `Size_In_Chunk` for width/height fields but the type is never defined anywhere. File will not compile.
@@ -45,10 +53,6 @@ Replace scattered per-frame and per-scene allocations with dedicated arena regio
 ### Delayed scene switch
 
 - [ ] **`scene_manager_switch_scene_delayed`** — `scene_manager.odin:55` `//TODO: delayed version that switches at the beginning of a new update`. Only `switch_scene_instant` exists; no queued or cross-fade scene transitions.
-
-### Camera configurability
-
-- [ ] **Expose camera constants** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
 
 ### Error handling on resource loading
 
