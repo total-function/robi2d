@@ -11,41 +11,38 @@ Camera_Mode :: enum {
 }
 
 Camera :: struct {
-	using k2Camera: k2.Camera,
-
-	move_speed:              f32,
-	rotation_speed:          f32,
-	zoom_delta:              f32,
-	default_zoom:            f32,
-	min_zoom:                f32,
-	max_zoom:                f32,
-	visibility_padding:      f32,
-	off_target_padding:      f32,
-	follow_speed:            f32,
-	default_rotation:        f32,
-
-	mode: Camera_Mode,
-
+	using k2Camera:     k2.Camera,
+	move_speed:         f32,
+	rotation_speed:     f32,
+	zoom_delta:         f32,
+	default_zoom:       f32,
+	min_zoom:           f32,
+	max_zoom:           f32,
+	visibility_padding: f32,
+	off_target_padding: f32,
+	follow_speed:       f32,
+	default_rotation:   f32,
+	mode:               Camera_Mode,
 	animation_target:   Animation(Vec2),
 	animation_zoom:     Animation(f32),
 	animation_rotation: Animation(f32),
 }
 
 DEFAULT_CAMERA :: Camera {
-	move_speed              = 300,
-	rotation_speed          = 1,
-	zoom_delta              = 0.3,
-	default_zoom            = 1,
-	min_zoom                = 1,
-	max_zoom                = 4,
-	visibility_padding      = 100,
-	off_target_padding      = 1000,
-	mode                    = .Interactive,
-	follow_speed            = 5,
-	default_rotation        = 0,
-	animation_target        = Animation(Vec2){},
-	animation_zoom          = Animation(f32){},
-	animation_rotation      = Animation(f32){},
+	move_speed         = 300,
+	rotation_speed     = 1,
+	zoom_delta         = 0.3,
+	default_zoom       = 1,
+	min_zoom           = 1,
+	max_zoom           = 4,
+	visibility_padding = 100,
+	off_target_padding = 1000,
+	mode               = .Interactive,
+	follow_speed       = 5,
+	default_rotation   = 0,
+	animation_target   = Animation(Vec2){},
+	animation_zoom     = Animation(f32){},
+	animation_rotation = Animation(f32){},
 }
 
 camera_init :: proc(camera: ^Camera, game_state: Game_State) {
@@ -86,16 +83,8 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 	camera.target += camera_rotation_matrix * camera_target_movement
 
 	camera.target = {
-		clamp(
-			camera.target.x,
-			-camera.off_target_padding,
-			camera.off_target_padding,
-		),
-		clamp(
-			camera.target.y,
-			-camera.off_target_padding,
-			camera.off_target_padding,
-		),
+		clamp(camera.target.x, -camera.off_target_padding, camera.off_target_padding),
+		clamp(camera.target.y, -camera.off_target_padding, camera.off_target_padding),
 	}
 }
 
@@ -181,14 +170,26 @@ camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 	return k2.screen_to_world(screen_pos, camera.k2Camera)
 }
 
-camera_follow :: proc(camera: ^Camera, target: Vec2, zoom: f32 = DEFAULT_CAMERA.default_zoom, rotation: f32 = DEFAULT_CAMERA.default_rotation) {
+camera_follow :: proc(
+	camera: ^Camera,
+	target: Vec2,
+	zoom: f32 = DEFAULT_CAMERA.default_zoom,
+	rotation: f32 = DEFAULT_CAMERA.default_rotation,
+) {
 	animation_set_follow(&camera.animation_target, target, camera.follow_speed)
 	animation_set_follow(&camera.animation_zoom, zoom, camera.follow_speed)
 	animation_set_follow(&camera.animation_rotation, rotation, camera.follow_speed)
 	camera.mode = .Follow
 }
 
-camera_go_to :: proc(camera: ^Camera, target: Vec2, duration: f32, zoom: f32 = DEFAULT_CAMERA.default_zoom, rotation: f32 = DEFAULT_CAMERA.default_rotation, ease: Tween_Ease = .SmoothStep) {
+camera_go_to :: proc(
+	camera: ^Camera,
+	target: Vec2,
+	duration: f32,
+	zoom: f32 = DEFAULT_CAMERA.default_zoom,
+	rotation: f32 = DEFAULT_CAMERA.default_rotation,
+	ease: Tween_Ease = .SmoothStep,
+) {
 	animation_set_go_to(&camera.animation_target, camera.target, target, duration, ease)
 	animation_set_go_to(&camera.animation_zoom, camera.zoom, zoom, duration, ease)
 	animation_set_go_to(&camera.animation_rotation, camera.rotation, rotation, duration, ease)

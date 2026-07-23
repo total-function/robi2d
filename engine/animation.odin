@@ -14,13 +14,13 @@ Animation_Mode :: enum {
 }
 
 Animation :: struct($T: typeid) {
-	mode:      Animation_Mode,
-	start:     T,
-	end:       T,
-	speed:     f32,
-	duration:  f32,
-	elapsed:   f32,
-	ease:      Tween_Ease,
+	mode:     Animation_Mode,
+	start:    T,
+	end:      T,
+	speed:    f32,
+	duration: f32,
+	elapsed:  f32,
+	ease:     Tween_Ease,
 }
 
 tween_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
@@ -42,7 +42,12 @@ animation_set_follow :: proc(animation: ^Animation($T), end: T, speed: f32) {
 	animation.speed = speed
 }
 
-animation_set_go_to :: proc(animation: ^Animation($T), start, end: T, duration: f32, ease: Tween_Ease) {
+animation_set_go_to :: proc(
+	animation: ^Animation($T),
+	start, end: T,
+	duration: f32,
+	ease: Tween_Ease,
+) {
 	animation.mode = .GoTo
 	animation.start = start
 	animation.end = end
