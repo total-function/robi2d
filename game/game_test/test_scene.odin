@@ -4,9 +4,12 @@ import "../../engine"
 import "core:math"
 
 Test_Scene_Data :: struct {
-	bullet_pool: Bullet_Pool,
-	scene_map:   Scene_Map,
+	bullet_pool:       Bullet_Pool,
+	scene_map:         Scene_Map,
+	camera_demo_angle: f32,
 }
+
+camera_demo_target: engine.Vec2
 
 test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
 	scene_data := &scene_data.(Test_Scene_Data)
@@ -44,6 +47,13 @@ test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game
 		)
 	}
 	bullet_pool_update(&scene_data.bullet_pool, game_state)
+
+	scene_data.camera_demo_angle += game_state.delta_time * 0.5
+	camera_demo_target = engine.Vec2{math.cos_f32(scene_data.camera_demo_angle) * 200, math.sin_f32(scene_data.camera_demo_angle) * 200}
+
+	if game_state.camera.mode == .Follow {
+		game_state.camera.animation_target.end = camera_demo_target
+	}
 }
 
 test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
@@ -54,6 +64,11 @@ test_scene_draw :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_S
 		game_texture_atlas,
 		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
 		{0, 0},
+	)
+	engine.texture_atlas_draw_rect(
+		game_texture_atlas,
+		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		camera_demo_target,
 	)
 	engine.texture_atlas_draw_rect(
 		game_texture_atlas,

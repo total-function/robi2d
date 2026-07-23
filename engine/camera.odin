@@ -7,7 +7,7 @@ Camera_Mode :: enum {
 	Interactive,
 	Static,
 	Follow,
-	Scripted,
+	GoTo,
 }
 
 Camera :: struct {
@@ -21,8 +21,14 @@ Camera :: struct {
 	max_zoom:                f32,
 	visibility_padding:      f32,
 	off_target_padding:      f32,
+	follow_speed:            f32,
+	default_rotation:        f32,
 
 	mode: Camera_Mode,
+
+	animation_target:   Animation(Vec2),
+	animation_zoom:     Animation(f32),
+	animation_rotation: Animation(f32),
 }
 
 DEFAULT_CAMERA :: Camera {
@@ -35,6 +41,8 @@ DEFAULT_CAMERA :: Camera {
 	visibility_padding      = 100,
 	off_target_padding      = 1000,
 	mode                    = .Interactive,
+	follow_speed            = 5,
+	default_rotation        = 0,
 }
 
 camera_init :: proc(camera: ^Camera, game_state: Game_State) {
@@ -91,7 +99,7 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 	if keyboard_key_went_down(&game_state.input_manager, .Gameplay, .R) {
 		camera.target = {}
-		camera.rotation = 0
+		camera.rotation = camera.default_rotation
 		camera.zoom = camera.default_zoom
 		camera.offset = game_state.screen.size / 2
 	}
@@ -137,7 +145,11 @@ camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
 		camera_handle_reset(camera, game_state)
 		camera_handle_zoom(camera, game_state)
 		camera_handle_rotation(camera, game_state)
-	case .Static, .Follow, .Scripted:
+	case .Static:
+	case .Follow, .GoTo:
+		animation_update(&camera.animation_target, &camera.target, game_state.delta_time)
+		animation_update(&camera.animation_zoom, &camera.zoom, game_state.delta_time)
+		animation_update(&camera.animation_rotation, &camera.rotation, game_state.delta_time)
 	}
 }
 
@@ -165,4 +177,18 @@ camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
 
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 	return k2.screen_to_world(screen_pos, camera.k2Camera)
+}
+
+camera_follow :: proc(camera: ^Camera, target: Vec2, zoom: f32 = DEFAULT_CAMERA.default_zoom, rotation: f32 = DEFAULT_CAMERA.default_rotation) {
+	animation_set_follow(&camera.animation_target, target, camera.follow_speed)
+	animation_set_follow(&camera.animation_zoom, zoom, camera.follow_speed)
+	animation_set_follow(&camera.animation_rotation, rotation, camera.follow_speed)
+	camera.mode = .Follow
+}
+
+camera_go_to :: proc(camera: ^Camera, target: Vec2, zoom: f32, rotation: f32, duration: f32, ease: Tween_Ease = .SmoothStep) {
+	camera.animation_target = Animation(Vec2){mode = .GoTo, start = camera.target, end = target, duration = duration, ease = ease}
+	camera.animation_zoom = Animation(f32){mode = .GoTo, start = camera.zoom, end = zoom, duration = duration, ease = ease}
+	camera.animation_rotation = Animation(f32){mode = .GoTo, start = camera.rotation, end = rotation, duration = duration, ease = ease}
+	camera.mode = .GoTo
 }

@@ -89,13 +89,26 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 }
 
 test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Controls", {10, 260, 380, 130}, {.AUTO_SIZE}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Controls", {10, 260, 380, 250}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
 		draw_label_size_to_text(ctx, "use R to reset")
 		draw_label_size_to_text(ctx, "use Z/X keys to rotate")
 		draw_label_size_to_text(ctx, "use Plus/Minus keys or the mouse wheel to zoom")
 		draw_label_size_to_text(ctx, "use arrow keys or the left mouse button to pan")
+
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {
+			game_state.camera.mode = .Interactive
+		}
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Camera: Follow") {
+			engine.camera_follow(&game_state.camera, camera_demo_target)
+		}
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Camera: GoTo Target") {
+			engine.camera_go_to(&game_state.camera, camera_demo_target, 1, 0, 1)
+		}
 	}
 }
 
