@@ -521,11 +521,10 @@ _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 
 @(private)
 _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
-	rect := rect
-	rect = _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
-	if rect.w > 0 && rect.h > 0 {
+	clipped_rect := _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
+	if clipped_rect.w > 0 && clipped_rect.h > 0 {
 		command := _ui_push_command(ctx, UI_Command_Rect)
-		command.rect = rect
+		command.rect = clipped_rect
 		command.color = color
 	}
 }
