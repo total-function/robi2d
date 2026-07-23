@@ -107,7 +107,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Camera: GoTo Target") {
-			engine.camera_go_to(&game_state.camera, camera_demo_target, 1, 0, 1)
+			engine.camera_go_to(&game_state.camera, camera_demo_target, 1)
 		}
 	}
 }
