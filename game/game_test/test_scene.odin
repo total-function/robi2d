@@ -49,7 +49,10 @@ test_scene_update :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game
 	bullet_pool_update(&scene_data.bullet_pool, game_state)
 
 	scene_data.camera_demo_angle += game_state.delta_time * 0.5
-	camera_demo_target = engine.Vec2{math.cos_f32(scene_data.camera_demo_angle) * 200, math.sin_f32(scene_data.camera_demo_angle) * 200}
+	camera_demo_target = engine.Vec2 {
+		math.cos_f32(scene_data.camera_demo_angle) * 200,
+		math.sin_f32(scene_data.camera_demo_angle) * 200,
+	}
 
 	if game_state.camera.mode == .Follow {
 		game_state.camera.animation_target.end = camera_demo_target
