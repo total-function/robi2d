@@ -12,6 +12,8 @@
 #   ./tools/enter.sh           # Create (first run) or attach to existing container
 #   ./tools/enter.sh --force   # Remove and recreate container (keeps image)
 #   ./tools/enter.sh --rebuild # Rebuild image from Containerfile.dev, then recreate container
+#   ./tools/enter.sh --backup  # Tag current latest as 'previous' for rollback
+#   ./tools/enter.sh --rollback # Recreate container from 'previous' image
 #   ./tools/enter.sh --verbose # Show full podman build/create output (no spinner)
 #
 # ## How it works
@@ -151,23 +153,51 @@ CONTAINER_NAME="$PROJECT_NAME"
 # --- Parse flags ---
 FORCE=false
 REBUILD=false
+BACKUP=false
+ROLLBACK=false
 VERBOSE=false
 for arg in "$@"; do
   case "$arg" in
   --force) FORCE=true ;;
   --rebuild) REBUILD=true; FORCE=true ;;
+  --backup) BACKUP=true ;;
+  --rollback) ROLLBACK=true ;;
   --verbose) VERBOSE=true ;;
   esac
 done
 
+# --- Validate flag combinations ---
+if [ "$BACKUP" = true ] && [ "$ROLLBACK" = true ]; then
+  echo "Error: --backup and --rollback cannot be used together."
+  exit 1
+fi
+if [ "$ROLLBACK" = true ] && [ "$REBUILD" = true ]; then
+  echo "Error: --rollback and --rebuild cannot be used together."
+  exit 1
+fi
+if [ "$BACKUP" = true ] && [ "$REBUILD" = true ]; then
+  echo "Error: --backup and --rebuild cannot be used together."
+  exit 1
+fi
+
 # --- Tear down if requested ---
-if [ "$FORCE" = true ]; then
+if [ "$ROLLBACK" = true ] || [ "$FORCE" = true ]; then
   echo "Removing container..."
   podman rm -f "$CONTAINER_NAME" 2>/dev/null || true
-  if [ "$REBUILD" = true ]; then
-    echo "Rebuilding image..."
-    podman rmi -f "$IMAGE_NAME" 2>/dev/null || true
+fi
+if [ "$REBUILD" = true ]; then
+  echo "Removing image..."
+  podman rmi -f "$IMAGE_NAME:latest" 2>/dev/null || true
+fi
+
+# --- Backup current image as 'previous' ---
+if [ "$BACKUP" = true ]; then
+  if ! podman image exists "$IMAGE_NAME:latest" 2>/dev/null; then
+    echo "Error: No '${IMAGE_NAME}:latest' image to backup."
+    exit 1
   fi
+  echo "Backing up current image as 'previous'..."
+  podman tag "$IMAGE_NAME:latest" "$IMAGE_NAME:previous"
 fi
 
 # --- Check for changes since container was created ---
@@ -264,8 +294,15 @@ CMD ["/bin/bash"]
 CONTAINERFILE
   fi
 
-  # --- Build image if missing ---
-  if ! podman image exists "$IMAGE_NAME" 2>/dev/null; then
+  # --- Build image or rollback ---
+  if [ "$ROLLBACK" = true ]; then
+    if ! podman image exists "$IMAGE_NAME:previous" 2>/dev/null; then
+      echo "Error: No previous version found. Run --backup first."
+      exit 1
+    fi
+    echo "Rolling back to previous image..."
+    podman tag "$IMAGE_NAME:previous" "$IMAGE_NAME:latest"
+  elif [ "$REBUILD" = true ] || ! podman image exists "$IMAGE_NAME:latest" 2>/dev/null; then
     run_with_spinner "Building image '$IMAGE_NAME'" \
       podman build \
         --build-arg USER_ID="$(id -u)" \
