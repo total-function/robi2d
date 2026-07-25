@@ -2,26 +2,22 @@ package engine
 
 import k2 "../vendor/karl2d"
 
-Screen :: struct {
-	width:  int,
-	height: int,
-	size:   Vec2,
-}
-
 Blend_Mode :: k2.Blend_Mode
 
-screen_init :: proc(screen: ^Screen, width: int, height: int) {
-	screen.width = width
-	screen.height = height
-	screen.size = {f32(width), f32(height)}
+screen_set_size :: proc(width: int, height: int) {
+	k2.set_screen_size(width, height)
 }
 
-screen_set_size :: proc(screen: ^Screen, game_state: ^Game_State, width: int, height: int) {
-	k2.set_screen_size(width, height)
-	screen.width = width
-	screen.height = height
-	screen.size = {f32(width), f32(height)}
-	game_state.camera.offset = screen.size / 2
+screen_get_width :: proc() -> int {
+	return k2.get_screen_width()
+}
+
+screen_get_height :: proc() -> int {
+	return k2.get_screen_height()
+}
+
+screen_get_size :: proc() -> Vec2 {
+	return k2.get_screen_size()
 }
 
 screen_clear :: proc(clear_color: Color) {

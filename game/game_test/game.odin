@@ -33,8 +33,7 @@ init :: proc() {
 		{window_mode = GAME_DEFAULT_WINDOW_MODE},
 	)
 	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
-	engine.screen_init(&game_state.screen, GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT)
-	engine.camera_init(&game_state.camera, game_state)
+	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))

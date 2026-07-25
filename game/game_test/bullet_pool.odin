@@ -135,7 +135,7 @@ bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.
 		if !engine.camera_is_target_visible(
 			game_state.camera,
 			bullet.position,
-			game_state.screen.size,
+			engine.screen_get_size(),
 		) {
 			bullet_pool_despawn_bullet(bullet_pool, bullet_handle)
 		}
