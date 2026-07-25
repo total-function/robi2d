@@ -3,6 +3,8 @@ package game_test
 import "../../engine"
 import "core:fmt"
 import "core:math"
+import "core:strconv"
+import "core:strings"
 
 @(private)
 textbox_buf: [256]u8
@@ -183,6 +185,8 @@ listbox_selected: int
 @(private)
 dropdown_selected: int
 @(private)
+prev_dropdown_selected: int
+@(private)
 dropdown_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
 @(private)
 tab_active: int
@@ -206,8 +210,15 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 			engine.ui_layout_row(ctx, {-1})
 			engine.ui_toggle(ctx, "Mute", &toggle_mute)
 		case 1:
-			engine.ui_label(ctx, "Video settings here")
 			engine.ui_dropdown(ctx, dropdown_items, &dropdown_selected, "Resolution")
+			if dropdown_selected != prev_dropdown_selected {
+				prev_dropdown_selected = dropdown_selected
+				res_str := dropdown_items[dropdown_selected]
+				x_pos := strings.index_byte(res_str, 'x')
+				width, _ := strconv.parse_int(res_str[:x_pos])
+				height, _ := strconv.parse_int(res_str[x_pos + 1:])
+				engine.screen_set_size(&game_state.screen, game_state, width, height)
+			}
 		case 2:
 			engine.ui_label(ctx, "Control settings here")
 		}

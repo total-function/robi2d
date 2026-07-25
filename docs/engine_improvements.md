@@ -16,6 +16,10 @@
 
 - [x] **Expose camera constants** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
 
+### Screen size tracking
+
+- [x] **`screen_set_size` now accepts `^Game_State`** — Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
+
 ---
 
 ## Critical bugs
@@ -44,11 +48,6 @@ Replace scattered per-frame and per-scene allocations with dedicated arena regio
 ### Clipboard support
 
 - [ ] **Copy/paste in text fields** — `ui_core.odin:124` `//TODO: Add copyboard support`. `ui_init` does not pass clipboard callbacks to `_ui_init`, so text entry widgets cannot copy/paste.
-
-### Screen size tracking
-
-- [ ] **Fix `k2.get_screen_size()`** — `screen.odin:13` `//TODO: k2.get_screen_size() doesn't work`. Size is manually tracked instead of queried from backend. Uncomment/properly wrap the karl2d API.
-- [ ] **Reinstate screen helpers** — `screen.odin:29-39`: `get_screen_width`, `get_screen_height`, `get_screen_size` are commented out. These are basic utilities any engine should provide.
 
 ### Delayed scene switch
 
