@@ -45,10 +45,10 @@ DEFAULT_CAMERA :: Camera {
 	animation_rotation = Animation(f32){},
 }
 
-camera_init :: proc(camera: ^Camera, game_state: Game_State) {
+camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.zoom = camera.default_zoom
-	camera.offset = game_state.screen.size / 2
+	camera.offset = initial_screen_size / 2
 }
 
 camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
@@ -93,7 +93,7 @@ camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 		camera.target = {}
 		camera.rotation = camera.default_rotation
 		camera.zoom = camera.default_zoom
-		camera.offset = game_state.screen.size / 2
+		camera.offset = screen_get_size() / 2
 	}
 }
 

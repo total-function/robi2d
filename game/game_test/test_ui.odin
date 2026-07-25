@@ -53,7 +53,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			),
 		)
 
-		draw_label_size_to_text(ctx, fmt.tprintf("screen size: %v", game_state.screen.size))
+		draw_label_size_to_text(ctx, fmt.tprintf("screen size: %v", engine.screen_get_size()))
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf("mouse pos: %v", game_state.mouse_screen_position),
@@ -121,6 +121,15 @@ test_ui_draw_toggles :: proc(game_state: ^engine.Game_State) {
 
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Fullscreen", &toggle_fullscreen)
+
+		if toggle_fullscreen != prev_toggle_fullscreen {
+			prev_toggle_fullscreen = toggle_fullscreen
+			if toggle_fullscreen {
+				engine.window_set_mode(&game_state.window, .Borderless_Fullscreen)
+			} else {
+				engine.window_set_mode(&game_state.window, GAME_DEFAULT_WINDOW_MODE)
+			}
+		}
 
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Mute", &toggle_mute)
@@ -193,6 +202,8 @@ tab_active: int
 @(private)
 tab_items := []string{"Audio", "Video", "Controls"}
 @(private)
+prev_toggle_fullscreen: bool
+@(private)
 modal_result: int = -1
 @(private)
 show_modal: bool
@@ -217,7 +228,8 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 				x_pos := strings.index_byte(res_str, 'x')
 				width, _ := strconv.parse_int(res_str[:x_pos])
 				height, _ := strconv.parse_int(res_str[x_pos + 1:])
-				engine.screen_set_size(&game_state.screen, game_state, width, height)
+				engine.screen_set_size(width, height)
+				game_state.camera.offset = {f32(width), f32(height)} / 2
 			}
 		case 2:
 			engine.ui_label(ctx, "Control settings here")
