@@ -37,9 +37,6 @@ init :: proc() {
 	engine.camera_init(&game_state.camera, game_state)
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
-	// TODO: screen_set_size doesn't work
-	// engine.screen_set_size(&game_screen, 800, 600)
-	// engine.logger_info(game_state)
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
