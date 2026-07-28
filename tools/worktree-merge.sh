@@ -13,8 +13,7 @@
 set -euo pipefail
 
 NAME="${1:?Usage: $0 <name>}"
-PROJECT_NAME=$(basename "$(git rev-parse --show-toplevel)")
-WORKTREE_DIR="$HOME/$PROJECT_NAME-$NAME"
+WORKTREE_DIR="$(git rev-parse --show-toplevel)/.worktrees/$NAME"
 
 # Guard: must run from main checkout
 if [ "$(git rev-parse --git-common-dir)" != ".git" ]; then
