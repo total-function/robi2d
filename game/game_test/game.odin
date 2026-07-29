@@ -21,11 +21,22 @@ Game_Scene_Data :: union {
 	Test_Scene_Data,
 }
 
+SCENE_ARENA_SIZE :: 64 * mem.Kilobyte
+GAMEPLAY_ARENA_SIZE :: 64 * mem.Kilobyte
+
+scene_arena_buffer: [SCENE_ARENA_SIZE]u8
+gameplay_arena_buffer: [GAMEPLAY_ARENA_SIZE]u8
+
 game_texture_atlas: engine.Texture_Atlas
 game_scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data)
 game_state: engine.Game_State
 
 init :: proc() {
+	game_state.scene_arena = mem.Arena{}
+	engine.arena_init_fixed(&game_state.scene_arena.(mem.Arena), scene_arena_buffer[:])
+	game_state.gameplay_arena = mem.Arena{}
+	engine.arena_init_fixed(&game_state.gameplay_arena.(mem.Arena), gameplay_arena_buffer[:])
+
 	engine.engine_init(
 		GAME_DEFAULT_SCREEN_WIDTH,
 		GAME_DEFAULT_SCREEN_HEIGHT,
@@ -40,7 +51,7 @@ init :: proc() {
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
-	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test)
+	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test, &game_state)
 }
 
 step :: proc() -> bool {

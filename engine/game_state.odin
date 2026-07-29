@@ -9,6 +9,8 @@ Game_State :: struct {
 	camera:                Camera,
 	ui:                    UI,
 	input_manager:         Input_Manager,
+	scene_arena:           Arena,
+	gameplay_arena:        Arena,
 }
 
 game_state_update :: proc(game_state: ^Game_State) {
