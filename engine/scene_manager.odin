@@ -51,7 +51,10 @@ scene_manager_switch_scene_instant :: proc(
 	}
 	arena_reset(&game_state.scene_arena)
 	scene_manager.current_scene = &scene_manager.scene_map[scene_id]
-	scene_manager.current_scene.scene_init(&scene_manager.current_scene.scene_data, game_state)
+	scene_manager.current_scene.scene_init(
+		&scene_manager.current_scene.scene_data,
+		arena_allocator(&game_state.scene_arena),
+	)
 }
 
 //TODO: delayed version that switches at the begining of a new update
