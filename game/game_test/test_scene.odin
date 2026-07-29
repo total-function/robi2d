@@ -11,9 +11,9 @@ Test_Scene_Data :: struct {
 
 camera_demo_target: engine.Vec2
 
-test_scene_init :: proc(scene_data: ^Game_Scene_Data) {
+test_scene_init :: proc(scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	scene_data := &scene_data.(Test_Scene_Data)
-	bullet_pool_init(&scene_data.bullet_pool, context.allocator)
+	bullet_pool_init(&scene_data.bullet_pool, engine.arena_allocator(&game_state.scene_arena))
 
 	bullet_pool_spawn_to_direction(
 		&scene_data.bullet_pool,
