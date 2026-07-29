@@ -14,11 +14,15 @@ GAME_DEFAULT_WINDOW_MODE :: engine.Window_Mode.Windowed_Resizable
 GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "assets/urizen_onebit_tileset__v2d0.png"
 
 Game_Scene_Id :: enum {
+	Start,
 	Test,
+	End,
 }
 
 Game_Scene_Data :: union {
+	Start_Scene_Data,
 	Test_Scene_Data,
+	End_Scene_Data,
 }
 
 game_texture_atlas: engine.Texture_Atlas
@@ -42,8 +46,10 @@ init :: proc() {
 	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
+	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
-	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test, &game_state)
+	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.End, end_scene_create())
+	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Start, &game_state)
 }
 
 step :: proc() -> bool {

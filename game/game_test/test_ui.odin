@@ -111,6 +111,12 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 		if .SUBMIT in engine.ui_button(ctx, "Camera: GoTo Target") {
 			engine.camera_go_to(&game_state.camera, camera_demo_target, 1)
 		}
+
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "End Scene") {
+			engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.End, game_state)
+			return
+		}
 	}
 }
 
@@ -288,10 +294,10 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 	}
 }
 
-test_ui_draw :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
-	test_ui_draw_stats(game_state, bullet_pool)
+test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Data) {
+	test_ui_draw_stats(game_state, &scene_data.bullet_pool)
 	test_ui_draw_hints(game_state)
 	test_ui_draw_toggles(game_state)
-	test_ui_draw_progress(game_state, bullet_pool)
+	test_ui_draw_progress(game_state, &scene_data.bullet_pool)
 	test_ui_draw_new_widgets(game_state)
 }
