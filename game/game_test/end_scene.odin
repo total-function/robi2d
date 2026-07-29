@@ -1,0 +1,40 @@
+package game_test
+
+import "../../engine"
+import "base:runtime"
+
+End_Scene_Data :: struct {}
+
+end_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
+}
+
+end_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+}
+
+end_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Game Over", {440, 200, 400, 320}, {.AUTO_SIZE}) {
+		ctx := &game_state.ui.ctx
+
+		engine.ui_layout_row(ctx, {-1}, 60)
+		engine.ui_label(ctx, "Thanks for playing!")
+
+		engine.ui_layout_row(ctx, {-1}, 60)
+		if .SUBMIT in engine.ui_button(ctx, "Back to Main Menu") {
+			engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Start, game_state)
+			return
+		}
+	}
+}
+
+end_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
+}
+
+end_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+	return {
+		scene_data = End_Scene_Data{},
+		scene_init = end_scene_init,
+		scene_update = end_scene_update,
+		scene_draw = end_scene_draw,
+		scene_destroy = end_scene_destroy,
+	}
+}

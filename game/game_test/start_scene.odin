@@ -1,0 +1,40 @@
+package game_test
+
+import "../../engine"
+import "base:runtime"
+
+Start_Scene_Data :: struct {}
+
+start_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
+}
+
+start_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+}
+
+start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Main Menu", {440, 200, 400, 320}, {.AUTO_SIZE}) {
+		ctx := &game_state.ui.ctx
+
+		engine.ui_layout_row(ctx, {-1}, 40)
+		engine.ui_label(ctx, "Welcome to Robi2D!")
+
+		engine.ui_layout_row(ctx, {-1}, 60)
+		if .SUBMIT in engine.ui_button(ctx, "Start Game") {
+			engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Test, game_state)
+			return
+		}
+	}
+}
+
+start_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {
+}
+
+start_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+	return {
+		scene_data = Start_Scene_Data{},
+		scene_init = start_scene_init,
+		scene_update = start_scene_update,
+		scene_draw = start_scene_draw,
+		scene_destroy = start_scene_destroy,
+	}
+}
