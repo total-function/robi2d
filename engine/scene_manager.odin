@@ -44,12 +44,17 @@ scene_manager_draw_scene :: proc(
 scene_manager_switch_scene_instant :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,
+	game_state: ^Game_State,
 ) {
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
 	}
+	arena_reset(&game_state.scene_arena)
 	scene_manager.current_scene = &scene_manager.scene_map[scene_id]
-	scene_manager.current_scene.scene_init(&scene_manager.current_scene.scene_data)
+	scene_manager.current_scene.scene_init(
+		&scene_manager.current_scene.scene_data,
+		arena_allocator(&game_state.scene_arena),
+	)
 }
 
 //TODO: delayed version that switches at the begining of a new update
