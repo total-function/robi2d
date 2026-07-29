@@ -53,6 +53,15 @@ Replaced scattered per-frame and per-scene allocations with dedicated arena regi
 
 - [ ] **`scene_manager_switch_scene_delayed`** — `scene_manager.odin:55` `//TODO: delayed version that switches at the beginning of a new update`. Only `switch_scene_instant` exists; no queued or cross-fade scene transitions.
 
+### Dual grid tilemap
+
+Binary tile transition system using a 4-corner neighbor mask and half-tile offset rendering. Enables smooth visual blending between two tile types (e.g. grass/path) with only 16 tileset entries.
+
+- [ ] **`Dual_Grid_Tileset` struct** — wraps a `Texture`, `tile_size: int`, and `mask_to_txty: [16][2]int` lookup table.
+- [ ] **`dual_grid_draw_tiles` function** — iterates visible tile range, computes the 4-bit mask from 4 corner samples, picks source rect from lookup table, draws at half-tile offset.
+- [ ] **Integration with `Grid_Map($Cell)`** — accepts `active_type: Cell` param (the path-type value to test against). Works with enum-based tile types.
+- [ ] **Tileset asset template** — 4×4 grid of 16 transition sub-images, each `tile_size × tile_size`.
+
 ### Error handling on resource loading
 
 - [ ] **Error returns everywhere** — `audio_buffer.odin`, `audio_sound.odin`, `shader.odin`, `texture.odin`, `render_texture.odin` all return zero/nil on failure with no error diagnostic. Callers cannot distinguish "file not found" from "out of memory" from "invalid format".
