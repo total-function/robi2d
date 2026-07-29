@@ -47,8 +47,8 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			ctx,
 			fmt.tprintf(
 				"bullet_pool: %v/%v, fps: %.0f",
-				bullet_pool_cap(bullet_pool^),
-				bullet_pool_len(bullet_pool^),
+				engine.object_pool_cap(bullet_pool^),
+				engine.object_pool_len(bullet_pool^),
 				1 / game_state.delta_time,
 			),
 		)
@@ -167,8 +167,8 @@ test_ui_draw_progress :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bull
 	if engine.ui_hud_window(&game_state.ui.ctx, "Progress", {10, 400, 380, 100}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 
-		pool_cap := f32(bullet_pool_cap(bullet_pool^))
-		pool_len := f32(bullet_pool_len(bullet_pool^))
+		pool_cap := f32(engine.object_pool_cap(bullet_pool^))
+		pool_len := f32(engine.object_pool_len(bullet_pool^))
 		engine.ui_layout_row(ctx, {-1}, 20)
 		engine.ui_progressbar(
 			ctx,
