@@ -1,7 +1,6 @@
 package game_test
 
 import "../../engine"
-import "base:runtime"
 import "core:math"
 
 Bullet :: struct {
@@ -16,14 +15,6 @@ Bullet :: struct {
 
 Bullet_Handle :: engine.Object_Handle
 Bullet_Pool :: engine.Object_Pool(Bullet, Bullet_Handle)
-
-bullet_pool_init :: proc(bullet_pool: ^Bullet_Pool, allocator: runtime.Allocator) {
-	engine.object_pool_init(bullet_pool, allocator)
-}
-
-bullet_pool_destroy :: proc(bullet_pool: ^Bullet_Pool) {
-	engine.object_pool_destroy(bullet_pool)
-}
 
 bullet_pool_spawn_to_direction :: proc(
 	bullet_pool: ^Bullet_Pool,
@@ -73,38 +64,6 @@ bullet_pool_spawn_to_target :: proc(
 	return bullet_handle
 }
 
-bullet_pool_despawn_bullet :: proc(bullet_pool: ^Bullet_Pool, bullet_handle: Bullet_Handle) {
-	found, err := engine.object_pool_remove(bullet_pool, bullet_handle)
-	if err != .None {
-		engine.logger_errorf("bullet_pool_despawn_bullet failure: %v!", err)
-	}
-}
-
-bullet_pool_cap :: proc(bullet_pool: Bullet_Pool) -> uint {
-	return engine.object_pool_cap(bullet_pool)
-}
-
-bullet_pool_len :: proc(bullet_pool: Bullet_Pool) -> uint {
-	return engine.object_pool_len(bullet_pool)
-}
-
-bullet_pool_is_valid_bullet :: proc(
-	bullet_pool: ^Bullet_Pool,
-	bullet_handle: Bullet_Handle,
-) -> bool {
-	return engine.object_pool_is_valid(bullet_pool, bullet_handle)
-}
-
-bullet_pool_get_bullet :: proc(
-	bullet_pool: ^Bullet_Pool,
-	bullet_handle: Bullet_Handle,
-) -> (
-	bullet: ^Bullet,
-	found: bool,
-) {
-	return engine.object_pool_get(bullet_pool, bullet_handle)
-}
-
 bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_State) {
 	bullet_pool_update_position(bullet_pool, game_state.delta_time)
 	bullet_pool_cull_bullets(bullet_pool, game_state)
@@ -137,7 +96,7 @@ bullet_pool_cull_bullets :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.
 			bullet.position,
 			engine.screen_get_size(),
 		) {
-			bullet_pool_despawn_bullet(bullet_pool, bullet_handle)
+			engine.object_pool_remove(bullet_pool, bullet_handle)
 		}
 	}
 }

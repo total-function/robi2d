@@ -14,7 +14,7 @@ camera_demo_target: engine.Vec2
 
 test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
-	bullet_pool_init(&test_scene_data.bullet_pool, allocator)
+	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
 
 	bullet_pool_spawn_to_direction(
 		&test_scene_data.bullet_pool,
