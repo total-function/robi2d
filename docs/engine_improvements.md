@@ -20,6 +20,17 @@
 
 - [x] **`screen_set_size` now accepts `^Game_State`** — Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
 
+### VM arena allocators
+
+Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
+
+- [x] **Frame arena** — `context.temp_allocator` is freed every frame. UI toasts now use `context.temp_allocator` instead of `context.allocator` (`ui_widgets.odin:648`).
+- [x] **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.).
+- [x] **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
+- [x] Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).
+- [x] Store arena fields on `Game_State` (`game_state.odin:12-13`).
+- [x] Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
+
 ---
 
 ## Critical bugs
@@ -33,17 +44,6 @@
 ---
 
 ## High priority
-
-### VM arena allocators
-
-Replace scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
-
-- [ ] **Frame arena** — backed by `context.temp_allocator`, reset every frame. Use for per-frame transient data (UI command lists, debug overlay strings, frame particle buffers).
-- [ ] **Scene arena** — cleared on scene transition. Use for scene-local entities, tile maps, spawn lists, collision grids.
-- [ ] **Gameplay arena** — cleared on gameplay session change (e.g. returning to main menu). Use for persistent game objects, inventory, player state.
-- [ ] Add `arena_init`, `arena_reset`, `arena_destroy` helpers wrapping `mem.Arena`.
-- [ ] Store arena pointers on `Game_State` (e.g. `gameplay_arena: mem.Arena`, `scene_arena: mem.Arena`).
-- [ ] Pass arenas as `context.allocator` in relevant subsystems to make them arena-allocated.
 
 ### Clipboard support
 
