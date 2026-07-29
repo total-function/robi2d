@@ -53,6 +53,17 @@ Framed titled box grouping related widgets together. Title rendered in the top b
 - [ ] `ui_begin_groupbox(ctx, label)` / `ui_end_groupbox(ctx)` — draws a bordered rect with `OUTLINE`, title text sits on the top border line
 - [ ] Body area uses standard layout so any widgets can be placed inside
 
+### Minimap widget
+
+Display a scaled-down view of the game world as a texture within a UI panel. Since Karl2D lacks render targets, the minimap texture is composed via CPU pixel buffer → `texture_load_from_bytes_raw`.
+
+- [ ] `ui_minimap(ctx, texture, camera_world_rect) -> (world_pos: Vec2, clicked: bool)` — draws a framed minimap with a camera viewport indicator overlay.
+  - Frame: uses `ui_hud_window` internally (no title, no resize, no scroll)
+  - Texture: pre-rendered at 1px-per-tile, uploaded once, redrawn only on map changes
+  - Viewport indicator: outlined rect showing what the camera currently sees, computed from `camera_world_rect`
+  - Click: converts click position within the minimap to world coordinates
+  - Filter: sets texture filter to `.Point` for crisp pixel-art scaling
+
 ## Medium priority
 
 ### Same-line layout
