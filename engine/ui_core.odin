@@ -2,7 +2,6 @@ package engine
 
 import "core:sort"
 import "core:strings"
-import textedit "core:text/edit"
 
 @(private)
 _ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
