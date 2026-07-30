@@ -226,7 +226,7 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 
 	//When
 	len_before := engine.object_pool_len(bullet_pool)
-	under_test.bullet_pool_cull_bullets(&bullet_pool, game_state)
+	under_test.bullet_pool_cull_bullets(&bullet_pool, game_state, {1920, 1080})
 	len_after := engine.object_pool_len(bullet_pool)
 
 	//Then

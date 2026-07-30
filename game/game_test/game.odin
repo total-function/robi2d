@@ -1,9 +1,6 @@
 package game_test
 
 import "../../engine"
-import "core:fmt"
-import "core:mem"
-
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
 GAME_DEFAULT_SCREEN_CLEAR_COLOR :: engine.COLOR_DARK_GRAY
