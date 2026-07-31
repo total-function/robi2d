@@ -51,6 +51,10 @@ scene_manager_switch_scene_instant :: proc(
 	scene_id: Scene_Id,
 	game_state: ^Game_State,
 ) {
+	assert(
+		scene_id in scene_manager.scene_map,
+		"scene_manager_switch_scene_instant: unregistered scene id",
+	)
 	scene_manager.pending_scene = nil
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
