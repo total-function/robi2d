@@ -51,7 +51,7 @@ Replaced scattered per-frame and per-scene allocations with dedicated arena regi
 
 ### Delayed scene switch
 
-- [ ] **`scene_manager_switch_scene_delayed`** — `scene_manager.odin:55` `//TODO: delayed version that switches at the beginning of a new update`. Only `switch_scene_instant` exists; no queued or cross-fade scene transitions.
+- [x] **`scene_manager_switch_scene_delayed`** — Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
 
 ### Dual grid tilemap
 

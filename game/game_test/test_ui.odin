@@ -114,7 +114,7 @@ test_ui_draw_hints :: proc(game_state: ^engine.Game_State) {
 
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "End Scene") {
-			engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.End, game_state)
+			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.End)
 			return
 		}
 	}

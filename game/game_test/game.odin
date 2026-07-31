@@ -58,11 +58,11 @@ step :: proc() -> bool {
 	engine.input_manager_begin(&game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
-	engine.scene_manager_update_scene(game_scene_manager, &game_state)
+	engine.scene_manager_update_scene(&game_scene_manager, &game_state)
 
 	//Draw update
 	engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
-	engine.scene_manager_draw_scene(game_scene_manager, &game_state)
+	engine.scene_manager_draw_scene(&game_scene_manager, &game_state)
 	engine.ui_end(&game_state.ui)
 	engine.ui_render(&game_state.ui)
 	engine.screen_present()
