@@ -38,6 +38,10 @@ object_pool_remove :: proc(
 	return hm.dynamic_remove(object_pool, object_handle)
 }
 
+object_pool_clear :: proc(object_pool: ^Object_Pool($Object, Object_Handle)) {
+	hm.dynamic_clear(object_pool)
+}
+
 object_pool_is_valid :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 	object_handle: Object_Handle,
