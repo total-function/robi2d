@@ -118,8 +118,8 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Scene manager safety
 
-- [ ] **Nil-check in update/draw** — `scene_manager.odin:30-42` `update_scene` and `draw_scene` do not check if `current_scene` is nil. Crashes if `switch_scene_instant` was never called.
-- [ ] **Scene key type safety** — `scene_map` uses `Scene_Id` as key with no constraint. A missing ID silently adds a zero-value scene.
+- [x] **Nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
+- [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 
 ### Save / load system
 
