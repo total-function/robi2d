@@ -9,6 +9,7 @@ RUN groupadd -g $GROUP_ID $USER_NAME 2>/dev/null || true && \
 RUN dnf install -y \
     git curl wget make gcc gcc-c++ findutils tar gzip unzip \
     which procps-ng htop tmux bash-completion \
+    ripgrep fd-find bat jq fzf tree \
     alsa-lib-devel mesa-libGL-devel systemd-devel wayland-devel mesa-libEGL-devel lld clang llvm \
     && dnf clean all
 
@@ -29,7 +30,7 @@ RUN curl -fsSL -o /tmp/ols.zip https://github.com/DanielGavin/ols/releases/downl
 
 # Install OpenCode AI coding agent
 RUN mkdir -p /opt/opencode && \
-    curl -fsSL https://github.com/anomalyco/opencode/releases/download/v1.18.4/opencode-linux-x64.tar.gz | \
+    curl -fsSL https://github.com/anomalyco/opencode/releases/download/v1.18.10/opencode-linux-x64.tar.gz | \
     tar -xz -C /opt/opencode
 
 ENV PATH="/opt/odin:/opt/ols:/opt/opencode:${PATH}"
