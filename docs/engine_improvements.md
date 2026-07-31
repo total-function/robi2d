@@ -171,7 +171,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Object pool
 
-- [ ] **`object_pool_clear` / `object_pool_reserve`** — No batch operations for efficient bulk removal or pre-allocation.
+- [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 
 ### Grid map
 
