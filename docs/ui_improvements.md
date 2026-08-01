@@ -138,6 +138,19 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 - [ ] **Tab bar fixed width** — `ui_widgets.odin:808-841` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
 - [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:111` silently ignores new `UI_Color_Role` values.
 
+### Core UI
+
+- [ ] **DPI scaling** — `ui_core.odin:10-44` themes use hardcoded pixel sizes. No automatic scaling based on window DPI.
+- [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
+- [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
+- [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
+- [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
+- [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
+
+### Builder / factory patterns
+
+- [ ] **No factory for `UI_Context`** — `ui_init` takes a pointer instead of returning a new `UI`.
+
 ---
 
 ## Low priority
@@ -164,16 +177,3 @@ Implementation: in `_ui_draw_control_text`, draw the text string twice — first
 - [ ] Add `UI_Style.text_shadow_color: UI_Color_Role` (maps to same `.SHADOW` role, or separate `.TEXT_SHADOW`)
 - [ ] In `_ui_draw_control_text`: if `text_shadow_offset > 0`, draw text at `pos + offset` in shadow color before actual text
 - [ ] Pairs with `.NO_FRAME` windows: overlay text over gameplay without an opaque background box
-
-### Core UI
-
-- [ ] **DPI scaling** — `ui_core.odin:10-44` themes use hardcoded pixel sizes. No automatic scaling based on window DPI.
-- [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
-- [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
-- [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
-- [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
-- [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
-
-### Builder / factory patterns
-
-- [ ] **No factory for `UI_Context`** — `ui_init` takes a pointer instead of returning a new `UI`.
