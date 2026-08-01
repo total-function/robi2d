@@ -129,7 +129,16 @@ camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
 	) {camera.rotation -= camera_rotation_delta}
 }
 
+camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
+	for event in events {
+		if _, ok := event.(Event_Screen_Resize); ok {
+			camera.offset = screen_get_size() / 2
+		}
+	}
+}
+
 camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
+	camera_handle_screen_resize(camera, game_state.input_manager.events)
 	switch camera.mode {
 	case .Interactive:
 		camera_handle_movement(camera, game_state)

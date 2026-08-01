@@ -19,7 +19,6 @@ gamepad_button_went_down :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_down(gamepad_index, gamepad_button) do return false
-	input_manager_consume_peripheral_event(input_manager, .Gamepad)
 	return true
 }
 
@@ -32,7 +31,6 @@ gamepad_button_went_up :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_up(gamepad_index, gamepad_button) do return false
-	input_manager_consume_peripheral_event(input_manager, .Gamepad)
 	return true
 }
 
