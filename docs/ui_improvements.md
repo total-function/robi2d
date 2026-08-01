@@ -30,6 +30,12 @@
 
 ---
 
+## Critical bugs
+
+- [ ] **UI command list overflow in release builds** — `ui_core.odin:463-471` asserts on overflow, but asserts are stripped in release builds, leading to silent command buffer corruption.
+
+---
+
 ## High priority
 
 ### Separator
@@ -63,6 +69,10 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
   - Viewport indicator: outlined rect showing what the camera currently sees, computed from `camera_world_rect`
   - Click: converts click position within the minimap to world coordinates
   - Filter: sets texture filter to `.Point` for crisp pixel-art scaling
+
+### Clipboard support
+
+- [ ] **Copy/paste in text fields** — `ui_core.odin:124` `//TODO: Add copyboard support`. `ui_init` does not pass clipboard callbacks to `_ui_init`, so text entry widgets cannot copy/paste.
 
 ## Medium priority
 
@@ -116,6 +126,18 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 - [ ] Shows: widget rect, type tag (button/slider/etc.), interaction state, computed size
 - [ ] Optionally log to console on click
 
+### UI performance
+
+- [ ] **Large stack buffers** — `ui_widgets.odin:465` and `:504`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to reasonable size or use arena.
+- [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:737` `fmt.bprintf` called every frame on a `[64]byte` buffer.
+- [ ] **`UI_Real` vs `i32` casting** — `ui_types.odin:127` defines `UI_Real :: distinct f32`, but UI layout uses `i32`, forcing constant casting.
+
+### UI feature gaps
+
+- [ ] **Dropdown scrolling** — `ui_widgets.odin:767-802` dropdown popup does not scroll; long lists overflow the screen.
+- [ ] **Tab bar fixed width** — `ui_widgets.odin:808-841` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
+- [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:111` silently ignores new `UI_Color_Role` values.
+
 ---
 
 ## Low priority
@@ -142,3 +164,16 @@ Implementation: in `_ui_draw_control_text`, draw the text string twice — first
 - [ ] Add `UI_Style.text_shadow_color: UI_Color_Role` (maps to same `.SHADOW` role, or separate `.TEXT_SHADOW`)
 - [ ] In `_ui_draw_control_text`: if `text_shadow_offset > 0`, draw text at `pos + offset` in shadow color before actual text
 - [ ] Pairs with `.NO_FRAME` windows: overlay text over gameplay without an opaque background box
+
+### Core UI
+
+- [ ] **DPI scaling** — `ui_core.odin:10-44` themes use hardcoded pixel sizes. No automatic scaling based on window DPI.
+- [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
+- [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
+- [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
+- [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
+- [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
+
+### Builder / factory patterns
+
+- [ ] **No factory for `UI_Context`** — `ui_init` takes a pointer instead of returning a new `UI`.

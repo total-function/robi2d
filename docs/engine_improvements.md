@@ -10,26 +10,21 @@
 
 ---
 
-## Finished
+## Completed
 
-### Camera configurability
-
-- [x] **Expose camera constants** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
-
-### Screen size tracking
-
-- [x] **`screen_set_size` now accepts `^Game_State`** — Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
-
-### VM arena allocators
-
-Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
-
-- [x] **Frame arena** — `context.temp_allocator` is freed every frame. UI toasts now use `context.temp_allocator` instead of `context.allocator` (`ui_widgets.odin:648`).
-- [x] **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.).
-- [x] **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
-- [x] Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).
-- [x] Store arena fields on `Game_State` (`game_state.odin:12-13`).
-- [x] Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
+- [x] **Camera configurability** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
+- [x] **Screen size tracking** — `screen_set_size` now accepts `^Game_State`. Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
+- [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
+  - **Frame arena** — `context.temp_allocator` is freed every frame. UI toasts now use `context.temp_allocator` instead of `context.allocator` (`ui_widgets.odin:648`).
+  - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.).
+  - **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
+  - Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).
+  - Store arena fields on `Game_State` (`game_state.odin:12-13`).
+  - Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
+- [x] **Delayed scene switch** — `scene_manager_switch_scene_delayed`. Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
+- [x] **Scene manager nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
+- [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
+- [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 
 ---
 
@@ -39,19 +34,10 @@ Replaced scattered per-frame and per-scene allocations with dedicated arena regi
 - [ ] **`grid_map_init` uses `Entity` instead of `Cell`** — `grid_map.odin:18` creates `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
 - [ ] **`grid_map_add` typo and missing position arg** — `grid_map.odin:29` parameter name is `drid_map_position` (missing 'g'). At `grid_map.odin:31`, `grid_map_calculate_index(grid_map)` is called **without** the position, always returning index 0.
 - [ ] **`grid_map_calculate_index` no bounds checking** — `grid_map.odin:45-50` performs no validation that `x/y` are within grid dimensions. Out-of-bounds access causes panic or memory corruption.
-- [ ] **UI command list overflow in release builds** — `ui_core.odin:463-471` asserts on overflow, but asserts are stripped in release builds, leading to silent command buffer corruption.
 
 ---
 
 ## High priority
-
-### Clipboard support
-
-- [ ] **Copy/paste in text fields** — `ui_core.odin:124` `//TODO: Add copyboard support`. `ui_init` does not pass clipboard callbacks to `_ui_init`, so text entry widgets cannot copy/paste.
-
-### Delayed scene switch
-
-- [x] **`scene_manager_switch_scene_delayed`** — Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
 
 ### Dual grid tilemap
 
@@ -116,11 +102,6 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Audio fade in/out** — `audio_sound_play`/`stop` are instantaneous. No `audio_sound_fade_in(ctx, duration)` / `audio_sound_fade_out(ctx, duration)`.
 - [ ] **Gamepad vibration duration** — `gamepad.odin:53-55` sets vibration level but no way to auto-stop after N ms.
 
-### Scene manager safety
-
-- [x] **Nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
-- [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
-
 ### Save / load system
 
 - [ ] **Game state serialization** — No save/load of game state, checkpoint system, or settings persistence.
@@ -169,25 +150,9 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Shader uniform introspection** — No way to enumerate uniforms or query attributes at runtime.
 - [ ] **`shader_set_constant` uses `any`** — `shader.odin:43-45` loses type safety; wrong types silently produce garbage.
 
-### Object pool
-
-- [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
-
 ### Grid map
 
 - [ ] **`grid_map_delete` and `get` also ignore position** — Same bug as `grid_map_add`: `grid_map_calculate_index(grid_map)` called without passing the position param at lines 36 and 41.
-
-### UI performance
-
-- [ ] **Large stack buffers** — `ui_widgets.odin:465` and `:504`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to reasonable size or use arena.
-- [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:737` `fmt.bprintf` called every frame on a `[64]byte` buffer.
-- [ ] **`UI_Real` vs `i32` casting** — `ui_types.odin:127` defines `UI_Real :: distinct f32`, but UI layout uses `i32`, forcing constant casting.
-
-### UI feature gaps
-
-- [ ] **Dropdown scrolling** — `ui_widgets.odin:767-802` dropdown popup does not scroll; long lists overflow the screen.
-- [ ] **Tab bar fixed width** — `ui_widgets.odin:808-841` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
-- [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:111` silently ignores new `UI_Color_Role` values.
 
 ### Scene / lifecycle
 
@@ -207,15 +172,6 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Frame allocator exposure** — karl2d uses an internal frame arena, but the engine does not expose it for user allocations.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` for hot reload; the engine does not expose it.
 
-### UI
-
-- [ ] **DPI scaling** — `ui_core.odin:10-44` themes use hardcoded pixel sizes. No automatic scaling based on window DPI.
-- [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
-- [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
-- [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
-- [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
-- [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
-
 ### Documentation
 
 - [ ] **Zero doc comments in engine** — None of the 35 `.odin` files have any doc comments (`///` or `/* */`).
@@ -234,11 +190,9 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 - [ ] **Frame time / FPS counter** — No utility for measuring and displaying frame performance.
 - [ ] **Scoped timers** — No `$scoped_timer` or RAII-style timing instrumentation.
-- [ ] **UI inspector overlay** — No dev tool to inspect widget IDs, rects, and state at runtime.
 
 ### Builder / factory patterns
 
 - [ ] **No builder for `Engine_Init_Options`** — Struct is opaque, no builder with defaults + overrides.
 - [ ] **No factory for `Camera`** — `camera_init` mutates in-place instead of returning a value.
-- [ ] **No factory for `UI_Context`** — `ui_init` takes a pointer instead of returning a new `UI`.
 - [ ] **Sprawling draw signatures** — `shapes.odin`, `texture.odin` use many optional params instead of a `Draw_Options` struct.
