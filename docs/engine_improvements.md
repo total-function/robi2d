@@ -25,6 +25,7 @@
 - [x] **Scene manager nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
+- [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
 
 ---
 
@@ -88,7 +89,6 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 - [ ] **Collision detection** — Only `rect_is_overlapping` (AABB). No circle-rect, point-in-circle, line-rect, or polygon collision.
 - [ ] **Raycasting** — No ray-vs-rect, ray-vs-circle, or ray-vs-grid queries.
-- [ ] **Rigidbody physics** — No physics engine integration or custom physics.
 - [ ] **Spatial partitioning** — No quadtree, spatial hash, or BVH for broad-phase queries.
 - [ ] **Pathfinding** — No A*, Dijkstra, or navigation mesh.
 
@@ -154,11 +154,16 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 - [ ] **`grid_map_delete` and `get` also ignore position** — Same bug as `grid_map_add`: `grid_map_calculate_index(grid_map)` called without passing the position param at lines 36 and 41.
 
-### Scene / lifecycle
+### Physics engine integration
 
-- [ ] **Scene lifecycle hooks** — `scene.odin:3-9` only has init/update/draw/destroy. Missing `pause`, `resume`, `enter`, `exit`, `handle_event`, `fixed_update`.
-- [ ] **Scene stacking** — No overlay/popup scenes (e.g. pause menu rendered over gameplay). Only one "current" scene.
-- [ ] **Scene resource preloading** — No mechanism to preload assets for the next scene while the current scene is still active.
+- [ ] **Engine choice** — Evaluate a physics engine (candidate: box2d). Gate: the wrapper must stay idiomatic Odin. If box2d's C surface leaks through (`b2World*` userdata, contact callbacks, float/double build flags), abandon it and evaluate an alternative.
+- [ ] **Fixed-timestep loop** — box2d steps at a fixed dt. Add a fixed-step accumulator (e.g. 1/60s) to the engine loop, exposed as a `fixed_update` hook on `Scene`, with interpolation of render state between steps. Only build this here, alongside the physics engine.
+- [ ] **Idiomatic API surface** — Wrap the C API in engine-style types (`Physics_World`, `Physics_Body`, `Physics_Body_Def`, `Physics_Shape`) following existing conventions; no raw box2d handles in game code.
+- [ ] **World lifecycle** — `Physics_World` owned by the scene, created in `scene_init` on the scene arena, stepped each fixed tick, destroyed on scene switch. Pairs with the existing `Scene_Manager` + arena model.
+- [ ] **Game-object binding** — Map bodies to game entities via `Object_Pool` handles / body userdata; sync body transforms back to engine objects each step.
+- [ ] **Collision reporting** — Expose contacts via post-step queries rather than leaking box2d contact-listener callbacks into game code.
+- [ ] **Debug rendering** — Draw fixtures (AABB, circle, polygon) for the existing hitbox toggle.
+- [ ] **Unit conversion** — Define a pixels↔meters scale (engine is pixel-based; box2d is meter-based).
 
 ---
 
