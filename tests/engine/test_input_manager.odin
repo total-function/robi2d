@@ -193,3 +193,170 @@ test_input_manager_has_peripheral_event_to_process :: proc(t: ^testing.T) {
 	//Then
 	testing.expect(t, !consumed, "Gamepad should not be pending after consume")
 }
+
+@(test)
+test_input_manager_begin_sets_peripheral_for_keyboard_events :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	events := []under_test.Event{under_test.Event_Key_Went_Down{}, under_test.Event_Key_Went_Up{}}
+
+	//When
+	under_test.input_manager_begin_from_events(&input_manager, events)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should not be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should not be pending",
+	)
+}
+
+@(test)
+test_input_manager_begin_sets_peripheral_for_mouse_events :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	events := []under_test.Event {
+		under_test.Event_Mouse_Button_Went_Down{},
+		under_test.Event_Mouse_Button_Went_Up{},
+		under_test.Event_Mouse_Move{},
+		under_test.Event_Mouse_Wheel{},
+	}
+
+	//When
+	under_test.input_manager_begin_from_events(&input_manager, events)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should not be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should not be pending",
+	)
+}
+
+@(test)
+test_input_manager_begin_sets_peripheral_for_gamepad_events :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	events := []under_test.Event {
+		under_test.Event_Gamepad_Button_Went_Down{},
+		under_test.Event_Gamepad_Button_Went_Up{},
+	}
+
+	//When
+	under_test.input_manager_begin_from_events(&input_manager, events)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should not be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should not be pending",
+	)
+}
+
+@(test)
+test_input_manager_begin_combines_multiple_peripherals :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	events := []under_test.Event {
+		under_test.Event_Key_Went_Down{},
+		under_test.Event_Mouse_Move{},
+		under_test.Event_Gamepad_Button_Went_Down{},
+	}
+
+	//When
+	under_test.input_manager_begin_from_events(&input_manager, events)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should be pending",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should be pending",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should be pending",
+	)
+}
+
+@(test)
+test_input_manager_begin_ignores_unrelated_and_resets :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.peripheral_events_to_process = {.Gamepad}
+
+	//When
+	events := []under_test.Event {
+		under_test.Event_Close_Window_Requested{},
+		under_test.Event_Screen_Resize{},
+	}
+	under_test.input_manager_begin_from_events(&input_manager, events)
+
+	//Then
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should be reset",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should not be pending",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should not be pending",
+	)
+
+	//When
+	keyboard_events := []under_test.Event{under_test.Event_Key_Went_Up{}}
+	under_test.input_manager_begin_from_events(&input_manager, keyboard_events)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should be pending after keyboard events",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"Gamepad should not be pending after keyboard events",
+	)
+}
