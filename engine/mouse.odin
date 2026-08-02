@@ -12,7 +12,6 @@ mouse_button_went_down :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return false
 	if !k2.mouse_button_went_down(mouse_button) do return false
-	input_manager_consume_peripheral_event(input_manager, .Mouse)
 	return true
 }
 
@@ -24,7 +23,6 @@ mouse_button_went_up :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return false
 	if !k2.mouse_button_went_up(mouse_button) do return false
-	input_manager_consume_peripheral_event(input_manager, .Mouse)
 	return true
 }
 
@@ -45,6 +43,11 @@ mouse_get_delta :: proc() -> Vec2 {
 	return k2.get_mouse_delta()
 }
 
-mouse_get_wheel_delta :: proc() -> f32 {
+mouse_get_wheel_delta :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+) -> f32 {
+	if !input_manager_is_layer_active(input_manager^, input_layer) do return 0
+	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return 0
 	return k2.get_mouse_wheel_delta()
 }

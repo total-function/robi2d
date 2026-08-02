@@ -33,7 +33,7 @@ Single source-of-truth loaded into every agent via `instructions: ["AGENTS.md"]`
   - Project structure overview: `engine/` (framework), `game/` (prototypes), `vendor/karl2d/` (upstream)
   - Odin language conventions used in the project
   - Engine architecture: import patterns, frame lifecycle, scene system, input layer model
-  - Known bugs: `grid_map.odin` Type param bug, `world_map.odin` undefined type, double `event_get_events` call
+  - Known bugs: `grid_map.odin` Type param bug, `world_map.odin` undefined type
   - Build commands: `make run`, `make check`, `make test`, `make fmt`, `make debug`, `make release`
   - Testing conventions: test files go in `tests/engine/` or `tests/game_test/`
   - Game naming convention: `game/<name>/` with `game.odin` as entry point
