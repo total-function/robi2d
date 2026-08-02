@@ -131,7 +131,8 @@ camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
 
 camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
-		if _, ok := event.(Event_Screen_Resize); ok {
+		#partial switch _ in event {
+		case Event_Screen_Resize:
 			camera.offset = screen_get_size() / 2
 		}
 	}
