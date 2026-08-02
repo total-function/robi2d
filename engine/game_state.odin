@@ -21,10 +21,4 @@ game_state_update :: proc(game_state: ^Game_State) {
 		game_state.camera,
 		game_state.mouse_screen_position,
 	)
-
-	for event in event_get_events() {
-		if _, ok := event.(Event_Screen_Resize); ok {
-			game_state.camera.offset = screen_get_size() / 2
-		}
-	}
 }

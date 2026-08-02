@@ -13,7 +13,6 @@ keyboard_key_went_down :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
 	if !k2.key_went_down(keyboard_key) do return false
-	input_manager_consume_peripheral_event(input_manager, .Keyboard)
 	return true
 }
 
@@ -25,7 +24,6 @@ keyboard_key_went_up :: proc(
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
 	if !k2.key_went_up(keyboard_key) do return false
-	input_manager_consume_peripheral_event(input_manager, .Keyboard)
 	return true
 }
 

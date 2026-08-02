@@ -26,6 +26,8 @@
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
+- [x] **Double event iteration** — `game_state.odin:25`, `input_manager.odin:23`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_manager_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
+- [x] **Input layer event consumption** — `input_manager.odin:22-39` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
 
 ---
 
@@ -110,14 +112,6 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 ### Random number generator
 
 - [ ] **Seeded RNG** — No `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`, or seeded PRNG utilities.
-
-### Double event iteration
-
-- [ ] **`event_get_events` called twice per frame** — `input_manager.odin:23` and `ui_engine.odin:29` both call `event_get_events()` independently, double-iterating the event list each frame.
-
-### Input layer event consumption
-
-- [ ] **Multi-key event loss** — `input_manager.odin:22-39` uses a bit-set approach to track which peripheral types have events, but events are consumed one-per-query. Multiple keyboard events in a single frame get dropped after the first is consumed.
 
 ---
 

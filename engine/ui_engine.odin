@@ -25,8 +25,8 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	mouse_position := mouse_get_position()
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
-	if input_manager_is_layer_active(input_manager^, .UI) {
-		for event in event_get_events() {
+		if input_manager_is_layer_active(input_manager^, .UI) {
+		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
 				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
@@ -66,10 +66,10 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			input_manager_consume_peripheral_event(input_manager, .Mouse)
 		}
 		if _ui_has_focus(ctx) {
-			input_manager_block_other_layers(input_manager, .UI)
+			input_manager_block_layers(input_manager, {.Gameplay})
 			input_manager_consume_peripheral_event(input_manager, .Keyboard)
 		} else {
-			input_manager_clear_layer_blocks(input_manager)
+			input_manager_unblock_layers(input_manager, {.Gameplay})
 		}
 	}
 }
