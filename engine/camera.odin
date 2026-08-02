@@ -98,7 +98,7 @@ camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 }
 
 camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
-	mouse_wheel_delta := mouse_get_wheel_delta()
+	mouse_wheel_delta := mouse_get_wheel_delta(&game_state.input_manager, .Gameplay)
 	if mouse_wheel_delta > 0 ||
 	   keyboard_key_went_down(
 		   &game_state.input_manager,

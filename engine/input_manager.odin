@@ -52,7 +52,14 @@ input_manager_block_layers :: proc(
 	input_manager: ^Input_Manager,
 	input_layers: bit_set[Input_Layer],
 ) {
-	input_manager.input_layer_block_set = input_layers
+	input_manager.input_layer_block_set += input_layers
+}
+
+input_manager_unblock_layers :: proc(
+	input_manager: ^Input_Manager,
+	input_layers: bit_set[Input_Layer],
+) {
+	input_manager.input_layer_block_set -= input_layers
 }
 
 input_manager_block_other_layers :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) {

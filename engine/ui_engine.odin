@@ -66,10 +66,10 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			input_manager_consume_peripheral_event(input_manager, .Mouse)
 		}
 		if _ui_has_focus(ctx) {
-			input_manager_block_other_layers(input_manager, .UI)
+			input_manager_block_layers(input_manager, {.Gameplay})
 			input_manager_consume_peripheral_event(input_manager, .Keyboard)
 		} else {
-			input_manager_clear_layer_blocks(input_manager)
+			input_manager_unblock_layers(input_manager, {.Gameplay})
 		}
 	}
 }

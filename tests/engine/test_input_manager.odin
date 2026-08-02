@@ -59,7 +59,7 @@ test_input_manager_block_layers_empty_blocks_nothing :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_input_manager_block_layers_overwrites_previous :: proc(t: ^testing.T) {
+test_input_manager_block_layers_accumulates_previous :: proc(t: ^testing.T) {
 	//Given
 	input_manager: under_test.Input_Manager
 	under_test.input_manager_block_layers(&input_manager, {.Cinematic})
@@ -75,8 +75,8 @@ test_input_manager_block_layers_overwrites_previous :: proc(t: ^testing.T) {
 	)
 	testing.expect(
 		t,
-		under_test.input_manager_is_layer_active(input_manager, .Cinematic),
-		"Cinematic should be unblocked after second call",
+		!under_test.input_manager_is_layer_active(input_manager, .Cinematic),
+		"Cinematic should stay blocked after second call",
 	)
 }
 
@@ -114,6 +114,94 @@ test_input_manager_block_other_layers_blocks_all_but_one :: proc(t: ^testing.T) 
 		!under_test.input_manager_is_layer_active(input_manager, .Global),
 		"Global should be blocked",
 	)
+}
+
+@(test)
+test_input_manager_unblock_layers_restores_given_layers :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	under_test.input_manager_block_layers(&input_manager, {.Cinematic, .UI, .Gameplay})
+
+	//When
+	under_test.input_manager_unblock_layers(&input_manager, {.UI})
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .UI),
+		"UI should be unblocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Cinematic),
+		"Cinematic should stay blocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Gameplay),
+		"Gameplay should stay blocked",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Dialog),
+		"Dialog should stay active",
+	)
+}
+
+@(test)
+test_input_manager_unblock_layers_empty_is_no_op :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	under_test.input_manager_block_layers(&input_manager, {.Gameplay})
+
+	//When
+	under_test.input_manager_unblock_layers(&input_manager, {})
+
+	//Then
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Gameplay),
+		"Gameplay should stay blocked",
+	)
+}
+
+@(test)
+test_mouse_get_wheel_delta_returns_zero_when_layer_blocked :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.input_layer_block_set = {.Gameplay}
+
+	//When
+	delta := under_test.mouse_get_wheel_delta(&input_manager, .Gameplay)
+
+	//Then
+	testing.expect(t, delta == 0, "wheel delta should be zero when layer is blocked")
+}
+
+@(test)
+test_mouse_get_wheel_delta_returns_zero_when_mouse_consumed :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.peripheral_events_to_process = {}
+
+	//When
+	delta := under_test.mouse_get_wheel_delta(&input_manager, .Gameplay)
+
+	//Then
+	testing.expect(t, delta == 0, "wheel delta should be zero when mouse events are consumed")
+}
+
+@(test)
+test_gamepad_get_axis_returns_zero_when_layer_blocked :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.input_layer_block_set = {.Gameplay}
+
+	//When
+	axis := under_test.gamepad_get_axis(&input_manager, .Gameplay, 0, .Left_Stick_Y)
+
+	//Then
+	testing.expect(t, axis == 0, "axis should be zero when layer is blocked")
 }
 
 @(test)
