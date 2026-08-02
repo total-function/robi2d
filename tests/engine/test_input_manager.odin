@@ -1,0 +1,195 @@
+package tests_engine
+
+import "core:testing"
+
+import under_test "../../engine"
+
+@(test)
+test_input_manager_block_layers_blocks_given_layers :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+
+	//When
+	under_test.input_manager_block_layers(&input_manager, {.Cinematic, .UI})
+
+	//Then
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Cinematic),
+		"Cinematic should be blocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .UI),
+		"UI should be blocked",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Dialog),
+		"Dialog should stay active",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Gameplay),
+		"Gameplay should stay active",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Global),
+		"Global should stay active",
+	)
+}
+
+@(test)
+test_input_manager_block_layers_empty_blocks_nothing :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+
+	//When
+	under_test.input_manager_block_layers(&input_manager, {})
+
+	//Then
+	for layer in under_test.Input_Layer {
+		testing.expect(
+			t,
+			under_test.input_manager_is_layer_active(input_manager, layer),
+			"layer should remain active",
+		)
+	}
+}
+
+@(test)
+test_input_manager_block_layers_overwrites_previous :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	under_test.input_manager_block_layers(&input_manager, {.Cinematic})
+
+	//When
+	under_test.input_manager_block_layers(&input_manager, {.UI})
+
+	//Then
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .UI),
+		"UI should be blocked after second call",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Cinematic),
+		"Cinematic should be unblocked after second call",
+	)
+}
+
+@(test)
+test_input_manager_block_other_layers_blocks_all_but_one :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+
+	//When
+	under_test.input_manager_block_other_layers(&input_manager, .Dialog)
+
+	//Then
+	testing.expect(
+		t,
+		under_test.input_manager_is_layer_active(input_manager, .Dialog),
+		"Dialog should stay active",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Cinematic),
+		"Cinematic should be blocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .UI),
+		"UI should be blocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Gameplay),
+		"Gameplay should be blocked",
+	)
+	testing.expect(
+		t,
+		!under_test.input_manager_is_layer_active(input_manager, .Global),
+		"Global should be blocked",
+	)
+}
+
+@(test)
+test_input_manager_clear_layer_blocks_restores_all :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	under_test.input_manager_block_other_layers(&input_manager, .UI)
+
+	//When
+	under_test.input_manager_clear_layer_blocks(&input_manager)
+
+	//Then
+	for layer in under_test.Input_Layer {
+		testing.expect(
+			t,
+			under_test.input_manager_is_layer_active(input_manager, layer),
+			"layer should be active after clear",
+		)
+	}
+}
+
+@(test)
+test_input_manager_is_layer_active_default_all_active :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+
+	//When//Then
+	for layer in under_test.Input_Layer {
+		testing.expect(
+			t,
+			under_test.input_manager_is_layer_active(input_manager, layer),
+			"fresh manager should have all layers active",
+		)
+	}
+}
+
+@(test)
+test_input_manager_consume_peripheral_event :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.peripheral_events_to_process = {.Mouse, .Keyboard}
+
+	//When
+	under_test.input_manager_consume_peripheral_event(&input_manager, .Mouse)
+
+	//Then
+	testing.expect(
+		t,
+		!under_test.input_manager_has_peripheral_event_to_process(input_manager, .Mouse),
+		"Mouse should be consumed",
+	)
+	testing.expect(
+		t,
+		under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"Keyboard should remain pending",
+	)
+}
+
+@(test)
+test_input_manager_has_peripheral_event_to_process :: proc(t: ^testing.T) {
+	//Given
+	input_manager: under_test.Input_Manager
+	input_manager.peripheral_events_to_process = {.Gamepad}
+
+	//When
+	present := under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad)
+	absent := under_test.input_manager_has_peripheral_event_to_process(input_manager, .Keyboard)
+
+	//Then
+	testing.expect(t, present, "Gamepad should be pending")
+	testing.expect(t, !absent, "Keyboard should not be pending")
+
+	//When
+	under_test.input_manager_consume_peripheral_event(&input_manager, .Gamepad)
+	consumed := under_test.input_manager_has_peripheral_event_to_process(input_manager, .Gamepad)
+
+	//Then
+	testing.expect(t, !consumed, "Gamepad should not be pending after consume")
+}
