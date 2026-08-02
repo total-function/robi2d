@@ -15,16 +15,25 @@ Input_Peripheral_Event :: enum {
 }
 
 Input_Manager :: struct {
-	events:                      []Event,
+	events:                       []Event,
 	input_layer_block_set:        bit_set[Input_Layer],
 	peripheral_events_to_process: bit_set[Input_Peripheral_Event],
 }
 
-input_manager_begin :: proc(input_manager: ^Input_Manager) {
-	input_manager.events = event_get_events()
+input_manager_begin :: proc {
+	input_manager_begin_default,
+	input_manager_begin_from_events,
+}
+
+input_manager_begin_default :: proc(input_manager: ^Input_Manager) {
+	input_manager_begin_from_events(input_manager, event_get_events())
+}
+
+input_manager_begin_from_events :: proc(input_manager: ^Input_Manager, events: []Event) {
+	input_manager.events = events
 	input_manager.peripheral_events_to_process = {}
 
-	for event in input_manager.events {
+	for event in events {
 		#partial switch _ in event {
 		case Event_Key_Went_Down, Event_Key_Went_Up:
 			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Keyboard}
