@@ -21,11 +21,7 @@ screen_get_size :: proc() -> Vec2 {
 }
 
 screen_get_logical_size :: proc() -> Vec2 {
-	scale := window_get_scale()
-	if scale == 0 {
-		scale = 1
-	}
-	return screen_get_size() / scale
+	return screen_get_size() / window_get_scale()
 }
 
 screen_clear :: proc(clear_color: Color) {

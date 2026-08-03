@@ -22,11 +22,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
 	// Mouse positions arrive in physical pixels; the UI operates in logical (design) pixels.
-	mouse_scale := window_get_scale()
-	if mouse_scale == 0 {
-		mouse_scale = 1
-	}
-	mouse_scale = 1.0 / mouse_scale
+	mouse_scale := 1.0 / window_get_scale()
 	mouse_position := mouse_get_position() * mouse_scale
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
@@ -90,9 +86,6 @@ ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 
 ui_render :: proc(ui: ^UI) {
 	scale := window_get_scale()
-	if scale == 0 {
-		scale = 1
-	}
 	command: ^UI_Command = nil
 	for _ui_next_command(&ui.ctx, &command) {
 		#partial switch command_variant in command.variant {
