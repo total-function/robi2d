@@ -20,6 +20,14 @@ screen_get_size :: proc() -> Vec2 {
 	return k2.get_screen_size()
 }
 
+screen_get_logical_size :: proc() -> Vec2 {
+	scale := window_get_scale()
+	if scale == 0 {
+		scale = 1
+	}
+	return screen_get_size() / scale
+}
+
 screen_clear :: proc(clear_color: Color) {
 	k2.clear(clear_color)
 }

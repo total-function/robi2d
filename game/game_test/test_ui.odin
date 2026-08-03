@@ -53,7 +53,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			),
 		)
 
-		draw_label_size_to_text(ctx, fmt.tprintf("screen size: %v", engine.screen_get_size()))
+		draw_label_size_to_text(ctx, fmt.tprintf("screen size: %v", engine.screen_get_logical_size()))
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf("mouse pos: %v", game_state.mouse_screen_position),

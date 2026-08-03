@@ -25,6 +25,10 @@ window_update :: proc(window: ^Window) {
 	window.scale = k2.get_window_scale()
 }
 
+window_get_scale :: proc() -> f32 {
+	return k2.get_window_scale()
+}
+
 window_set_position :: proc(window: ^Window, window_position: Window_Position) {
 	k2.set_window_position(window_position.x, window_position.y)
 	window.position = window_position

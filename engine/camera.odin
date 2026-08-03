@@ -18,6 +18,7 @@ Camera :: struct {
 	default_zoom:       f32,
 	min_zoom:           f32,
 	max_zoom:           f32,
+	render_scale:       f32,
 	visibility_padding: f32,
 	off_target_padding: f32,
 	follow_speed:       f32,
@@ -35,6 +36,7 @@ DEFAULT_CAMERA :: Camera {
 	default_zoom       = 1,
 	min_zoom           = 1,
 	max_zoom           = 4,
+	render_scale       = 1,
 	visibility_padding = 100,
 	off_target_padding = 1000,
 	mode               = .Interactive,
@@ -48,16 +50,18 @@ DEFAULT_CAMERA :: Camera {
 camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.zoom = camera.default_zoom
-	camera.offset = initial_screen_size / 2
+	camera.render_scale = window_get_scale()
+	camera.offset = screen_get_size() / 2
 }
 
 camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
+	effective_zoom := camera.zoom * camera.render_scale
 	camera_target_movement: Vec2
 	if mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
-		camera_target_movement -= mouse_get_delta() / camera.zoom
+		camera_target_movement -= mouse_get_delta() / effective_zoom
 	}
 
-	camera_move_delta := camera.move_speed * game_state.delta_time / camera.zoom
+	camera_move_delta := camera.move_speed * game_state.delta_time / effective_zoom
 	if keyboard_key_is_held(
 		&game_state.input_manager,
 		.Gameplay,
@@ -93,6 +97,7 @@ camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 		camera.target = {}
 		camera.rotation = camera.default_rotation
 		camera.zoom = camera.default_zoom
+		camera.render_scale = window_get_scale()
 		camera.offset = screen_get_size() / 2
 	}
 }
@@ -133,6 +138,7 @@ camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
 		case Event_Screen_Resize:
+			camera.render_scale = window_get_scale()
 			camera.offset = screen_get_size() / 2
 		}
 	}
@@ -155,7 +161,9 @@ camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
 }
 
 camera_begin :: proc(camera: Camera) {
-	k2.set_camera(camera.k2Camera)
+	camera_copy := camera
+	camera_copy.zoom *= camera_copy.render_scale
+	k2.set_camera(camera_copy.k2Camera)
 }
 
 camera_end :: proc() {
@@ -173,11 +181,15 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 }
 
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
-	return k2.world_to_screen(world_pos, camera.k2Camera)
+	camera_copy := camera
+	camera_copy.zoom *= camera_copy.render_scale
+	return k2.world_to_screen(world_pos, camera_copy.k2Camera)
 }
 
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
-	return k2.screen_to_world(screen_pos, camera.k2Camera)
+	camera_copy := camera
+	camera_copy.zoom *= camera_copy.render_scale
+	return k2.screen_to_world(screen_pos, camera_copy.k2Camera)
 }
 
 camera_follow :: proc(
