@@ -18,7 +18,7 @@ scene_map_update :: proc(scene_map: ^Scene_Map) {}
 
 scene_map_draw :: proc(scene_map: Scene_Map, camera: engine.Camera) {
 	for i in -10 ..= 10 {
-		thickness := camera.zoom * (i == 0 ? 4 : 1)
+		thickness := camera.logical_zoom * (i == 0 ? 4 : 1)
 		color := i == 0 ? engine.COLOR_LIGHT_GREEN : engine.COLOR_GREEN
 
 		engine.shapes_draw_line(
