@@ -39,6 +39,14 @@ mouse_get_position :: proc() -> Vec2 {
 	return k2.get_mouse_position()
 }
 
+mouse_get_logical_position :: proc() -> Vec2 {
+	return mouse_get_position() / window_get_scale()
+}
+
+mouse_position_to_logical :: proc(position: Vec2) -> Vec2 {
+	return position / window_get_scale()
+}
+
 mouse_get_delta :: proc() -> Vec2 {
 	return k2.get_mouse_delta()
 }
