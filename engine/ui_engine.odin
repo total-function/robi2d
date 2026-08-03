@@ -41,7 +41,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
 	// Mouse positions arrive in physical pixels; the UI operates in logical pixels.
-	mouse_position := mouse_get_logical_position()
+	mouse_position := mouse_get_position()
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 		if input_manager_is_layer_active(input_manager^, .UI) {

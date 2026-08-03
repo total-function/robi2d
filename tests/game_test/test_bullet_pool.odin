@@ -207,7 +207,7 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 	defer engine.object_pool_destroy(&bullet_pool)
 
 	game_state := new(engine.Game_State)
-	game_state^ = {camera = engine.Camera{logical_zoom = 1}}
+	game_state^ = {camera = engine.Camera{zoom = 1}}
 	defer free(game_state)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
