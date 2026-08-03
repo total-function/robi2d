@@ -25,7 +25,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	mouse_position := mouse_get_position()
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
-		if input_manager_is_layer_active(input_manager^, .UI) {
+	if input_manager_is_layer_active(input_manager^, .UI) {
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
