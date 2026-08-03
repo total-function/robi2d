@@ -21,9 +21,8 @@ ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 1
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
-	// Mouse positions arrive in physical pixels; the UI operates in logical (design) pixels.
-	mouse_scale := 1.0 / window_get_scale()
-	mouse_position := mouse_get_position() * mouse_scale
+	// Mouse positions arrive in physical pixels; the UI operates in logical pixels.
+	mouse_position := mouse_get_logical_position()
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 		if input_manager_is_layer_active(input_manager^, .UI) {
@@ -40,7 +39,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			case Event_Mouse_Wheel:
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
-				move_position := event_variant.position * mouse_scale
+				move_position := mouse_position_to_logical(event_variant.position)
 				_ui_input_mouse_move(
 					ctx,
 					i32(move_position.x),
