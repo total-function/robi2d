@@ -35,12 +35,12 @@ mouse_button_is_held :: proc(
 	return k2.mouse_button_is_held(mouse_button)
 }
 
-mouse_get_position :: proc() -> Vec2 {
+mouse_get_physical_position :: proc() -> Vec2 {
 	return k2.get_mouse_position()
 }
 
-mouse_get_logical_position :: proc() -> Vec2 {
-	return mouse_get_position() / window_get_scale()
+mouse_get_position :: proc() -> Vec2 {
+	return mouse_get_physical_position() / window_get_scale()
 }
 
 mouse_position_to_logical :: proc(position: Vec2) -> Vec2 {
