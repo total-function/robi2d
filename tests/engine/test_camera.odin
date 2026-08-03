@@ -152,11 +152,11 @@ test_camera_is_target_visible_far_outside_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_camera_recompute_zoom_multiplies_logical_and_render_scale :: proc(t: ^testing.T) {
+test_camera_recompute_zoom_multiplies_logical_and_camera_scale :: proc(t: ^testing.T) {
 	//Given
 	camera := under_test.DEFAULT_CAMERA
 	camera.logical_zoom = 2
-	camera.render_scale = 1
+	camera.camera_scale = 1
 
 	//When
 	under_test.camera_recompute_zoom(&camera)
@@ -166,11 +166,11 @@ test_camera_recompute_zoom_multiplies_logical_and_render_scale :: proc(t: ^testi
 }
 
 @(test)
-test_camera_recompute_zoom_uses_render_scale :: proc(t: ^testing.T) {
+test_camera_recompute_zoom_uses_camera_scale :: proc(t: ^testing.T) {
 	//Given
 	camera := under_test.DEFAULT_CAMERA
 	camera.logical_zoom = 1
-	camera.render_scale = 2
+	camera.camera_scale = 2
 
 	//When
 	under_test.camera_recompute_zoom(&camera)
@@ -180,11 +180,11 @@ test_camera_recompute_zoom_uses_render_scale :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_camera_recompute_zoom_zero_render_scale :: proc(t: ^testing.T) {
+test_camera_recompute_zoom_zero_camera_scale :: proc(t: ^testing.T) {
 	//Given
 	camera := under_test.DEFAULT_CAMERA
 	camera.logical_zoom = 4
-	camera.render_scale = 0
+	camera.camera_scale = 0
 
 	//When
 	under_test.camera_recompute_zoom(&camera)
@@ -198,7 +198,7 @@ test_camera_update_interactive_recomputes_zoom :: proc(t: ^testing.T) {
 	//Given
 	camera := under_test.DEFAULT_CAMERA
 	camera.logical_zoom = 2
-	camera.render_scale = 1.5
+	camera.camera_scale = 1.5
 	camera.zoom = 1
 
 	game_state := new(under_test.Game_State)
