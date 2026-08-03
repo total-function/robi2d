@@ -58,7 +58,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			ctx,
 			fmt.tprintf("mouse pos: %v", game_state.mouse_screen_position),
 		)
-		draw_label_size_to_text(ctx, fmt.tprintf("camera zoom: x%.1f", game_state.camera.zoom))
+		draw_label_size_to_text(ctx, fmt.tprintf("camera zoom: x%.1f", game_state.camera.logical_zoom))
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf("camera rotation: %.2f rad", game_state.camera.rotation),
