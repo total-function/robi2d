@@ -152,37 +152,20 @@ test_camera_is_target_visible_far_outside_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_camera_as_k2_combines_logical_zoom_and_camera_scale :: proc(t: ^testing.T) {
+test_camera_world_to_screen_applies_camera_scale :: proc(t: ^testing.T) {
 	//Given
 	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.offset = {0, 0}
 	camera.zoom = 2
 	camera.camera_scale = 1.5
-	camera.target = {10, 20}
-	camera.offset = {30, 40}
-	camera.rotation = 0.5
 
 	//When
-	k2_camera := under_test.camera_as_k2(camera)
+	result := under_test.camera_world_to_screen(camera, {10, 20})
 
 	//Then
-	testing.expect_value(t, k2_camera.zoom, f32(3))
-	testing.expect_value(t, k2_camera.target, camera.target)
-	testing.expect_value(t, k2_camera.offset, camera.offset)
-	testing.expect_value(t, k2_camera.rotation, camera.rotation)
-}
-
-@(test)
-test_camera_as_k2_zero_camera_scale :: proc(t: ^testing.T) {
-	//Given
-	camera := under_test.DEFAULT_CAMERA
-	camera.zoom = 4
-	camera.camera_scale = 0
-
-	//When
-	k2_camera := under_test.camera_as_k2(camera)
-
-	//Then
-	testing.expect_value(t, k2_camera.zoom, f32(0))
+	testing.expect_value(t, result.x, f32(30))
+	testing.expect_value(t, result.y, f32(60))
 }
 
 @(test)

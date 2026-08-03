@@ -54,7 +54,8 @@ DEFAULT_CAMERA :: Camera {
 	animation_rotation  = Animation(f32){},
 }
 
-camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
+@(private)
+_camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
 	return k2.Camera{
 		target   = camera.target,
 		offset   = camera.offset,
@@ -177,7 +178,7 @@ camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
 }
 
 camera_begin :: proc(camera: Camera) {
-	k2.set_camera(camera_as_k2(camera))
+	k2.set_camera(_camera_as_k2(camera))
 }
 
 camera_end :: proc() {
@@ -195,11 +196,11 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 }
 
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
-	return k2.world_to_screen(world_pos, camera_as_k2(camera))
+	return k2.world_to_screen(world_pos, _camera_as_k2(camera))
 }
 
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
-	return k2.screen_to_world(screen_pos, camera_as_k2(camera))
+	return k2.screen_to_world(screen_pos, _camera_as_k2(camera))
 }
 
 camera_follow :: proc(
