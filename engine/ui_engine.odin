@@ -97,10 +97,10 @@ ui_render :: proc(ui: ^UI) {
 	for _ui_next_command(&ui.ctx, &command) {
 		#partial switch command_variant in command.variant {
 		case ^UI_Command_Clip:
-			screen_set_scissor_rect(_ui_rect_to_engine_scaled(command_variant.rect, scale))
+			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect, scale))
 		case ^UI_Command_Rect:
 			shapes_draw_rectangle(
-				_ui_rect_to_engine_scaled(command_variant.rect, scale),
+				_ui_rect_to_engine(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
 			)
 		case ^UI_Command_Text:
@@ -116,7 +116,7 @@ ui_render :: proc(ui: ^UI) {
 		case ^UI_Command_Icon:
 			_ui_render_icon(
 				command_variant.id,
-				_ui_rect_to_engine_scaled(command_variant.rect, scale),
+				_ui_rect_to_engine(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
 				scale,
 			)
@@ -124,7 +124,7 @@ ui_render :: proc(ui: ^UI) {
 			texture_draw_fit(
 				command_variant.texture,
 				command_variant.source,
-				_ui_rect_to_engine_scaled(command_variant.rect, scale),
+				_ui_rect_to_engine(command_variant.rect, scale),
 				{},
 				0,
 				_ui_color_to_engine(command_variant.tint),
@@ -154,7 +154,7 @@ _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 }
 
 @(private)
-_ui_rect_to_engine_scaled :: proc(rect: UI_Rect, scale: f32) -> Rect {
+_ui_rect_to_engine :: proc(rect: UI_Rect, scale: f32) -> Rect {
 	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
 }
 
