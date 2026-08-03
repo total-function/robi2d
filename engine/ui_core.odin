@@ -279,11 +279,12 @@ _ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_I
 @(private)
 _ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 	UI_HASH_INITIAL :: 2166136261
+	UI_HASH_PRIME :: 16777619
 	ui_hash :: proc(ui_hash: ^UI_Id, data: []byte) {
 		data_size := len(data)
 		current_ptr := ([^]u8)(raw_data(data))
 		for ; data_size > 0; data_size -= 1 {
-			ui_hash^ = UI_Id(u32(ui_hash^) ~ u32(current_ptr[0])) * 16777619
+			ui_hash^ = UI_Id(u32(ui_hash^) ~ u32(current_ptr[0])) * UI_HASH_PRIME
 			current_ptr = current_ptr[1:]
 		}
 	}
