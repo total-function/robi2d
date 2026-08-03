@@ -55,6 +55,7 @@ step :: proc() -> bool {
 		return false
 	}
 	engine.game_state_update(&game_state)
+	engine.window_update(&game_state.window)
 	engine.input_manager_begin(&game_state.input_manager)
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)

@@ -21,8 +21,13 @@ ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 1
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	ctx := &ui.ctx
 
-	// Mouse position
-	mouse_position := mouse_get_position()
+	// Mouse positions arrive in physical pixels; the UI operates in logical (design) pixels.
+	mouse_scale := window_get_scale()
+	if mouse_scale == 0 {
+		mouse_scale = 1
+	}
+	mouse_scale = 1.0 / mouse_scale
+	mouse_position := mouse_get_position() * mouse_scale
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 		if input_manager_is_layer_active(input_manager^, .UI) {
@@ -39,10 +44,11 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			case Event_Mouse_Wheel:
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
+				move_position := event_variant.position * mouse_scale
 				_ui_input_mouse_move(
 					ctx,
-					i32(event_variant.position.x),
-					i32(event_variant.position.y),
+					i32(move_position.x),
+					i32(move_position.y),
 				)
 			case Event_Key_Went_Down:
 				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
@@ -83,37 +89,42 @@ ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 }
 
 ui_render :: proc(ui: ^UI) {
+	scale := window_get_scale()
+	if scale == 0 {
+		scale = 1
+	}
 	command: ^UI_Command = nil
 	for _ui_next_command(&ui.ctx, &command) {
 		#partial switch command_variant in command.variant {
 		case ^UI_Command_Clip:
-			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect))
+			screen_set_scissor_rect(_ui_rect_to_engine_scaled(command_variant.rect, scale))
 		case ^UI_Command_Rect:
 			shapes_draw_rectangle(
-				_ui_rect_to_engine(command_variant.rect),
+				_ui_rect_to_engine_scaled(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
 			)
 		case ^UI_Command_Text:
 			font := Text_Font(uintptr(command_variant.font))
-			pos := Vec2{f32(command_variant.pos.x), f32(command_variant.pos.y)}
+			pos := Vec2{f32(command_variant.pos.x) * scale, f32(command_variant.pos.y) * scale}
 			text_draw(
 				command_variant.str,
 				pos,
-				_ui_font_size,
+				_ui_font_size * scale,
 				_ui_color_to_engine(command_variant.color),
 				font,
 			)
 		case ^UI_Command_Icon:
 			_ui_render_icon(
 				command_variant.id,
-				command_variant.rect,
+				_ui_rect_to_engine_scaled(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
+				scale,
 			)
 		case ^UI_Command_Image:
 			texture_draw_fit(
 				command_variant.texture,
 				command_variant.source,
-				_ui_rect_to_engine(command_variant.rect),
+				_ui_rect_to_engine_scaled(command_variant.rect, scale),
 				{},
 				0,
 				_ui_color_to_engine(command_variant.tint),
@@ -143,52 +154,53 @@ _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 }
 
 @(private)
-_ui_rect_to_engine :: proc(rect: UI_Rect) -> Rect {
-	return Rect{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)}
+_ui_rect_to_engine_scaled :: proc(rect: UI_Rect, scale: f32) -> Rect {
+	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
 }
 
 @(private)
-_ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
-	w := f32(rect.w)
-	h := f32(rect.h)
-	x := f32(rect.x)
-	y := f32(rect.y)
+_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
+	w := rect.w
+	h := rect.h
+	x := rect.x
+	y := rect.y
 	pad := w * 0.2
+	thickness := 0.5 * scale
 
 	switch id {
 	case .NONE:
 	// No icon to draw
 	case .CLOSE:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, 0.5, color)
-		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, 0.5, color)
+		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, thickness, color)
+		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, thickness, color)
 	case .CHECK:
 		center_x := x + w * 0.3
 		center_y := y + h * 0.5
 		shapes_draw_line(
 			{center_x, center_y},
 			{center_x + w * 0.2, center_y + h * 0.3},
-			0.5,
+			thickness,
 			color,
 		)
 		shapes_draw_line(
 			{center_x + w * 0.2, center_y + h * 0.3},
 			{x + w - pad, y + pad},
-			0.5,
+			thickness,
 			color,
 		)
 	case .COLLAPSED:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, 0.5, color)
-		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, 0.5, color)
+		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, thickness, color)
+		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, thickness, color)
 	case .EXPANDED:
-		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, 0.5, color)
-		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, 0.5, color)
+		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, thickness, color)
+		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, thickness, color)
 	case .RESIZE:
 		for line_index in 0 ..< 3 {
 			offset := f32(line_index) * (w * 0.15)
 			shapes_draw_line(
 				{x + w - pad - offset, y + h - pad},
 				{x + w - pad, y + h - pad - offset},
-				0.5,
+				thickness,
 				color,
 			)
 		}

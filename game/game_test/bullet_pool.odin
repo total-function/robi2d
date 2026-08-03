@@ -66,7 +66,7 @@ bullet_pool_spawn_to_target :: proc(
 
 bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_State) {
 	bullet_pool_update_position(bullet_pool, game_state.delta_time)
-	bullet_pool_cull_bullets(bullet_pool, game_state, engine.screen_get_size())
+	bullet_pool_cull_bullets(bullet_pool, game_state, engine.screen_get_logical_size())
 }
 
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: engine.Texture_Atlas) {
