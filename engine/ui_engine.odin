@@ -1,14 +1,33 @@
 package engine
 
 @(private)
-_ui_font_size: f32 = 16
+_UI_FONT_SIZE_DEFAULT :: 16
+@(private)
+_UI_ICON_PAD_RATIO :: 0.2
+@(private)
+_UI_ICON_LINE_THICKNESS :: 0.5
+@(private)
+_UI_ICON_HALF :: 0.5
+@(private)
+_UI_ICON_CHECK_START_RATIO :: 0.3
+@(private)
+_UI_ICON_CHECK_KINK_WIDTH_RATIO :: 0.2
+@(private)
+_UI_ICON_CHECK_KINK_HEIGHT_RATIO :: 0.3
+@(private)
+_UI_ICON_RESIZE_LINE_COUNT :: 3
+@(private)
+_UI_ICON_RESIZE_STEP_RATIO :: 0.15
+
+@(private)
+_ui_font_size: f32 = _UI_FONT_SIZE_DEFAULT
 
 UI :: struct {
 	ctx:  UI_Context,
 	font: Text_Font,
 }
 
-ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 16) {
+ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT) {
 	ui.font = font
 	_ui_font_size = font_size
 
@@ -156,8 +175,8 @@ _ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
 	h := rect.h
 	x := rect.x
 	y := rect.y
-	pad := w * 0.2
-	thickness := 0.5 * scale
+	pad := w * _UI_ICON_PAD_RATIO
+	thickness := _UI_ICON_LINE_THICKNESS * scale
 
 	switch id {
 	case .NONE:
@@ -166,29 +185,29 @@ _ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
 		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, thickness, color)
 		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, thickness, color)
 	case .CHECK:
-		center_x := x + w * 0.3
-		center_y := y + h * 0.5
+		center_x := x + w * _UI_ICON_CHECK_START_RATIO
+		center_y := y + h * _UI_ICON_HALF
 		shapes_draw_line(
 			{center_x, center_y},
-			{center_x + w * 0.2, center_y + h * 0.3},
+			{center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO, center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO},
 			thickness,
 			color,
 		)
 		shapes_draw_line(
-			{center_x + w * 0.2, center_y + h * 0.3},
+			{center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO, center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO},
 			{x + w - pad, y + pad},
 			thickness,
 			color,
 		)
 	case .COLLAPSED:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, thickness, color)
-		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, thickness, color)
+		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * _UI_ICON_HALF}, thickness, color)
+		shapes_draw_line({x + w - pad, y + h * _UI_ICON_HALF}, {x + pad, y + h - pad}, thickness, color)
 	case .EXPANDED:
-		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, thickness, color)
-		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, thickness, color)
+		shapes_draw_line({x + pad, y + pad}, {x + w * _UI_ICON_HALF, y + h - pad}, thickness, color)
+		shapes_draw_line({x + w * _UI_ICON_HALF, y + h - pad}, {x + w - pad, y + pad}, thickness, color)
 	case .RESIZE:
-		for line_index in 0 ..< 3 {
-			offset := f32(line_index) * (w * 0.15)
+		for line_index in 0 ..< _UI_ICON_RESIZE_LINE_COUNT {
+			offset := f32(line_index) * (w * _UI_ICON_RESIZE_STEP_RATIO)
 			shapes_draw_line(
 				{x + w - pad - offset, y + h - pad},
 				{x + w - pad, y + h - pad - offset},
