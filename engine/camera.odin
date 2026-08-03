@@ -19,7 +19,7 @@ Camera :: struct {
 	min_zoom:           f32,
 	max_zoom:           f32,
 	logical_zoom:       f32,
-	render_scale:       f32,
+	camera_scale:       f32,
 	visibility_padding: f32,
 	off_target_padding: f32,
 	follow_speed:       f32,
@@ -38,7 +38,7 @@ DEFAULT_CAMERA :: Camera {
 	min_zoom           = 1,
 	max_zoom           = 4,
 	logical_zoom       = 1,
-	render_scale       = 1,
+	camera_scale       = 1,
 	visibility_padding = 100,
 	off_target_padding = 1000,
 	mode               = .Interactive,
@@ -50,13 +50,13 @@ DEFAULT_CAMERA :: Camera {
 }
 
 camera_recompute_zoom :: proc(camera: ^Camera) {
-	camera.zoom = camera.logical_zoom * camera.render_scale
+	camera.zoom = camera.logical_zoom * camera.camera_scale
 }
 
 camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.logical_zoom = camera.default_zoom
-	camera.render_scale = window_get_scale()
+	camera.camera_scale = window_get_scale()
 	camera.offset = screen_get_size() / 2
 	camera_recompute_zoom(camera)
 }
@@ -103,7 +103,7 @@ camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 		camera.target = {}
 		camera.rotation = camera.default_rotation
 		camera.logical_zoom = camera.default_zoom
-		camera.render_scale = window_get_scale()
+		camera.camera_scale = window_get_scale()
 		camera.offset = screen_get_size() / 2
 		camera_recompute_zoom(camera)
 	}
@@ -145,7 +145,7 @@ camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
 		case Event_Screen_Resize:
-			camera.render_scale = window_get_scale()
+			camera.camera_scale = window_get_scale()
 			camera.offset = screen_get_size() / 2
 			camera_recompute_zoom(camera)
 		}
