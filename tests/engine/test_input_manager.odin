@@ -198,7 +198,7 @@ test_gamepad_get_axis_returns_zero_when_layer_blocked :: proc(t: ^testing.T) {
 	input_manager.input_layer_block_set = {.Gameplay}
 
 	//When
-	axis := under_test.gamepad_get_axis(&input_manager, .Gameplay, 0, .Left_Stick_Y)
+	axis := under_test.gamepad_get_axis(&input_manager, .Gameplay, 0, .Left_Stick_Y, 0.2)
 
 	//Then
 	testing.expect(t, axis == 0, "axis should be zero when layer is blocked")
