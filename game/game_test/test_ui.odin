@@ -3,8 +3,6 @@ package game_test
 import "../../engine"
 import "core:fmt"
 import "core:math"
-import "core:strconv"
-import "core:strings"
 
 @(private)
 textbox_buf: [256]u8
@@ -198,11 +196,23 @@ listbox_items := []string {
 @(private)
 listbox_selected: int
 @(private)
-dropdown_selected: int
+dropdown_resolutions := [4]struct {
+	w: int,
+	h: int,
+} {{800, 600}, {1024, 768}, {1280, 720}, {1920, 1080}}
 @(private)
-prev_dropdown_selected: int
+dropdown_resolution_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
 @(private)
-dropdown_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
+_dropdown_default_resolution_index :: proc() -> int {
+	for resolution, i in dropdown_resolutions {
+		if resolution.w == GAME_DEFAULT_SCREEN_WIDTH && resolution.h == GAME_DEFAULT_SCREEN_HEIGHT do return i
+	}
+	return 0
+}
+@(private)
+dropdown_selected_resolution_index: int = -1
+@(private)
+dropdown_previous_selected_resolution_index: int = -1
 @(private)
 tab_active: int
 @(private)
@@ -227,15 +237,16 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 			engine.ui_layout_row(ctx, {-1})
 			engine.ui_toggle(ctx, "Mute", &toggle_mute)
 		case 1:
-			engine.ui_dropdown(ctx, dropdown_items, &dropdown_selected, "Resolution")
-			if dropdown_selected != prev_dropdown_selected {
-				prev_dropdown_selected = dropdown_selected
-				res_str := dropdown_items[dropdown_selected]
-				x_pos := strings.index_byte(res_str, 'x')
-				width, _ := strconv.parse_int(res_str[:x_pos])
-				height, _ := strconv.parse_int(res_str[x_pos + 1:])
-				engine.screen_set_size(width, height)
-				game_state.camera.offset = {f32(width), f32(height)} / 2
+			if dropdown_selected_resolution_index < 0 {
+				dropdown_selected_resolution_index = _dropdown_default_resolution_index()
+				dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
+			}
+			engine.ui_dropdown(ctx, dropdown_resolution_items, &dropdown_selected_resolution_index, "Resolution")
+			if dropdown_selected_resolution_index != dropdown_previous_selected_resolution_index {
+				dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
+				resolution := dropdown_resolutions[dropdown_selected_resolution_index]
+				engine.screen_set_size(resolution.w, resolution.h)
+				game_state.camera.offset = engine.screen_get_physical_size() / 2
 			}
 		case 2:
 			engine.ui_label(ctx, "Control settings here")
