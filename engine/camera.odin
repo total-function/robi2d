@@ -11,97 +11,68 @@ Camera_Mode :: enum {
 }
 
 Camera :: struct {
-	target:              Vec2,
-	offset:              Vec2,
-	rotation:            f32,
-	zoom:                f32,
-	move_speed:          f32,
-	rotation_speed:      f32,
-	zoom_delta:          f32,
-	default_zoom:        f32,
-	min_zoom:            f32,
-	max_zoom:            f32,
-	camera_scale:        f32,
-	visibility_padding:  f32,
-	off_target_padding:  f32,
-	follow_speed:        f32,
-	default_rotation:    f32,
-	mode:                Camera_Mode,
-	animation_target:    Animation(Vec2),
-	animation_zoom:      Animation(f32),
-	animation_rotation:  Animation(f32),
+	target:             Vec2,
+	offset:             Vec2,
+	rotation:           f32,
+	zoom:               f32,
+	move_speed:         f32,
+	rotation_speed:     f32,
+	zoom_delta:         f32,
+	default_zoom:       f32,
+	min_zoom:           f32,
+	max_zoom:           f32,
+	camera_scale:       f32,
+	visibility_padding: f32,
+	off_target_padding: f32,
+	follow_speed:       f32,
+	default_rotation:   f32,
+	mode:               Camera_Mode,
+	animation_target:   Animation(Vec2),
+	animation_zoom:     Animation(f32),
+	animation_rotation: Animation(f32),
 }
 
 DEFAULT_CAMERA :: Camera {
-	target              = {},
-	offset              = {},
-	rotation            = 0,
-	zoom                = 1,
-	move_speed          = 300,
-	rotation_speed      = 1,
-	zoom_delta          = 0.3,
-	default_zoom        = 1,
-	min_zoom            = 1,
-	max_zoom            = 4,
-	camera_scale        = 1,
-	visibility_padding  = 100,
-	off_target_padding  = 1000,
-	mode                = .Interactive,
-	follow_speed        = 5,
-	default_rotation    = 0,
-	animation_target    = Animation(Vec2){},
-	animation_zoom      = Animation(f32){},
-	animation_rotation  = Animation(f32){},
+	target             = {},
+	offset             = {},
+	rotation           = 0,
+	zoom               = 1,
+	move_speed         = 300,
+	rotation_speed     = 1,
+	zoom_delta         = 0.3,
+	default_zoom       = 1,
+	min_zoom           = 1,
+	max_zoom           = 4,
+	camera_scale       = 1,
+	visibility_padding = 100,
+	off_target_padding = 1000,
+	mode               = .Interactive,
+	follow_speed       = 5,
+	default_rotation   = 0,
+	animation_target   = Animation(Vec2){},
+	animation_zoom     = Animation(f32){},
+	animation_rotation = Animation(f32){},
 }
 
 @(private)
 _camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
-	return k2.Camera{
-		target   = camera.target,
-		offset   = camera.offset,
+	return k2.Camera {
+		target = camera.target,
+		offset = camera.offset,
 		rotation = camera.rotation,
-		zoom     = camera.zoom * camera.camera_scale,
+		zoom = camera.zoom * camera.camera_scale,
 	}
 }
 
 camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.zoom = camera.default_zoom
-	camera.camera_scale = window_get_scale()
-	camera.offset = screen_get_physical_size() / 2
+	camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
 }
 
-camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
-	physical_zoom := camera.zoom * camera.camera_scale
-	camera_target_movement: Vec2
-	if mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
-		camera_target_movement -= mouse_get_delta() / physical_zoom
-	}
-
-	camera_move_delta := camera.move_speed * game_state.delta_time / physical_zoom
-	if keyboard_key_is_held(
-		&game_state.input_manager,
-		.Gameplay,
-		.Right,
-	) {camera_target_movement.x += camera_move_delta}
-	if keyboard_key_is_held(
-		&game_state.input_manager,
-		.Gameplay,
-		.Left,
-	) {camera_target_movement.x -= camera_move_delta}
-	if keyboard_key_is_held(
-		&game_state.input_manager,
-		.Gameplay,
-		.Down,
-	) {camera_target_movement.y += camera_move_delta}
-	if keyboard_key_is_held(
-		&game_state.input_manager,
-		.Gameplay,
-		.Up,
-	) {camera_target_movement.y -= camera_move_delta}
-
+camera_apply_target_movement :: proc(camera: ^Camera, world_delta: Vec2) {
 	camera_rotation_matrix := linalg.matrix2_rotate(-camera.rotation)
-	camera.target += camera_rotation_matrix * camera_target_movement
+	camera.target += camera_rotation_matrix * world_delta
 
 	camera.target = {
 		clamp(camera.target.x, -camera.off_target_padding, camera.off_target_padding),
@@ -109,14 +80,55 @@ camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 	}
 }
 
+camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
+	physical_zoom := camera.zoom * camera.camera_scale
+	world_delta: Vec2
+	if mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
+		world_delta -= mouse_get_delta() / physical_zoom
+	}
+
+	camera_move_delta := camera.move_speed * game_state.delta_time / physical_zoom
+	if keyboard_key_is_held(
+		&game_state.input_manager,
+		.Gameplay,
+		.Right,
+	) {world_delta.x += camera_move_delta}
+	if keyboard_key_is_held(
+		&game_state.input_manager,
+		.Gameplay,
+		.Left,
+	) {world_delta.x -= camera_move_delta}
+	if keyboard_key_is_held(
+		&game_state.input_manager,
+		.Gameplay,
+		.Down,
+	) {world_delta.y += camera_move_delta}
+	if keyboard_key_is_held(
+		&game_state.input_manager,
+		.Gameplay,
+		.Up,
+	) {world_delta.y -= camera_move_delta}
+
+	camera_apply_target_movement(camera, world_delta)
+}
+
+camera_apply_reset :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
+	camera.target = {}
+	camera.rotation = camera.default_rotation
+	camera.zoom = camera.default_zoom
+	camera.camera_scale = scale
+	camera.offset = screen_physical_size / 2
+}
+
 camera_handle_reset :: proc(camera: ^Camera, game_state: ^Game_State) {
 	if keyboard_key_went_down(&game_state.input_manager, .Gameplay, .R) {
-		camera.target = {}
-		camera.rotation = camera.default_rotation
-		camera.zoom = camera.default_zoom
-		camera.camera_scale = window_get_scale()
-		camera.offset = screen_get_physical_size() / 2
+		camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
 	}
+}
+
+camera_apply_zoom :: proc(camera: ^Camera, zoom_step: f32) {
+	camera.zoom += zoom_step
+	camera.zoom = clamp(camera.zoom, camera.min_zoom, camera.max_zoom)
 }
 
 camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
@@ -126,15 +138,17 @@ camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
 		   &game_state.input_manager,
 		   .Gameplay,
 		   .NP_Add,
-	   ) {camera.zoom += camera.zoom_delta}
+	   ) {camera_apply_zoom(camera, camera.zoom_delta)}
 	if mouse_wheel_delta < 0 ||
 	   keyboard_key_went_down(
 		   &game_state.input_manager,
 		   .Gameplay,
 		   .NP_Subtract,
-	   ) {camera.zoom -= camera.zoom_delta}
+	   ) {camera_apply_zoom(camera, -camera.zoom_delta)}
+}
 
-	camera.zoom = clamp(camera.zoom, camera.min_zoom, camera.max_zoom)
+camera_apply_rotation :: proc(camera: ^Camera, rotation_step: f32) {
+	camera.rotation += rotation_step
 }
 
 camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
@@ -143,20 +157,24 @@ camera_handle_rotation :: proc(camera: ^Camera, game_state: ^Game_State) {
 		&game_state.input_manager,
 		.Gameplay,
 		.Z,
-	) {camera.rotation += camera_rotation_delta}
+	) {camera_apply_rotation(camera, camera_rotation_delta)}
 	if keyboard_key_is_held(
 		&game_state.input_manager,
 		.Gameplay,
 		.X,
-	) {camera.rotation -= camera_rotation_delta}
+	) {camera_apply_rotation(camera, -camera_rotation_delta)}
+}
+
+camera_apply_resize :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
+	camera.camera_scale = scale
+	camera.offset = screen_physical_size / 2
 }
 
 camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
 		case Event_Screen_Resize:
-			camera.camera_scale = window_get_scale()
-			camera.offset = screen_get_physical_size() / 2
+			camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
 		}
 	}
 }
