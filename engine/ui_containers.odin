@@ -1,5 +1,10 @@
 package engine
 
+@(private)
+_UI_WINDOW_MIN_WIDTH :: 96
+@(private)
+_UI_WINDOW_MIN_HEIGHT :: 64
+
 //==============================================================================
 // SCROLLBARS
 //==============================================================================
@@ -203,8 +208,8 @@ _ui_begin_window :: proc(
 		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
 		_ui_update_control(ctx, resize_id, resize_rect, options)
 		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
-			container.rect.w = max(96, container.rect.w + ctx.mouse_delta.x)
-			container.rect.h = max(64, container.rect.h + ctx.mouse_delta.y)
+			container.rect.w = max(_UI_WINDOW_MIN_WIDTH, container.rect.w + ctx.mouse_delta.x)
+			container.rect.h = max(_UI_WINDOW_MIN_HEIGHT, container.rect.h + ctx.mouse_delta.y)
 		}
 		body_rect.h -= footer_size
 	}

@@ -420,7 +420,7 @@ get_time :: proc() -> f64 {
 // windows with `window_mode == .Windowed_Resizable`, this procedure is able to resize such windows.
 set_screen_size :: proc(width: int, height: int) {
 	pf.set_screen_size(width, height)
-	rb.resize_swapchain(width, height)
+	rb.resize_swapchain(pf.get_screen_width(), pf.get_screen_height())
 }
 
 // Gets the width of the drawing area within the window.
