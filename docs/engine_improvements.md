@@ -28,6 +28,7 @@
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
 - [x] **Double event iteration** — `game_state.odin:25`, `input_manager.odin:23`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_manager_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
 - [x] **Input layer event consumption** — `input_manager.odin:22-39` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
+- [x] **Internal helper naming convention (`_` prefix)** — `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore instead of `@(private)` so `tests/engine` (a separate package) can import them. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
 
 ---
 
@@ -183,6 +184,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 - [ ] **No unit tests** — Zero `*_test.odin` files in engine. Only 2 visual demo tests in `tests/engine/`.
 - [ ] **No mock/stub patterns** — Input, asset loading, and rendering are tightly coupled to global karl2d state.
+- [ ] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/engine`. Candidates: `input_manager.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`.
 - [ ] **No CI test configuration** — No test runner configuration visible.
 
 ### Profiling / debugging
