@@ -1,5 +1,6 @@
 package tests_engine
 
+import "core:math/linalg"
 import "core:testing"
 
 import under_test "../../engine"
@@ -149,4 +150,325 @@ test_camera_is_target_visible_far_outside_bounds :: proc(t: ^testing.T) {
 
 	//Then
 	testing.expect_value(t, result, false)
+}
+
+@(test)
+test_camera_world_to_screen_applies_camera_scale :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.offset = {0, 0}
+	camera.zoom = 2
+	camera.camera_scale = 1.5
+
+	//When
+	result := under_test.camera_world_to_screen(camera, {10, 20})
+
+	//Then
+	testing.expect_value(t, result.x, f32(30))
+	testing.expect_value(t, result.y, f32(60))
+}
+
+@(test)
+test_camera_update_go_to_animates_zoom :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	under_test.camera_go_to(&camera, {0, 0}, 1, zoom = 2, ease = .Linear)
+
+	game_state := new(under_test.Game_State)
+	defer free(game_state)
+	game_state.delta_time = 1
+
+	//When
+	under_test.camera_update(&camera, game_state)
+
+	//Then
+	testing.expect_value(t, camera.mode, under_test.Camera_Mode.GoTo)
+	testing.expect_value(t, camera.zoom, f32(2))
+}
+
+@(test)
+test_camera_world_to_screen_applies_zoom :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.offset = {0, 0}
+	camera.zoom = 2
+
+	//When
+	result := under_test.camera_world_to_screen(camera, {10, 20})
+
+	//Then
+	testing.expect_value(t, result.x, f32(20))
+	testing.expect_value(t, result.y, f32(40))
+}
+
+@(test)
+test_camera_world_to_screen_applies_offset :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.offset = {100, 50}
+	camera.zoom = 1
+
+	//When
+	result := under_test.camera_world_to_screen(camera, {10, 20})
+
+	//Then
+	testing.expect_value(t, result.x, f32(110))
+	testing.expect_value(t, result.y, f32(70))
+}
+
+@(test)
+test_camera_screen_to_world_round_trips_world_to_screen :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.offset = {0, 0}
+	camera.zoom = 2
+
+	//When
+	screen_pos := under_test.camera_world_to_screen(camera, {1.5, 2.5})
+	result := under_test.camera_screen_to_world(camera, screen_pos)
+
+	//Then
+	testing.expect_value(t, result.x, f32(1.5))
+	testing.expect_value(t, result.y, f32(2.5))
+}
+
+@(test)
+test_camera_follow_sets_mode_and_zoom_animation :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+
+	//When
+	under_test.camera_follow(&camera, {10, 10}, zoom = 2)
+
+	//Then
+	testing.expect_value(t, camera.mode, under_test.Camera_Mode.Follow)
+	testing.expect_value(t, camera.animation_zoom.end, f32(2))
+}
+
+@(test)
+test_camera_go_to_sets_mode_and_zoom_animation :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+
+	//When
+	under_test.camera_go_to(&camera, {10, 10}, 2, zoom = 2, ease = .Linear)
+
+	//Then
+	testing.expect_value(t, camera.mode, under_test.Camera_Mode.GoTo)
+	testing.expect_value(t, camera.animation_zoom.start, camera.zoom)
+	testing.expect_value(t, camera.animation_zoom.end, f32(2))
+	testing.expect_value(t, camera.animation_zoom.duration, f32(2))
+}
+
+@(test)
+test_camera_apply_target_movement_moves_target :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.rotation = 0
+	camera.off_target_padding = 1000
+
+	//When
+	under_test._camera_apply_target_movement(&camera, {10, 20})
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(10))
+	testing.expect_value(t, camera.target.y, f32(20))
+}
+
+@(test)
+test_camera_apply_target_movement_rotates_delta :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.rotation = linalg.PI / 2
+	camera.off_target_padding = 1000
+
+	//When
+	under_test._camera_apply_target_movement(&camera, {10, 0})
+
+	//Then — matrix2_rotate(-90°) turns (10, 0) into (0, -10)
+	testing.expectf(
+		t,
+		abs(camera.target.x) < f32(0.0001),
+		"expected x to be ~0, got %v",
+		camera.target.x,
+	)
+	testing.expectf(
+		t,
+		abs(camera.target.y - (-10)) < f32(0.0001),
+		"expected y to be ~-10, got %v",
+		camera.target.y,
+	)
+}
+
+@(test)
+test_camera_apply_target_movement_clamps_to_padding :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.rotation = 0
+	camera.off_target_padding = 100
+
+	//When
+	under_test._camera_apply_target_movement(&camera, {500, -500})
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(100))
+	testing.expect_value(t, camera.target.y, f32(-100))
+}
+
+@(test)
+test_camera_apply_zoom_increases :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 1
+	camera.min_zoom = 1
+	camera.max_zoom = 4
+
+	//When
+	under_test._camera_apply_zoom(&camera, 0.5)
+
+	//Then
+	testing.expect_value(t, camera.zoom, f32(1.5))
+}
+
+@(test)
+test_camera_apply_zoom_clamps_to_max :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 3.9
+	camera.min_zoom = 1
+	camera.max_zoom = 4
+
+	//When
+	under_test._camera_apply_zoom(&camera, 0.5)
+
+	//Then
+	testing.expect_value(t, camera.zoom, f32(4))
+}
+
+@(test)
+test_camera_apply_zoom_clamps_to_min :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 1.1
+	camera.min_zoom = 1
+	camera.max_zoom = 4
+
+	//When
+	under_test._camera_apply_zoom(&camera, -0.5)
+
+	//Then
+	testing.expect_value(t, camera.zoom, f32(1))
+}
+
+@(test)
+test_camera_apply_rotation_increases :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.rotation = 0
+
+	//When
+	under_test._camera_apply_rotation(&camera, 0.5)
+
+	//Then
+	testing.expect_value(t, camera.rotation, f32(0.5))
+}
+
+@(test)
+test_camera_apply_rotation_decreases :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.rotation = 0
+
+	//When
+	under_test._camera_apply_rotation(&camera, -0.5)
+
+	//Then
+	testing.expect_value(t, camera.rotation, f32(-0.5))
+}
+
+@(test)
+test_camera_apply_reset_restores_defaults :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {500, 500}
+	camera.rotation = 2
+	camera.zoom = 3
+	camera.camera_scale = 2
+	camera.offset = {0, 0}
+
+	//When
+	under_test._camera_apply_reset(&camera, 2, {1920, 1080})
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(0))
+	testing.expect_value(t, camera.target.y, f32(0))
+	testing.expect_value(t, camera.rotation, under_test.DEFAULT_CAMERA.default_rotation)
+	testing.expect_value(t, camera.zoom, under_test.DEFAULT_CAMERA.default_zoom)
+	testing.expect_value(t, camera.camera_scale, f32(2))
+	testing.expect_value(t, camera.offset, under_test.Vec2{960, 540})
+}
+
+@(test)
+test_camera_apply_resize_sets_scale_and_offset :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+
+	//When
+	under_test._camera_apply_resize(&camera, 1.5, {1920, 1080})
+
+	//Then
+	testing.expect_value(t, camera.camera_scale, f32(1.5))
+	testing.expect_value(t, camera.offset, under_test.Vec2{960, 540})
+}
+
+@(test)
+test_camera_update_follow_animates_target :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.follow_speed = 5
+	under_test.camera_follow(&camera, {10, 0}, zoom = 1)
+
+	game_state := new(under_test.Game_State)
+	defer free(game_state)
+	game_state.delta_time = 0.1
+
+	//When
+	under_test.camera_update(&camera, game_state)
+
+	//Then — target := current + (end - current) * speed * dt = 0 + 10 * 5 * 0.1
+	testing.expectf(
+		t,
+		abs(camera.target.x - f32(5)) < f32(0.0001),
+		"expected target.x to be ~5, got %v",
+		camera.target.x,
+	)
+}
+
+@(test)
+test_camera_update_static_is_no_op :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.mode = .Static
+	camera.target = {50, 50}
+	camera.zoom = 2
+	camera.rotation = 1
+
+	game_state := new(under_test.Game_State)
+	defer free(game_state)
+	game_state.delta_time = 1
+
+	//When
+	under_test.camera_update(&camera, game_state)
+
+	//Then
+	testing.expect_value(t, camera.target, under_test.Vec2{50, 50})
+	testing.expect_value(t, camera.zoom, f32(2))
+	testing.expect_value(t, camera.rotation, f32(1))
 }

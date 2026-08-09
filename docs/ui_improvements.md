@@ -27,6 +27,7 @@
 - [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
 - [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
 - [x] **Style simplification** — Removed `_style`/`style` pointer indirection from `UI_Context`. `ctx.style` is now a direct `UI_Style` value instead of `^UI_Style`. Eliminated redundant 8-byte pointer field.
+- [x] **DPI scaling** — UI renders in logical units scaled by `window_get_scale()` at draw time (`ui_engine.odin:106-138`, `_ui_rect_to_engine:168-170`); mouse input is converted to logical pixels (`ui_engine.odin:43-45`, `:61`). Hardcoded theme sizes (e.g. `DARK_THEME` in `ui_core.odin`) are logical pixels and auto-scale on HiDPI.
 
 ---
 
@@ -140,7 +141,6 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 
 ### Core UI
 
-- [ ] **DPI scaling** — `ui_core.odin:10-44` themes use hardcoded pixel sizes. No automatic scaling based on window DPI.
 - [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
 - [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
 - [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
