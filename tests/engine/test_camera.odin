@@ -273,7 +273,7 @@ test_camera_apply_target_movement_moves_target :: proc(t: ^testing.T) {
 	camera.off_target_padding = 1000
 
 	//When
-	under_test.camera_apply_target_movement(&camera, {10, 20})
+	under_test._camera_apply_target_movement(&camera, {10, 20})
 
 	//Then
 	testing.expect_value(t, camera.target.x, f32(10))
@@ -289,7 +289,7 @@ test_camera_apply_target_movement_rotates_delta :: proc(t: ^testing.T) {
 	camera.off_target_padding = 1000
 
 	//When
-	under_test.camera_apply_target_movement(&camera, {10, 0})
+	under_test._camera_apply_target_movement(&camera, {10, 0})
 
 	//Then — matrix2_rotate(-90°) turns (10, 0) into (0, -10)
 	testing.expectf(
@@ -315,7 +315,7 @@ test_camera_apply_target_movement_clamps_to_padding :: proc(t: ^testing.T) {
 	camera.off_target_padding = 100
 
 	//When
-	under_test.camera_apply_target_movement(&camera, {500, -500})
+	under_test._camera_apply_target_movement(&camera, {500, -500})
 
 	//Then
 	testing.expect_value(t, camera.target.x, f32(100))
@@ -331,7 +331,7 @@ test_camera_apply_zoom_increases :: proc(t: ^testing.T) {
 	camera.max_zoom = 4
 
 	//When
-	under_test.camera_apply_zoom(&camera, 0.5)
+	under_test._camera_apply_zoom(&camera, 0.5)
 
 	//Then
 	testing.expect_value(t, camera.zoom, f32(1.5))
@@ -346,7 +346,7 @@ test_camera_apply_zoom_clamps_to_max :: proc(t: ^testing.T) {
 	camera.max_zoom = 4
 
 	//When
-	under_test.camera_apply_zoom(&camera, 0.5)
+	under_test._camera_apply_zoom(&camera, 0.5)
 
 	//Then
 	testing.expect_value(t, camera.zoom, f32(4))
@@ -361,7 +361,7 @@ test_camera_apply_zoom_clamps_to_min :: proc(t: ^testing.T) {
 	camera.max_zoom = 4
 
 	//When
-	under_test.camera_apply_zoom(&camera, -0.5)
+	under_test._camera_apply_zoom(&camera, -0.5)
 
 	//Then
 	testing.expect_value(t, camera.zoom, f32(1))
@@ -374,7 +374,7 @@ test_camera_apply_rotation_increases :: proc(t: ^testing.T) {
 	camera.rotation = 0
 
 	//When
-	under_test.camera_apply_rotation(&camera, 0.5)
+	under_test._camera_apply_rotation(&camera, 0.5)
 
 	//Then
 	testing.expect_value(t, camera.rotation, f32(0.5))
@@ -387,7 +387,7 @@ test_camera_apply_rotation_decreases :: proc(t: ^testing.T) {
 	camera.rotation = 0
 
 	//When
-	under_test.camera_apply_rotation(&camera, -0.5)
+	under_test._camera_apply_rotation(&camera, -0.5)
 
 	//Then
 	testing.expect_value(t, camera.rotation, f32(-0.5))
@@ -404,7 +404,7 @@ test_camera_apply_reset_restores_defaults :: proc(t: ^testing.T) {
 	camera.offset = {0, 0}
 
 	//When
-	under_test.camera_apply_reset(&camera, 2, {1920, 1080})
+	under_test._camera_apply_reset(&camera, 2, {1920, 1080})
 
 	//Then
 	testing.expect_value(t, camera.target.x, f32(0))
@@ -421,7 +421,7 @@ test_camera_apply_resize_sets_scale_and_offset :: proc(t: ^testing.T) {
 	camera := under_test.DEFAULT_CAMERA
 
 	//When
-	under_test.camera_apply_resize(&camera, 1.5, {1920, 1080})
+	under_test._camera_apply_resize(&camera, 1.5, {1920, 1080})
 
 	//Then
 	testing.expect_value(t, camera.camera_scale, f32(1.5))
