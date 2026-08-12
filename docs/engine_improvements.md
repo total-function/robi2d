@@ -71,6 +71,18 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S.
 - [ ] **Text input event** — `event.odin` has no `Event_Text_Input` for Unicode text input.
 
+### Desktop input backend (SDL3)
+
+SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mouse, gamepad, text. The karl2d platform backends (X11/Wayland/Win32/macOS) keep owning windowing and render glue; SDL3 is initialized with `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD` only (`SDL_INIT_GAMEPAD` implies joystick/events; no `SDL_INIT_VIDEO`).
+
+- [ ] **Existing `vendor:sdl3` bindings** — Use Odin's bundled package (present in dev-2026-07-nightly: `sdl3_events.odin`, `sdl3_gamepad.odin`, `sdl3_init.odin`, etc.) via `import sdl3 "vendor:sdl3"`. No vendoring required.
+- [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop and CI builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
+- [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_manager_begin`.
+- [ ] **Text input event** — Expose SDL3 native text/IME input as `Event_Text_Input` (files the `event.odin` gap listed under *Input action mapping*).
+- [ ] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED/REMOVED` → connect/disconnect events; karl2d currently has no hotplug notification.
+- [ ] **Axes + deadzone** — Normalize axis values with a configurable deadzone via the SDL3 gamepad API (`GetGamepadAxis`, `SDL_EVENT_GAMEPAD_AXIS_MOTION`) instead of raw values (`gamepad.odin:49-51`), and a gamepad count query (`SDL_GAMEPAD_COUNT`).
+- [ ] **Mouse caveat** — Mouse position/delta may still come from the platform backend where SDL requires window-attached events; SDL3 supplies keyboard/gamepad/text where window-free operation suffices. Scope decision documented at implementation time.
+
 ### ECS / game object system
 
 - [ ] **Entity-component-system** — No entity, component, or system abstractions. `Object_Pool` is a generic handle map, not an ECS.
@@ -159,6 +171,18 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Collision reporting** — Expose contacts via post-step queries rather than leaking box2d contact-listener callbacks into game code.
 - [ ] **Debug rendering** — Draw fixtures (AABB, circle, polygon) for the existing hitbox toggle.
 - [ ] **Unit conversion** — Define a pixels↔meters scale (engine is pixel-based; box2d is meter-based).
+
+### XPBD softbody physics
+
+Extended Position Based Dynamics solver layering on top of the box2d rigid-body integration. box2d has no soft-body support, so soft bodies (cloth, jelly, rope) run through a dedicated XPBD solver in the same fixed-timestep loop.
+
+- [ ] **Solver core** — XPBD constraint solver (position-based projection with inverse-mass-complemented Lagrange multipliers) stepped in the `fixed_update` hook at the same 1/60s accumulator as box2d.
+- [ ] **Constraint types** — Distance/stretch, bending, and volume-conservation constraints for near-incompressible 2D bodies.
+- [ ] **Body types** — Cloth mesh, closed jelly/blob, and rope/chain simulated on verlet-style point masses.
+- [ ] **World lifecycle** — XPBD solver state owned by the scene on the scene arena, created in `scene_init`, stepped per fixed tick, destroyed on scene switch (mirrors the `Physics_World` model).
+- [ ] **Rigid/soft interaction** — Collisions between box2d bodies and XPBD soft bodies (push-out vs. XPBD constraints), plus sync of soft-body vertices to game entities via `Object_Pool` / body userdata each step.
+- [ ] **Debug rendering** — Draw the constraint mesh (points + springs) for the existing hitbox toggle.
+- [ ] **Unit conversion** — Reuse the pixels↔meters scale that the box2d wrapper defines.
 
 ---
 
