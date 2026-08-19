@@ -27,7 +27,11 @@ UI :: struct {
 	font: Text_Font,
 }
 
-ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT) {
+ui_init :: proc(
+	ui: ^UI,
+	font: Text_Font = TEXT_FONT_DEFAULT,
+	font_size: f32 = _UI_FONT_SIZE_DEFAULT,
+) {
 	ui.font = font
 	_ui_font_size = font_size
 
@@ -44,7 +48,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	mouse_position := mouse_get_position()
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
-		if input_manager_is_layer_active(input_manager^, .UI) {
+	if input_manager_is_layer_active(input_manager^, .UI) {
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
@@ -59,17 +63,14 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
 				move_position := mouse_position_to_logical(event_variant.position)
-				_ui_input_mouse_move(
-					ctx,
-					i32(move_position.x),
-					i32(move_position.y),
-				)
+				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
 			case Event_Key_Went_Down:
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
 				modifiers := keyboard_get_held_modifiers()
-				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in modifiers); char != "" {
+				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in modifiers);
+				   char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
@@ -160,66 +161,73 @@ _ui_text_height :: proc(font: UI_Font) -> i32 {
 	return i32(measurement.y)
 }
 
-@(private)
 _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 	return Color{color.r, color.g, color.b, color.a}
 }
 
-@(private)
 _ui_rect_to_engine :: proc(rect: UI_Rect, scale: f32) -> Rect {
 	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
 }
 
-@(private)
-_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
+_ui_icon_lines :: proc(id: UI_Icon, rect: Rect) -> (line_points: [8]Vec2, line_count: int) {
 	w := rect.w
 	h := rect.h
 	x := rect.x
 	y := rect.y
 	pad := w * _UI_ICON_PAD_RATIO
-	thickness := _UI_ICON_LINE_THICKNESS * scale
 
 	switch id {
 	case .NONE:
 	// No icon to draw
 	case .CLOSE:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, thickness, color)
-		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, thickness, color)
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w - pad, y + h - pad}
+		line_points[2] = {x + w - pad, y + pad}
+		line_points[3] = {x + pad, y + h - pad}
+		line_count = 2
 	case .CHECK:
 		center_x := x + w * _UI_ICON_CHECK_START_RATIO
 		center_y := y + h * _UI_ICON_HALF
-		shapes_draw_line(
-			{center_x, center_y},
-			{center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO, center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO},
-			thickness,
-			color,
-		)
-		shapes_draw_line(
-			{center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO, center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO},
-			{x + w - pad, y + pad},
-			thickness,
-			color,
-		)
+		line_points[0] = {center_x, center_y}
+		line_points[1] = {
+			center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO,
+			center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO,
+		}
+		line_points[2] = line_points[1]
+		line_points[3] = {x + w - pad, y + pad}
+		line_count = 2
 	case .COLLAPSED:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * _UI_ICON_HALF}, thickness, color)
-		shapes_draw_line({x + w - pad, y + h * _UI_ICON_HALF}, {x + pad, y + h - pad}, thickness, color)
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w - pad, y + h * _UI_ICON_HALF}
+		line_points[2] = {x + w - pad, y + h * _UI_ICON_HALF}
+		line_points[3] = {x + pad, y + h - pad}
+		line_count = 2
 	case .EXPANDED:
-		shapes_draw_line({x + pad, y + pad}, {x + w * _UI_ICON_HALF, y + h - pad}, thickness, color)
-		shapes_draw_line({x + w * _UI_ICON_HALF, y + h - pad}, {x + w - pad, y + pad}, thickness, color)
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w * _UI_ICON_HALF, y + h - pad}
+		line_points[2] = {x + w * _UI_ICON_HALF, y + h - pad}
+		line_points[3] = {x + w - pad, y + pad}
+		line_count = 2
 	case .RESIZE:
 		for line_index in 0 ..< _UI_ICON_RESIZE_LINE_COUNT {
 			offset := f32(line_index) * (w * _UI_ICON_RESIZE_STEP_RATIO)
-			shapes_draw_line(
-				{x + w - pad - offset, y + h - pad},
-				{x + w - pad, y + h - pad - offset},
-				thickness,
-				color,
-			)
+			line_points[line_index * 2] = {x + w - pad - offset, y + h - pad}
+			line_points[line_index * 2 + 1] = {x + w - pad, y + h - pad - offset}
 		}
+		line_count = _UI_ICON_RESIZE_LINE_COUNT
 	}
+	return line_points, line_count
 }
 
 @(private)
+_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
+	thickness := _UI_ICON_LINE_THICKNESS * scale
+	line_points, line_count := _ui_icon_lines(id, rect)
+	for index in 0 ..< line_count {
+		shapes_draw_line(line_points[index * 2], line_points[index * 2 + 1], thickness, color)
+	}
+}
+
 _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	#partial switch key {
 	case .Backspace:
@@ -254,7 +262,6 @@ _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	return nil
 }
 
-@(private)
 _ui_mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	#partial switch button {
 	case .Left:
@@ -275,18 +282,18 @@ _ui_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
 		idx := int(u32(key) - u32(Keyboard_Key.A))
 		if shift {
 			uppercase := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-			return uppercase[idx:idx+1]
+			return uppercase[idx:idx + 1]
 		}
 		lowercase := "abcdefghijklmnopqrstuvwxyz"
-		return lowercase[idx:idx+1]
+		return lowercase[idx:idx + 1]
 	case .N0 ..= .N9:
 		index := int(u32(key) - u32(Keyboard_Key.N0))
 		if shift {
 			shifted_chars := ")!@#$%^&*("
-			return shifted_chars[index:index+1]
+			return shifted_chars[index:index + 1]
 		}
 		digits := "0123456789"
-		return digits[index:index+1]
+		return digits[index:index + 1]
 	case .Apostrophe:
 		return shift ? "\"" : "'"
 	case .Comma:

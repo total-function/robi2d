@@ -51,10 +51,7 @@ mouse_get_delta :: proc() -> Vec2 {
 	return k2.get_mouse_delta()
 }
 
-mouse_get_wheel_delta :: proc(
-	input_manager: ^Input_Manager,
-	input_layer: Input_Layer,
-) -> f32 {
+mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32 {
 	if !input_manager_is_layer_active(input_manager^, input_layer) do return 0
 	if !input_manager_has_peripheral_event_to_process(input_manager^, .Mouse) do return 0
 	return k2.get_mouse_wheel_delta()
