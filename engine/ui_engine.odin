@@ -68,7 +68,8 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if char := _keyboard_key_to_char(event_variant.key); char != "" {
+				modifiers := keyboard_get_held_modifiers()
+				if char := _keyboard_key_to_char(event_variant.key, .Shift in modifiers); char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
@@ -266,26 +267,26 @@ mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	return nil
 }
 
-@(private)
-_keyboard_key_to_char :: proc(key: Keyboard_Key) -> string {
-	modifiers := keyboard_get_held_modifiers()
-	shift := .Shift in modifiers
-
+_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
 	#partial switch key {
 	case .Space:
 		return " "
 	case .A ..= .Z:
+		idx := int(u32(key) - u32(Keyboard_Key.A))
 		if shift {
-			return string([]u8{u8(u32(key))})
+			uppercase := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+			return uppercase[idx:idx+1]
 		}
-		return string([]u8{u8(u32(key) + 32)})
+		lowercase := "abcdefghijklmnopqrstuvwxyz"
+		return lowercase[idx:idx+1]
 	case .N0 ..= .N9:
+		index := int(u32(key) - u32(Keyboard_Key.N0))
 		if shift {
 			shifted_chars := ")!@#$%^&*("
-			index := int(u32(key) - u32(Keyboard_Key.N0))
-			return string([]u8{shifted_chars[index]})
+			return shifted_chars[index:index+1]
 		}
-		return string([]u8{u8(u32(key))})
+		digits := "0123456789"
+		return digits[index:index+1]
 	case .Apostrophe:
 		return shift ? "\"" : "'"
 	case .Comma:
