@@ -199,7 +199,7 @@ listbox_selected: int
 dropdown_resolutions := [4]struct {
 	w: int,
 	h: int,
-} {{800, 600}, {1024, 768}, {1280, 720}, {1920, 1080}}
+}{{800, 600}, {1024, 768}, {1280, 720}, {1920, 1080}}
 @(private)
 dropdown_resolution_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
 @(private)
@@ -241,7 +241,12 @@ test_ui_draw_new_widgets :: proc(game_state: ^engine.Game_State) {
 				dropdown_selected_resolution_index = _dropdown_default_resolution_index()
 				dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
 			}
-			engine.ui_dropdown(ctx, dropdown_resolution_items, &dropdown_selected_resolution_index, "Resolution")
+			engine.ui_dropdown(
+				ctx,
+				dropdown_resolution_items,
+				&dropdown_selected_resolution_index,
+				"Resolution",
+			)
 			if dropdown_selected_resolution_index != dropdown_previous_selected_resolution_index {
 				dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
 				resolution := dropdown_resolutions[dropdown_selected_resolution_index]
