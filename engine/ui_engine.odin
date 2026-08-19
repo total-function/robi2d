@@ -48,11 +48,11 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
-				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+				if btn, ok := _ui_mouse_button_to_ui(event_variant.button).?; ok {
 					_ui_input_mouse_down(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
 			case Event_Mouse_Button_Went_Up:
-				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+				if btn, ok := _ui_mouse_button_to_ui(event_variant.button).?; ok {
 					_ui_input_mouse_up(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
 			case Event_Mouse_Wheel:
@@ -65,15 +65,15 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 					i32(move_position.y),
 				)
 			case Event_Key_Went_Down:
-				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
+				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
 				modifiers := keyboard_get_held_modifiers()
-				if char := _keyboard_key_to_char(event_variant.key, .Shift in modifiers); char != "" {
+				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in modifiers); char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
-				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
+				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_up(ctx, key)
 				}
 			}
@@ -220,7 +220,7 @@ _ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
 }
 
 @(private)
-keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
+_ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	#partial switch key {
 	case .Backspace:
 		return .BACKSPACE
@@ -255,7 +255,7 @@ keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 }
 
 @(private)
-mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
+_ui_mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	#partial switch button {
 	case .Left:
 		return .LEFT
@@ -267,7 +267,7 @@ mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	return nil
 }
 
-_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
+_ui_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
 	#partial switch key {
 	case .Space:
 		return " "

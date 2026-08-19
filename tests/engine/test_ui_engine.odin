@@ -13,7 +13,7 @@ test_keyboard_key_to_char_letters_lowercase :: proc(t: ^testing.T) {
 		key := under_test.Keyboard_Key(u32(under_test.Keyboard_Key.A) + u32(i))
 
 		//When
-		got := under_test._keyboard_key_to_char(key, false)
+		got := under_test._ui_keyboard_key_to_char(key, false)
 
 		//Then
 		testing.expectf(
@@ -36,7 +36,7 @@ test_keyboard_key_to_char_letters_uppercase :: proc(t: ^testing.T) {
 		key := under_test.Keyboard_Key(u32(under_test.Keyboard_Key.A) + u32(i))
 
 		//When
-		got := under_test._keyboard_key_to_char(key, true)
+		got := under_test._ui_keyboard_key_to_char(key, true)
 
 		//Then
 		testing.expectf(
@@ -59,7 +59,7 @@ test_keyboard_key_to_char_digits :: proc(t: ^testing.T) {
 		key := under_test.Keyboard_Key(u32(under_test.Keyboard_Key.N0) + u32(i))
 
 		//When
-		got := under_test._keyboard_key_to_char(key, false)
+		got := under_test._ui_keyboard_key_to_char(key, false)
 
 		//Then
 		testing.expectf(
@@ -82,7 +82,7 @@ test_keyboard_key_to_char_digits_shifted :: proc(t: ^testing.T) {
 		key := under_test.Keyboard_Key(u32(under_test.Keyboard_Key.N0) + u32(i))
 
 		//When
-		got := under_test._keyboard_key_to_char(key, true)
+		got := under_test._ui_keyboard_key_to_char(key, true)
 
 		//Then
 		testing.expectf(
@@ -101,12 +101,12 @@ test_keyboard_key_to_char_space :: proc(t: ^testing.T) {
 	//Given//When//Then
 	testing.expectf(
 		t,
-		under_test._keyboard_key_to_char(.Space, false) == " ",
+		under_test._ui_keyboard_key_to_char(.Space, false) == " ",
 		"expected space without shift",
 	)
 	testing.expectf(
 		t,
-		under_test._keyboard_key_to_char(.Space, true) == " ",
+		under_test._ui_keyboard_key_to_char(.Space, true) == " ",
 		"expected space with shift",
 	)
 }
@@ -135,8 +135,8 @@ punctuation_char_test_cases := []Punctuation_Char_Test_Case {
 test_keyboard_key_to_char_punctuation :: proc(t: ^testing.T) {
 	for test_case in punctuation_char_test_cases {
 		//When
-		got_without_shift := under_test._keyboard_key_to_char(test_case.key, false)
-		got_with_shift := under_test._keyboard_key_to_char(test_case.key, true)
+		got_without_shift := under_test._ui_keyboard_key_to_char(test_case.key, false)
+		got_with_shift := under_test._ui_keyboard_key_to_char(test_case.key, true)
 
 		//Then
 		testing.expectf(
@@ -166,8 +166,8 @@ test_keyboard_key_to_char_unknown_key_returns_empty :: proc(t: ^testing.T) {
 		}
 
 		//When
-		without_shift := under_test._keyboard_key_to_char(key, false)
-		with_shift := under_test._keyboard_key_to_char(key, true)
+		without_shift := under_test._ui_keyboard_key_to_char(key, false)
+		with_shift := under_test._ui_keyboard_key_to_char(key, true)
 
 		//Then
 		testing.expectf(
