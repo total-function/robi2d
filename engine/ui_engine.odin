@@ -41,11 +41,24 @@ ui_init :: proc(
 	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
 }
 
+UI_Input_State :: struct {
+	mouse_position: Vec2,
+	window_scale:   f32,
+	modifiers:      bit_set[Keyboard_Modifier],
+}
+
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
+	_ui_begin(
+		ui,
+		input_manager,
+		UI_Input_State{mouse_get_position(), window_get_scale(), keyboard_get_held_modifiers()},
+	)
+}
+
+_ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_State) {
 	ctx := &ui.ctx
 
-	// Mouse positions arrive in physical pixels; the UI operates in logical pixels.
-	mouse_position := mouse_get_position()
+	mouse_position := input_state.mouse_position
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
@@ -62,14 +75,13 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			case Event_Mouse_Wheel:
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
-				move_position := mouse_position_to_logical(event_variant.position)
+				move_position := event_variant.position / input_state.window_scale
 				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
 			case Event_Key_Went_Down:
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				modifiers := keyboard_get_held_modifiers()
-				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in modifiers);
+				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in input_state.modifiers);
 				   char != "" {
 					_ui_input_text(ctx, char)
 				}
@@ -81,7 +93,18 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 		}
 	}
 
-	_ui_begin(ctx)
+	assert(ctx.text_width != nil, "ctx.text_width is not set")
+	assert(ctx.text_height != nil, "ctx.text_height is not set")
+
+	ctx.command_list.idx = 0
+	ctx.root_list.idx = 0
+	ctx.scroll_target = nil
+	ctx.hover_root = ctx.next_hover_root
+	ctx.next_hover_root = nil
+
+	ctx.mouse_delta.x = ctx.mouse_pos.x - ctx.last_mouse_pos.x
+	ctx.mouse_delta.y = ctx.mouse_pos.y - ctx.last_mouse_pos.y
+	ctx.frame += 1
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
 		if _ui_is_hovered(ctx) {
