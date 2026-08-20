@@ -46,7 +46,11 @@ init :: proc() {
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.End, end_scene_create())
-	engine.scene_manager_switch_scene_instant(&game_scene_manager, Game_Scene_Id.Start, &game_state)
+	engine.scene_manager_switch_scene_instant(
+		&game_scene_manager,
+		Game_Scene_Id.Start,
+		&game_state,
+	)
 }
 
 step :: proc() -> bool {
