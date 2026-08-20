@@ -9,10 +9,6 @@ import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 import k2_fake "../k2_fake"
 
-//==============================================================================
-// _ui_keyboard_key_to_char
-//==============================================================================
-
 @(test)
 test_ui_keyboard_key_to_char_when_letters_lowercase :: proc(t: ^testing.T) {
 	//Given
@@ -167,6 +163,30 @@ test_ui_keyboard_key_to_char_when_punctuation :: proc(t: ^testing.T) {
 	}
 }
 
+keyboard_key_is_character :: proc(key: under_test.Keyboard_Key) -> bool {
+	#partial switch key {
+	case .Space:
+		return true
+	case .A ..= .Z:
+		return true
+	case .N0 ..= .N9:
+		return true
+	case .Apostrophe,
+	     .Comma,
+	     .Minus,
+	     .Period,
+	     .Slash,
+	     .Semicolon,
+	     .Equal,
+	     .Left_Bracket,
+	     .Backslash,
+	     .Right_Bracket,
+	     .Backtick:
+		return true
+	}
+	return false
+}
+
 @(test)
 test_ui_keyboard_key_to_char_when_unknown_key_returns_empty :: proc(t: ^testing.T) {
 	for key in under_test.Keyboard_Key {
@@ -193,34 +213,6 @@ test_ui_keyboard_key_to_char_when_unknown_key_returns_empty :: proc(t: ^testing.
 		)
 	}
 }
-
-keyboard_key_is_character :: proc(key: under_test.Keyboard_Key) -> bool {
-	#partial switch key {
-	case .Space:
-		return true
-	case .A ..= .Z:
-		return true
-	case .N0 ..= .N9:
-		return true
-	case .Apostrophe,
-	     .Comma,
-	     .Minus,
-	     .Period,
-	     .Slash,
-	     .Semicolon,
-	     .Equal,
-	     .Left_Bracket,
-	     .Backslash,
-	     .Right_Bracket,
-	     .Backtick:
-		return true
-	}
-	return false
-}
-
-//==============================================================================
-// _ui_color_to_engine
-//==============================================================================
 
 @(test)
 test_ui_color_to_engine_preserves_channels :: proc(t: ^testing.T) {
@@ -260,10 +252,6 @@ test_ui_color_to_engine_opaque_white :: proc(t: ^testing.T) {
 	)
 }
 
-//==============================================================================
-// _ui_rect_to_engine
-//==============================================================================
-
 Rect_To_Engine_Test_Case :: struct {
 	rect:     under_test.UI_Rect,
 	scale:    f32,
@@ -296,10 +284,6 @@ test_ui_rect_to_engine_scales_rect :: proc(t: ^testing.T) {
 		)
 	}
 }
-
-//==============================================================================
-// _ui_keyboard_to_ui_key
-//==============================================================================
 
 Keyboard_Key_To_UI_Key_Test_Case :: struct {
 	key:    under_test.Keyboard_Key,
@@ -384,10 +368,6 @@ test_ui_keyboard_to_ui_key_when_unsupported_key_returns_none :: proc(t: ^testing
 	}
 }
 
-//==============================================================================
-// _ui_mouse_button_to_ui
-//==============================================================================
-
 Mouse_Button_To_UI_Button :: struct {
 	button:   under_test.Mouse_Button,
 	ui_mouse: under_test.UI_Mouse,
@@ -439,10 +419,6 @@ test_ui_mouse_button_to_ui_when_unsupported_button_returns_none :: proc(t: ^test
 	//Then
 	testing.expect(t, result == nil, "expected out-of-range button to map to none")
 }
-
-//==============================================================================
-// UI LIFECYCLE
-//==============================================================================
 
 @(test)
 test_ui_init_sets_default_font_and_context :: proc(t: ^testing.T) {
@@ -534,10 +510,6 @@ test_ui_end_without_begin_does_not_crash :: proc(t: ^testing.T) {
 	//When
 	under_test.ui_end(ui)
 }
-
-//==============================================================================
-// _ui_icon_lines
-//==============================================================================
 
 @(private)
 _ui_check_icon_segments :: proc(
@@ -639,10 +611,6 @@ test_ui_icon_lines_resize :: proc(t: ^testing.T) {
 	//Then
 	_ui_check_icon_segments(t, "RESIZE", line_points, line_count, expected)
 }
-
-//==============================================================================
-// ui_begin
-//==============================================================================
 
 @(test)
 test_ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
@@ -820,10 +788,6 @@ test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: pro
 	)
 }
 
-//==============================================================================
-// ui_end
-//==============================================================================
-
 @(test)
 test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	//Given
@@ -860,10 +824,6 @@ test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
 }
 
-//==============================================================================
-// ui_render
-//==============================================================================
-
 @(test)
 test_ui_render_empty_frame_does_not_crash :: proc(t: ^testing.T) {
 	//Given
@@ -881,10 +841,6 @@ test_ui_render_empty_frame_does_not_crash :: proc(t: ^testing.T) {
 	//Then
 	testing.expect(t, k2_fake.fake_state.batch_scissor == nil, "expected scissor rect to be disabled")
 }
-
-//==============================================================================
-// TEXT MEASUREMENT CALLBACKS
-//==============================================================================
 
 @(test)
 test_ui_text_width_and_height_without_loaded_fonts :: proc(t: ^testing.T) {

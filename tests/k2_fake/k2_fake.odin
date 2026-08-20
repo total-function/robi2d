@@ -5,10 +5,6 @@ import "core:sync"
 
 import k2 "../../vendor/karl2d"
 
-//==============================================================================
-// TEST DOUBLE FOR KARL2D STATE
-//==============================================================================
-
 fake_window_scale: f32
 fake_state: k2.State
 fake_interfaces_ready := false
