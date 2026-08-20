@@ -692,7 +692,12 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 		}
 
 		if toast.icon != .NONE {
-			icon_rect := UI_Rect{rect.x + _UI_TOAST_ICON_PADDING, rect.y + _UI_TOAST_ICON_PADDING, rect.h - _UI_TOAST_ICON_PADDING * 2, rect.h - _UI_TOAST_ICON_PADDING * 2}
+			icon_rect := UI_Rect {
+				rect.x + _UI_TOAST_ICON_PADDING,
+				rect.y + _UI_TOAST_ICON_PADDING,
+				rect.h - _UI_TOAST_ICON_PADDING * 2,
+				rect.h - _UI_TOAST_ICON_PADDING * 2,
+			}
 			_ui_draw_icon(ctx, toast.icon, icon_rect, ctx.style.roles[.ON_SURFACE])
 		}
 
