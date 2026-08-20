@@ -615,16 +615,14 @@ test_ui_icon_lines_resize :: proc(t: ^testing.T) {
 @(test)
 test_ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(2, {40, 20})
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
+	input_state := under_test.UI_Input_State{mouse_position = {20, 10}, window_scale = 2}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 
 	//Then
 	testing.expect_value(t, ui.ctx.mouse_pos, under_test.UI_Vec2{20, 10})
@@ -633,7 +631,7 @@ test_ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 	testing.expect(t, ui.ctx.command_list.idx == 0, "expected command list to reset")
 	testing.expect(
 		t,
-		under_test.input_manager_is_layer_active(im, .Gameplay),
+		under_test.input_manager_is_layer_active(input_manager, .Gameplay),
 		"expected gameplay layer to stay active without focus",
 	)
 }
@@ -641,13 +639,10 @@ test_ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 @(test)
 test_ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(2, {40, 20})
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
 	events := []under_test.Event {
 		under_test.Event_Mouse_Wheel{delta = 3},
 		under_test.Event_Mouse_Button_Went_Down{button = .Left},
@@ -656,10 +651,11 @@ test_ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 		under_test.Event_Key_Went_Up{key = .Backspace},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_manager_begin_from_events(&im, events)
+	under_test.input_manager_begin_from_events(&input_manager, events)
+	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 
 	//Then
 	testing.expect_value(t, ui.ctx.scroll_delta, under_test.UI_Vec2{0, 3})
@@ -696,21 +692,23 @@ test_ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 @(test)
 test_ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(1, {0, 0}, shift_held = true)
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
 	events := []under_test.Event {
 		under_test.Event_Key_Went_Down{key = .A},
 		under_test.Event_Key_Went_Down{key = .N1},
 	}
-	under_test.input_manager_begin_from_events(&im, events)
+	under_test.input_manager_begin_from_events(&input_manager, events)
+	input_state := under_test.UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+		modifiers      = {.Shift},
+	}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 
 	//Then
 	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "A!")
@@ -719,22 +717,20 @@ test_ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 @(test)
 test_ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(2, {40, 20})
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
 	events := []under_test.Event {
 		under_test.Event_Mouse_Wheel{delta = 3},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_manager_begin_from_events(&im, events)
-	under_test.input_manager_block_layers(&im, {.UI})
+	under_test.input_manager_begin_from_events(&input_manager, events)
+	under_test.input_manager_block_layers(&input_manager, {.UI})
+	input_state := under_test.UI_Input_State{mouse_position = {20, 10}, window_scale = 2}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 
 	//Then
 	testing.expect_value(t, ui.ctx.scroll_delta, under_test.UI_Vec2{0, 0})
@@ -751,39 +747,37 @@ test_ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 @(test)
 test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(1, {0, 0})
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
 	events := []under_test.Event {
 		under_test.Event_Mouse_Button_Went_Down{button = .Left},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_manager_begin_from_events(&im, events)
+	under_test.input_manager_begin_from_events(&input_manager, events)
 	container: under_test.UI_Container
 	ui.ctx.next_hover_root = &container
 	ui.ctx.focus_id = 42
+	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 
 	//Then
 	testing.expect(
 		t,
-		under_test.Input_Peripheral_Event.Mouse not_in im.peripheral_events_to_process,
+		under_test.Input_Peripheral_Event.Mouse not_in input_manager.peripheral_events_to_process,
 		"expected mouse events to be consumed when hovered",
 	)
 	testing.expect(
 		t,
-		under_test.Input_Peripheral_Event.Keyboard not_in im.peripheral_events_to_process,
+		under_test.Input_Peripheral_Event.Keyboard not_in input_manager.peripheral_events_to_process,
 		"expected keyboard events to be consumed when focused",
 	)
 	testing.expect(
 		t,
-		!under_test.input_manager_is_layer_active(im, .Gameplay),
+		!under_test.input_manager_is_layer_active(input_manager, .Gameplay),
 		"expected gameplay layer to be blocked when focused",
 	)
 }
@@ -791,22 +785,20 @@ test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: pro
 @(test)
 test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(1, {0, 0})
 	ui := new(under_test.UI)
 	defer free(ui)
 	under_test.ui_init(ui)
-	im: under_test.Input_Manager
+	input_manager: under_test.Input_Manager
 	events := []under_test.Event {
 		under_test.Event_Mouse_Wheel{delta = 5},
 		under_test.Event_Mouse_Button_Went_Down{button = .Left},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_manager_begin_from_events(&im, events)
+	under_test.input_manager_begin_from_events(&input_manager, events)
+	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
 
 	//When
-	under_test.ui_begin(ui, &im)
+	under_test._ui_begin(ui, &input_manager, input_state)
 	under_test.ui_end(ui)
 
 	//Then

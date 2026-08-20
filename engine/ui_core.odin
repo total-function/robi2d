@@ -139,22 +139,6 @@ _ui_init :: proc(
 }
 
 @(private)
-_ui_begin :: proc(ctx: ^UI_Context) {
-	assert(ctx.text_width != nil, "ctx.text_width is not set")
-	assert(ctx.text_height != nil, "ctx.text_height is not set")
-
-	ctx.command_list.idx = 0
-	ctx.root_list.idx = 0
-	ctx.scroll_target = nil
-	ctx.hover_root = ctx.next_hover_root
-	ctx.next_hover_root = nil
-
-	ctx.mouse_delta.x = ctx.mouse_pos.x - ctx.last_mouse_pos.x
-	ctx.mouse_delta.y = ctx.mouse_pos.y - ctx.last_mouse_pos.y
-	ctx.frame += 1
-}
-
-@(private)
 _ui_end :: proc(ctx: ^UI_Context) {
 	assert(ctx.container_stack.idx == 0)
 	assert(ctx.clip_stack.idx == 0)
