@@ -174,8 +174,10 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if char := _ui_keyboard_key_to_char(event_variant.key, .Shift in input_state.modifiers);
-				   char != "" {
+				if char := _ui_keyboard_key_to_char(
+					event_variant.key,
+					.Shift in input_state.modifiers,
+				); char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
