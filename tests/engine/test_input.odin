@@ -722,3 +722,63 @@ test_input_action_axis_returns_zero_without_bindings :: proc(t: ^testing.T) {
 	//Then
 	testing.expect(t, axis == 0, "axis should be zero with no bindings")
 }
+
+@(test)
+test_input_camera_map_init_applies_defaults :: proc(t: ^testing.T) {
+	//Given
+	camera_action_map: under_test.Input_Action_Map(under_test.Input_Camera_Action)
+
+	//When
+	under_test.input_camera_map_init(&camera_action_map)
+	defer under_test.input_map_destroy(&camera_action_map)
+
+	//Then
+	move_x_bindings := under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Move_X)
+	testing.expect(t, len(move_x_bindings) == 5, "Move_X should have five default bindings")
+	testing.expect(
+		t,
+		move_x_bindings[0] == under_test.input_keyboard_binding(.D),
+		"first Move_X binding should be the D key",
+	)
+	testing.expect(
+		t,
+		len(under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Move_Y)) == 5,
+		"Move_Y should have five default bindings",
+	)
+	testing.expect(
+		t,
+		len(under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Rotate)) == 3,
+		"Rotate should have three default bindings",
+	)
+	testing.expect(
+		t,
+		len(under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Zoom_In)) == 3,
+		"Zoom_In should have three default bindings",
+	)
+	testing.expect(
+		t,
+		len(under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Zoom_Out)) == 3,
+		"Zoom_Out should have three default bindings",
+	)
+	testing.expect(
+		t,
+		len(under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Reset)) == 2,
+		"Reset should have two default bindings",
+	)
+}
+
+@(test)
+test_input_camera_map_bind_defaults_restores_after_clear :: proc(t: ^testing.T) {
+	//Given
+	camera_action_map: under_test.Input_Action_Map(under_test.Input_Camera_Action)
+	under_test.input_camera_map_init(&camera_action_map)
+	defer under_test.input_map_destroy(&camera_action_map)
+
+	//When
+	under_test.input_clear_bindings(&camera_action_map, under_test.Input_Camera_Action.Rotate)
+	under_test.input_camera_map_bind_defaults(&camera_action_map)
+
+	//Then
+	bindings := under_test.input_get_bindings(camera_action_map, under_test.Input_Camera_Action.Rotate)
+	testing.expect(t, len(bindings) == 3, "Rotate should have its defaults restored")
+}

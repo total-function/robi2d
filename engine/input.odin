@@ -431,6 +431,100 @@ input_action_axis :: proc(
 	return axis_value
 }
 
+Input_Camera_Action :: enum {
+	Move_X,
+	Move_Y,
+	Rotate,
+	Zoom_In,
+	Zoom_Out,
+	Reset,
+}
+
+input_camera_map_init :: proc(
+	camera_action_map: ^Input_Action_Map(Input_Camera_Action),
+	allocator := context.allocator,
+) {
+	input_map_init(camera_action_map, allocator = allocator)
+	input_camera_map_bind_defaults(camera_action_map)
+}
+
+input_camera_map_bind_defaults :: proc(camera_action_map: ^Input_Action_Map(Input_Camera_Action)) {
+	input_bind(camera_action_map, Input_Camera_Action.Move_X, input_keyboard_binding(.D))
+	input_bind(camera_action_map, Input_Camera_Action.Move_X, input_keyboard_binding(.Right))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_X,
+		input_keyboard_binding(.A, direction = -1),
+	)
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_X,
+		input_keyboard_binding(.Left, direction = -1),
+	)
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_X,
+		input_gamepad_axis_binding(0, .Left_Stick_X),
+	)
+
+	input_bind(camera_action_map, Input_Camera_Action.Move_Y, input_keyboard_binding(.S))
+	input_bind(camera_action_map, Input_Camera_Action.Move_Y, input_keyboard_binding(.Down))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_Y,
+		input_keyboard_binding(.W, direction = -1),
+	)
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_Y,
+		input_keyboard_binding(.Up, direction = -1),
+	)
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Move_Y,
+		input_gamepad_axis_binding(0, .Left_Stick_Y),
+	)
+
+	input_bind(camera_action_map, Input_Camera_Action.Rotate, input_keyboard_binding(.Z))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Rotate,
+		input_keyboard_binding(.X, direction = -1),
+	)
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Rotate,
+		input_gamepad_axis_binding(0, .Right_Stick_X),
+	)
+
+	input_bind(camera_action_map, Input_Camera_Action.Zoom_In, input_keyboard_binding(.NP_Add))
+	input_bind(camera_action_map, Input_Camera_Action.Zoom_In, input_keyboard_binding(.Equal))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Zoom_In,
+		input_gamepad_button_binding(0, .Right_Shoulder),
+	)
+
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Zoom_Out,
+		input_keyboard_binding(.NP_Subtract),
+	)
+	input_bind(camera_action_map, Input_Camera_Action.Zoom_Out, input_keyboard_binding(.Minus))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Zoom_Out,
+		input_gamepad_button_binding(0, .Left_Shoulder),
+	)
+
+	input_bind(camera_action_map, Input_Camera_Action.Reset, input_keyboard_binding(.R))
+	input_bind(
+		camera_action_map,
+		Input_Camera_Action.Reset,
+		input_gamepad_button_binding(0, .Middle_Face_Left),
+	)
+}
+
 @(private)
 _input_action_find :: proc(
 	input_action_map: ^Input_Action_Map($Action),

@@ -472,3 +472,123 @@ test_camera_update_static_is_no_op :: proc(t: ^testing.T) {
 	testing.expect_value(t, camera.zoom, f32(2))
 	testing.expect_value(t, camera.rotation, f32(1))
 }
+
+@(test)
+test_camera_move_moves_target_along_axes :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.zoom = 1
+	camera.camera_scale = 1
+
+	//When — move_speed 300 * delta_time 1 / zoom 1 = 300 world units
+	under_test.camera_move(&camera, 1, -1, 1)
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(300))
+	testing.expect_value(t, camera.target.y, f32(-300))
+}
+
+@(test)
+test_camera_move_scales_with_zoom :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 2
+	camera.camera_scale = 1
+
+	//When
+	under_test.camera_move(&camera, 1, 0, 1)
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(150))
+}
+
+@(test)
+test_camera_move_zero_input_is_no_op :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {42, 42}
+
+	//When
+	under_test.camera_move(&camera, 0, 0, 1)
+
+	//Then
+	testing.expect_value(t, camera.target, under_test.Vec2{42, 42})
+}
+
+@(test)
+test_camera_move_clamps_to_off_target_padding :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {990, 0}
+
+	//When
+	under_test.camera_move(&camera, 1, 0, 1)
+
+	//Then
+	testing.expect_value(t, camera.target.x, f32(1000))
+}
+
+@(test)
+test_camera_rotate_applies_direction :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.rotation = 0
+
+	//When — rotation_speed 1 * delta_time 1 * direction
+	under_test.camera_rotate(&camera, 1, 1)
+	under_test.camera_rotate(&camera, -1, 1)
+
+	//Then
+	testing.expect_value(t, camera.rotation, f32(0))
+}
+
+@(test)
+test_camera_zoom_step_respects_direction_and_clamps :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 1
+
+	//When/Then — zoom_delta 0.3, min_zoom 1
+	under_test.camera_zoom_step(&camera, -1)
+	testing.expect_value(t, camera.zoom, f32(1))
+
+	under_test.camera_zoom_step(&camera, 1)
+	testing.expect_value(t, camera.zoom, f32(1.3))
+}
+
+@(test)
+test_camera_zoom_step_clamps_to_max :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.zoom = 4
+
+	//When
+	under_test.camera_zoom_step(&camera, 1)
+
+	//Then
+	testing.expect_value(t, camera.zoom, f32(4))
+}
+
+@(test)
+test_camera_update_interactive_with_empty_action_map_is_no_op :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.mode = .Interactive
+	camera.target = {50, 50}
+	camera.rotation = 1
+	camera.zoom = 2
+
+	game_state := new(under_test.Game_State)
+	defer free(game_state)
+	game_state.delta_time = 1
+	game_state.input_manager.input_layer_block_set = {.Gameplay}
+
+	//When
+	under_test.camera_update(&camera, game_state)
+
+	//Then
+	testing.expect_value(t, camera.target, under_test.Vec2{50, 50})
+	testing.expect_value(t, camera.rotation, f32(1))
+	testing.expect_value(t, camera.zoom, f32(2))
+}

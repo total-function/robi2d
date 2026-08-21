@@ -9,6 +9,7 @@ Game_State :: struct {
 	camera:                Camera,
 	ui:                    UI,
 	input_manager:         Input_Manager,
+	camera_action_map:     Input_Action_Map(Input_Camera_Action),
 	scene_arena:           Arena,
 	gameplay_arena:        Arena,
 }
