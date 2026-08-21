@@ -28,6 +28,7 @@
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
 - [x] **Double event iteration** — `game_state.odin:25`, `input_manager.odin:23`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_manager_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
 - [x] **Input layer event consumption** — `input_manager.odin:22-39` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
+- [x] **Internal helper naming convention (`_` prefix)** — `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore instead of `@(private)` so `tests/engine` (a separate package) can import them. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
 
 ---
 
@@ -69,6 +70,18 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Gamepad deadzone** — `gamepad.odin:49-51` returns raw axis values with no deadzone normalization or configurable deadzone radius.
 - [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S.
 - [ ] **Text input event** — `event.odin` has no `Event_Text_Input` for Unicode text input.
+
+### Desktop input backend (SDL3)
+
+SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mouse, gamepad, text. The karl2d platform backends (X11/Wayland/Win32/macOS) keep owning windowing and render glue; SDL3 is initialized with `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD` only (`SDL_INIT_GAMEPAD` implies joystick/events; no `SDL_INIT_VIDEO`).
+
+- [ ] **Existing `vendor:sdl3` bindings** — Use Odin's bundled package (present in dev-2026-07-nightly: `sdl3_events.odin`, `sdl3_gamepad.odin`, `sdl3_init.odin`, etc.) via `import sdl3 "vendor:sdl3"`. No vendoring required.
+- [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop and CI builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
+- [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_manager_begin`.
+- [ ] **Text input event** — Expose SDL3 native text/IME input as `Event_Text_Input` (files the `event.odin` gap listed under *Input action mapping*).
+- [ ] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED/REMOVED` → connect/disconnect events; karl2d currently has no hotplug notification.
+- [ ] **Axes + deadzone** — Normalize axis values with a configurable deadzone via the SDL3 gamepad API (`GetGamepadAxis`, `SDL_EVENT_GAMEPAD_AXIS_MOTION`) instead of raw values (`gamepad.odin:49-51`), and a gamepad count query (`SDL_GAMEPAD_COUNT`).
+- [ ] **Mouse caveat** — Mouse position/delta may still come from the platform backend where SDL requires window-attached events; SDL3 supplies keyboard/gamepad/text where window-free operation suffices. Scope decision documented at implementation time.
 
 ### ECS / game object system
 
@@ -159,6 +172,18 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 - [ ] **Debug rendering** — Draw fixtures (AABB, circle, polygon) for the existing hitbox toggle.
 - [ ] **Unit conversion** — Define a pixels↔meters scale (engine is pixel-based; box2d is meter-based).
 
+### XPBD softbody physics
+
+Extended Position Based Dynamics solver layering on top of the box2d rigid-body integration. box2d has no soft-body support, so soft bodies (cloth, jelly, rope) run through a dedicated XPBD solver in the same fixed-timestep loop.
+
+- [ ] **Solver core** — XPBD constraint solver (position-based projection with inverse-mass-complemented Lagrange multipliers) stepped in the `fixed_update` hook at the same 1/60s accumulator as box2d.
+- [ ] **Constraint types** — Distance/stretch, bending, and volume-conservation constraints for near-incompressible 2D bodies.
+- [ ] **Body types** — Cloth mesh, closed jelly/blob, and rope/chain simulated on verlet-style point masses.
+- [ ] **World lifecycle** — XPBD solver state owned by the scene on the scene arena, created in `scene_init`, stepped per fixed tick, destroyed on scene switch (mirrors the `Physics_World` model).
+- [ ] **Rigid/soft interaction** — Collisions between box2d bodies and XPBD soft bodies (push-out vs. XPBD constraints), plus sync of soft-body vertices to game entities via `Object_Pool` / body userdata each step.
+- [ ] **Debug rendering** — Draw the constraint mesh (points + springs) for the existing hitbox toggle.
+- [ ] **Unit conversion** — Reuse the pixels↔meters scale that the box2d wrapper defines.
+
 ---
 
 ## Low priority
@@ -183,6 +208,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 - [ ] **No unit tests** — Zero `*_test.odin` files in engine. Only 2 visual demo tests in `tests/engine/`.
 - [ ] **No mock/stub patterns** — Input, asset loading, and rendering are tightly coupled to global karl2d state.
+- [ ] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/engine`. Candidates: `input_manager.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`.
 - [ ] **No CI test configuration** — No test runner configuration visible.
 
 ### Profiling / debugging

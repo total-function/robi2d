@@ -6,6 +6,11 @@ import "core:strconv"
 import "core:strings"
 import textedit "core:text/edit"
 
+@(private)
+_UI_RADIO_INNER_RATIO :: 0.25
+@(private)
+_UI_TOAST_ICON_PADDING :: 4
+
 //==============================================================================
 // CONTROL HELPERS
 //==============================================================================
@@ -576,7 +581,7 @@ ui_radio :: proc(
 
 	_ui_draw_control_frame(ctx, id, indicator_rect, .SURFACE, {})
 	if selected_radio_option^ == current_radio_option {
-		inner_margin := i32(f32(indicator_size) * 0.25)
+		inner_margin := i32(f32(indicator_size) * _UI_RADIO_INNER_RATIO)
 		inner_rect := UI_Rect {
 			indicator_rect.x + inner_margin,
 			indicator_rect.y + inner_margin,
@@ -687,7 +692,12 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 		}
 
 		if toast.icon != .NONE {
-			icon_rect := UI_Rect{rect.x + 4, rect.y + 4, rect.h - 8, rect.h - 8}
+			icon_rect := UI_Rect {
+				rect.x + _UI_TOAST_ICON_PADDING,
+				rect.y + _UI_TOAST_ICON_PADDING,
+				rect.h - _UI_TOAST_ICON_PADDING * 2,
+				rect.h - _UI_TOAST_ICON_PADDING * 2,
+			}
 			_ui_draw_icon(ctx, toast.icon, icon_rect, ctx.style.roles[.ON_SURFACE])
 		}
 

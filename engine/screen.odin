@@ -16,8 +16,12 @@ screen_get_height :: proc() -> int {
 	return k2.get_screen_height()
 }
 
-screen_get_size :: proc() -> Vec2 {
+screen_get_physical_size :: proc() -> Vec2 {
 	return k2.get_screen_size()
+}
+
+screen_get_size :: proc() -> Vec2 {
+	return screen_get_physical_size() / window_get_scale()
 }
 
 screen_clear :: proc(clear_color: Color) {
