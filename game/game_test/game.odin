@@ -39,54 +39,42 @@ init :: proc() {
 	engine.arena_init(&game_state.scene_arena)
 	engine.arena_init(&game_state.gameplay_arena)
 
-	engine.input_action_map_init(
+	engine.input_map_init(
 		&game_action_map,
 		0.2,
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
-	engine.input_action_bind(&game_action_map, Game_Action.Fire, engine.mouse_binding(.Left))
-	engine.input_action_bind(&game_action_map, Game_Action.Fire, engine.keyboard_binding(.Space))
-	engine.input_action_bind(
+	engine.input_bind(&game_action_map, Game_Action.Fire, engine.mouse_binding(.Left))
+	engine.input_bind(&game_action_map, Game_Action.Fire, engine.keyboard_binding(.Space))
+	engine.input_bind(
 		&game_action_map,
 		Game_Action.Fire,
 		engine.gamepad_button_binding(0, .Right_Face_Down),
 	)
-	engine.input_action_bind(&game_action_map, Game_Action.Move_Up, engine.keyboard_binding(.W))
-	engine.input_action_bind(&game_action_map, Game_Action.Move_Up, engine.keyboard_binding(.Up))
-	engine.input_action_bind(
+	engine.input_bind(&game_action_map, Game_Action.Move_Up, engine.keyboard_binding(.W))
+	engine.input_bind(&game_action_map, Game_Action.Move_Up, engine.keyboard_binding(.Up))
+	engine.input_bind(
 		&game_action_map,
 		Game_Action.Move_Up,
 		engine.gamepad_axis_binding(0, .Left_Stick_Y, -1),
 	)
-	engine.input_action_bind(&game_action_map, Game_Action.Move_Down, engine.keyboard_binding(.S))
-	engine.input_action_bind(
-		&game_action_map,
-		Game_Action.Move_Down,
-		engine.keyboard_binding(.Down),
-	)
-	engine.input_action_bind(
+	engine.input_bind(&game_action_map, Game_Action.Move_Down, engine.keyboard_binding(.S))
+	engine.input_bind(&game_action_map, Game_Action.Move_Down, engine.keyboard_binding(.Down))
+	engine.input_bind(
 		&game_action_map,
 		Game_Action.Move_Down,
 		engine.gamepad_axis_binding(0, .Left_Stick_Y, 1),
 	)
-	engine.input_action_bind(&game_action_map, Game_Action.Move_Left, engine.keyboard_binding(.A))
-	engine.input_action_bind(
-		&game_action_map,
-		Game_Action.Move_Left,
-		engine.keyboard_binding(.Left),
-	)
-	engine.input_action_bind(
+	engine.input_bind(&game_action_map, Game_Action.Move_Left, engine.keyboard_binding(.A))
+	engine.input_bind(&game_action_map, Game_Action.Move_Left, engine.keyboard_binding(.Left))
+	engine.input_bind(
 		&game_action_map,
 		Game_Action.Move_Left,
 		engine.gamepad_axis_binding(0, .Left_Stick_X, -1),
 	)
-	engine.input_action_bind(&game_action_map, Game_Action.Move_Right, engine.keyboard_binding(.D))
-	engine.input_action_bind(
-		&game_action_map,
-		Game_Action.Move_Right,
-		engine.keyboard_binding(.Right),
-	)
-	engine.input_action_bind(
+	engine.input_bind(&game_action_map, Game_Action.Move_Right, engine.keyboard_binding(.D))
+	engine.input_bind(&game_action_map, Game_Action.Move_Right, engine.keyboard_binding(.Right))
+	engine.input_bind(
 		&game_action_map,
 		Game_Action.Move_Right,
 		engine.gamepad_axis_binding(0, .Left_Stick_X, 1),
@@ -121,7 +109,7 @@ step :: proc() -> bool {
 		return false
 	}
 	engine.game_state_update(&game_state)
-	engine.input_manager_begin(&game_state.input_manager)
+	engine.input_begin(&game_state.input_manager)
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)
 	engine.scene_manager_update_scene(&game_scene_manager, &game_state)
@@ -139,7 +127,7 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
-	engine.input_action_map_destroy(&game_action_map)
+	engine.input_map_destroy(&game_action_map)
 	engine.engine_shutdown()
 }
 
