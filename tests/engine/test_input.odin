@@ -484,7 +484,7 @@ test_input_bind_adds_binding :: proc(t: ^testing.T) {
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	binding := under_test.keyboard_binding(.Space)
+	binding := under_test.input_keyboard_binding(.Space)
 
 	//When
 	under_test.input_bind(&input_action_map, Test_Action.Fire, binding)
@@ -503,11 +503,11 @@ test_input_bind_accumulates_bindings :: proc(t: ^testing.T) {
 	defer under_test.input_map_destroy(&input_action_map)
 
 	//When
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	under_test.input_bind(
 		&input_action_map,
 		Test_Action.Fire,
-		under_test.gamepad_button_binding(0, .Right_Face_Down),
+		under_test.input_gamepad_button_binding(0, .Right_Face_Down),
 	)
 
 	//Then
@@ -522,8 +522,8 @@ test_input_unbind_removes_matching_binding :: proc(t: ^testing.T) {
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	space_binding := under_test.keyboard_binding(.Space)
-	enter_binding := under_test.keyboard_binding(.Enter)
+	space_binding := under_test.input_keyboard_binding(.Space)
+	enter_binding := under_test.input_keyboard_binding(.Enter)
 	under_test.input_bind(&input_action_map, Test_Action.Jump, space_binding)
 	under_test.input_bind(&input_action_map, Test_Action.Jump, enter_binding)
 
@@ -544,13 +544,13 @@ test_input_unbind_missing_binding_returns_false :: proc(t: ^testing.T) {
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Jump, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Jump, under_test.input_keyboard_binding(.Space))
 
 	//When
 	found := under_test.input_unbind(
 		&input_action_map,
 		Test_Action.Jump,
-		under_test.keyboard_binding(.Enter),
+		under_test.input_keyboard_binding(.Enter),
 	)
 
 	//Then
@@ -564,11 +564,11 @@ test_input_clear_bindings_removes_all :: proc(t: ^testing.T) {
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	under_test.input_bind(
 		&input_action_map,
 		Test_Action.Fire,
-		under_test.gamepad_button_binding(0, .Right_Face_Down),
+		under_test.input_gamepad_button_binding(0, .Right_Face_Down),
 	)
 
 	//When
@@ -589,7 +589,7 @@ test_input_action_is_held_returns_false_when_layer_blocked :: proc(t: ^testing.T
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	input_manager: under_test.Input_Manager
 	input_manager.input_layer_block_set = {.Gameplay}
 
@@ -623,7 +623,7 @@ test_input_action_went_down_returns_false_when_layer_blocked :: proc(t: ^testing
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	input_manager: under_test.Input_Manager
 	input_manager.input_layer_block_set = {.Gameplay}
 
@@ -646,7 +646,7 @@ test_input_action_went_down_returns_false_when_peripheral_consumed :: proc(t: ^t
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	input_manager: under_test.Input_Manager
 	input_manager.peripheral_events_to_process = {}
 
@@ -669,7 +669,7 @@ test_input_action_went_up_returns_false_when_peripheral_consumed :: proc(t: ^tes
 	under_test.input_map_init(&input_action_map)
 	defer under_test.input_map_destroy(&input_action_map)
 
-	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.keyboard_binding(.Space))
+	under_test.input_bind(&input_action_map, Test_Action.Fire, under_test.input_keyboard_binding(.Space))
 	input_manager: under_test.Input_Manager
 	input_manager.peripheral_events_to_process = {}
 
@@ -695,7 +695,7 @@ test_input_action_axis_returns_zero_when_layer_blocked :: proc(t: ^testing.T) {
 	under_test.input_bind(
 		&input_action_map,
 		Test_Action.Move_X,
-		under_test.gamepad_axis_binding(0, .Left_Stick_X),
+		under_test.input_gamepad_axis_binding(0, .Left_Stick_X),
 	)
 	input_manager: under_test.Input_Manager
 	input_manager.input_layer_block_set = {.Gameplay}
