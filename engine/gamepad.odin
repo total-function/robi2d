@@ -18,8 +18,8 @@ gamepad_button_went_down :: proc(
 	gamepad_index: Gamepad_Index,
 	gamepad_button: Gamepad_Button,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
-	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_down(gamepad_index, gamepad_button) do return false
 	return true
 }
@@ -30,8 +30,8 @@ gamepad_button_went_up :: proc(
 	gamepad_index: Gamepad_Index,
 	gamepad_button: Gamepad_Button,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
-	if !input_manager_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) do return false
 	if !k2.gamepad_button_went_up(gamepad_index, gamepad_button) do return false
 	return true
 }
@@ -42,7 +42,7 @@ gamepad_button_is_held :: proc(
 	gamepad_index: Gamepad_Index,
 	gamepad_button: Gamepad_Button,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
 	return k2.gamepad_button_is_held(gamepad_index, gamepad_button)
 }
 
@@ -53,7 +53,7 @@ gamepad_get_axis :: proc(
 	gamepad_axis: Gamepad_Axis,
 	deadzone: f32 = GAMEPAD_DEFAULT_DEADZONE,
 ) -> f32 {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return 0
+	if !input_is_layer_active(input_manager^, input_layer) do return 0
 	return _gamepad_apply_deadzone(k2.get_gamepad_axis(gamepad_index, gamepad_axis), deadzone)
 }
 
