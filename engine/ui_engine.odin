@@ -1,14 +1,118 @@
 package engine
 
+import "core:sort"
+import "core:strings"
+
 @(private)
-_ui_font_size: f32 = 16
+_UI_FONT_SIZE_DEFAULT :: 16
+@(private)
+_UI_ICON_PAD_RATIO :: 0.2
+@(private)
+_UI_ICON_LINE_THICKNESS :: 0.5
+@(private)
+_UI_ICON_HALF :: 0.5
+@(private)
+_UI_ICON_CHECK_START_RATIO :: 0.3
+@(private)
+_UI_ICON_CHECK_KINK_WIDTH_RATIO :: 0.2
+@(private)
+_UI_ICON_CHECK_KINK_HEIGHT_RATIO :: 0.3
+@(private)
+_UI_ICON_RESIZE_LINE_COUNT :: 3
+@(private)
+_UI_ICON_RESIZE_STEP_RATIO :: 0.15
+
+@(private)
+_ui_font_size: f32 = _UI_FONT_SIZE_DEFAULT
+
+DARK_THEME := UI_Style {
+	size = {68, 10},
+	padding = 5,
+	spacing = 4,
+	indent = 24,
+	title_height = 24,
+	footer_height = 20,
+	scrollbar_size = 12,
+	thumb_size = 8,
+	border_width = 1,
+	roles = {
+		.ACCENT = {75, 75, 75, 255},
+		.ACCENT_HOVER = {95, 95, 95, 255},
+		.ACCENT_FOCUS = {115, 115, 115, 255},
+		.ACCENT_ACTIVE = {65, 65, 65, 255},
+		.SURFACE = {50, 50, 50, 255},
+		.SURFACE_HOVER = {55, 55, 55, 255},
+		.SURFACE_FOCUS = {60, 60, 60, 255},
+		.SURFACE_ACTIVE = {40, 40, 40, 255},
+		.SURFACE_TITLE = {25, 25, 25, 255},
+		.SURFACE_TITLE_HOVER = {40, 40, 40, 255},
+		.SURFACE_TITLE_ACTIVE = {35, 35, 35, 255},
+		.SCROLL_TRACK = {43, 43, 43, 255},
+		.SCROLL_THUMB = {30, 30, 30, 255},
+		.BACKGROUND = {20, 20, 20, 255},
+		.ERROR = {200, 50, 50, 255},
+		.OUTLINE = {25, 25, 25, 255},
+		.SELECTION = {90, 90, 90, 255},
+		.ON_ACCENT = {230, 230, 230, 255},
+		.ON_SURFACE = {230, 230, 230, 255},
+		.ON_SURFACE_TITLE = {240, 240, 240, 255},
+		.ON_BACKGROUND = {200, 200, 200, 255},
+		.ON_ERROR = {255, 255, 255, 255},
+	},
+}
+
+LIGHT_THEME := UI_Style {
+	size = {68, 10},
+	padding = 5,
+	spacing = 4,
+	indent = 24,
+	title_height = 24,
+	footer_height = 20,
+	scrollbar_size = 12,
+	thumb_size = 8,
+	border_width = 1,
+	roles = {
+		.ACCENT = {50, 120, 220, 255},
+		.ACCENT_HOVER = {70, 140, 240, 255},
+		.ACCENT_FOCUS = {90, 160, 255, 255},
+		.ACCENT_ACTIVE = {40, 100, 200, 255},
+		.SURFACE = {240, 240, 240, 255},
+		.SURFACE_HOVER = {230, 230, 230, 255},
+		.SURFACE_FOCUS = {220, 220, 220, 255},
+		.SURFACE_ACTIVE = {200, 200, 200, 255},
+		.SURFACE_TITLE = {220, 220, 220, 255},
+		.SURFACE_TITLE_HOVER = {210, 210, 210, 255},
+		.SURFACE_TITLE_ACTIVE = {200, 200, 200, 255},
+		.SCROLL_TRACK = {215, 215, 215, 255},
+		.SCROLL_THUMB = {190, 190, 190, 255},
+		.BACKGROUND = {255, 255, 255, 255},
+		.ERROR = {220, 50, 50, 255},
+		.OUTLINE = {180, 180, 180, 255},
+		.SELECTION = {180, 200, 230, 255},
+		.ON_ACCENT = {255, 255, 255, 255},
+		.ON_SURFACE = {30, 30, 30, 255},
+		.ON_SURFACE_TITLE = {20, 20, 20, 255},
+		.ON_BACKGROUND = {60, 60, 60, 255},
+		.ON_ERROR = {255, 255, 255, 255},
+	},
+}
 
 UI :: struct {
 	ctx:  UI_Context,
 	font: Text_Font,
 }
 
-ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 16) {
+UI_Input_State :: struct {
+	mouse_position: Vec2,
+	window_scale:   f32,
+	modifiers:      bit_set[Keyboard_Modifier],
+}
+
+ui_init :: proc(
+	ui: ^UI,
+	font: Text_Font = TEXT_FONT_DEFAULT,
+	font_size: f32 = _UI_FONT_SIZE_DEFAULT,
+) {
 	ui.font = font
 	_ui_font_size = font_size
 
@@ -18,48 +122,84 @@ ui_init :: proc(ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = 1
 	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
 }
 
+//TODO: Add copyboard support
+@(private)
+_ui_init :: proc(
+	ctx: ^UI_Context,
+	set_clipboard: proc(user_data: rawptr, text: string) -> (ok: bool) = nil,
+	get_clipboard: proc(user_data: rawptr) -> (text: string, ok: bool) = nil,
+	clipboard_user_data: rawptr = nil,
+) {
+	ctx^ = {}
+	ctx.draw_frame = _ui_default_draw_frame
+	ctx.style = DARK_THEME
+	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
+
+	ctx.textbox_state.set_clipboard = set_clipboard
+	ctx.textbox_state.get_clipboard = get_clipboard
+	ctx.textbox_state.clipboard_user_data = clipboard_user_data
+}
+
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
+	_ui_begin(
+		ui,
+		input_manager,
+		UI_Input_State{mouse_get_position(), window_get_scale(), keyboard_get_held_modifiers()},
+	)
+}
+
+_ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_State) {
 	ctx := &ui.ctx
 
-	// Mouse position
-	mouse_position := mouse_get_position()
+	mouse_position := input_state.mouse_position
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
-				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+				if btn, ok := _ui_mouse_button_to_ui(event_variant.button).?; ok {
 					_ui_input_mouse_down(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
 			case Event_Mouse_Button_Went_Up:
-				if btn, ok := mouse_button_to_ui(event_variant.button).?; ok {
+				if btn, ok := _ui_mouse_button_to_ui(event_variant.button).?; ok {
 					_ui_input_mouse_up(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
 			case Event_Mouse_Wheel:
 				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
 			case Event_Mouse_Move:
-				_ui_input_mouse_move(
-					ctx,
-					i32(event_variant.position.x),
-					i32(event_variant.position.y),
-				)
+				move_position := event_variant.position / input_state.window_scale
+				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
 			case Event_Key_Went_Down:
-				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
+				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if char := _keyboard_key_to_char(event_variant.key); char != "" {
+				if char := _ui_keyboard_key_to_char(
+					event_variant.key,
+					.Shift in input_state.modifiers,
+				); char != "" {
 					_ui_input_text(ctx, char)
 				}
 			case Event_Key_Went_Up:
-				if key, ok := keyboard_to_ui_key(event_variant.key).?; ok {
+				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_up(ctx, key)
 				}
 			}
 		}
 	}
 
-	_ui_begin(ctx)
+	assert(ctx.text_width != nil, "ctx.text_width is not set")
+	assert(ctx.text_height != nil, "ctx.text_height is not set")
+
+	ctx.command_list.idx = 0
+	ctx.root_list.idx = 0
+	ctx.scroll_target = nil
+	ctx.hover_root = ctx.next_hover_root
+	ctx.next_hover_root = nil
+
+	ctx.mouse_delta.x = ctx.mouse_pos.x - ctx.last_mouse_pos.x
+	ctx.mouse_delta.y = ctx.mouse_pos.y - ctx.last_mouse_pos.y
+	ctx.frame += 1
 
 	if input_manager_is_layer_active(input_manager^, .UI) {
 		if _ui_is_hovered(ctx) {
@@ -78,42 +218,115 @@ ui_end :: proc(ui: ^UI) {
 	_ui_end(&ui.ctx)
 }
 
+@(private)
+_ui_end :: proc(ctx: ^UI_Context) {
+	assert(ctx.container_stack.idx == 0)
+	assert(ctx.clip_stack.idx == 0)
+	assert(ctx.id_stack.idx == 0)
+	assert(ctx.layout_stack.idx == 0)
+
+	if ctx.scroll_target != nil {
+		ctx.scroll_target.scroll.x += ctx.scroll_delta.x
+		ctx.scroll_target.scroll.y += ctx.scroll_delta.y
+	}
+
+	if !ctx.updated_focus {
+		ctx.focus_id = 0
+	}
+	ctx.updated_focus = false
+
+	if _ui_mouse_pressed(ctx) &&
+	   ctx.next_hover_root != nil &&
+	   ctx.next_hover_root.zindex < ctx.last_zindex &&
+	   ctx.next_hover_root.zindex >= 0 {
+		_ui_bring_to_front(ctx, ctx.next_hover_root)
+	}
+
+	ctx.key_pressed_bits = {}
+	strings.builder_reset(&ctx.text_input)
+	ctx.mouse_pressed_bits = {}
+	ctx.mouse_released_bits = {}
+	ctx.scroll_delta = UI_Vec2{0, 0}
+	ctx.last_mouse_pos = ctx.mouse_pos
+
+	container_count := ctx.root_list.idx
+	sort.quick_sort_proc(
+		ctx.root_list.items[:container_count],
+		proc(left, right: ^UI_Container) -> int {
+			return int(left.zindex) - int(right.zindex)
+		},
+	)
+
+	for index: i32 = 0; index < container_count; index += 1 {
+		container := ctx.root_list.items[index]
+		if index == 0 {
+			jump_command := (^UI_Command_Jump)(&ctx.command_list.items[0])
+			jump_command.dst = rawptr(uintptr(container.head) + size_of(UI_Command_Jump))
+		} else {
+			previous := ctx.root_list.items[index - 1]
+			previous.tail.variant.(^UI_Command_Jump).dst = rawptr(
+				uintptr(container.head) + size_of(UI_Command_Jump),
+			)
+		}
+		if index == container_count - 1 {
+			container.tail.variant.(^UI_Command_Jump).dst = rawptr(
+				&ctx.command_list.items[ctx.command_list.idx],
+			)
+		}
+	}
+
+	if len(ctx.toasts) > 0 {
+		toasts_start := ctx.command_list.idx
+		_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
+		_ui_draw_toasts(ctx)
+		_ui_pop(&ctx.clip_stack)
+		if container_count > 0 {
+			last := ctx.root_list.items[container_count - 1]
+			last.tail.variant.(^UI_Command_Jump).dst = rawptr(
+				&ctx.command_list.items[toasts_start],
+			)
+		}
+	}
+}
+
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 	ui.ctx.style = theme
 }
 
 ui_render :: proc(ui: ^UI) {
+	scale := window_get_scale()
 	command: ^UI_Command = nil
 	for _ui_next_command(&ui.ctx, &command) {
 		#partial switch command_variant in command.variant {
 		case ^UI_Command_Clip:
-			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect))
+			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect, scale))
 		case ^UI_Command_Rect:
 			shapes_draw_rectangle(
-				_ui_rect_to_engine(command_variant.rect),
+				_ui_rect_to_engine(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
 			)
 		case ^UI_Command_Text:
 			font := Text_Font(uintptr(command_variant.font))
-			pos := Vec2{f32(command_variant.pos.x), f32(command_variant.pos.y)}
+			pos := Vec2{f32(command_variant.pos.x) * scale, f32(command_variant.pos.y) * scale}
 			text_draw(
 				command_variant.str,
 				pos,
-				_ui_font_size,
+				_ui_font_size * scale,
 				_ui_color_to_engine(command_variant.color),
 				font,
 			)
 		case ^UI_Command_Icon:
 			_ui_render_icon(
 				command_variant.id,
-				command_variant.rect,
+				_ui_rect_to_engine(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
+				scale,
 			)
 		case ^UI_Command_Image:
 			texture_draw_fit(
 				command_variant.texture,
 				command_variant.source,
-				_ui_rect_to_engine(command_variant.rect),
+				_ui_rect_to_engine(command_variant.rect, scale),
 				{},
 				0,
 				_ui_color_to_engine(command_variant.tint),
@@ -137,66 +350,74 @@ _ui_text_height :: proc(font: UI_Font) -> i32 {
 	return i32(measurement.y)
 }
 
-@(private)
 _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 	return Color{color.r, color.g, color.b, color.a}
 }
 
-@(private)
-_ui_rect_to_engine :: proc(rect: UI_Rect) -> Rect {
-	return Rect{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)}
+_ui_rect_to_engine :: proc(rect: UI_Rect, scale: f32) -> Rect {
+	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
 }
 
-@(private)
-_ui_render_icon :: proc(id: UI_Icon, rect: UI_Rect, color: Color) {
-	w := f32(rect.w)
-	h := f32(rect.h)
-	x := f32(rect.x)
-	y := f32(rect.y)
-	pad := w * 0.2
+_ui_icon_lines :: proc(id: UI_Icon, rect: Rect) -> (line_points: [8]Vec2, line_count: int) {
+	w := rect.w
+	h := rect.h
+	x := rect.x
+	y := rect.y
+	pad := w * _UI_ICON_PAD_RATIO
 
 	switch id {
 	case .NONE:
 	// No icon to draw
 	case .CLOSE:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h - pad}, 0.5, color)
-		shapes_draw_line({x + w - pad, y + pad}, {x + pad, y + h - pad}, 0.5, color)
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w - pad, y + h - pad}
+		line_points[2] = {x + w - pad, y + pad}
+		line_points[3] = {x + pad, y + h - pad}
+		line_count = 2
 	case .CHECK:
-		center_x := x + w * 0.3
-		center_y := y + h * 0.5
-		shapes_draw_line(
-			{center_x, center_y},
-			{center_x + w * 0.2, center_y + h * 0.3},
-			0.5,
-			color,
-		)
-		shapes_draw_line(
-			{center_x + w * 0.2, center_y + h * 0.3},
-			{x + w - pad, y + pad},
-			0.5,
-			color,
-		)
-	case .COLLAPSED:
-		shapes_draw_line({x + pad, y + pad}, {x + w - pad, y + h * 0.5}, 0.5, color)
-		shapes_draw_line({x + w - pad, y + h * 0.5}, {x + pad, y + h - pad}, 0.5, color)
-	case .EXPANDED:
-		shapes_draw_line({x + pad, y + pad}, {x + w * 0.5, y + h - pad}, 0.5, color)
-		shapes_draw_line({x + w * 0.5, y + h - pad}, {x + w - pad, y + pad}, 0.5, color)
-	case .RESIZE:
-		for line_index in 0 ..< 3 {
-			offset := f32(line_index) * (w * 0.15)
-			shapes_draw_line(
-				{x + w - pad - offset, y + h - pad},
-				{x + w - pad, y + h - pad - offset},
-				0.5,
-				color,
-			)
+		center_x := x + w * _UI_ICON_CHECK_START_RATIO
+		center_y := y + h * _UI_ICON_HALF
+		line_points[0] = {center_x, center_y}
+		line_points[1] = {
+			center_x + w * _UI_ICON_CHECK_KINK_WIDTH_RATIO,
+			center_y + h * _UI_ICON_CHECK_KINK_HEIGHT_RATIO,
 		}
+		line_points[2] = line_points[1]
+		line_points[3] = {x + w - pad, y + pad}
+		line_count = 2
+	case .COLLAPSED:
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w - pad, y + h * _UI_ICON_HALF}
+		line_points[2] = {x + w - pad, y + h * _UI_ICON_HALF}
+		line_points[3] = {x + pad, y + h - pad}
+		line_count = 2
+	case .EXPANDED:
+		line_points[0] = {x + pad, y + pad}
+		line_points[1] = {x + w * _UI_ICON_HALF, y + h - pad}
+		line_points[2] = {x + w * _UI_ICON_HALF, y + h - pad}
+		line_points[3] = {x + w - pad, y + pad}
+		line_count = 2
+	case .RESIZE:
+		for line_index in 0 ..< _UI_ICON_RESIZE_LINE_COUNT {
+			offset := f32(line_index) * (w * _UI_ICON_RESIZE_STEP_RATIO)
+			line_points[line_index * 2] = {x + w - pad - offset, y + h - pad}
+			line_points[line_index * 2 + 1] = {x + w - pad, y + h - pad - offset}
+		}
+		line_count = _UI_ICON_RESIZE_LINE_COUNT
 	}
+	return line_points, line_count
 }
 
 @(private)
-keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
+_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
+	thickness := _UI_ICON_LINE_THICKNESS * scale
+	line_points, line_count := _ui_icon_lines(id, rect)
+	for index in 0 ..< line_count {
+		shapes_draw_line(line_points[index * 2], line_points[index * 2 + 1], thickness, color)
+	}
+}
+
+_ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	#partial switch key {
 	case .Backspace:
 		return .BACKSPACE
@@ -230,8 +451,7 @@ keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	return nil
 }
 
-@(private)
-mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
+_ui_mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	#partial switch button {
 	case .Left:
 		return .LEFT
@@ -243,26 +463,26 @@ mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	return nil
 }
 
-@(private)
-_keyboard_key_to_char :: proc(key: Keyboard_Key) -> string {
-	modifiers := keyboard_get_held_modifiers()
-	shift := .Shift in modifiers
-
+_ui_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
 	#partial switch key {
 	case .Space:
 		return " "
 	case .A ..= .Z:
+		idx := int(u32(key) - u32(Keyboard_Key.A))
 		if shift {
-			return string([]u8{u8(u32(key))})
+			uppercase := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+			return uppercase[idx:idx + 1]
 		}
-		return string([]u8{u8(u32(key) + 32)})
+		lowercase := "abcdefghijklmnopqrstuvwxyz"
+		return lowercase[idx:idx + 1]
 	case .N0 ..= .N9:
+		index := int(u32(key) - u32(Keyboard_Key.N0))
 		if shift {
 			shifted_chars := ")!@#$%^&*("
-			index := int(u32(key) - u32(Keyboard_Key.N0))
-			return string([]u8{shifted_chars[index]})
+			return shifted_chars[index:index + 1]
 		}
-		return string([]u8{u8(u32(key))})
+		digits := "0123456789"
+		return digits[index:index + 1]
 	case .Apostrophe:
 		return shift ? "\"" : "'"
 	case .Comma:

@@ -1,0 +1,96 @@
+# In-Game Tools
+
+> Status tracking for developer tooling that runs inside the game itself: debug
+> overlays, inspection, asset preview, and input/state introspection — rendered by
+> the existing UI system over the live game.
+
+## Legend
+
+- `[x]` — implemented
+- `[ ]` — planned
+- `[~]` — in progress
+
+---
+
+## Completed
+
+- [x] **Stats HUD** — `test_ui_draw_stats`: frame time, fps, bullet pool usage,
+  screen size, mouse pos, camera state, textbox, debug spawn button.
+- [x] **Controls / scene-control window** — camera mode buttons, reset, scene switch.
+- [x] **Settings toggles** — fullscreen, mute, show-hitboxes (`test_ui_draw_toggles`).
+- [x] **Progress bars** — pool / HP / power readouts.
+- [x] **Widget demos** — tab bar, resolution dropdown (Live screen resize), listbox,
+  modal, toast, tooltip, image preview.
+- [x] These live in `game/game_test/` as the dogfood surface; promotion to reusable
+  engine-backed tools is below.
+
+---
+
+## High priority
+
+### Debug overlay (F12 toggle)
+
+- [ ] Uniform, toggleable overlay consolidating the Stats HUD: FPS, frame time,
+  camera (zoom/rotation/target), mouse world/screen pos, screen size.
+- [ ] Draw last frame's event + input-layer consumption (which layer blocked what).
+
+### UI inspector overlay (click-to-inspect)
+
+- [ ] Hover/click any rendered widget → popup with id, type, rect, interaction
+  state, color role. Overlay only, no engine changes.
+- [ ] Reuses the plan in `ui_improvements.md` → "UI inspector overlay".
+
+### World / hitbox visualizer
+
+- [ ] "Show Hitboxes" toggle extend to a proper visualizer:
+- [ ] Grid map cells, camera world rect, object-pool AABBs, collision pairs.
+- [ ] Draw-call / batch flush count exposed where the engine tracks it.
+
+### Asset hot-reload + preview
+
+- [ ] File watcher → reload textures / atlas / shaders / audio on disk change
+  (engine-side reload tracked in `engine_improvements.md` → "Asset hot-reload").
+- [ ] Inline preview thumbnails in a panel via `ui_image`.
+
+### Input debug panel
+
+- [ ] Live raw state: keyboard / mouse / gamepad query results per frame.
+- [ ] Rolling event log (last N `Event`s with timestamps), for replay of input bugs.
+
+### Scene / pool introspection
+
+- [ ] Scene list, force-switch, current scene arena usage.
+- [ ] Object pool capacity vs length counters (already partly in Stats HUD).
+
+---
+
+## Medium priority
+
+### Per-frame perf panel
+
+- [ ] In-game histograms: frame time over last N frames, arena pressure, pool caps.
+- [ ] Watch-list: arbitrary engine values registerable from game code.
+
+### Screenshot & capture
+
+- [ ] F-key screenshot to disk (docs / bug reports).
+- [ ] Brief GIF / frame-sequence capture to attach to issues.
+
+### Runtime rebindable input + editor UI
+
+- [ ] Action mapping layer first (tracked in `engine_improvements.md` →
+  "Input action mapping"), then an in-game rebind window.
+
+### State save / replay
+
+- [ ] Serialize `Game_State` to disk for repro; requires a seeded RNG first
+  (tracked in `engine_improvements.md` → "Random number generator").
+
+---
+
+## Low priority
+
+### Template / codegen scripts
+
+- [ ] `tools/generate_game.odin`, `make new GAME=<name>` (from `llm_improvements.md`).
+- [ ] These serve opencode too — scaffolding stays code, not editor UI.
