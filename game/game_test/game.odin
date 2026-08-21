@@ -24,10 +24,6 @@ Game_Scene_Data :: union {
 
 Game_Action :: enum {
 	Fire,
-	Move_Up,
-	Move_Down,
-	Move_Left,
-	Move_Right,
 }
 
 game_texture_atlas: engine.Texture_Atlas
@@ -44,52 +40,16 @@ init :: proc() {
 		0.2,
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
+	engine.input_camera_map_init(
+		&game_state.camera_action_map,
+		engine.arena_allocator(&game_state.gameplay_arena),
+	)
 	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
 	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
 	engine.input_bind(
 		&game_action_map,
 		Game_Action.Fire,
 		engine.input_gamepad_button_binding(0, .Right_Face_Down),
-	)
-	engine.input_bind(&game_action_map, Game_Action.Move_Up, engine.input_keyboard_binding(.W))
-	engine.input_bind(&game_action_map, Game_Action.Move_Up, engine.input_keyboard_binding(.Up))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Up,
-		engine.input_gamepad_axis_binding(0, .Left_Stick_Y, -1),
-	)
-	engine.input_bind(&game_action_map, Game_Action.Move_Down, engine.input_keyboard_binding(.S))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Down,
-		engine.input_keyboard_binding(.Down),
-	)
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Down,
-		engine.input_gamepad_axis_binding(0, .Left_Stick_Y, 1),
-	)
-	engine.input_bind(&game_action_map, Game_Action.Move_Left, engine.input_keyboard_binding(.A))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Left,
-		engine.input_keyboard_binding(.Left),
-	)
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Left,
-		engine.input_gamepad_axis_binding(0, .Left_Stick_X, -1),
-	)
-	engine.input_bind(&game_action_map, Game_Action.Move_Right, engine.input_keyboard_binding(.D))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Right,
-		engine.input_keyboard_binding(.Right),
-	)
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Move_Right,
-		engine.input_gamepad_axis_binding(0, .Left_Stick_X, 1),
 	)
 
 	engine.engine_init(
@@ -140,6 +100,7 @@ step :: proc() -> bool {
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
 	engine.input_map_destroy(&game_action_map)
+	engine.input_map_destroy(&game_state.camera_action_map)
 	engine.engine_shutdown()
 }
 
