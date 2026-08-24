@@ -489,7 +489,7 @@ input_camera_map_bind_defaults :: proc(camera_action_map: ^Input_Action_Map(Inpu
 	input_bind(
 		camera_action_map,
 		Input_Camera_Action.Rotate,
-		input_gamepad_axis_binding(0, .Right_Stick_X),
+		input_gamepad_axis_binding(0, .Right_Stick_X, direction = -1),
 	)
 
 	input_bind(camera_action_map, Input_Camera_Action.Zoom_In, input_keyboard_binding(.NP_Add))
