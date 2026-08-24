@@ -8,7 +8,8 @@ GAME_DEFAULT_SCREEN_CLEAR_COLOR :: engine.COLOR_DARK_GRAY
 GAME_DEFAULT_WINDOW_TITLE :: "Test Game!"
 GAME_DEFAULT_WINDOW_MODE :: engine.Window_Mode.Windowed_Resizable
 
-GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "assets/urizen_onebit_tileset__v2d0.png"
+GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "assets/colored-transparent_packed.png"
+GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH :: "assets/colored-transparent_packed.json"
 
 Game_Scene_Id :: enum {
 	Start,
@@ -70,7 +71,14 @@ init :: proc() {
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
-	engine.texture_atlas_load(&game_texture_atlas, #load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH))
+	// Heap allocator (default), not the gameplay arena: Odin maps require
+	// cache-line-aligned backing, which Dynamic_Arena cannot guarantee.
+	// The atlas is a process-lifetime singleton freed in shutdown().
+	engine.texture_atlas_load_descriptor(
+		&game_texture_atlas,
+		#load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH),
+		#load(GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH),
+	)
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
@@ -119,6 +127,7 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
+	engine.texture_atlas_destroy(&game_texture_atlas)
 	engine.ui_destroy(&game_state.ui)
 	engine.arena_destroy(&game_state.scene_arena)
 	engine.arena_destroy(&game_state.gameplay_arena)
