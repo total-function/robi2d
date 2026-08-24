@@ -22,16 +22,11 @@ Input_Manager :: struct {
 	peripheral_events_to_process: bit_set[Input_Peripheral_Event],
 }
 
-input_begin :: proc {
-	input_begin_default,
-	input_begin_from_events,
+input_begin :: proc(input_manager: ^Input_Manager) {
+	_input_begin(input_manager, event_get_events())
 }
 
-input_begin_default :: proc(input_manager: ^Input_Manager) {
-	input_begin_from_events(input_manager, event_get_events())
-}
-
-input_begin_from_events :: proc(input_manager: ^Input_Manager, events: []Event) {
+_input_begin :: proc(input_manager: ^Input_Manager, events: []Event) {
 	input_manager.events = events
 	input_manager.peripheral_events_to_process = {}
 

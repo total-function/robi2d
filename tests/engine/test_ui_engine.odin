@@ -651,7 +651,7 @@ test_ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 		under_test.Event_Key_Went_Up{key = .Backspace},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
 
 	//When
@@ -700,7 +700,7 @@ test_ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 		under_test.Event_Key_Went_Down{key = .A},
 		under_test.Event_Key_Went_Down{key = .N1},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 	input_state := under_test.UI_Input_State {
 		mouse_position = {0, 0},
 		window_scale   = 1,
@@ -725,7 +725,7 @@ test_ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 		under_test.Event_Mouse_Wheel{delta = 3},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 	under_test.input_block_layers(&input_manager, {.UI})
 	input_state := under_test.UI_Input_State{mouse_position = {20, 10}, window_scale = 2}
 
@@ -755,7 +755,7 @@ test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: pro
 		under_test.Event_Mouse_Button_Went_Down{button = .Left},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 	container: under_test.UI_Container
 	ui.ctx.next_hover_root = &container
 	ui.ctx.focus_id = 42
@@ -794,7 +794,7 @@ test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 		under_test.Event_Mouse_Button_Went_Down{button = .Left},
 		under_test.Event_Key_Went_Down{key = .A},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
 
 	//When
