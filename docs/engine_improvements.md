@@ -15,7 +15,7 @@
 - [x] **Camera configurability** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
 - [x] **Screen size tracking** — `screen_set_size` now accepts `^Game_State`. Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
 - [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
-  - **Frame arena** — `context.temp_allocator` is freed every frame. UI toasts now use `context.temp_allocator` instead of `context.allocator` (`ui_widgets.odin:648`).
+  - **Frame arena** — `context.temp_allocator` is freed every frame. Do **not** allocate multi-frame data from it (e.g. toast text lives ~180 frames; a temp allocation there would be use-after-free after the first frame wipe).
   - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.).
   - **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
   - Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).

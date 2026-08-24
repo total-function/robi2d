@@ -143,7 +143,7 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 
 - [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
 - [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
-- [ ] **Toast memory leak** — `ui_widgets.odin:633-656` toasts clone text with `strings.clone` but dynamic array is never freed on shutdown.
+- [x] **Toast memory leak** — Toast texts and the `toasts` dynamic array were never freed on shutdown. `ui_destroy` (`ui_engine.odin`) now deletes each toast's text, frees the array, and destroys the text-input builder; called from game shutdown.
 - [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
 - [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
 

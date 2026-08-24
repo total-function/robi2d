@@ -122,6 +122,17 @@ ui_init :: proc(
 	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
 }
 
+ui_destroy :: proc(ui: ^UI) {
+	ctx := &ui.ctx
+
+	for &toast in ctx.toasts {
+		delete(toast.text)
+	}
+	delete(ctx.toasts)
+
+	strings.builder_destroy(&ctx.text_input)
+}
+
 //TODO: Add copyboard support
 @(private)
 _ui_init :: proc(

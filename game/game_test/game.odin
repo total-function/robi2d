@@ -119,8 +119,9 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
-	engine.input_map_destroy(&game_action_map)
-	engine.input_map_destroy(&game_state.camera_action_map)
+	engine.ui_destroy(&game_state.ui)
+	engine.arena_destroy(&game_state.scene_arena)
+	engine.arena_destroy(&game_state.gameplay_arena)
 	engine.engine_shutdown()
 }
 

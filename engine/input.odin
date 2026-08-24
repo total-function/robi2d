@@ -1,5 +1,6 @@
 package engine
 
+import "base:runtime"
 import "core:math"
 
 Input_Layer :: enum {
@@ -146,8 +147,9 @@ Input_Action_Bindings :: struct($Action: typeid) {
 }
 
 Input_Action_Map :: struct($Action: typeid) {
-	actions:  [dynamic]Input_Action_Bindings(Action),
-	deadzone: f32,
+	actions:   [dynamic]Input_Action_Bindings(Action),
+	deadzone:  f32,
+	allocator: runtime.Allocator,
 }
 
 input_map_init :: proc(
@@ -157,6 +159,7 @@ input_map_init :: proc(
 ) {
 	input_action_map.actions = make([dynamic]Input_Action_Bindings(Action), 0, 8, allocator)
 	input_action_map.deadzone = deadzone
+	input_action_map.allocator = allocator
 }
 
 input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action)) {
@@ -170,14 +173,13 @@ input_bind :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	action: Action,
 	binding: Input_Binding,
-	allocator := context.allocator,
 ) {
 	entry := _input_action_find(input_action_map, action)
 	if entry == nil {
 		new_entry := Input_Action_Bindings(Action) {
 			action = action,
 		}
-		new_entry.bindings = make([dynamic]Input_Binding, 0, 4, allocator)
+		new_entry.bindings = make([dynamic]Input_Binding, 0, 4, input_action_map.allocator)
 		append(&new_entry.bindings, binding)
 		append(&input_action_map.actions, new_entry)
 		return
