@@ -34,7 +34,12 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 
 test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
-	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Left) {
+	if engine.input_action_went_down(
+		game_action_map,
+		&game_state.input_manager,
+		.Gameplay,
+		Game_Action.Fire,
+	) {
 		direction := math.atan2_f32(
 			game_state.mouse_world_position.y - game_state.camera.target.y,
 			game_state.mouse_world_position.x - game_state.camera.target.x,

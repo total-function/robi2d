@@ -22,13 +22,43 @@ Game_Scene_Data :: union {
 	End_Scene_Data,
 }
 
+Game_Action :: enum {
+	Fire,
+	Quit,
+}
+
 game_texture_atlas: engine.Texture_Atlas
 game_scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data)
 game_state: engine.Game_State
+game_action_map: engine.Input_Action_Map(Game_Action)
+game_quit_requested: bool
 
 init :: proc() {
 	engine.arena_init(&game_state.scene_arena)
 	engine.arena_init(&game_state.gameplay_arena)
+
+	engine.input_map_init(
+		&game_action_map,
+		0.2,
+		engine.arena_allocator(&game_state.gameplay_arena),
+	)
+	engine.input_camera_map_init(
+		&game_state.camera_action_map,
+		engine.arena_allocator(&game_state.gameplay_arena),
+	)
+	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
+	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
+	engine.input_bind(
+		&game_action_map,
+		Game_Action.Fire,
+		engine.input_gamepad_button_binding(0, .Right_Face_Down),
+	)
+	engine.input_bind(&game_action_map, Game_Action.Quit, engine.input_keyboard_binding(.Escape))
+	engine.input_bind(
+		&game_action_map,
+		Game_Action.Quit,
+		engine.input_gamepad_button_binding(0, .Middle_Face_Right),
+	)
 
 	engine.engine_init(
 		GAME_DEFAULT_SCREEN_WIDTH,
@@ -59,7 +89,19 @@ step :: proc() -> bool {
 		return false
 	}
 	engine.game_state_update(&game_state)
-	engine.input_manager_begin(&game_state.input_manager)
+	engine.input_begin(&game_state.input_manager)
+
+	quit :=
+		engine.input_action_went_down(
+			game_action_map,
+			&game_state.input_manager,
+			.Global,
+			Game_Action.Quit,
+		) ||
+		game_quit_requested
+	game_quit_requested = false
+	if quit do return false
+
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)
 	engine.scene_manager_update_scene(&game_scene_manager, &game_state)
@@ -77,27 +119,18 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
+	engine.ui_destroy(&game_state.ui)
+	engine.arena_destroy(&game_state.scene_arena)
+	engine.arena_destroy(&game_state.gameplay_arena)
 	engine.engine_shutdown()
 }
 
 main :: proc() {
-	when ODIN_DEBUG {
-		track: mem.Tracking_Allocator
-		mem.tracking_allocator_init(&track, context.allocator)
-		context.allocator = mem.tracking_allocator(&track)
-
-		defer {
-			if len(track.allocation_map) > 0 {
-				fmt.eprintf("=== %v allocations not freed: ===\n", len(track.allocation_map))
-				for _, entry in track.allocation_map {
-					fmt.eprintf("- %v bytes @ %v\n", entry.size, entry.location)
-				}
-			}
-			mem.tracking_allocator_destroy(&track)
-		}
-	}
+	when ODIN_DEBUG do context.allocator = engine.debug_install_tracking_allocator()
 
 	init()
 	for step() {}
 	shutdown()
+
+	when ODIN_DEBUG do engine.debug_report_tracking_allocator()
 }

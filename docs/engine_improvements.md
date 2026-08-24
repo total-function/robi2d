@@ -15,7 +15,7 @@
 - [x] **Camera configurability** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
 - [x] **Screen size tracking** — `screen_set_size` now accepts `^Game_State`. Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
 - [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
-  - **Frame arena** — `context.temp_allocator` is freed every frame. UI toasts now use `context.temp_allocator` instead of `context.allocator` (`ui_widgets.odin:648`).
+  - **Frame arena** — `context.temp_allocator` is freed every frame. Do **not** allocate multi-frame data from it (e.g. toast text lives ~180 frames; a temp allocation there would be use-after-free after the first frame wipe).
   - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.).
   - **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
   - Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).
@@ -26,8 +26,8 @@
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
-- [x] **Double event iteration** — `game_state.odin:25`, `input_manager.odin:23`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_manager_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
-- [x] **Input layer event consumption** — `input_manager.odin:22-39` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
+- [x] **Double event iteration** — `game_state.odin:25`, `input.odin`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
+- [x] **Input layer event consumption** — `input.odin` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
 - [x] **Internal helper naming convention (`_` prefix)** — `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore instead of `@(private)` so `tests/engine` (a separate package) can import them. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
 
 ---
@@ -65,11 +65,17 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Input action mapping
 
-- [ ] **Action-based input** — Raw key checks everywhere (`keyboard_key_is_held`, etc.). No `Jump`/`Fire`/`Move` abstraction layer that can be rebound.
-- [ ] **Input rebinding UI** — No system to allow players to rebind controls at runtime.
-- [ ] **Gamepad deadzone** — `gamepad.odin:49-51` returns raw axis values with no deadzone normalization or configurable deadzone radius.
-- [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S.
+The input system lives in a single file, `engine/input.odin` (manager + bindings + action maps). Its internal sections (manager / bindings / action map / action queries) are the intended split lines if the action layer ever grows into its own subsystem.
+
+- [x] **Action-based input** — `Input_Action_Map($Action)` with `input_bind`/`input_unbind`, plus `input_action_is_held` / `went_down` / `went_up` / `axis` queries. See `game/game_test/game.odin` for usage.
+- [x] **Engine-provided camera actions** — `Input_Camera_Action` enum + `Input_Action_Map` on `Game_State` (`camera_action_map`). `input_camera_map_init` applies default bindings (`input_camera_map_bind_defaults` re-applies after clearing); `camera_update` consumes the map in Interactive mode: WASD/arrows/left stick move, Z/X/right stick rotate, wheel/±/shoulders zoom, R/Back reset. Games override or extend via the normal `input_bind` / `input_unbind` / `input_clear_bindings` procs. Mouse-drag pan and wheel zoom stay raw (no binding types for motion/wheel).
+- [ ] **Input rebinding UI** — No system to allow players to rebind controls at runtime. Landing spot: `input_bindings_conflict(a, b)` conflict detection plus `input_capture_binding(input_manager)` that converts the most recent raw event from `Input_Manager.events` into an `Input_Binding` ("press any key" flow).
+- [x] **Gamepad deadzone** — `_gamepad_apply_deadzone` in `gamepad.odin`; per-map configurable via `Input_Action_Map.deadzone` (`input_map_init` defaults to `GAMEPAD_DEFAULT_DEADZONE`).
+- [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S. Landing spot: additive `Chord_Binding` variant in the `Input_Binding` union (one new case per query switch); `required_modifiers` on keyboard/mouse bindings is the existing mini-version.
+- [ ] **Saved / serialized bindings** — Bindings cannot be written to or restored from disk. Landing spot: explicit encode/decode procs (`input_binding_to_string` / `from_string`) — unions and `bit_set[Keyboard_Modifier]` do not JSON round-trip.
+- [ ] **Multiple maps swapped at runtime** — Control-scheme switching (on-foot vs vehicle, gameplay vs photo mode). No engine change needed: game code holds several `Input_Action_Map(Game_Action)` values and selects per frame; signatures already take the map as a parameter.
 - [ ] **Text input event** — `event.odin` has no `Event_Text_Input` for Unicode text input.
+- [ ] **SIGINT-safe leak reporting** — The debug tracking allocator (`engine/debug.odin`) reports at graceful exits only: Escape / Start (Quit action), Exit Game button, or window close. Ctrl+C sends SIGINT and kills the process before any report can run. Proper handling needs per-platform signal code (`core:linux.sigaction` on Linux, `SetConsoleCtrlHandler` on Windows) that flags the main loop to exit gracefully.
 
 ### Desktop input backend (SDL3)
 
@@ -77,7 +83,7 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 - [ ] **Existing `vendor:sdl3` bindings** — Use Odin's bundled package (present in dev-2026-07-nightly: `sdl3_events.odin`, `sdl3_gamepad.odin`, `sdl3_init.odin`, etc.) via `import sdl3 "vendor:sdl3"`. No vendoring required.
 - [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop and CI builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
-- [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_manager_begin`.
+- [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_begin`.
 - [ ] **Text input event** — Expose SDL3 native text/IME input as `Event_Text_Input` (files the `event.odin` gap listed under *Input action mapping*).
 - [ ] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED/REMOVED` → connect/disconnect events; karl2d currently has no hotplug notification.
 - [ ] **Axes + deadzone** — Normalize axis values with a configurable deadzone via the SDL3 gamepad API (`GetGamepadAxis`, `SDL_EVENT_GAMEPAD_AXIS_MOTION`) instead of raw values (`gamepad.odin:49-51`), and a gamepad count query (`SDL_GAMEPAD_COUNT`).
@@ -208,7 +214,7 @@ Extended Position Based Dynamics solver layering on top of the box2d rigid-body 
 
 - [ ] **No unit tests** — Zero `*_test.odin` files in engine. Only 2 visual demo tests in `tests/engine/`.
 - [ ] **No mock/stub patterns** — Input, asset loading, and rendering are tightly coupled to global karl2d state.
-- [ ] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/engine`. Candidates: `input_manager.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`.
+- [ ] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/engine`. Candidates: `input.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`.
 - [ ] **No CI test configuration** — No test runner configuration visible.
 
 ### Profiling / debugging
