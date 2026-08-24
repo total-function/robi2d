@@ -75,6 +75,7 @@ The input system lives in a single file, `engine/input.odin` (manager + bindings
 - [ ] **Saved / serialized bindings** — Bindings cannot be written to or restored from disk. Landing spot: explicit encode/decode procs (`input_binding_to_string` / `from_string`) — unions and `bit_set[Keyboard_Modifier]` do not JSON round-trip.
 - [ ] **Multiple maps swapped at runtime** — Control-scheme switching (on-foot vs vehicle, gameplay vs photo mode). No engine change needed: game code holds several `Input_Action_Map(Game_Action)` values and selects per frame; signatures already take the map as a parameter.
 - [ ] **Text input event** — `event.odin` has no `Event_Text_Input` for Unicode text input.
+- [ ] **SIGINT-safe leak reporting** — The debug tracking allocator (`engine/debug.odin`) reports at graceful exits only: Escape / Start (Quit action), Exit Game button, or window close. Ctrl+C sends SIGINT and kills the process before any report can run. Proper handling needs per-platform signal code (`core:linux.sigaction` on Linux, `SetConsoleCtrlHandler` on Windows) that flags the main loop to exit gracefully.
 
 ### Desktop input backend (SDL3)
 
