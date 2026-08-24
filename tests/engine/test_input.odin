@@ -256,7 +256,7 @@ test_input_begin_sets_peripheral_for_keyboard_events :: proc(t: ^testing.T) {
 	events := []under_test.Event{under_test.Event_Key_Went_Down{}, under_test.Event_Key_Went_Up{}}
 
 	//When
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 
 	//Then
 	testing.expect(
@@ -288,7 +288,7 @@ test_input_begin_sets_peripheral_for_mouse_events :: proc(t: ^testing.T) {
 	}
 
 	//When
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 
 	//Then
 	testing.expect(
@@ -318,7 +318,7 @@ test_input_begin_sets_peripheral_for_gamepad_events :: proc(t: ^testing.T) {
 	}
 
 	//When
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 
 	//Then
 	testing.expect(
@@ -349,7 +349,7 @@ test_input_begin_combines_multiple_peripherals :: proc(t: ^testing.T) {
 	}
 
 	//When
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 
 	//Then
 	testing.expect(
@@ -380,7 +380,7 @@ test_input_begin_ignores_unrelated_and_resets :: proc(t: ^testing.T) {
 		under_test.Event_Close_Window_Requested{},
 		under_test.Event_Screen_Resize{},
 	}
-	under_test.input_begin_from_events(&input_manager, events)
+	under_test._input_begin(&input_manager, events)
 
 	//Then
 	testing.expect(
@@ -401,7 +401,7 @@ test_input_begin_ignores_unrelated_and_resets :: proc(t: ^testing.T) {
 
 	//When
 	keyboard_events := []under_test.Event{under_test.Event_Key_Went_Up{}}
-	under_test.input_begin_from_events(&input_manager, keyboard_events)
+	under_test._input_begin(&input_manager, keyboard_events)
 
 	//Then
 	testing.expect(
