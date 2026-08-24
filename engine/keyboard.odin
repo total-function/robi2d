@@ -10,8 +10,8 @@ keyboard_key_went_down :: proc(
 	input_layer: Input_Layer,
 	keyboard_key: Keyboard_Key,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
-	if !input_manager_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
 	if !k2.key_went_down(keyboard_key) do return false
 	return true
 }
@@ -21,8 +21,8 @@ keyboard_key_went_up :: proc(
 	input_layer: Input_Layer,
 	keyboard_key: Keyboard_Key,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
-	if !input_manager_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) do return false
 	if !k2.key_went_up(keyboard_key) do return false
 	return true
 }
@@ -32,7 +32,7 @@ keyboard_key_is_held :: proc(
 	input_layer: Input_Layer,
 	keyboard_key: Keyboard_Key,
 ) -> bool {
-	if !input_manager_is_layer_active(input_manager^, input_layer) do return false
+	if !input_is_layer_active(input_manager^, input_layer) do return false
 	return k2.key_is_held(keyboard_key)
 }
 
