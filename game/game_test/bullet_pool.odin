@@ -10,7 +10,7 @@ Bullet :: struct {
 	direction:             f32,
 	has_target:            bool,
 	target:                engine.Vec2,
-	texture_atlas_section: engine.Texture_Atlas_Section,
+	texture_atlas_section: engine.Texture_Atlas_Section_Static,
 }
 
 Bullet_Handle :: engine.Object_Handle
@@ -21,7 +21,7 @@ bullet_pool_spawn_to_direction :: proc(
 	position: engine.Vec2,
 	speed: f32,
 	direction: f32,
-	texture_atlas_section: engine.Texture_Atlas_Section,
+	texture_atlas_section: engine.Texture_Atlas_Section_Static,
 ) -> Bullet_Handle {
 	bullet := Bullet {
 		position              = position,
@@ -43,7 +43,7 @@ bullet_pool_spawn_to_target :: proc(
 	position: engine.Vec2,
 	speed: f32,
 	target: engine.Vec2,
-	texture_atlas_section: engine.Texture_Atlas_Section,
+	texture_atlas_section: engine.Texture_Atlas_Section_Static,
 ) -> Bullet_Handle {
 	direction := math.atan2_f32(target.y - position.y, target.x - position.x)
 
@@ -72,11 +72,7 @@ bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_S
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: engine.Texture_Atlas) {
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet in engine.object_pool_iterate(&it) {
-		engine.texture_atlas_draw_rect(
-			texture_atlas,
-			bullet.texture_atlas_section,
-			bullet.position,
-		)
+		engine.texture_atlas_draw_tile(texture_atlas, bullet.texture_atlas_section, bullet.position)
 	}
 }
 
