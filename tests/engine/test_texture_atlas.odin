@@ -89,7 +89,7 @@ test_texture_atlas_build_sections_when_grid_tile :: proc(t: ^testing.T) {
 	testing.expect_value(t, static_section.source, under_test.Rect{0, 16, 16, 16})
 	testing.expect_value(t, static_section.origin, under_test.Vec2{0, 0})
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
@@ -115,7 +115,7 @@ test_texture_atlas_build_sections_when_multi_tile :: proc(t: ^testing.T) {
 	section := sections["chest_big"].(under_test.Texture_Atlas_Section_Static)
 	testing.expect_value(t, section.source, under_test.Rect{32, 48, 32, 32})
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
@@ -140,7 +140,7 @@ test_texture_atlas_build_sections_when_pixel_rect :: proc(t: ^testing.T) {
 	testing.expect_value(t, section.source, under_test.Rect{320, 0, 48, 96})
 	testing.expect_value(t, section.origin, under_test.Vec2{24, 0})
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
@@ -178,7 +178,7 @@ test_texture_atlas_build_sections_when_animation_frame_list :: proc(t: ^testing.
 	)
 	testing.expect_value(t, section.animation_speed, 6)
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
@@ -220,7 +220,7 @@ test_texture_atlas_build_sections_when_animation_row_range :: proc(t: ^testing.T
 		under_test.TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED,
 	)
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
@@ -247,7 +247,7 @@ test_texture_atlas_build_sections_when_animation_unknown_mode :: proc(t: ^testin
 	//Then
 	testing.expect_value(t, len(sections), 0)
 
-	under_test._texture_atlas_sections_destroy(&sections)
+	under_test._texture_atlas_sections_destroy(&sections, context.temp_allocator)
 	mem.free_all(context.temp_allocator)
 }
 
