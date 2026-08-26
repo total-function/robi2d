@@ -9,7 +9,7 @@ DESCRIPTOR_VALID :: `
 {
 	"tile_size": [16, 16],
 	"tiles": {
-		"tree_pine": {"col": 0, "row": 1, "origin": [8, 8]}
+		"tree_pine": {"column": 0, "row": 1, "origin": [8, 8]}
 	},
 	"animations": {
 		"water": {"frames": [[0, 7], [1, 7]], "fps": 6, "mode": "ping_pong_forward"}
@@ -34,7 +34,7 @@ test_texture_atlas_parse_descriptor_when_valid :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(descriptor.tiles), 1)
 	tree_pine, found := descriptor.tiles["tree_pine"]
 	testing.expect(t, found)
-	testing.expect_value(t, tree_pine.col, 0)
+	testing.expect_value(t, tree_pine.column, 0)
 	testing.expect_value(t, tree_pine.row, 1)
 	testing.expect_value(t, tree_pine.origin, under_test.Vec2{8, 8})
 
@@ -70,8 +70,8 @@ test_texture_atlas_build_sections_when_grid_tile :: proc(t: ^testing.T) {
 	//Given
 	tiles := make(map[string]under_test.Texture_Atlas_Tile_Descriptor, 1, context.temp_allocator)
 	tiles["tree_pine"] = under_test.Texture_Atlas_Tile_Descriptor {
-		col = 0,
-		row = 1,
+		column = 0,
+		row    = 1,
 	}
 	descriptor := under_test.Texture_Atlas_Descriptor {
 		tile_size = {16, 16},
@@ -98,10 +98,10 @@ test_texture_atlas_build_sections_when_multi_tile :: proc(t: ^testing.T) {
 	//Given
 	tiles := make(map[string]under_test.Texture_Atlas_Tile_Descriptor, 1, context.temp_allocator)
 	tiles["chest_big"] = under_test.Texture_Atlas_Tile_Descriptor {
-		col = 2,
-		row = 3,
-		w   = 2,
-		h   = 2,
+		column = 2,
+		row    = 3,
+		width  = 2,
+		height = 2,
 	}
 	descriptor := under_test.Texture_Atlas_Descriptor {
 		tile_size = {16, 16},
@@ -191,9 +191,9 @@ test_texture_atlas_build_sections_when_animation_row_range :: proc(t: ^testing.T
 		context.temp_allocator,
 	)
 	animations["torch"] = under_test.Texture_Atlas_Animation_Descriptor {
-		row      = 9,
-		from_col = 2,
-		to_col   = 4,
+		row          = 9,
+		start_column = 2,
+		end_column   = 4,
 	}
 	descriptor := under_test.Texture_Atlas_Descriptor {
 		tile_size  = {16, 16},
