@@ -37,22 +37,22 @@ Texture_Atlas_Descriptor :: struct {
 }
 
 Texture_Atlas_Tile_Descriptor :: struct {
-	col:    int,
+	column: int,
 	row:    int,
-	w:      int,
-	h:      int,
+	width:  int,
+	height: int,
 	rect:   [4]int,
 	origin: Vec2,
 }
 
 Texture_Atlas_Animation_Descriptor :: struct {
-	frames:   [][2]int,
-	row:      int,
-	from_col: int,
-	to_col:   int,
-	fps:      f32,
-	mode:     string,
-	origin:   Vec2,
+	frames:       [][2]int,
+	row:          int,
+	start_column: int,
+	end_column:   int,
+	fps:          f32,
+	mode:         string,
+	origin:       Vec2,
 }
 
 Texture_Atlas :: struct {
@@ -60,8 +60,8 @@ Texture_Atlas :: struct {
 	sections: map[string]Texture_Atlas_Section,
 }
 
-texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, bytes: []u8) {
-	texture_atlas.texture = texture_load_from_bytes(bytes)
+texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
+	texture_atlas.texture = texture_load_from_bytes(image_bytes)
 }
 
 texture_atlas_load_descriptor :: proc(
@@ -85,13 +85,13 @@ texture_atlas_load_descriptor :: proc(
 }
 
 texture_atlas_parse_descriptor :: proc(
-	bytes: []u8,
+	descriptor_bytes: []u8,
 	allocator: runtime.Allocator = context.allocator,
 ) -> (
 	descriptor: Texture_Atlas_Descriptor,
 	ok: bool,
 ) {
-	unmarshal_error := json.unmarshal(bytes, &descriptor, allocator = allocator)
+	unmarshal_error := json.unmarshal(descriptor_bytes, &descriptor, allocator = allocator)
 	if unmarshal_error != nil {
 		return descriptor, false
 	}
@@ -162,10 +162,10 @@ _texture_atlas_build_sections :: proc(
 				continue
 			}
 			source = {
-				f32(tile_descriptor.col) * tile_width,
+				f32(tile_descriptor.column) * tile_width,
 				f32(tile_descriptor.row) * tile_height,
-				f32(max(tile_descriptor.w, 1)) * tile_width,
-				f32(max(tile_descriptor.h, 1)) * tile_height,
+				f32(max(tile_descriptor.width, 1)) * tile_width,
+				f32(max(tile_descriptor.height, 1)) * tile_height,
 			}
 		}
 		sections[strings.clone(name, allocator)] = Texture_Atlas_Section_Static {
@@ -195,7 +195,7 @@ _texture_atlas_build_sections :: proc(
 		if animation_speed <= 0 do animation_speed = TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED
 
 		if len(animation_descriptor.frames) == 0 &&
-		   animation_descriptor.from_col > animation_descriptor.to_col {
+		   animation_descriptor.start_column > animation_descriptor.end_column {
 			logger_warnf("texture atlas: animation '%s' has no frames", name)
 			continue
 		}
@@ -210,12 +210,12 @@ _texture_atlas_build_sections :: proc(
 		frames := animation_descriptor.frames
 		frames_range_owned := false
 		if len(frames) == 0 {
-			range_frame_count := animation_descriptor.to_col - animation_descriptor.from_col + 1
+			range_frame_count := animation_descriptor.end_column - animation_descriptor.start_column + 1
 			frames = make([][2]int, range_frame_count, allocator)
 			frames_range_owned = true
 			for frame_index in 0 ..< range_frame_count {
 				frames[frame_index] = {
-					animation_descriptor.from_col + frame_index,
+					animation_descriptor.start_column + frame_index,
 					animation_descriptor.row,
 				}
 			}
