@@ -104,7 +104,7 @@ test_texture_atlas_build_when_unknown_mode :: proc(t: ^testing.T) {
 	json_data := `{"tiles": {}, "animations": {"broken": {"sources": [[0,0,16,16]], "origins": [[0,0]], "mode": "sideways", "fps": 6}}}`
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_load_descriptor(&atlas, transmute([]u8)string(""), transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(&atlas, transmute([]u8)string(""), transmute([]u8)string(json_data), context.temp_allocator)
 	//Then — unknown mode should be skipped, no animation added
 	testing.expect(t, ok)
 	testing.expect_value(t, len(atlas.animations), 0)

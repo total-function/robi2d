@@ -49,7 +49,7 @@ Texture_Atlas :: struct {
 	allocator:  runtime.Allocator,
 }
 
-texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
+texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 	if len(image_bytes) == 0 {
 		texture_atlas.texture = {}
 		return
@@ -57,7 +57,7 @@ texture_atlas_load :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 	texture_atlas.texture = texture_load_from_bytes(image_bytes)
 }
 
-texture_atlas_load_descriptor :: proc(
+texture_atlas_init_with_descriptor :: proc(
 	texture_atlas: ^Texture_Atlas,
 	image_bytes: []u8,
 	descriptor_bytes: []u8,
