@@ -72,7 +72,11 @@ bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_S
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: engine.Texture_Atlas) {
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet in engine.object_pool_iterate(&it) {
-		engine.texture_atlas_draw_tile(texture_atlas, bullet.texture_atlas_section, bullet.position)
+		engine.texture_atlas_draw_tile(
+			texture_atlas,
+			bullet.texture_atlas_section,
+			bullet.position,
+		)
 	}
 }
 
