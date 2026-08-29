@@ -71,13 +71,11 @@ init :: proc() {
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
-	// Heap allocator (default), not the gameplay arena: Odin maps require
-	// cache-line-aligned backing, which Dynamic_Arena cannot guarantee.
-	// The atlas is a process-lifetime singleton freed in shutdown().
 	engine.texture_atlas_init_with_descriptor(
 		&game_texture_atlas,
 		#load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH),
 		#load(GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH),
+		engine.arena_allocator(&game_state.gameplay_arena),
 	)
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
