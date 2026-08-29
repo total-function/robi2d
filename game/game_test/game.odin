@@ -74,7 +74,7 @@ init :: proc() {
 	// Heap allocator (default), not the gameplay arena: Odin maps require
 	// cache-line-aligned backing, which Dynamic_Arena cannot guarantee.
 	// The atlas is a process-lifetime singleton freed in shutdown().
-	engine.texture_atlas_load_descriptor(
+	engine.texture_atlas_init_with_descriptor(
 		&game_texture_atlas,
 		#load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH),
 		#load(GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH),
