@@ -76,7 +76,7 @@ texture_atlas_init_with_descriptor :: proc(
 	file_allocator := context.temp_allocator
 	file, file_ok := _texture_atlas_parse_descriptor(descriptor_bytes, file_allocator)
 	if !file_ok {
-		logger_errorf("texture atlas: failed to parse descriptor")
+		logger_warnf("texture atlas: failed to parse descriptor")
 		return false
 	}
 	defer _texture_atlas_file_destroy(&file, file_allocator)
