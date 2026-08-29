@@ -73,12 +73,7 @@ texture_atlas_load_descriptor :: proc(
 
 	tiles := make(map[string]Texture_Atlas_Section_Static, len(file.tiles), allocator)
 	for name, file_tile in file.tiles {
-		source := Rect {
-			file_tile.source[0],
-			file_tile.source[1],
-			file_tile.source[2],
-			file_tile.source[3],
-		}
+		source := Rect{file_tile.source[0], file_tile.source[1], file_tile.source[2], file_tile.source[3]}
 		tiles[strings.clone(name, allocator)] = Texture_Atlas_Section_Static {
 			source = source,
 			origin = file_tile.origin,
@@ -93,11 +88,7 @@ texture_atlas_load_descriptor :: proc(
 		} else if parsed, ok := _texture_atlas_animation_type_from_string(file_anim.mode); ok {
 			animation_type = parsed
 		} else {
-			logger_warnf(
-				"texture atlas: animation '%s' has unknown mode '%s'",
-				name,
-				file_anim.mode,
-			)
+			logger_warnf("texture atlas: animation '%s' has unknown mode '%s'", name, file_anim.mode)
 			continue
 		}
 		animation_speed := file_anim.fps
@@ -162,10 +153,7 @@ texture_atlas_parse_descriptor :: proc(
 	return file, true
 }
 
-_texture_atlas_file_destroy :: proc(
-	file: ^Texture_Atlas_File,
-	allocator: runtime.Allocator = context.allocator,
-) {
+_texture_atlas_file_destroy :: proc(file: ^Texture_Atlas_File, allocator: runtime.Allocator = context.allocator) {
 	for _, anim in file.animations {
 		delete(anim.sources, allocator)
 		delete(anim.origins, allocator)
@@ -180,10 +168,7 @@ _texture_atlas_file_destroy :: proc(
 }
 
 // delete(map) does not free string key character data, only the map storage.
-_texture_atlas_map_free_keys :: proc(
-	m: map[string]$V,
-	allocator: runtime.Allocator = context.allocator,
-) {
+_texture_atlas_map_free_keys :: proc(m: map[string]$V, allocator: runtime.Allocator = context.allocator) {
 	names := make([dynamic]string, 0, len(m), allocator)
 	defer delete(names)
 	for name in m {
@@ -194,12 +179,7 @@ _texture_atlas_map_free_keys :: proc(
 	}
 }
 
-_texture_atlas_animation_type_from_string :: proc(
-	value: string,
-) -> (
-	animation_type: Texture_Atlas_Animation_Type,
-	ok: bool,
-) {
+_texture_atlas_animation_type_from_string :: proc(value: string) -> (animation_type: Texture_Atlas_Animation_Type, ok: bool) {
 	switch value {
 	case "forward":
 		return .Forward, true
@@ -213,13 +193,7 @@ _texture_atlas_animation_type_from_string :: proc(
 	return .Forward, false
 }
 
-texture_atlas_get_tile :: proc(
-	texture_atlas: Texture_Atlas,
-	name: string,
-) -> (
-	tile: Texture_Atlas_Section_Static,
-	found: bool,
-) {
+texture_atlas_get_tile :: proc(texture_atlas: Texture_Atlas, name: string) -> (tile: Texture_Atlas_Section_Static, found: bool) {
 	tile, found = texture_atlas.tiles[name]
 	if !found {
 		logger_warnf("texture atlas: tile '%s' not found", name)
@@ -227,13 +201,7 @@ texture_atlas_get_tile :: proc(
 	return tile, found
 }
 
-texture_atlas_get_animation :: proc(
-	texture_atlas: Texture_Atlas,
-	name: string,
-) -> (
-	animation: Texture_Atlas_Section_Animated,
-	found: bool,
-) {
+texture_atlas_get_animation :: proc(texture_atlas: Texture_Atlas, name: string) -> (animation: Texture_Atlas_Section_Animated, found: bool) {
 	animation, found = texture_atlas.animations[name]
 	if !found {
 		logger_warnf("texture atlas: animation '%s' not found", name)
@@ -241,10 +209,7 @@ texture_atlas_get_animation :: proc(
 	return animation, found
 }
 
-texture_atlas_destroy :: proc(
-	texture_atlas: ^Texture_Atlas,
-	allocator: runtime.Allocator = context.allocator,
-) {
+texture_atlas_destroy :: proc(texture_atlas: ^Texture_Atlas, allocator: runtime.Allocator = context.allocator) {
 	if texture_atlas.texture != {} {
 		texture_destroy(texture_atlas.texture)
 	}
@@ -252,20 +217,14 @@ texture_atlas_destroy :: proc(
 	_texture_atlas_animations_destroy(&texture_atlas.animations, allocator)
 }
 
-_texture_atlas_tiles_destroy :: proc(
-	tiles: ^map[string]Texture_Atlas_Section_Static,
-	allocator: runtime.Allocator = context.allocator,
-) {
+_texture_atlas_tiles_destroy :: proc(tiles: ^map[string]Texture_Atlas_Section_Static, allocator: runtime.Allocator = context.allocator) {
 	if tiles^ == nil do return
 	_texture_atlas_map_free_keys(tiles^, allocator)
 	delete(tiles^)
 	tiles^ = nil
 }
 
-_texture_atlas_animations_destroy :: proc(
-	animations: ^map[string]Texture_Atlas_Section_Animated,
-	allocator: runtime.Allocator = context.allocator,
-) {
+_texture_atlas_animations_destroy :: proc(animations: ^map[string]Texture_Atlas_Section_Animated, allocator: runtime.Allocator = context.allocator) {
 	if animations^ == nil do return
 	for _, anim in animations^ {
 		delete(anim.sources, allocator)
@@ -305,14 +264,7 @@ texture_atlas_draw_animation :: proc(
 	tint: Color = COLOR_WHITE,
 ) {
 	idx := texture_atlas_get_animation_index(animation, elapsed_time)
-	texture_draw_rect(
-		texture_atlas.texture,
-		animation.sources[idx],
-		position,
-		animation.origins[idx],
-		rotation,
-		tint,
-	)
+	texture_draw_rect(texture_atlas.texture, animation.sources[idx], position, animation.origins[idx], rotation, tint)
 }
 
 texture_atlas_draw_animation_fit :: proc(
@@ -324,46 +276,27 @@ texture_atlas_draw_animation_fit :: proc(
 	tint: Color = COLOR_WHITE,
 ) {
 	idx := texture_atlas_get_animation_index(animation, elapsed_time)
-	texture_draw_fit(
-		texture_atlas.texture,
-		animation.sources[idx],
-		destination,
-		animation.origins[idx],
-		rotation,
-		tint,
-	)
+	texture_draw_fit(texture_atlas.texture, animation.sources[idx], destination, animation.origins[idx], rotation, tint)
 }
 
-texture_atlas_get_animation_index :: proc(
-	animation: Texture_Atlas_Section_Animated,
-	elapsed_time: f64,
-) -> int {
+texture_atlas_get_animation_index :: proc(animation: Texture_Atlas_Section_Animated, elapsed_time: f64) -> int {
 	frame_count := len(animation.sources)
 	if frame_count == 0 do return 0
 	elapsed_frames := elapsed_time * f64(animation.animation_speed)
-	current_frame_index := int(elapsed_frames) % frame_count
+	current := int(elapsed_frames) % frame_count
 	switch animation.animation_type {
 	case .Forward:
-		return current_frame_index
+		return current
 	case .Backward:
-		last_frame_index := frame_count - 1
-		return last_frame_index - current_frame_index
+		return frame_count - 1 - current
 	case .Ping_Pong_Forward:
-		animation_type_index := int(elapsed_frames) / frame_count
-		if animation_type_index % 2 == 0 { 	//Forward
-			return current_frame_index
-		} else { 	//Backward
-			last_frame_index := frame_count - 1
-			return last_frame_index - current_frame_index
-		}
+		cycle := int(elapsed_frames) / frame_count
+		if cycle % 2 == 0 do return current
+		return frame_count - 1 - current
 	case .Ping_Pong_Backward:
-		animation_type_index := int(elapsed_frames) / frame_count
-		if animation_type_index % 2 == 0 { 	//Backward
-			last_frame_index := frame_count - 1
-			return last_frame_index - current_frame_index
-		} else { 	//Forward
-			return current_frame_index
-		}
+		cycle := int(elapsed_frames) / frame_count
+		if cycle % 2 == 0 do return frame_count - 1 - current
+		return current
 	}
 	return 0
 }
