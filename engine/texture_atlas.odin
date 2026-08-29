@@ -335,14 +335,14 @@ texture_atlas_draw_animation_fit :: proc(
 }
 
 texture_atlas_get_animation_index :: proc(
-	texture_atlas_section_animated: Texture_Atlas_Section_Animated,
+	animation: Texture_Atlas_Section_Animated,
 	elapsed_time: f64,
 ) -> int {
-	frame_count := len(texture_atlas_section_animated.sources)
+	frame_count := len(animation.sources)
 	if frame_count == 0 do return 0
-	elapsed_frames := elapsed_time * f64(texture_atlas_section_animated.animation_speed)
+	elapsed_frames := elapsed_time * f64(animation.animation_speed)
 	current_frame_index := int(elapsed_frames) % frame_count
-	switch texture_atlas_section_animated.animation_type {
+	switch animation.animation_type {
 	case .Forward:
 		return current_frame_index
 	case .Backward:
