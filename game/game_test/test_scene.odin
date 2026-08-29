@@ -69,8 +69,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
-	if tree_section, found := engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak");
-	   found {
+	if tree_section, found := engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak"); found {
 		engine.texture_atlas_draw_tile(game_texture_atlas, tree_section, {0, 0})
 	} else {
 		engine.texture_atlas_draw_tile(
@@ -79,8 +78,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 			{0, 0},
 		)
 	}
-	if door_section, found := engine.texture_atlas_get_tile(game_texture_atlas, "door_blue");
-	   found {
+	if door_section, found := engine.texture_atlas_get_tile(game_texture_atlas, "door_blue"); found {
 		engine.texture_atlas_draw_tile(game_texture_atlas, door_section, camera_demo_target)
 	} else {
 		engine.texture_atlas_draw_tile(
@@ -89,16 +87,8 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 			camera_demo_target,
 		)
 	}
-	if imp_section, found := engine.texture_atlas_get_animation(
-		game_texture_atlas,
-		"imp_blue_walk",
-	); found {
-		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
-			imp_section,
-			{50, 50},
-			game_state.elapsed_time,
-		)
+	if imp_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "imp_blue_walk"); found {
+		engine.texture_atlas_draw_animation(game_texture_atlas, imp_section, {50, 50}, game_state.elapsed_time)
 	} else {
 		engine.texture_atlas_draw_animation(
 			game_texture_atlas,
@@ -112,32 +102,14 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 			game_state.elapsed_time,
 		)
 	}
-	if spinner_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "spinner");
-	   found {
-		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
-			spinner_section,
-			{100, 50},
-			game_state.elapsed_time,
-		)
+	if spinner_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "spinner"); found {
+		engine.texture_atlas_draw_animation(game_texture_atlas, spinner_section, {100, 50}, game_state.elapsed_time)
 	}
-	if flag_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "flag_red");
-	   found {
-		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
-			flag_section,
-			{150, 50},
-			game_state.elapsed_time,
-		)
+	if flag_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "flag_red"); found {
+		engine.texture_atlas_draw_animation(game_texture_atlas, flag_section, {150, 50}, game_state.elapsed_time)
 	}
-	if drop_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "water_drop");
-	   found {
-		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
-			drop_section,
-			{200, 50},
-			game_state.elapsed_time,
-		)
+	if drop_section, found := engine.texture_atlas_get_animation(game_texture_atlas, "water_drop"); found {
+		engine.texture_atlas_draw_animation(game_texture_atlas, drop_section, {200, 50}, game_state.elapsed_time)
 	}
 	scene_map_draw(test_scene_data.scene_map, game_state.camera)
 	engine.camera_end()
