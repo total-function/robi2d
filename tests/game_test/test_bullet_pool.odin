@@ -18,14 +18,14 @@ test_bullet_pool_spawn_to_direction :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	result_cap := engine.object_pool_cap(bullet_pool)
 	result_len := engine.object_pool_len(bullet_pool)
@@ -47,14 +47,14 @@ test_bullet_pool_spawn_to_target :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		{16, 16},
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_target(
 		&bullet_pool,
 		{2, 2},
 		8,
 		{16, 16},
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	len := engine.object_pool_len(bullet_pool)
 
@@ -74,14 +74,14 @@ test_bullet_pool_despawn_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	kept_bullet_handle := under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{3, 3},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -116,7 +116,7 @@ test_bullet_pool_is_valid_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -141,7 +141,7 @@ test_bullet_pool_get_bullet :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -187,7 +187,7 @@ test_bullet_update_position :: proc(t: ^testing.T) {
 		{10, 10},
 		speed,
 		direction_right,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 
 	//When
@@ -214,14 +214,14 @@ test_bullet_pool_cull_bullets :: proc(t: ^testing.T) {
 		{2, 2},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 	under_test.bullet_pool_spawn_to_direction(
 		&bullet_pool,
 		{1000, 1000},
 		8,
 		16,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 	)
 
 	//When
