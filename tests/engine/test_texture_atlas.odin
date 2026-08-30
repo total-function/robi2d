@@ -5,16 +5,7 @@ import "core:testing"
 
 import under_test "../../engine"
 
-DESCRIPTOR_VALID :: `
-{
-	"tiles": {
-		"tree_pine": {"source": [0, 16, 16, 16], "origin": [8, 8]}
-	},
-	"animations": {
-		"water": {"sources": [[0, 112, 16, 16], [16, 112, 16, 16]], "origins": [[0, 0], [0, 0]], "mode": "ping_pong_forward", "fps": 6}
-	}
-}
-`
+DESCRIPTOR_VALID :: `{"tiles": [{"name": "tree_pine", "source": [0, 16, 16, 16], "origin": [8, 8]}], "animations": [{"name": "water", "sources": [[0, 112, 16, 16], [16, 112, 16, 16]], "origins": [[0, 0], [0, 0]], "mode": "ping_pong_forward", "fps": 6}]}`
 
 DESCRIPTOR_INVALID :: `{"tiles": {`
 
@@ -23,18 +14,22 @@ test_texture_atlas_parse_descriptor_when_valid :: proc(t: ^testing.T) {
 	//Given
 
 	//When
-	file, ok := under_test._texture_atlas_parse_descriptor(transmute([]u8)string(DESCRIPTOR_VALID), context.temp_allocator)
+	file, ok := under_test._texture_atlas_parse_descriptor(
+		transmute([]u8)string(DESCRIPTOR_VALID),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
 	testing.expect_value(t, len(file.tiles), 1)
-	tree_pine, found := file.tiles["tree_pine"]
-	testing.expect(t, found)
-	testing.expect_value(t, tree_pine.source, [4]f32{0, 16, 16, 16})
-	testing.expect_value(t, tree_pine.origin, under_test.Vec2{8, 8})
+	testing.expect_value(t, file.tiles[0].name, "tree_pine")
+	testing.expect_value(t, file.tiles[0].source, [4]f32{0, 16, 16, 16})
+	testing.expect_value(t, file.tiles[0].origin, under_test.Vec2{8, 8})
 
 	testing.expect_value(t, len(file.animations), 1)
-	water, water_found := file.animations["water"]
+	testing.expect_value(t, file.animations[0].name, "water")
+	water := file.animations[0]
+	water_found := true
 	testing.expect(t, water_found)
 	testing.expect_value(t, len(water.sources), 2)
 	testing.expect_value(t, water.sources[0], [4]f32{0, 112, 16, 16})
@@ -51,7 +46,10 @@ test_texture_atlas_parse_descriptor_when_invalid :: proc(t: ^testing.T) {
 	//Given
 
 	//When
-	_, ok := under_test._texture_atlas_parse_descriptor(transmute([]u8)string(DESCRIPTOR_INVALID), context.temp_allocator)
+	_, ok := under_test._texture_atlas_parse_descriptor(
+		transmute([]u8)string(DESCRIPTOR_INVALID),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, !ok)
@@ -62,15 +60,37 @@ test_texture_atlas_parse_descriptor_when_invalid :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_load_when_tile :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {"tree_pine": {"source": [0, 16, 16, 16], "origin": [0, 0]}}, "animations": {}}`
+	json_data := `{"tiles": [{"name": "tree_pine", "source": [0, 16, 16, 16], "origin": [0, 0]}], "animations": []}`
 
 	//When
-	file, ok := under_test._texture_atlas_parse_descriptor(transmute([]u8)string(json_data), context.temp_allocator)
+	file, ok := under_test._texture_atlas_parse_descriptor(
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 	// Simulate load merging (mirrors texture_atlas_load_descriptor without texture)
-	tile_entries := make([dynamic]under_test.Texture_Atlas_Tile_Entry, 0, len(file.tiles), context.temp_allocator)
-	for name, file_tile in file.tiles {
-		append(&tile_entries, under_test.Texture_Atlas_Tile_Entry{name = name, tile = under_test.Texture_Atlas_Tile{source = {file_tile.source[0], file_tile.source[1], file_tile.source[2], file_tile.source[3]}, origin = file_tile.origin}})
+	tile_entries := make(
+		[dynamic]under_test.Texture_Atlas_Tile_Entry,
+		0,
+		len(file.tiles),
+		context.temp_allocator,
+	)
+	for file_tile in file.tiles {
+		append(
+			&tile_entries,
+			under_test.Texture_Atlas_Tile_Entry {
+				name = file_tile.name,
+				tile = under_test.Texture_Atlas_Tile {
+					source = {
+						file_tile.source[0],
+						file_tile.source[1],
+						file_tile.source[2],
+						file_tile.source[3],
+					},
+					origin = file_tile.origin,
+				},
+			},
+		)
 	}
 
 	//Then
@@ -78,7 +98,7 @@ test_texture_atlas_load_when_tile :: proc(t: ^testing.T) {
 	result_tile_entry: under_test.Texture_Atlas_Tile_Entry
 	found: bool
 	for tile_entry in tile_entries {
-		if tile_entry.name == "tree_pine" { result_tile_entry = tile_entry; found = true }
+		if tile_entry.name == "tree_pine" {result_tile_entry = tile_entry; found = true}
 	}
 	sec := result_tile_entry.tile
 	testing.expect(t, found)
@@ -90,12 +110,15 @@ test_texture_atlas_load_when_tile :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_load_when_animation :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {}, "animations": {"water": {"sources": [[0, 112, 16, 16], [16, 112, 16, 16], [32, 112, 16, 16]], "origins": [[0,0],[0,0],[0,0]], "mode": "ping_pong_forward", "fps": 6}}}`
-	file, ok := under_test._texture_atlas_parse_descriptor(transmute([]u8)string(json_data), context.temp_allocator)
+	json_data := `{"tiles": [], "animations": [{"name": "water", "sources": [[0, 112, 16, 16], [16, 112, 16, 16], [32, 112, 16, 16]], "origins": [[0, 0], [0, 0], [0, 0]], "mode": "ping_pong_forward", "fps": 6}]}`
+	file, ok := under_test._texture_atlas_parse_descriptor(
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 
 	//When — simulate animation creation
-	animation_file := file.animations["water"]
+	animation_file := file.animations[0]
 	sources := make([]under_test.Rect, len(animation_file.sources), context.temp_allocator)
 	for arr, i in animation_file.sources {
 		sources[i] = under_test.Rect{arr[0], arr[1], arr[2], arr[3]}
@@ -112,11 +135,16 @@ test_texture_atlas_load_when_animation :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_build_when_unknown_mode :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {}, "animations": {"broken": {"sources": [[0,0,16,16]], "origins": [[0,0]], "mode": "sideways", "fps": 6}}}`
+	json_data := `{"tiles": [], "animations": [{"name": "broken", "sources": [[0, 0, 16, 16]], "origins": [[0, 0]], "mode": "sideways", "fps": 6}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, transmute([]u8)string(""), transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		transmute([]u8)string(""),
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then — unknown mode should be skipped, no animation added
 	testing.expect(t, ok)
@@ -133,8 +161,10 @@ test_texture_atlas_animation_type_from_string :: proc(t: ^testing.T) {
 	//When
 	forward, forward_ok := under_test._texture_atlas_animation_type_from_string("forward")
 	backward, backward_ok := under_test._texture_atlas_animation_type_from_string("backward")
-	ping_pong_forward, ping_pong_forward_ok := under_test._texture_atlas_animation_type_from_string("ping_pong_forward")
-	ping_pong_backward, ping_pong_backward_ok := under_test._texture_atlas_animation_type_from_string("ping_pong_backward")
+	ping_pong_forward, ping_pong_forward_ok :=
+		under_test._texture_atlas_animation_type_from_string("ping_pong_forward")
+	ping_pong_backward, ping_pong_backward_ok :=
+		under_test._texture_atlas_animation_type_from_string("ping_pong_backward")
 	_, invalid_ok := under_test._texture_atlas_animation_type_from_string("sideways")
 
 	//Then
@@ -143,9 +173,17 @@ test_texture_atlas_animation_type_from_string :: proc(t: ^testing.T) {
 	testing.expect(t, backward_ok)
 	testing.expect_value(t, backward, under_test.Texture_Atlas_Animation_Type.Backward)
 	testing.expect(t, ping_pong_forward_ok)
-	testing.expect_value(t, ping_pong_forward, under_test.Texture_Atlas_Animation_Type.Ping_Pong_Forward)
+	testing.expect_value(
+		t,
+		ping_pong_forward,
+		under_test.Texture_Atlas_Animation_Type.Ping_Pong_Forward,
+	)
 	testing.expect(t, ping_pong_backward_ok)
-	testing.expect_value(t, ping_pong_backward, under_test.Texture_Atlas_Animation_Type.Ping_Pong_Backward)
+	testing.expect_value(
+		t,
+		ping_pong_backward,
+		under_test.Texture_Atlas_Animation_Type.Ping_Pong_Backward,
+	)
 	testing.expect(t, !invalid_ok)
 }
 
@@ -153,8 +191,13 @@ test_texture_atlas_animation_type_from_string :: proc(t: ^testing.T) {
 test_texture_atlas_get_when_tile_found :: proc(t: ^testing.T) {
 	//Given
 	tile_entries := make([]under_test.Texture_Atlas_Tile_Entry, 1, context.temp_allocator)
-	tile_entries[0] = under_test.Texture_Atlas_Tile_Entry{name = "tree_pine", tile = under_test.Texture_Atlas_Tile{source = {0, 16, 16, 16}}}
-	atlas := under_test.Texture_Atlas{tile_entries = tile_entries}
+	tile_entries[0] = under_test.Texture_Atlas_Tile_Entry {
+			name = "tree_pine",
+			tile = under_test.Texture_Atlas_Tile{source = {0, 16, 16, 16}},
+		}
+	atlas := under_test.Texture_Atlas {
+			tile_entries = tile_entries,
+		}
 
 	//When
 	tile, found := under_test.texture_atlas_get_tile(atlas, "tree_pine")
@@ -170,8 +213,13 @@ test_texture_atlas_get_when_tile_found :: proc(t: ^testing.T) {
 test_texture_atlas_get_when_tile_missing :: proc(t: ^testing.T) {
 	//Given
 	tile_entries := make([]under_test.Texture_Atlas_Tile_Entry, 1, context.temp_allocator)
-	tile_entries[0] = under_test.Texture_Atlas_Tile_Entry{name = "tree_pine", tile = under_test.Texture_Atlas_Tile{source = {0, 16, 16, 16}}}
-	atlas := under_test.Texture_Atlas{tile_entries = tile_entries}
+	tile_entries[0] = under_test.Texture_Atlas_Tile_Entry {
+			name = "tree_pine",
+			tile = under_test.Texture_Atlas_Tile{source = {0, 16, 16, 16}},
+		}
+	atlas := under_test.Texture_Atlas {
+			tile_entries = tile_entries,
+		}
 
 	//When
 	_, found := under_test.texture_atlas_get_tile(atlas, "dragon")
@@ -185,9 +233,21 @@ test_texture_atlas_get_when_tile_missing :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_get_when_animation_found :: proc(t: ^testing.T) {
 	//Given
-	animation_entries := make([]under_test.Texture_Atlas_Animation_Entry, 1, context.temp_allocator)
-	animation_entries[0] = under_test.Texture_Atlas_Animation_Entry{name = "water", animation = under_test.Texture_Atlas_Animation{sources = {{0,0,16,16}}, origins = {{0,0}}}}
-	atlas := under_test.Texture_Atlas{animation_entries = animation_entries}
+	animation_entries := make(
+		[]under_test.Texture_Atlas_Animation_Entry,
+		1,
+		context.temp_allocator,
+	)
+	animation_entries[0] = under_test.Texture_Atlas_Animation_Entry {
+		name = "water",
+		animation = under_test.Texture_Atlas_Animation {
+			sources = {{0, 0, 16, 16}},
+			origins = {{0, 0}},
+		},
+	}
+	atlas := under_test.Texture_Atlas {
+		animation_entries = animation_entries,
+	}
 
 	//When
 	animation, found := under_test.texture_atlas_get_animation(atlas, "water")
@@ -202,9 +262,21 @@ test_texture_atlas_get_when_animation_found :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_get_when_animation_missing :: proc(t: ^testing.T) {
 	//Given
-	animation_entries := make([]under_test.Texture_Atlas_Animation_Entry, 1, context.temp_allocator)
-	animation_entries[0] = under_test.Texture_Atlas_Animation_Entry{name = "water", animation = under_test.Texture_Atlas_Animation{sources = {{0,0,16,16}}, origins = {{0,0}}}}
-	atlas := under_test.Texture_Atlas{animation_entries = animation_entries}
+	animation_entries := make(
+		[]under_test.Texture_Atlas_Animation_Entry,
+		1,
+		context.temp_allocator,
+	)
+	animation_entries[0] = under_test.Texture_Atlas_Animation_Entry {
+		name = "water",
+		animation = under_test.Texture_Atlas_Animation {
+			sources = {{0, 0, 16, 16}},
+			origins = {{0, 0}},
+		},
+	}
+	atlas := under_test.Texture_Atlas {
+		animation_entries = animation_entries,
+	}
 
 	//When
 	_, found := under_test.texture_atlas_get_animation(atlas, "fire")
@@ -218,7 +290,12 @@ test_texture_atlas_get_when_animation_missing :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_get_animation_index_when_animation_forward :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}, {32, 0, 32, 32}, {64, 0, 32, 32}}, origins = {{16, 16}, {16, 16}, {16, 16}}, animation_type = .Forward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}, {32, 0, 32, 32}, {64, 0, 32, 32}},
+		origins         = {{16, 16}, {16, 16}, {16, 16}},
+		animation_type  = .Forward,
+		animation_speed = 1,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -236,7 +313,12 @@ test_texture_atlas_get_animation_index_when_animation_forward :: proc(t: ^testin
 @(test)
 test_texture_atlas_get_animation_index_when_animation_backward :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}, {32, 0, 32, 32}, {64, 0, 32, 32}}, origins = {{16, 16}, {16, 16}, {16, 16}}, animation_type = .Backward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}, {32, 0, 32, 32}, {64, 0, 32, 32}},
+		origins         = {{16, 16}, {16, 16}, {16, 16}},
+		animation_type  = .Backward,
+		animation_speed = 1,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -254,7 +336,12 @@ test_texture_atlas_get_animation_index_when_animation_backward :: proc(t: ^testi
 @(test)
 test_texture_atlas_get_animation_index_when_animation_ping_pong_forward :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}, {32, 0, 32, 32}}, origins = {{16, 16}, {16, 16}}, animation_type = .Ping_Pong_Forward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}, {32, 0, 32, 32}},
+		origins         = {{16, 16}, {16, 16}},
+		animation_type  = .Ping_Pong_Forward,
+		animation_speed = 1,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -274,7 +361,12 @@ test_texture_atlas_get_animation_index_when_animation_ping_pong_forward :: proc(
 @(test)
 test_texture_atlas_get_animation_index_when_animation_ping_pong_backward :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}, {32, 0, 32, 32}}, origins = {{16, 16}, {16, 16}}, animation_type = .Ping_Pong_Backward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}, {32, 0, 32, 32}},
+		origins         = {{16, 16}, {16, 16}},
+		animation_type  = .Ping_Pong_Backward,
+		animation_speed = 1,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -294,7 +386,12 @@ test_texture_atlas_get_animation_index_when_animation_ping_pong_backward :: proc
 @(test)
 test_texture_atlas_get_animation_index_when_speed_is_bigger :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}, {32, 0, 32, 32}}, origins = {{16, 16}, {16, 16}}, animation_type = .Forward, animation_speed = 2}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}, {32, 0, 32, 32}},
+		origins         = {{16, 16}, {16, 16}},
+		animation_type  = .Forward,
+		animation_speed = 2,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -310,7 +407,12 @@ test_texture_atlas_get_animation_index_when_speed_is_bigger :: proc(t: ^testing.
 @(test)
 test_texture_atlas_get_animation_index_when_animation_single_frame :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 32, 32}}, origins = {{16, 16}}, animation_type = .Forward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {{0, 0, 32, 32}},
+		origins         = {{16, 16}},
+		animation_type  = .Forward,
+		animation_speed = 1,
+	}
 
 	//When
 	index0 := under_test.texture_atlas_get_animation_index(animation, 0)
@@ -346,7 +448,12 @@ test_texture_atlas_init_with_descriptor_when_invalid_descriptor :: proc(t: ^test
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, !ok)
@@ -358,11 +465,16 @@ test_texture_atlas_init_with_descriptor_when_invalid_descriptor :: proc(t: ^test
 @(test)
 test_texture_atlas_init_with_descriptor_when_valid_tiles :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {"a": {"source": [0,0,16,16], "origin": [8,8]}, "b": {"source": [16,0,16,16], "origin": [0,0]}}}`
+	json_data := `{"tiles": [{"name": "a", "source": [0, 0, 16, 16], "origin": [8, 8]}, {"name": "b", "source": [16, 0, 16, 16], "origin": [0, 0]}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
@@ -387,13 +499,20 @@ test_texture_atlas_init_with_descriptor_when_valid_tiles :: proc(t: ^testing.T) 
 }
 
 @(test)
-test_texture_atlas_init_with_descriptor_when_mode_empty_defaults_to_forward :: proc(t: ^testing.T) {
+test_texture_atlas_init_with_descriptor_when_mode_empty_defaults_to_forward :: proc(
+	t: ^testing.T,
+) {
 	//Given - mode omitted should default to Forward
-	json_data := `{"tiles": {}, "animations": {"idle": {"sources": [[0,0,16,16],[16,0,16,16]], "origins": [[0,0],[0,0]], "fps": 10}}}`
+	json_data := `{"tiles": [], "animations": [{"name": "idle", "sources": [[0, 0, 16, 16], [16, 0, 16, 16]], "origins": [[0, 0], [0, 0]], "fps": 10}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
@@ -401,10 +520,14 @@ test_texture_atlas_init_with_descriptor_when_mode_empty_defaults_to_forward :: p
 	animation: under_test.Texture_Atlas_Animation
 	found: bool
 	for animation_entry in atlas.animation_entries {
-		if animation_entry.name == "idle" { animation = animation_entry.animation; found = true }
+		if animation_entry.name == "idle" {animation = animation_entry.animation; found = true}
 	}
 	testing.expect(t, found)
-	testing.expect_value(t, animation.animation_type, under_test.Texture_Atlas_Animation_Type.Forward)
+	testing.expect_value(
+		t,
+		animation.animation_type,
+		under_test.Texture_Atlas_Animation_Type.Forward,
+	)
 	testing.expect_value(t, animation.animation_speed, 10)
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
@@ -413,21 +536,26 @@ test_texture_atlas_init_with_descriptor_when_mode_empty_defaults_to_forward :: p
 @(test)
 test_texture_atlas_init_with_descriptor_when_fps_fallback :: proc(t: ^testing.T) {
 	//Given - fps missing/0/negative should fallback to 8.0
-	json_data := `{"tiles": {}, "animations": {
-		"a": {"sources": [[0,0,16,16]], "mode": "forward"},
-		"b": {"sources": [[0,0,16,16]], "mode": "forward", "fps": 0},
-		"c": {"sources": [[0,0,16,16]], "mode": "forward", "fps": -5}
-	}}`
+	json_data := `{"tiles": [], "animations": [{"name": "a", "sources": [[0, 0, 16, 16]], "mode": "forward"}, {"name": "b", "sources": [[0, 0, 16, 16]], "mode": "forward", "fps": 0}, {"name": "c", "sources": [[0, 0, 16, 16]], "mode": "forward", "fps": -5}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
 	testing.expect_value(t, len(atlas.animation_entries), 3)
 	for animation_entry in atlas.animation_entries {
-		testing.expect_value(t, animation_entry.animation.animation_speed, under_test.TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED)
+		testing.expect_value(
+			t,
+			animation_entry.animation.animation_speed,
+			under_test.TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED,
+		)
 	}
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
@@ -436,11 +564,16 @@ test_texture_atlas_init_with_descriptor_when_fps_fallback :: proc(t: ^testing.T)
 @(test)
 test_texture_atlas_init_with_descriptor_when_sources_empty_skipped :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {}, "animations": {"bad": {"sources": [], "mode": "forward", "fps": 6}}}`
+	json_data := `{"tiles": [], "animations": [{"name": "bad", "sources": [], "mode": "forward", "fps": 6}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
@@ -452,16 +585,16 @@ test_texture_atlas_init_with_descriptor_when_sources_empty_skipped :: proc(t: ^t
 @(test)
 test_texture_atlas_init_with_descriptor_when_all_modes :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {}, "animations": {
-		"f": {"sources": [[0,0,16,16]], "mode": "forward", "fps": 6},
-		"b": {"sources": [[0,0,16,16]], "mode": "backward", "fps": 6},
-		"pf": {"sources": [[0,0,16,16]], "mode": "ping_pong_forward", "fps": 6},
-		"pb": {"sources": [[0,0,16,16]], "mode": "ping_pong_backward", "fps": 6}
-	}}`
+	json_data := `{"tiles": [], "animations": [{"name": "f", "sources": [[0, 0, 16, 16]], "mode": "forward", "fps": 6}, {"name": "b", "sources": [[0, 0, 16, 16]], "mode": "backward", "fps": 6}, {"name": "pf", "sources": [[0, 0, 16, 16]], "mode": "ping_pong_forward", "fps": 6}, {"name": "pb", "sources": [[0, 0, 16, 16]], "mode": "ping_pong_backward", "fps": 6}]}`
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
@@ -473,8 +606,16 @@ test_texture_atlas_init_with_descriptor_when_all_modes :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, type_map["f"], under_test.Texture_Atlas_Animation_Type.Forward)
 	testing.expect_value(t, type_map["b"], under_test.Texture_Atlas_Animation_Type.Backward)
-	testing.expect_value(t, type_map["pf"], under_test.Texture_Atlas_Animation_Type.Ping_Pong_Forward)
-	testing.expect_value(t, type_map["pb"], under_test.Texture_Atlas_Animation_Type.Ping_Pong_Backward)
+	testing.expect_value(
+		t,
+		type_map["pf"],
+		under_test.Texture_Atlas_Animation_Type.Ping_Pong_Forward,
+	)
+	testing.expect_value(
+		t,
+		type_map["pb"],
+		under_test.Texture_Atlas_Animation_Type.Ping_Pong_Backward,
+	)
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
 }
@@ -501,7 +642,11 @@ test_texture_atlas_make_origins_when_same_len :: proc(t: ^testing.T) {
 	file_origins := []under_test.Vec2{{1, 1}, {2, 2}}
 
 	//When
-	origins := under_test._texture_atlas_make_origins(sources, file_origins, context.temp_allocator)
+	origins := under_test._texture_atlas_make_origins(
+		sources,
+		file_origins,
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect_value(t, len(origins), 2)
@@ -517,7 +662,11 @@ test_texture_atlas_make_origins_when_single_broadcast :: proc(t: ^testing.T) {
 	file_origins := []under_test.Vec2{{5, 5}}
 
 	//When
-	origins := under_test._texture_atlas_make_origins(sources, file_origins, context.temp_allocator)
+	origins := under_test._texture_atlas_make_origins(
+		sources,
+		file_origins,
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect_value(t, len(origins), 3)
@@ -534,7 +683,11 @@ test_texture_atlas_make_origins_when_mismatch :: proc(t: ^testing.T) {
 	file_origins := []under_test.Vec2{{1, 1}, {2, 2}, {3, 3}}
 
 	//When
-	origins := under_test._texture_atlas_make_origins(sources, file_origins, context.temp_allocator)
+	origins := under_test._texture_atlas_make_origins(
+		sources,
+		file_origins,
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, origins == nil)
@@ -544,33 +697,53 @@ test_texture_atlas_make_origins_when_mismatch :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_init_with_descriptor_when_origins_variants :: proc(t: ^testing.T) {
 	//Given - covers file_origins 0, 1, N via init path
-	json_empty_origins := `{"tiles": {}, "animations": {"a": {"sources": [[0,0,16,16],[16,0,16,16]], "mode": "forward", "fps": 6}}}`
-	json_same_origins := `{"tiles": {}, "animations": {"b": {"sources": [[0,0,16,16],[16,0,16,16]], "origins": [[1,1],[2,2]], "mode": "forward", "fps": 6}}}`
-	json_single_origin := `{"tiles": {}, "animations": {"c": {"sources": [[0,0,16,16],[16,0,16,16],[32,0,16,16]], "origins": [[5,5]], "mode": "forward", "fps": 6}}}`
-	json_mismatch := `{"tiles": {}, "animations": {"d": {"sources": [[0,0,16,16],[16,0,16,16]], "origins": [[1,1],[2,2],[3,3]], "mode": "forward", "fps": 6}}}`
+	json_empty_origins := `{"tiles": [], "animations": [{"name": "a", "sources": [[0, 0, 16, 16], [16, 0, 16, 16]], "mode": "forward", "fps": 6}]}`
+	json_same_origins := `{"tiles": [], "animations": [{"name": "b", "sources": [[0, 0, 16, 16], [16, 0, 16, 16]], "origins": [[1, 1], [2, 2]], "mode": "forward", "fps": 6}]}`
+	json_single_origin := `{"tiles": [], "animations": [{"name": "c", "sources": [[0, 0, 16, 16], [16, 0, 16, 16], [32, 0, 16, 16]], "origins": [[5, 5]], "mode": "forward", "fps": 6}]}`
+	json_mismatch := `{"tiles": [], "animations": [{"name": "d", "sources": [[0, 0, 16, 16], [16, 0, 16, 16]], "origins": [[1, 1], [2, 2], [3, 3]], "mode": "forward", "fps": 6}]}`
 
 	//When/Then empty origins -> zeroed
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_empty_origins), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_empty_origins),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 	testing.expect_value(t, len(atlas.animation_entries), 1)
 	testing.expect_value(t, atlas.animation_entries[0].animation.origins[0], under_test.Vec2{0, 0})
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
 	// same len
-	ok = under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_same_origins), context.temp_allocator)
+	ok = under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_same_origins),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 	testing.expect_value(t, atlas.animation_entries[0].animation.origins[1], under_test.Vec2{2, 2})
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
 	// single broadcast
-	ok = under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_single_origin), context.temp_allocator)
+	ok = under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_single_origin),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 	testing.expect_value(t, atlas.animation_entries[0].animation.origins[2], under_test.Vec2{5, 5})
 	under_test.texture_atlas_destroy(&atlas)
 	mem.free_all(context.temp_allocator)
 	// mismatch -> skipped
-	ok = under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_mismatch), context.temp_allocator)
+	ok = under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_mismatch),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 	testing.expect_value(t, len(atlas.animation_entries), 0)
 	under_test.texture_atlas_destroy(&atlas)
@@ -580,9 +753,14 @@ test_texture_atlas_init_with_descriptor_when_origins_variants :: proc(t: ^testin
 @(test)
 test_texture_atlas_get_after_init :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {"tree": {"source": [1,2,3,4], "origin": [5,6]}}, "animations": {"run": {"sources": [[0,0,16,16]], "origins": [[1,1]], "mode": "forward", "fps": 6}}}`
+	json_data := `{"tiles": [{"name": "tree", "source": [1, 2, 3, 4], "origin": [5, 6]}], "animations": [{"name": "run", "sources": [[0, 0, 16, 16]], "origins": [[1, 1]], "mode": "forward", "fps": 6}]}`
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 
 	//When
@@ -619,9 +797,14 @@ test_texture_atlas_destroy_when_nil :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_destroy_when_populated :: proc(t: ^testing.T) {
 	//Given
-	json_data := `{"tiles": {"a": {"source": [0,0,16,16]}}, "animations": {"b": {"sources": [[0,0,16,16],[16,0,16,16]], "origins": [[0,0],[0,0]], "mode": "backward", "fps": 6}}}`
+	json_data := `{"tiles": [{"name": "a", "source": [0, 0, 16, 16]}], "animations": [{"name": "b", "sources": [[0, 0, 16, 16], [16, 0, 16, 16]], "origins": [[0, 0], [0, 0]], "mode": "backward", "fps": 6}]}`
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 	testing.expect(t, ok)
 
 	//When
@@ -638,7 +821,12 @@ test_texture_atlas_destroy_when_populated :: proc(t: ^testing.T) {
 @(test)
 test_texture_atlas_get_animation_index_when_empty :: proc(t: ^testing.T) {
 	//Given
-	animation := under_test.Texture_Atlas_Animation{sources = {}, origins = {}, animation_type = .Forward, animation_speed = 1}
+	animation := under_test.Texture_Atlas_Animation {
+		sources         = {},
+		origins         = {},
+		animation_type  = .Forward,
+		animation_speed = 1,
+	}
 
 	//When
 	index := under_test.texture_atlas_get_animation_index(animation, 10)
@@ -651,14 +839,19 @@ test_texture_atlas_get_animation_index_when_empty :: proc(t: ^testing.T) {
 test_texture_atlas_get_animation_index_when_single_frame_all_types :: proc(t: ^testing.T) {
 	//Given
 	for animation_type in under_test.Texture_Atlas_Animation_Type {
-		animation := under_test.Texture_Atlas_Animation{sources = {{0, 0, 16, 16}}, origins = {{0, 0}}, animation_type = animation_type, animation_speed = 1}
+		animation := under_test.Texture_Atlas_Animation {
+			sources         = {{0, 0, 16, 16}},
+			origins         = {{0, 0}},
+			animation_type  = animation_type,
+			animation_speed = 1,
+		}
 
-	//When
+		//When
 		index0 := under_test.texture_atlas_get_animation_index(animation, 0)
 		index1 := under_test.texture_atlas_get_animation_index(animation, 1)
 		index2 := under_test.texture_atlas_get_animation_index(animation, 100)
 
-	//Then
+		//Then
 		testing.expect_value(t, index0, 0)
 		testing.expect_value(t, index1, 0)
 		testing.expect_value(t, index2, 0)
@@ -672,7 +865,12 @@ test_texture_atlas_init_with_descriptor_when_empty_descriptor :: proc(t: ^testin
 
 	//When
 	atlas: under_test.Texture_Atlas
-	ok := under_test.texture_atlas_init_with_descriptor(&atlas, {}, transmute([]u8)string(json_data), context.temp_allocator)
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
 
 	//Then
 	testing.expect(t, ok)
