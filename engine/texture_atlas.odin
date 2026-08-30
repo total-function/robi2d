@@ -2,6 +2,7 @@ package engine
 
 import "base:runtime"
 import "core:encoding/json"
+import "core:mem"
 import "core:strings"
 
 TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED :: 8.0
@@ -26,16 +27,18 @@ Texture_Atlas_Animation :: struct {
 }
 
 _Texture_Atlas_File :: struct {
-	tiles:      map[string]_Texture_Atlas_File_Tile,
-	animations: map[string]_Texture_Atlas_File_Animation,
+	tiles:      []_Texture_Atlas_File_Tile,
+	animations: []_Texture_Atlas_File_Animation,
 }
 
 _Texture_Atlas_File_Tile :: struct {
+	name:   string,
 	source: [4]f32,
 	origin: Vec2,
 }
 
 _Texture_Atlas_File_Animation :: struct {
+	name:    string,
 	sources: [][4]f32,
 	origins: []Vec2,
 	mode:    string,
@@ -73,13 +76,16 @@ texture_atlas_init_with_descriptor :: proc(
 	descriptor_bytes: []u8,
 	allocator: runtime.Allocator = context.allocator,
 ) -> bool {
-	file_allocator := context.temp_allocator
+	file_arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&file_arena)
+	defer mem.dynamic_arena_destroy(&file_arena)
+	file_allocator := mem.dynamic_arena_allocator(&file_arena)
+
 	file, file_ok := _texture_atlas_parse_descriptor(descriptor_bytes, file_allocator)
 	if !file_ok {
 		logger_warnf("texture atlas: failed to parse descriptor")
 		return false
 	}
-	defer _texture_atlas_file_destroy(&file, file_allocator)
 
 	texture_atlas.allocator = allocator
 	tile_entries := _texture_atlas_build_tile_entries(&file, allocator)
@@ -100,8 +106,7 @@ _texture_atlas_build_tile_entries :: proc(
 	allocator: runtime.Allocator,
 ) -> []Texture_Atlas_Tile_Entry {
 	tile_entries := make([]Texture_Atlas_Tile_Entry, len(file.tiles), allocator)
-	i := 0
-	for name, file_tile in file.tiles {
+	for file_tile, i in file.tiles {
 		source := Rect {
 			file_tile.source[0],
 			file_tile.source[1],
@@ -113,10 +118,9 @@ _texture_atlas_build_tile_entries :: proc(
 			origin = file_tile.origin,
 		}
 		tile_entries[i] = Texture_Atlas_Tile_Entry {
-			name = strings.clone(name, allocator),
+			name = strings.clone(file_tile.name, allocator),
 			tile = tile,
 		}
-		i += 1
 	}
 	return tile_entries
 }
@@ -132,7 +136,7 @@ _texture_atlas_build_animation_entries :: proc(
 		allocator,
 	)
 	defer delete(animation_entries_builder)
-	for name, file_animation in file.animations {
+	for file_animation in file.animations {
 		animation_type: Texture_Atlas_Animation_Type
 		if len(file_animation.mode) == 0 {
 			animation_type = .Forward
@@ -143,7 +147,7 @@ _texture_atlas_build_animation_entries :: proc(
 		} else {
 			logger_warnf(
 				"texture atlas: animation '%s' has unknown mode '%s'",
-				name,
+				file_animation.name,
 				file_animation.mode,
 			)
 			continue
@@ -152,7 +156,7 @@ _texture_atlas_build_animation_entries :: proc(
 		if animation_speed <= 0 do animation_speed = TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED
 
 		if len(file_animation.sources) == 0 {
-			logger_warnf("texture atlas: animation '%s' has no frames", name)
+			logger_warnf("texture atlas: animation '%s' has no frames", file_animation.name)
 			continue
 		}
 
@@ -163,7 +167,10 @@ _texture_atlas_build_animation_entries :: proc(
 
 		origins := _texture_atlas_make_origins(sources, file_animation.origins, allocator)
 		if origins == nil {
-			logger_warnf("texture atlas: animation '%s' origins count mismatch", name)
+			logger_warnf(
+				"texture atlas: animation '%s' origins count mismatch",
+				file_animation.name,
+			)
 			delete(sources, allocator)
 			continue
 		}
@@ -177,7 +184,7 @@ _texture_atlas_build_animation_entries :: proc(
 		append(
 			&animation_entries_builder,
 			Texture_Atlas_Animation_Entry {
-				name = strings.clone(name, allocator),
+				name = strings.clone(file_animation.name, allocator),
 				animation = animation,
 			},
 		)
@@ -224,27 +231,6 @@ _texture_atlas_parse_descriptor :: proc(
 		return file, false
 	}
 	return file, true
-}
-
-_texture_atlas_file_destroy :: proc(
-	file: ^_Texture_Atlas_File,
-	allocator: runtime.Allocator = context.allocator,
-) {
-	for _, file_animation in file.animations {
-		delete(file_animation.sources, allocator)
-		delete(file_animation.origins, allocator)
-		if len(file_animation.mode) > 0 {
-			delete(file_animation.mode, allocator)
-		}
-	}
-	for name in file.animations {
-		delete(name, allocator)
-	}
-	delete(file.animations)
-	for name in file.tiles {
-		delete(name, allocator)
-	}
-	delete(file.tiles)
 }
 
 _texture_atlas_animation_type_from_string :: proc(
