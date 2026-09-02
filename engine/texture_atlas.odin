@@ -115,12 +115,7 @@ texture_atlas_init_with_descriptor :: proc(
 	texture_atlas.allocator = allocator
 	tile_entries := _texture_atlas_build_tile_entries(&file, allocator)
 	animation_entries := _texture_atlas_build_animation_entries(&file, allocator)
-
-	if len(image_bytes) == 0 {
-		texture_atlas.texture = {}
-	} else {
-		texture_atlas.texture = texture_load_from_bytes(image_bytes)
-	}
+	texture_atlas_init(texture_atlas, image_bytes)
 	texture_atlas.tile_entries = tile_entries
 	texture_atlas.animation_entries = animation_entries
 	return true
