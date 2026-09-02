@@ -3,6 +3,7 @@ package engine
 import "base:runtime"
 import "core:encoding/json"
 import "core:mem"
+import "core:slice"
 import "core:strings"
 
 TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED :: 8.0
@@ -60,6 +61,30 @@ Texture_Atlas :: struct {
 	tile_entries:      []Texture_Atlas_Tile_Entry,
 	animation_entries: []Texture_Atlas_Animation_Entry,
 	allocator:         runtime.Allocator,
+}
+
+_texture_atlas_tile_entry_order :: proc(left, right: Texture_Atlas_Tile_Entry) -> slice.Ordering {
+	return slice.cmp(left.name, right.name)
+}
+
+_texture_atlas_animation_entry_order :: proc(
+	left, right: Texture_Atlas_Animation_Entry,
+) -> slice.Ordering {
+	return slice.cmp(left.name, right.name)
+}
+
+_texture_atlas_tile_entry_search_order :: proc(
+	entry: Texture_Atlas_Tile_Entry,
+	name: string,
+) -> slice.Ordering {
+	return slice.cmp(entry.name, name)
+}
+
+_texture_atlas_animation_entry_search_order :: proc(
+	entry: Texture_Atlas_Animation_Entry,
+	name: string,
+) -> slice.Ordering {
+	return slice.cmp(entry.name, name)
 }
 
 texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
@@ -122,6 +147,7 @@ _texture_atlas_build_tile_entries :: proc(
 			tile = tile,
 		}
 	}
+	slice.sort_by_cmp(tile_entries, _texture_atlas_tile_entry_order)
 	return tile_entries
 }
 
@@ -195,6 +221,7 @@ _texture_atlas_build_animation_entries :: proc(
 		allocator,
 	)
 	copy(animation_entries, animation_entries_builder[:])
+	slice.sort_by_cmp(animation_entries, _texture_atlas_animation_entry_order)
 	return animation_entries
 }
 
@@ -259,10 +286,13 @@ texture_atlas_get_tile :: proc(
 	tile: Texture_Atlas_Tile,
 	found: bool,
 ) {
-	for tile_entry in texture_atlas.tile_entries {
-		if tile_entry.name == name {
-			return tile_entry.tile, true
-		}
+	index, ok := slice.binary_search_by(
+		texture_atlas.tile_entries,
+		name,
+		_texture_atlas_tile_entry_search_order,
+	)
+	if ok {
+		return texture_atlas.tile_entries[index].tile, true
 	}
 	logger_warnf("texture atlas: tile '%s' not found", name)
 	return {}, false
@@ -275,10 +305,13 @@ texture_atlas_get_animation :: proc(
 	animation: Texture_Atlas_Animation,
 	found: bool,
 ) {
-	for animation_entry in texture_atlas.animation_entries {
-		if animation_entry.name == name {
-			return animation_entry.animation, true
-		}
+	index, ok := slice.binary_search_by(
+		texture_atlas.animation_entries,
+		name,
+		_texture_atlas_animation_entry_search_order,
+	)
+	if ok {
+		return texture_atlas.animation_entries[index].animation, true
 	}
 	logger_warnf("texture atlas: animation '%s' not found", name)
 	return {}, false

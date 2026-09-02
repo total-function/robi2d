@@ -153,6 +153,10 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 - [ ] **Shape drawing** — `shapes_draw_rounded_rect`, `shapes_draw_ellipse`, `shapes_draw_arc`, `shapes_draw_polygon`.
 - [ ] **Noise** — Perlin noise, simplex noise, or value noise functions.
 
+### Data structures
+
+- [ ] **`Flat_Index_Table`** — Arena-friendly open-addressing index table for build-once/read-many lookups. Uses one contiguous `[]u32` probe array, an explicit allocator, and a single allocation/free lifecycle instead of Odin's built-in `map`. Candidate use: `texture_atlas_get_tile` / `texture_atlas_get_animation` if sorted slices plus binary search are insufficient for a hot path or large atlas. Related to the `Dynamic_Arena` map alignment problem documented under Critical bugs.
+
 ### Rendering / graphics
 
 - [ ] **Post-processing pipeline** — No render passes, bloom, blur, color grading, or render-to-texture chains.

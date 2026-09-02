@@ -782,6 +782,50 @@ test_texture_atlas_get_after_init :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_texture_atlas_get_after_init_when_entries_are_unsorted :: proc(t: ^testing.T) {
+	//Given
+	json_data := `{"tiles": [{"name": "zulu", "source": [3, 3, 3, 3]}, {"name": "alpha", "source": [1, 1, 1, 1]}, {"name": "middle", "source": [2, 2, 2, 2]}], "animations": [{"name": "zulu", "sources": [[3, 3, 3, 3]], "origins": [[3, 3]], "mode": "forward", "fps": 6}, {"name": "alpha", "sources": [[1, 1, 1, 1]], "origins": [[1, 1]], "mode": "forward", "fps": 6}, {"name": "middle", "sources": [[2, 2, 2, 2]], "origins": [[2, 2]], "mode": "forward", "fps": 6}]}`
+	atlas: under_test.Texture_Atlas
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
+	testing.expect(t, ok)
+
+	//When
+	alpha_tile, alpha_tile_found := under_test.texture_atlas_get_tile(atlas, "alpha")
+	middle_tile, middle_tile_found := under_test.texture_atlas_get_tile(atlas, "middle")
+	zulu_tile, zulu_tile_found := under_test.texture_atlas_get_tile(atlas, "zulu")
+	alpha_animation, alpha_animation_found := under_test.texture_atlas_get_animation(
+		atlas,
+		"alpha",
+	)
+	middle_animation, middle_animation_found := under_test.texture_atlas_get_animation(
+		atlas,
+		"middle",
+	)
+	zulu_animation, zulu_animation_found := under_test.texture_atlas_get_animation(atlas, "zulu")
+
+	//Then
+	testing.expect(t, alpha_tile_found)
+	testing.expect_value(t, alpha_tile.source, under_test.Rect{1, 1, 1, 1})
+	testing.expect(t, middle_tile_found)
+	testing.expect_value(t, middle_tile.source, under_test.Rect{2, 2, 2, 2})
+	testing.expect(t, zulu_tile_found)
+	testing.expect_value(t, zulu_tile.source, under_test.Rect{3, 3, 3, 3})
+	testing.expect(t, alpha_animation_found)
+	testing.expect_value(t, alpha_animation.origins[0], under_test.Vec2{1, 1})
+	testing.expect(t, middle_animation_found)
+	testing.expect_value(t, middle_animation.origins[0], under_test.Vec2{2, 2})
+	testing.expect(t, zulu_animation_found)
+	testing.expect_value(t, zulu_animation.origins[0], under_test.Vec2{3, 3})
+	under_test.texture_atlas_destroy(&atlas)
+	mem.free_all(context.temp_allocator)
+}
+
+@(test)
 test_texture_atlas_destroy_when_nil :: proc(t: ^testing.T) {
 	//Given
 	atlas: under_test.Texture_Atlas
