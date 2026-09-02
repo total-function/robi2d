@@ -621,6 +621,35 @@ test_texture_atlas_init_with_descriptor_when_all_modes :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_texture_atlas_init_with_descriptor_when_animations_partially_skipped :: proc(t: ^testing.T) {
+	//Given - 3 animations, "broken" skipped for unknown mode, so len=2, cap=3
+	json_data := `{"tiles": [], "animations": [{"name": "zulu", "sources": [[3, 3, 3, 3]], "origins": [[3, 3]], "mode": "forward", "fps": 6}, {"name": "broken", "sources": [[0, 0, 16, 16]], "mode": "sideways", "fps": 6}, {"name": "alpha", "sources": [[1, 1, 1, 1]], "origins": [[1, 1]], "mode": "forward", "fps": 6}]}`
+	atlas: under_test.Texture_Atlas
+	ok := under_test.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		transmute([]u8)string(json_data),
+		context.temp_allocator,
+	)
+	testing.expect(t, ok)
+
+	//When
+	zulu, zulu_found := under_test.texture_atlas_get_animation(atlas, "zulu")
+	alpha, alpha_found := under_test.texture_atlas_get_animation(atlas, "alpha")
+	_, broken_found := under_test.texture_atlas_get_animation(atlas, "broken")
+
+	//Then
+	testing.expect_value(t, len(atlas.animation_entries), 2)
+	testing.expect(t, zulu_found)
+	testing.expect_value(t, zulu.origins[0], under_test.Vec2{3, 3})
+	testing.expect(t, alpha_found)
+	testing.expect_value(t, alpha.origins[0], under_test.Vec2{1, 1})
+	testing.expect(t, !broken_found)
+	under_test.texture_atlas_destroy(&atlas)
+	mem.free_all(context.temp_allocator)
+}
+
+@(test)
 test_texture_atlas_make_origins_when_empty :: proc(t: ^testing.T) {
 	//Given
 	sources := []under_test.Rect{{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}}

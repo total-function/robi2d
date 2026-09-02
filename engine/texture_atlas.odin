@@ -155,13 +155,12 @@ _texture_atlas_build_animation_entries :: proc(
 	file: ^_Texture_Atlas_File,
 	allocator: runtime.Allocator,
 ) -> []Texture_Atlas_Animation_Entry {
-	animation_entries_builder := make(
+	animation_entries := make(
 		[dynamic]Texture_Atlas_Animation_Entry,
 		0,
 		len(file.animations),
 		allocator,
 	)
-	defer delete(animation_entries_builder)
 	for file_animation in file.animations {
 		animation_type: Texture_Atlas_Animation_Type
 		if len(file_animation.mode) == 0 {
@@ -208,21 +207,15 @@ _texture_atlas_build_animation_entries :: proc(
 			animation_speed = animation_speed,
 		}
 		append(
-			&animation_entries_builder,
+			&animation_entries,
 			Texture_Atlas_Animation_Entry {
 				name = strings.clone(file_animation.name, allocator),
 				animation = animation,
 			},
 		)
 	}
-	animation_entries := make(
-		[]Texture_Atlas_Animation_Entry,
-		len(animation_entries_builder),
-		allocator,
-	)
-	copy(animation_entries, animation_entries_builder[:])
-	slice.sort_by_cmp(animation_entries, _texture_atlas_animation_entry_order)
-	return animation_entries
+	slice.sort_by_cmp(animation_entries[:], _texture_atlas_animation_entry_order)
+	return animation_entries[:]
 }
 
 _texture_atlas_make_origins :: proc(
