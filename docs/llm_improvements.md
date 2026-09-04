@@ -110,7 +110,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [ ] **Engine tests as doc** — Add tests in `tests/engine/` that demonstrate correct usage patterns for each subsystem
+- [ ] **Engine tests as doc** — Add tests in `tests/unit/` that demonstrate correct usage patterns for each subsystem
 - [ ] **Test naming convention** — `test_<subsystem>_<feature>.odin` so tests self-document
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 

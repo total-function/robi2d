@@ -36,7 +36,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check test fmt clean debug release
+.PHONY: all build run check test test-unit test-integration fmt clean debug release
 
 all: run
 
@@ -75,12 +75,17 @@ check:
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs $(ODIN_FLAGS)
 
-test:
+test: test-unit test-integration
+
+test-unit:
 	mkdir -p bin
-	@for dir in tests/*/; do \
-		name=$$(basename $$dir); \
-		$(ODIN) test $$dir -out:bin/test_$$name $(ODIN_FLAGS) || exit 1; \
-	done
+	$(ODIN) test tests/unit -out:bin/test_unit $(ODIN_FLAGS)
+
+# Integration shares the k2_fake global state across tests, so it is pinned to a
+# single test thread. Unit stays parallel.
+test-integration:
+	mkdir -p bin
+	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
 fmt:
 	odinfmt -path:game/ -w

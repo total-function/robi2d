@@ -1,13 +1,10 @@
-package tests_engine
+package tests_unit
 
 import "core:math"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 
 import under_test "../../engine"
-import k2 "../../vendor/karl2d"
-import k2_fake "../k2_fake"
 
 @(test)
 test_ui_keyboard_key_to_char_when_letters_lowercase :: proc(t: ^testing.T) {
@@ -582,7 +579,10 @@ test_ui_icon_lines_collapsed :: proc(t: ^testing.T) {
 	expected := []under_test.Vec2{{30, 40}, {90, 45}, {90, 45}, {30, 50}}
 
 	//When
-	line_points, line_count := under_test._ui_icon_lines(.COLLAPSED, under_test.Rect{10, 20, 100, 50})
+	line_points, line_count := under_test._ui_icon_lines(
+		.COLLAPSED,
+		under_test.Rect{10, 20, 100, 50},
+	)
 
 	//Then
 	_ui_check_icon_segments(t, "COLLAPSED", line_points, line_count, expected)
@@ -594,7 +594,10 @@ test_ui_icon_lines_expanded :: proc(t: ^testing.T) {
 	expected := []under_test.Vec2{{30, 40}, {60, 50}, {60, 50}, {90, 40}}
 
 	//When
-	line_points, line_count := under_test._ui_icon_lines(.EXPANDED, under_test.Rect{10, 20, 100, 50})
+	line_points, line_count := under_test._ui_icon_lines(
+		.EXPANDED,
+		under_test.Rect{10, 20, 100, 50},
+	)
 
 	//Then
 	_ui_check_icon_segments(t, "EXPANDED", line_points, line_count, expected)
@@ -619,7 +622,10 @@ test_ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 	defer free(ui)
 	under_test.ui_init(ui)
 	input_manager: under_test.Input_Manager
-	input_state := under_test.UI_Input_State{mouse_position = {20, 10}, window_scale = 2}
+	input_state := under_test.UI_Input_State {
+		mouse_position = {20, 10},
+		window_scale   = 2,
+	}
 
 	//When
 	under_test._ui_begin(ui, &input_manager, input_state)
@@ -652,7 +658,10 @@ test_ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 		under_test.Event_Key_Went_Down{key = .A},
 	}
 	under_test._input_begin(&input_manager, events)
-	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
+	input_state := under_test.UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
 
 	//When
 	under_test._ui_begin(ui, &input_manager, input_state)
@@ -727,7 +736,10 @@ test_ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 	}
 	under_test._input_begin(&input_manager, events)
 	under_test.input_block_layers(&input_manager, {.UI})
-	input_state := under_test.UI_Input_State{mouse_position = {20, 10}, window_scale = 2}
+	input_state := under_test.UI_Input_State {
+		mouse_position = {20, 10},
+		window_scale   = 2,
+	}
 
 	//When
 	under_test._ui_begin(ui, &input_manager, input_state)
@@ -759,7 +771,10 @@ test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: pro
 	container: under_test.UI_Container
 	ui.ctx.next_hover_root = &container
 	ui.ctx.focus_id = 42
-	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
+	input_state := under_test.UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
 
 	//When
 	under_test._ui_begin(ui, &input_manager, input_state)
@@ -772,7 +787,8 @@ test_ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: pro
 	)
 	testing.expect(
 		t,
-		under_test.Input_Peripheral_Event.Keyboard not_in input_manager.peripheral_events_to_process,
+		under_test.Input_Peripheral_Event.Keyboard not_in
+		input_manager.peripheral_events_to_process,
 		"expected keyboard events to be consumed when focused",
 	)
 	testing.expect(
@@ -795,7 +811,10 @@ test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 		under_test.Event_Key_Went_Down{key = .A},
 	}
 	under_test._input_begin(&input_manager, events)
-	input_state := under_test.UI_Input_State{mouse_position = {0, 0}, window_scale = 1}
+	input_state := under_test.UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
 
 	//When
 	under_test._ui_begin(ui, &input_manager, input_state)
@@ -814,41 +833,4 @@ test_ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 		"expected released bits to reset after end",
 	)
 	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
-}
-
-@(test)
-test_ui_render_empty_frame_does_not_crash :: proc(t: ^testing.T) {
-	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(1, {0, 0})
-	ui := new(under_test.UI)
-	defer free(ui)
-	under_test.ui_init(ui)
-	k2_fake.fake_state.batch_scissor = k2.Rect{1, 2, 3, 4}
-
-	//When
-	under_test.ui_render(ui)
-
-	//Then
-	testing.expect(t, k2_fake.fake_state.batch_scissor == nil, "expected scissor rect to be disabled")
-}
-
-@(test)
-test_ui_text_width_and_height_without_loaded_fonts :: proc(t: ^testing.T) {
-	//Given
-	sync.mutex_lock(&k2_fake.fake_state_mutex)
-	defer sync.mutex_unlock(&k2_fake.fake_state_mutex)
-	k2_fake.setup_fake_k2(1, {0, 0})
-	ui := new(under_test.UI)
-	defer free(ui)
-	under_test.ui_init(ui)
-
-	//When
-	width := ui.ctx.text_width(ui.ctx.font, "hello world")
-	height := ui.ctx.text_height(ui.ctx.font)
-
-	//Then
-	testing.expect_value(t, width, 0)
-	testing.expect_value(t, height, 0)
 }

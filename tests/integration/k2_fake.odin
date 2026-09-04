@@ -1,7 +1,6 @@
-package k2_fake
+package tests_integration
 
 import "base:runtime"
-import "core:sync"
 
 import k2 "../../vendor/karl2d"
 
@@ -9,10 +8,10 @@ fake_window_scale: f32
 fake_state: k2.State
 fake_interfaces_ready := false
 
-// The fake karl2d state is a single package-global that overwrites internal karl2d globals, so all
-// tests that use it must run sequentially relative to each other.
-fake_state_mutex: sync.Mutex
-
+// The fake karl2d state is a single package-global that overwrites internal karl2d globals.
+// This package always runs single-threaded (Makefile pins ODIN_TEST_THREADS=1 for
+// tests/integration), so no mutex guards it. The load-bearing invariant is: every test that
+// touches the fake must call setup_fake_k2 first, resetting the global before use.
 fake_platform: k2.Platform_Interface
 fake_render_backend: k2.Render_Backend_Interface
 fake_audio_backend: k2.Audio_Backend_Interface
