@@ -34,10 +34,10 @@
 
 ## Critical bugs
 
-- [ ] **`world_map.odin` references undefined type `Size_In_Chunk`** — `world_map.odin:13-14` uses `Size_In_Chunk` for width/height fields but the type is never defined anywhere. File will not compile.
-- [ ] **`grid_map_init` uses `Entity` instead of `Cell`** — `grid_map.odin:18` creates `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
-- [ ] **`grid_map_add` typo and missing position arg** — `grid_map.odin:29` parameter name is `drid_map_position` (missing 'g'). At `grid_map.odin:31`, `grid_map_calculate_index(grid_map)` is called **without** the position, always returning index 0.
-- [ ] **`grid_map_calculate_index` no bounds checking** — `grid_map.odin:45-50` performs no validation that `x/y` are within grid dimensions. Out-of-bounds access causes panic or memory corruption.
+- [x] **`world_map.odin` references undefined type `Size_In_Chunk`** — `world_map.odin:13-14` used `Size_In_Chunk` for width/height fields but the type was never defined anywhere. Changed to `int` (matches the scalar `chunk_width`/`chunk_height` semantics). Also added the missing `import "base:intrinsics"` required by the `where intrinsics.type_is_struct(Tile)` guard.
+- [x] **`grid_map_init` uses `Entity` instead of `Cell`** — `grid_map.odin:18` created `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
+- [x] **`grid_map_add` typo and missing position arg** — `grid_map.odin:29` parameter name was `drid_map_position` (missing 'g'). `grid_map_add` / `grid_map_delete` / `grid_map_get` now pass the position to `grid_map_calculate_index` (previously always index 0). Verified by `tests/unit/test_grid_map.odin`.
+- [x] **`grid_map_calculate_index` no bounds checking** — `grid_map.odin:45-50` now asserts that `x/y` are within grid dimensions; out-of-bounds access fails loudly instead of panicking with memory corruption.
 - [ ] **Odin maps allocated from `Dynamic_Arena` can panic with "allocation not aligned to a cache line"** — `map_alloc_dynamic` (`base/runtime/dynamic_map_internal.odin:313`) requires cache-line (64B) aligned backing, but `mem.Dynamic_Arena` cannot always honor it: blocks recycled from `unused_blocks` after `free_all`/`arena_reset` are reused without re-aligning to the requested alignment (`core/mem/allocators.odin:1725-1726`, hit after scene switches on `scene_arena`). Hit in practice loading the texture atlas descriptor from `gameplay_arena`; fixed for the atlas by using the heap allocator (process-lifetime singleton, freed in `shutdown()`). Any future `map` allocated from a reset-able arena is exposed — prefer heap for map-heavy data or re-init arenas after resets.
 
 ---
@@ -170,7 +170,7 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Grid map
 
-- [ ] **`grid_map_delete` and `get` also ignore position** — Same bug as `grid_map_add`: `grid_map_calculate_index(grid_map)` called without passing the position param at lines 36 and 41.
+- [x] **`grid_map_delete` and `get` also ignore position** — Same bug as `grid_map_add`: `grid_map_calculate_index(grid_map)` was called without passing the position param at lines 36 and 41. Now passes `grid_map_position`; covered by `tests/unit/test_grid_map.odin`.
 
 ### Physics engine integration
 
@@ -201,7 +201,7 @@ Extended Position Based Dynamics solver layering on top of the box2d rigid-body 
 
 ### Engine core
 
-- [ ] **`engine_shutdown` nil-guard** — `engine.odin:25-27` does not check if internal state is nil before shutdown.
+- [~] **`engine_shutdown` nil-guard** — `engine.odin:25-27` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
 - [ ] **`Game_State` extensibility** — `game_state.odin:3-13` has no `user_data` pointer or allocator field. Users must build their own state alongside it.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
 - [ ] **Frame allocator exposure** — karl2d uses an internal frame arena, but the engine does not expose it for user allocations.
