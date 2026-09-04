@@ -15,7 +15,7 @@ Grid_Map :: struct($Cell: typeid) where intrinsics.type_is_struct(Cell) {
 
 grid_map_init :: proc(grid_map: ^Grid_Map($Cell), allocator: runtime.Allocator) {
 	size := grid_map.grid_width * grid_map.grid_height
-	grid_map.cell_array = make([dynamic]Entity, allocator)
+	grid_map.cell_array = make([dynamic]Cell, allocator)
 	resize(&grid_map.cell_array, size)
 }
 
@@ -26,19 +26,19 @@ grid_map_destroy :: proc(grid_map: Grid_Map($Cell)) {
 grid_map_add :: proc(
 	grid_map: ^Grid_Map($Cell),
 	cell: Cell,
-	drid_map_position: Grid_Map_Position,
+	grid_map_position: Grid_Map_Position,
 ) {
-	index := grid_map_calculate_index(grid_map)
+	index := grid_map_calculate_index(grid_map^, grid_map_position)
 	grid_map.cell_array[index] = cell
 }
 
 grid_map_delete :: proc(grid_map: ^Grid_Map($Cell), grid_map_position: Grid_Map_Position) {
-	index := grid_map_calculate_index(grid_map)
+	index := grid_map_calculate_index(grid_map^, grid_map_position)
 	grid_map.cell_array[index] = Cell{}
 }
 
 grid_map_get :: proc(grid_map: Grid_Map($Cell), grid_map_position: Grid_Map_Position) -> Cell {
-	index := grid_map_calculate_index(grid_map)
+	index := grid_map_calculate_index(grid_map, grid_map_position)
 	return grid_map.cell_array[index]
 }
 
@@ -46,6 +46,14 @@ grid_map_calculate_index :: proc(
 	grid_map: Grid_Map($Cell),
 	grid_map_position: Grid_Map_Position,
 ) -> int {
+	assert(
+		grid_map_position.x >= 0 &&
+			grid_map_position.x < grid_map.grid_width &&
+			grid_map_position.y >= 0 &&
+			grid_map_position.y < grid_map.grid_height,
+		"grid_map_calculate_index: position out of bounds for grid",
+	)
+
 	return grid_map_position.y * grid_map.grid_width + grid_map_position.x
 }
 
