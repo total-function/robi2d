@@ -27,9 +27,8 @@
 #    a. Generate Containerfile.dev if missing (Fedora + common dev tools)
 #    b. Build image from Containerfile.dev if not present (passes host UID/GID/username)
 #    c. Create persistent cache dirs under .container-home/
-#    d. Ensure rootless Podman socket is active (needed for nested containers)
-#    e. Run container with all volume mounts and env vars
-#    f. Exec into it
+#    d. Run container with all volume mounts and env vars
+#    e. Exec into it
 #
 # ## Volume mounts
 #
@@ -40,14 +39,12 @@
 # | .container-home/local                  | ~/.local                        | rw   | Tool data (~/.local/share, bin)     |
 # | .container-home/cache                  | ~/.cache                        | rw   | Tool caches                         |
 # | .container-home/config                 | ~/.config                       | rw   | Tool configs                        |
-# | $PODMAN_SOCK                           | $PODMAN_SOCK                    | rw   | Podman socket for nested containers |
 # | .container-home/tmux/tmux.conf         | ~/.tmux.conf                    | rw   | Tmux config                         |
 #
 # ## Environment variables set in container
 #
 # | Variable      | Purpose                                               |
 # |---------------|-------------------------------------------------------|
-# | DOCKER_HOST   | Points Docker-compatible clients to Podman socket     |
 # | HISTFILE      | Persists bash history to .container-home/bash/        |
 #
 # ## Container config
@@ -62,7 +59,6 @@
 #
 # ## Known issues / gotchas
 #
-# - Podman socket must be running for nested containers to work (auto-started below)
 # - .container-home/ is gitignored; deleting it loses cached state and bash history
 # - --rebuild is slow because it reinstalls all packages from the Containerfile
 
@@ -260,13 +256,6 @@ if podman container exists "$CONTAINER_NAME" 2>/dev/null; then
     echo "Container '$CONTAINER_NAME' is running, attaching..."
     podman exec -it -w "/home/$(whoami)/$PROJECT_NAME" "$CONTAINER_NAME" /bin/bash
   else
-    # Ensure Podman socket is active before starting (needed for socket volume mount)
-    PODMAN_SOCK="${XDG_RUNTIME_DIR}/podman/podman.sock"
-    if [ ! -S "$PODMAN_SOCK" ]; then
-      echo "Starting podman socket..."
-      systemctl --user start podman.socket
-    fi
-
     echo "Container '$CONTAINER_NAME' exists but stopped, starting..."
     podman start "$CONTAINER_NAME"
     podman exec -it -w "/home/$(whoami)/$PROJECT_NAME" "$CONTAINER_NAME" /bin/bash
@@ -317,13 +306,6 @@ CONTAINERFILE
   mkdir -p "$PROJECT_DIR/.container-home"/{bash,local,cache,config,tmux}
   touch "$PROJECT_DIR/.container-home/tmux/tmux.conf"
 
-  # --- Ensure Podman socket is active (required for nested containers) ---
-  PODMAN_SOCK="${XDG_RUNTIME_DIR}/podman/podman.sock"
-  if [ ! -S "$PODMAN_SOCK" ]; then
-    echo "Starting podman socket..."
-    systemctl --user start podman.socket
-  fi
-
   # --- Create and start the dev container ---
 
   save_checksums
@@ -339,8 +321,6 @@ CONTAINERFILE
       --cap-drop=all \
       --read-only \
       --tmpfs /tmp --tmpfs /var/tmp \
-      -v "$PODMAN_SOCK:$PODMAN_SOCK" \
-      -e DOCKER_HOST=unix://$PODMAN_SOCK \
       -e HISTFILE="/home/$(whoami)/.bash_history_dir/.bash_history" \
       -v "$PROJECT_DIR:/home/$(whoami)/$PROJECT_NAME" \
       -v "$PROJECT_DIR/.container-home/bash:/home/$(whoami)/.bash_history_dir" \

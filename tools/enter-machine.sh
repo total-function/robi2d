@@ -28,7 +28,6 @@
 # | Container runtime    | Rootless Podman directly      | Podman Machine (Linux VM)            |
 # | Network              | --network=host (real host)    | Port forwarding (-p flags)           |
 # | UID mapping          | --userns=keep-id              | Fixed UID 1000 (VM user)             |
-# | Podman socket        | systemctl --user              | Managed by podman machine            |
 # | SELinux              | --security-opt label=disable  | Not applicable                       |
 # | Volume performance   | Native filesystem             | virtiofs (Mac) / 9p (older). Slower  |
 #
@@ -68,7 +67,6 @@
 #
 # | Variable      | Purpose                                               |
 # |---------------|-------------------------------------------------------|
-# | DOCKER_HOST   | Points Docker-compatible clients to Podman socket     |
 # | HISTFILE      | Persists bash history to .container-home/bash/        |
 #
 # ## Container config
@@ -77,7 +75,6 @@
 # - Fixed container user "dev" (UID 1000) - --userns=keep-id is unreliable through VM layer
 # - Port forwarding (-p) instead of --network=host (VM network is not the host)
 # - No SELinux flags (not applicable on Mac/Windows)
-# - Podman socket from VM (auto-detected via podman info)
 # - --security-opt no-new-privileges: prevents privilege escalation
 # - --cap-drop=all: drops all Linux capabilities (agents don't need them)
 # - --read-only: root filesystem is read-only (writes only to mounted volumes and /tmp)
@@ -190,12 +187,6 @@ PROJECT_NAME="$(basename "$PROJECT_DIR")"
 IMAGE_NAME="${PROJECT_NAME}-dev"
 CONTAINER_NAME="$PROJECT_NAME"
 CONTAINER_USER="dev"
-
-# Socket path inside the podman machine VM (detect from podman info)
-PODMAN_SOCK="$(podman info --format '{{.Host.RemoteSocket.Path}}' 2>/dev/null | sed 's|^unix://||')"
-if [ -z "$PODMAN_SOCK" ]; then
-  PODMAN_SOCK="/run/podman/podman.sock"
-fi
 
 # --- Ensure podman machine is running ---
 if ! podman machine inspect 2>/dev/null | grep -q '"State": "running"'; then
@@ -390,8 +381,6 @@ CONTAINERFILE
       --cap-drop=all \
       --read-only \
       --tmpfs /tmp --tmpfs /var/tmp \
-      -v "$PODMAN_SOCK:$PODMAN_SOCK" \
-      -e DOCKER_HOST=unix://$PODMAN_SOCK \
       -e HISTFILE="/home/$CONTAINER_USER/.bash_history_dir/.bash_history" \
       -v "$PROJECT_DIR:/home/$CONTAINER_USER/$PROJECT_NAME" \
       -v "$PROJECT_DIR/.container-home/bash:/home/$CONTAINER_USER/.bash_history_dir" \
