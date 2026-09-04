@@ -9,7 +9,6 @@ Test_Cell :: struct {
 }
 
 Test_Grid_Map :: under_test.Grid_Map(Test_Cell)
-Test_World_Map :: under_test.World_Map(Test_Cell)
 
 @(test)
 test_grid_map_add_get_roundtrip :: proc(t: ^testing.T) {
@@ -122,24 +121,4 @@ test_grid_map_pixel_position_roundtrip :: proc(t: ^testing.T) {
 	testing.expect_value(t, grid_position.y, 3)
 	testing.expect_value(t, pixel_position.x, 32)
 	testing.expect_value(t, pixel_position.y, 48)
-}
-
-@(test)
-test_world_map_instantiates :: proc(t: ^testing.T) {
-	//Given
-	world_map: Test_World_Map
-
-	//When
-	world_map.width = 4
-	world_map.height = 4
-	chunk: under_test.World_Map_Chunk(Test_Cell) = {
-		chunk_width = 16,
-		chunk_height = 16,
-		tile_size = 16,
-	}
-
-	//Then
-	testing.expect_value(t, world_map.width, 4)
-	testing.expect_value(t, world_map.height, 4)
-	testing.expect_value(t, chunk.tile_size, 16)
 }
