@@ -1,4 +1,4 @@
-package tests_engine
+package tests_unit
 
 import "core:mem"
 import "core:testing"

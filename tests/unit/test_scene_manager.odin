@@ -1,4 +1,4 @@
-package tests_engine
+package tests_unit
 
 import "base:runtime"
 import "core:testing"
