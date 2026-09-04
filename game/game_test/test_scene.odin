@@ -12,24 +12,66 @@ Test_Scene_Data :: struct {
 
 camera_demo_target: engine.Vec2
 
+// Placeholder visuals used when the atlas has no entry under a requested name.
+placeholder_tile: engine.Texture_Atlas_Tile : {source = {0, 0, 32, 32}}
+placeholder_animation: engine.Texture_Atlas_Animation : {
+	sources = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},
+	origins = {{0, 0}, {0, 0}, {0, 0}},
+	animation_type = .Forward,
+	animation_speed = 1,
+}
+
+// Visuals resolved from the atlas once at scene init.
+bullet_tile: engine.Texture_Atlas_Tile // placeholder fallback on miss
+tree_tile: engine.Texture_Atlas_Tile // placeholder fallback on miss
+door_tile: engine.Texture_Atlas_Tile // placeholder fallback on miss
+imp_animation: engine.Texture_Atlas_Animation // placeholder fallback on miss
+demo_animation: engine.Texture_Atlas_Animation // intentionally missing name -> always placeholder
+spinner_animation: Maybe(engine.Texture_Atlas_Animation) // drawn only when found
+flag_animation: Maybe(engine.Texture_Atlas_Animation)
+drop_animation: Maybe(engine.Texture_Atlas_Animation)
+
 test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
+
+	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
+	if !found do tile = placeholder_tile
+	bullet_tile = tile
+
+	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak")
+	if !found do tile = placeholder_tile
+	tree_tile = tile
+
+	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "door_blue")
+	if !found do tile = placeholder_tile
+	door_tile = tile
+
+	animation: engine.Texture_Atlas_Animation
+	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "imp_blue_walk")
+	if !found do animation = placeholder_animation
+	imp_animation = animation
+
+	spinner_animation = nil
+	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "spinner")
+	if found do spinner_animation = animation
+
+	flag_animation = nil
+	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "flag_red")
+	if found do flag_animation = animation
+
+	drop_animation = nil
+	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "water_drop")
+	if found do drop_animation = animation
 
 	bullet_pool_spawn_to_direction(
 		&test_scene_data.bullet_pool,
 		{100, 100},
 		250,
 		-math.PI / 2,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+		bullet_tile,
 	)
-	bullet_pool_spawn_to_target(
-		&test_scene_data.bullet_pool,
-		{90, 90},
-		250,
-		{0, 0},
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
-	)
+	bullet_pool_spawn_to_target(&test_scene_data.bullet_pool, {90, 90}, 250, {0, 0}, bullet_tile)
 }
 
 test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
@@ -49,7 +91,7 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 			game_state.camera.target,
 			100,
 			direction,
-			engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+			bullet_tile,
 		)
 	}
 	bullet_pool_update(&test_scene_data.bullet_pool, game_state)
@@ -69,27 +111,39 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
-	engine.texture_atlas_draw_rect(
+	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
+	engine.texture_atlas_draw_tile(game_texture_atlas, door_tile, camera_demo_target)
+	engine.texture_atlas_draw_animation(
 		game_texture_atlas,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
-		{0, 0},
-	)
-	engine.texture_atlas_draw_rect(
-		game_texture_atlas,
-		engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
-		camera_demo_target,
-	)
-	engine.texture_atlas_draw_rect(
-		game_texture_atlas,
-		engine.Texture_Atlas_Section_Animated {
-			sources = {{0, 0, 16, 16}, {16, 0, 16, 16}, {32, 0, 16, 16}},
-			origins = {{0, 0}, {0, 0}, {0, 0}},
-			animation_type = .Forward,
-			animation_speed = 1,
-		},
+		imp_animation,
 		{50, 50},
 		game_state.elapsed_time,
 	)
+	if animation, ok := spinner_animation.?; ok {
+		engine.texture_atlas_draw_animation(
+			game_texture_atlas,
+			animation,
+			{100, 50},
+			game_state.elapsed_time,
+		)
+	}
+	if animation, ok := flag_animation.?; ok {
+		engine.texture_atlas_draw_animation(
+			game_texture_atlas,
+			animation,
+			{150, 50},
+			game_state.elapsed_time,
+		)
+	}
+	if animation, ok := drop_animation.?; ok {
+		engine.texture_atlas_draw_animation(
+			game_texture_atlas,
+			animation,
+			{200, 50},
+			game_state.elapsed_time,
+		)
+	}
+
 	scene_map_draw(test_scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
