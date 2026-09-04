@@ -104,8 +104,8 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 ### Animation system
 
 - [ ] **Sprite animation** — No animation state machine, no playback control (play/pause/stop/loop), no animation events.
-- [ ] **Tweening** — No property tweening (position, scale, rotation, color) with easing functions.
-- [ ] **Texture atlas animation** — `Texture_Atlas_Animation` exists in `texture_atlas.odin` but has no playback engine using it.
+- [~] **Tweening** — `animation.odin` now provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `tween_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`; used by the camera. Missing: named easing procs (`ease_in_out_cubic`, `ease_out_back`) and tweening of scale/rotation/color.
+- [x] **Texture atlas animation** — Playback exists: `texture_atlas_draw_animation` / `texture_atlas_get_animation_index` in `texture_atlas.odin` support Forward/Backward/Ping_Pong_Forward/Ping_Pong_Backward.
 
 ### Physics / collision
 
@@ -146,8 +146,8 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Math / utility expansions
 
-- [ ] **Tweening / easing** — `lerp`, `inverse_lerp`, `remap`, `smoothstep`, `ease_in_out_cubic`, `ease_out_back`, etc.
-- [ ] **`Rect` expansions** — `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_intersection`, `rect_contains_rect`, `rect_expanded_to_contain_point`, `rect_split`.
+- [~] **Tweening / easing** — `tween_apply_ease` (`animation.odin`) covers Linear/EaseOut/SmoothStep; linear lerp via `linalg`. Missing `inverse_lerp`, `remap`, `smoothstep`, `ease_in_out_cubic`, `ease_out_back`.
+- [~] **`Rect` expansions** — `rect.odin` now wraps overlap/intersection (`rect_overlap`), point-in-rect, middle/corner points, `rect_create`, shrink/expand, and the four `rect_cut_*` helpers. Missing `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, `rect_split`.
 - [ ] **`Vec` expansions** — `vec_lerp`, `vec_normalize`, `vec_length`, `vec_distance`, `vec_dot`, `vec_reflect`. Integer vector types (`Vec2i`, `Vec2u`).
 - [ ] **`Color` expansions** — `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`. Missing common constants (`COLOR_CYAN`, `COLOR_PINK`, `COLOR_TRANSPARENT`).
 - [ ] **Shape drawing** — `shapes_draw_rounded_rect`, `shapes_draw_ellipse`, `shapes_draw_arc`, `shapes_draw_polygon`.
@@ -217,14 +217,14 @@ Extended Position Based Dynamics solver layering on top of the box2d rigid-body 
 
 ### Testing
 
-- [ ] **No unit tests** — Zero `*_test.odin` files in engine. Only 2 visual demo tests in `tests/unit/`.
-- [ ] **No mock/stub patterns** — Input, asset loading, and rendering are tightly coupled to global karl2d state.
-- [ ] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/unit`. Candidates: `input.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`.
+- [x] **Unit tests** — 7 `@(test)`-based files in `tests/unit/` (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `core:testing` + `import under_test "../../engine"`; integration tests in `tests/integration/` run against a karl2d fake. Run via `make test-unit` / `make test-integration` (Makefile:78-88).
+- [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` now stubs karl2d for integration tests.
+- [~] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/unit`. Candidates: `input.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`. (`input.odin` partially done: `_input_begin` prefixed, no `@(private)`; `_input_action_find` / `_input_modifiers_satisfied` / `_input_max_magnitude` still use `@(private)`, breaking the pattern.)
 - [ ] **No CI test configuration** — No test runner configuration visible.
 
 ### Profiling / debugging
 
-- [ ] **Frame time / FPS counter** — No utility for measuring and displaying frame performance.
+- [~] **Frame time / FPS counter** — `engine_get_frame_time` (`engine.odin:29-31`) exists and the game_test demo displays FPS. No engine-level FPS counter utility yet.
 - [ ] **Scoped timers** — No `$scoped_timer` or RAII-style timing instrumentation.
 
 ### Builder / factory patterns

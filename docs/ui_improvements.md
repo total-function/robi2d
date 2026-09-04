@@ -73,7 +73,7 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
 
 ### Clipboard support
 
-- [ ] **Copy/paste in text fields** — `ui_core.odin:124` `//TODO: Add copyboard support`. `ui_init` does not pass clipboard callbacks to `_ui_init`, so text entry widgets cannot copy/paste.
+- [~] **Copy/paste in text fields** — Ctrl+C/V/X key handling works via `textedit.copy` / `paste` / `cut` (`ui_widgets.odin:263-283`), and `_ui_init` accepts `set_clipboard` / `get_clipboard` / `clipboard_user_data` callbacks (`ui_engine.odin:136-151`). But `ui_init` (`ui_engine.odin:111-123`) never passes them, so nothing connects to a real OS clipboard; `//TODO: Add copyboard support` remains (`ui_engine.odin:136`).
 
 ## Medium priority
 
@@ -131,7 +131,7 @@ Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, h
 
 - [ ] **Large stack buffers** — `ui_widgets.odin:465` and `:504`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to reasonable size or use arena.
 - [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:737` `fmt.bprintf` called every frame on a `[64]byte` buffer.
-- [ ] **`UI_Real` vs `i32` casting** — `ui_types.odin:127` defines `UI_Real :: distinct f32`, but UI layout uses `i32`, forcing constant casting.
+- [~] **`UI_Real` vs `i32` casting** — `ui_types.odin:127` now defines `UI_Real :: f32` (plain alias — the `distinct` that forced constant casting was removed), but UI layout still uses `i32`, so casts remain in layout math (e.g. `ui_widgets.odin:467`).
 
 ### UI feature gaps
 

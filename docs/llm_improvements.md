@@ -110,13 +110,13 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [ ] **Engine tests as doc** — Add tests in `tests/unit/` that demonstrate correct usage patterns for each subsystem
-- [ ] **Test naming convention** — `test_<subsystem>_<feature>.odin` so tests self-document
+- [x] **Engine tests as doc** — `tests/unit/` has 7 files (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `@(test)` + `core:testing` with Given/When/Then style (`import under_test "../../engine"`); integration tests in `tests/integration/` run against a karl2d fake
+- [~] **Test naming convention** — Test procs follow `test_<subsystem>_<feature>_when_<cond>`; file names are still single-segment `test_<subsystem>.odin`
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 
 ### Naming consistency
 
-- [ ] **Verb prefix convention** — Ensure all procs follow `subsystem_verb_noun` (e.g. `texture_atlas_draw_rect`, `camera_screen_to_world`) with no stragglers
+- [~] **Verb prefix convention** — Spot-check is clean (`camera_world_to_screen`, `scene_manager_switch_scene_instant`, `grid_map_pixel_position_to_grid_position`); one straggler typo remains: `grid_map.odin:28` parameter `drid_map_position` (missing 'g')
 - [ ] **Parameter order convention** — Ensure consistent ordering: `(ctx, input, output, options)` or `(target, source, params)`
 - [ ] **Boolean parameter convention** — Replace bare `bool` params with named enums or struct options (e.g. `screen_set_blend_mode(.Alpha)` instead of `screen_set_blend_mode(true)`)
 
