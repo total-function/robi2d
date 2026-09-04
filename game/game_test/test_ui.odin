@@ -82,7 +82,7 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 				game_state.camera.target,
 				200,
 				direction,
-				engine.Texture_Atlas_Section_Static{source = {0, 0, 32, 32}},
+				engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
 			)
 		}
 	}

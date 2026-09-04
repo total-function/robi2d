@@ -1,0 +1,696 @@
+{
+  "tiles": [
+    {
+      "name": "tree_pine",
+      "source": [0.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_pine_layered",
+      "source": [16.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_round",
+      "source": [32.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "bush_double",
+      "source": [48.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_round_large",
+      "source": [64.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_square_canopy",
+      "source": [80.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "cactus",
+      "source": [96.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "cactus_small",
+      "source": [112.0, 16.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "grass",
+      "source": [0.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "plant_leaves",
+      "source": [16.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "plant_vine",
+      "source": [32.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "pine_double",
+      "source": [48.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_oak",
+      "source": [64.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "rocks",
+      "source": [80.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tree_dead",
+      "source": [96.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "plant_umbrella",
+      "source": [112.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_blue",
+      "source": [0.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_blue_planks",
+      "source": [16.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_blue_open",
+      "source": [32.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_brown",
+      "source": [48.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_brown_window",
+      "source": [64.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "door_brown_panels",
+      "source": [80.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "bathtub",
+      "source": [48.0, 160.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "ladder",
+      "source": [336.0, 0.0, 16.0, 32.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "pit_large",
+      "source": [288.0, 0.0, 48.0, 48.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tent_red",
+      "source": [0.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tent_red2",
+      "source": [16.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "tent_red_round",
+      "source": [0.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "house_red",
+      "source": [16.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "imp_blue_sit",
+      "source": [368.0, 112.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "imp_yellow_sit",
+      "source": [368.0, 128.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "imp_green_sit",
+      "source": [368.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dragon_bush",
+      "source": [288.0, 160.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dragon_bush_spiky",
+      "source": [304.0, 160.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dagger",
+      "source": [512.0, 96.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "sword",
+      "source": [512.0, 112.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "greatsword",
+      "source": [512.0, 128.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "rapier",
+      "source": [512.0, 144.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "machete",
+      "source": [592.0, 96.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "mace",
+      "source": [592.0, 112.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dagger_brown",
+      "source": [672.0, 48.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dagger_brown_curved",
+      "source": [688.0, 48.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dagger_brown_wavy",
+      "source": [704.0, 48.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "crown",
+      "source": [688.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "crown_jeweled",
+      "source": [704.0, 32.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "banknote",
+      "source": [688.0, 64.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "bag",
+      "source": [720.0, 64.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "basket",
+      "source": [736.0, 64.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "backpack",
+      "source": [752.0, 64.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "potion_blue",
+      "source": [512.0, 208.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "potion_white",
+      "source": [528.0, 208.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "potion_brown",
+      "source": [544.0, 208.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "potion_blue_full",
+      "source": [672.0, 176.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "heart",
+      "source": [672.0, 160.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "dpad_blue",
+      "source": [688.0, 160.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "medkit",
+      "source": [688.0, 176.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "hourglass",
+      "source": [672.0, 192.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "box_dashed",
+      "source": [304.0, 256.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "box_checker",
+      "source": [304.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "box_filled",
+      "source": [304.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "face_happy",
+      "source": [560.0, 224.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "face_angry",
+      "source": [576.0, 224.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "face_laugh",
+      "source": [592.0, 224.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "exclamation",
+      "source": [560.0, 208.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "question",
+      "source": [592.0, 208.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "skull",
+      "source": [544.0, 192.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "bone",
+      "source": [512.0, 192.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_yellow_up",
+      "source": [448.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_yellow_right",
+      "source": [464.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_yellow_down",
+      "source": [480.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_yellow_left",
+      "source": [496.0, 320.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_green_up",
+      "source": [448.0, 336.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_green_right",
+      "source": [464.0, 336.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_green_down",
+      "source": [480.0, 336.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "arrow_green_left",
+      "source": [496.0, 336.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "card_heart_ace",
+      "source": [320.0, 256.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "card_diamond_ace",
+      "source": [320.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "card_club_ace",
+      "source": [320.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "card_spade_ace",
+      "source": [320.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_0",
+      "source": [560.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_1",
+      "source": [576.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_2",
+      "source": [592.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_3",
+      "source": [608.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_4",
+      "source": [624.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_5",
+      "source": [640.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_6",
+      "source": [656.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_7",
+      "source": [672.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_8",
+      "source": [688.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_9",
+      "source": [704.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_colon",
+      "source": [720.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_period",
+      "source": [736.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_percent",
+      "source": [752.0, 272.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_A",
+      "source": [560.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_B",
+      "source": [576.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_C",
+      "source": [592.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_D",
+      "source": [608.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_E",
+      "source": [624.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_F",
+      "source": [640.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_G",
+      "source": [656.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_H",
+      "source": [672.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_I",
+      "source": [688.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_J",
+      "source": [704.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_K",
+      "source": [720.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_L",
+      "source": [736.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_M",
+      "source": [752.0, 288.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_N",
+      "source": [560.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_O",
+      "source": [576.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_P",
+      "source": [592.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_Q",
+      "source": [608.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_R",
+      "source": [624.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_S",
+      "source": [640.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_T",
+      "source": [656.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_U",
+      "source": [672.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_V",
+      "source": [688.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_W",
+      "source": [704.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_X",
+      "source": [720.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_Y",
+      "source": [736.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    },
+    {
+      "name": "font_Z",
+      "source": [752.0, 304.0, 16.0, 16.0],
+      "origin": [0, 0]
+    }
+  ],
+  "animations": [
+    {
+      "name": "imp_blue_walk",
+      "sources": [
+        [288.0, 112.0, 16.0, 16.0],
+        [304.0, 112.0, 16.0, 16.0],
+        [320.0, 112.0, 16.0, 16.0],
+        [336.0, 112.0, 16.0, 16.0],
+        [352.0, 112.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "forward",
+      "fps": 6
+    },
+    {
+      "name": "imp_yellow_walk",
+      "sources": [
+        [288.0, 128.0, 16.0, 16.0],
+        [304.0, 128.0, 16.0, 16.0],
+        [320.0, 128.0, 16.0, 16.0],
+        [336.0, 128.0, 16.0, 16.0],
+        [352.0, 128.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "forward",
+      "fps": 6
+    },
+    {
+      "name": "imp_green_walk",
+      "sources": [
+        [288.0, 144.0, 16.0, 16.0],
+        [304.0, 144.0, 16.0, 16.0],
+        [320.0, 144.0, 16.0, 16.0],
+        [336.0, 144.0, 16.0, 16.0],
+        [352.0, 144.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "forward",
+      "fps": 6
+    },
+    {
+      "name": "flag_red",
+      "sources": [
+        [272.0, 128.0, 16.0, 16.0],
+        [272.0, 144.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "ping_pong_forward",
+      "fps": 2
+    },
+    {
+      "name": "water_drop",
+      "sources": [
+        [224.0, 288.0, 16.0, 16.0],
+        [240.0, 288.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "ping_pong_forward",
+      "fps": 2
+    },
+    {
+      "name": "spinner",
+      "sources": [
+        [688.0, 192.0, 16.0, 16.0],
+        [704.0, 192.0, 16.0, 16.0],
+        [720.0, 192.0, 16.0, 16.0],
+        [736.0, 192.0, 16.0, 16.0]
+      ],
+      "origins": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ],
+      "mode": "forward",
+      "fps": 8
+    }
+  ]
+}

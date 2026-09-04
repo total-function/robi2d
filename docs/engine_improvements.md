@@ -38,6 +38,7 @@
 - [ ] **`grid_map_init` uses `Entity` instead of `Cell`** — `grid_map.odin:18` creates `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
 - [ ] **`grid_map_add` typo and missing position arg** — `grid_map.odin:29` parameter name is `drid_map_position` (missing 'g'). At `grid_map.odin:31`, `grid_map_calculate_index(grid_map)` is called **without** the position, always returning index 0.
 - [ ] **`grid_map_calculate_index` no bounds checking** — `grid_map.odin:45-50` performs no validation that `x/y` are within grid dimensions. Out-of-bounds access causes panic or memory corruption.
+- [ ] **Odin maps allocated from `Dynamic_Arena` can panic with "allocation not aligned to a cache line"** — `map_alloc_dynamic` (`base/runtime/dynamic_map_internal.odin:313`) requires cache-line (64B) aligned backing, but `mem.Dynamic_Arena` cannot always honor it: blocks recycled from `unused_blocks` after `free_all`/`arena_reset` are reused without re-aligning to the requested alignment (`core/mem/allocators.odin:1725-1726`, hit after scene switches on `scene_arena`). Hit in practice loading the texture atlas descriptor from `gameplay_arena`; fixed for the atlas by using the heap allocator (process-lifetime singleton, freed in `shutdown()`). Any future `map` allocated from a reset-able arena is exposed — prefer heap for map-heavy data or re-init arenas after resets.
 
 ---
 
@@ -151,6 +152,10 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 - [ ] **`Color` expansions** — `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`. Missing common constants (`COLOR_CYAN`, `COLOR_PINK`, `COLOR_TRANSPARENT`).
 - [ ] **Shape drawing** — `shapes_draw_rounded_rect`, `shapes_draw_ellipse`, `shapes_draw_arc`, `shapes_draw_polygon`.
 - [ ] **Noise** — Perlin noise, simplex noise, or value noise functions.
+
+### Data structures
+
+- [ ] **`Flat_Index_Table`** — Arena-friendly open-addressing index table for build-once/read-many lookups. Uses one contiguous `[]u32` probe array, an explicit allocator, and a single allocation/free lifecycle instead of Odin's built-in `map`. Candidate use: `texture_atlas_get_tile` / `texture_atlas_get_animation` if sorted slices plus binary search are insufficient for a hot path or large atlas. Related to the `Dynamic_Arena` map alignment problem documented under Critical bugs.
 
 ### Rendering / graphics
 
