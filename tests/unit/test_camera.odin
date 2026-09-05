@@ -21,6 +21,29 @@ test_camera_is_target_visible_when_target_at_center :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_camera_is_target_visible_rotated_90_swaps_axes :: proc(t: ^testing.T) {
+	//Given — 1280x720 view, no padding, rotated 90 degrees
+	screen_size := under_test.Vec2{1280, 720}
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.zoom = 1
+	camera.visibility_padding = 0
+	camera.rotation = linalg.PI / 2
+
+	//When/Then — tall axis is now 640 half-height, narrow axis 360 half-width
+	testing.expect_value(
+		t,
+		under_test.camera_is_target_visible(camera, {0, 600}, screen_size),
+		true,
+	)
+	testing.expect_value(
+		t,
+		under_test.camera_is_target_visible(camera, {600, 0}, screen_size),
+		false,
+	)
+}
+
+@(test)
 test_camera_is_target_visible_when_target_outside_bounds :: proc(t: ^testing.T) {
 	//Given
 	screen_size := under_test.Vec2{1920, 1080}

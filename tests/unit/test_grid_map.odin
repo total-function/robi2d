@@ -122,3 +122,21 @@ test_grid_map_pixel_position_roundtrip :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel_position.x, 32)
 	testing.expect_value(t, pixel_position.y, 48)
 }
+
+@(test)
+test_grid_map_pixel_position_negative_floors :: proc(t: ^testing.T) {
+	//Given
+	grid_map: Test_Grid_Map
+	grid_map.grid_width = 3
+	grid_map.grid_height = 3
+	grid_map.cell_size = 16
+	under_test.grid_map_init(&grid_map, context.allocator)
+	defer under_test.grid_map_destroy(grid_map)
+
+	//When
+	grid_position := under_test.grid_map_pixel_position_to_grid_position(grid_map, {-1, -1})
+
+	//Then — must floor, not truncate toward zero
+	testing.expect_value(t, grid_position.x, -1)
+	testing.expect_value(t, grid_position.y, -1)
+}

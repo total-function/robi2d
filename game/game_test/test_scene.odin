@@ -6,7 +6,6 @@ import "core:math"
 
 Test_Scene_Data :: struct {
 	bullet_pool:       Bullet_Pool,
-	scene_map:         Scene_Map,
 	camera_demo_angle: f32,
 }
 
@@ -95,6 +94,7 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 		)
 	}
 	bullet_pool_update(&test_scene_data.bullet_pool, game_state)
+	scene_map_update(game_state)
 
 	test_scene_data.camera_demo_angle += game_state.delta_time * 0.5
 	camera_demo_target = engine.Vec2 {
@@ -110,6 +110,7 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
+	scene_map_draw(game_state)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
 	engine.texture_atlas_draw_tile(game_texture_atlas, door_tile, camera_demo_target)
@@ -144,7 +145,6 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 		)
 	}
 
-	scene_map_draw(test_scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
 	test_ui_draw(game_state, test_scene_data)

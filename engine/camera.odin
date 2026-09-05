@@ -1,6 +1,7 @@
 package engine
 
 import k2 "../vendor/karl2d"
+import "core:math"
 import "core:math/linalg"
 
 Camera_Mode :: enum {
@@ -225,11 +226,21 @@ camera_reset :: proc(camera: ^Camera) {
 
 camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
 	visible_size := screen_size / camera.zoom
+	half_w := visible_size.x / 2 + camera.visibility_padding
+	half_h := visible_size.y / 2 + camera.visibility_padding
+
+	// Same rotated-view AABB as _visible_tile_range: without this a rotated
+	// camera culls targets that are actually on screen.
+	cos_r := abs(math.cos_f32(camera.rotation))
+	sin_r := abs(math.sin_f32(camera.rotation))
+	rot_half_w := half_w * cos_r + half_h * sin_r
+	rot_half_h := half_w * sin_r + half_h * cos_r
+
 	return(
-		target.x >= camera.target.x - visible_size.x / 2 - camera.visibility_padding &&
-		target.x <= camera.target.x + visible_size.x / 2 + camera.visibility_padding &&
-		target.y >= camera.target.y - visible_size.y / 2 - camera.visibility_padding &&
-		target.y <= camera.target.y + visible_size.y / 2 + camera.visibility_padding \
+		target.x >= camera.target.x - rot_half_w &&
+		target.x <= camera.target.x + rot_half_w &&
+		target.y >= camera.target.y - rot_half_h &&
+		target.y <= camera.target.y + rot_half_h \
 	)
 }
 
