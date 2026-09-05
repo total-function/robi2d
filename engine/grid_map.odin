@@ -1,12 +1,11 @@
 package engine
 
-import "base:intrinsics"
 import "base:runtime"
 
 Grid_Map_Position :: [2]int
 Pixel_Position :: [2]int
 
-Grid_Map :: struct($Cell: typeid) where intrinsics.type_is_struct(Cell) {
+Grid_Map :: struct($Cell: typeid) {
 	grid_width:  int,
 	grid_height: int,
 	cell_size:   int, // cell_size == cell_width == cell_height
@@ -61,7 +60,11 @@ grid_map_pixel_position_to_grid_position :: proc(
 	grid_map: Grid_Map($Cell),
 	pixel_position: Pixel_Position,
 ) -> Grid_Map_Position {
-	return pixel_position / grid_map.cell_size
+	assert(grid_map.cell_size > 0, "grid_map_pixel_position_to_grid_position: cell_size must be > 0")
+	return {
+		_floor_div(pixel_position.x, grid_map.cell_size),
+		_floor_div(pixel_position.y, grid_map.cell_size),
+	}
 }
 
 grid_map_grid_position_to_pixel_position :: proc(

@@ -78,6 +78,7 @@ init :: proc() {
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
 	engine.cursor_set_visible(true)
+	scene_map_init()
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
@@ -125,6 +126,7 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	engine.scene_manager_destroy(&game_scene_manager)
+	scene_map_destroy()
 	engine.texture_atlas_destroy(&game_texture_atlas)
 	engine.ui_destroy(&game_state.ui)
 	engine.arena_destroy(&game_state.scene_arena)
