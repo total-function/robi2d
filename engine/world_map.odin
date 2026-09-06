@@ -24,25 +24,23 @@ World_Map :: struct($Tile: typeid) {
 	allocator:    runtime.Allocator,
 }
 
-_floor_div :: proc(a, b: int) -> int {
-	q := a / b
-	if a % b != 0 && (a < 0) != (b < 0) {
-		q -= 1
+_floor_div :: proc(value, divisor: int) -> int {
+	quotient := value / divisor
+	if value % divisor != 0 && (value < 0) != (divisor < 0) {
+		quotient -= 1
 	}
-	return q
+	return quotient
 }
 
-_floor_mod :: proc(a, b: int) -> int {
-	r := a % b
-	if r != 0 && (r < 0) != (b < 0) {
-		r += b
+_floor_mod :: proc(value, divisor: int) -> int {
+	remainder := value % divisor
+	if remainder != 0 && (remainder < 0) != (divisor < 0) {
+		remainder += divisor
 	}
-	return r
+	return remainder
 }
 
-_world_map_chunk_entry_order :: proc(
-	left, right: World_Map_Position,
-) -> slice.Ordering {
+_world_map_chunk_entry_order :: proc(left, right: World_Map_Position) -> slice.Ordering {
 	if left.y < right.y do return .Less
 	if left.y > right.y do return .Greater
 	if left.x < right.x do return .Less
@@ -122,13 +120,22 @@ world_map_chunk_position_to_pixel_position :: proc(
 	world_map: World_Map($Tile),
 	chunk_position: World_Map_Position,
 ) -> Pixel_Position {
-	return chunk_position * {world_map.chunk_tile_w * world_map.tile_size, world_map.chunk_tile_h * world_map.tile_size}
+	return(
+		chunk_position *
+		{
+				world_map.chunk_tile_w * world_map.tile_size,
+				world_map.chunk_tile_h * world_map.tile_size,
+			} \
+	)
 }
 
 _world_map_chunk_index :: proc(
 	world_map: World_Map($Tile),
 	chunk_position: World_Map_Position,
-) -> (index: int, found: bool) {
+) -> (
+	index: int,
+	found: bool,
+) {
 	return slice.binary_search_by(
 		world_map.chunks[:],
 		chunk_position,
@@ -144,9 +151,9 @@ world_map_ensure_chunk :: proc(
 		extent := world_map.world_extent.?
 		assert(
 			chunk_position.x >= 0 &&
-				chunk_position.x < extent.x &&
-				chunk_position.y >= 0 &&
-				chunk_position.y < extent.y,
+			chunk_position.x < extent.x &&
+			chunk_position.y >= 0 &&
+			chunk_position.y < extent.y,
 			"world_map_ensure_chunk: chunk position is out of the world extent",
 		)
 	}
@@ -170,9 +177,9 @@ world_map_ensure_chunk :: proc(
 	} else {
 		chunk = World_Map_Chunk(Tile) {
 			grid = Grid_Map(Tile) {
-				grid_width  = world_map.chunk_tile_w,
+				grid_width = world_map.chunk_tile_w,
 				grid_height = world_map.chunk_tile_h,
-				cell_size   = world_map.tile_size,
+				cell_size = world_map.tile_size,
 			},
 		}
 		grid_map_init(&chunk.grid, world_map.allocator)
@@ -183,10 +190,10 @@ world_map_ensure_chunk :: proc(
 		chunk    = chunk,
 	}
 	append(&world_map.chunks, World_Map_Chunk_Entry(Tile){})
-	i := len(world_map.chunks) - 1
-	for i > index {
-		world_map.chunks[i] = world_map.chunks[i - 1]
-		i -= 1
+	insert_index := len(world_map.chunks) - 1
+	for insert_index > index {
+		world_map.chunks[insert_index] = world_map.chunks[insert_index - 1]
+		insert_index -= 1
 	}
 	world_map.chunks[index] = entry
 
@@ -229,13 +236,13 @@ world_map_load_visible :: proc(
 	screen_size: Vec2,
 	load_ring: int = 1,
 ) {
-	tile_min, tile_max := _visible_tile_range(camera, screen_size, world_map.tile_size)
+	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
 	chunk_min := world_map_tile_position_to_chunk_position(world_map^, tile_min)
 	chunk_max := world_map_tile_position_to_chunk_position(world_map^, tile_max)
 
-	for cy in chunk_min.y - load_ring ..= chunk_max.y + load_ring {
-		for cx in chunk_min.x - load_ring ..= chunk_max.x + load_ring {
-			chunk_position := World_Map_Position{cx, cy}
+	for chunk_y in chunk_min.y - load_ring ..= chunk_max.y + load_ring {
+		for chunk_x in chunk_min.x - load_ring ..= chunk_max.x + load_ring {
+			chunk_position := World_Map_Position{chunk_x, chunk_y}
 			// Skip out-of-extent chunks on bounded maps instead of
 			// tripping the assert in world_map_ensure_chunk.
 			if !_world_map_chunk_in_extent(world_map^, chunk_position) do continue
@@ -250,20 +257,20 @@ world_map_drop_far_chunks :: proc(
 	screen_size: Vec2,
 	unload_ring: int = 2,
 ) {
-	tile_min, tile_max := _visible_tile_range(camera, screen_size, world_map.tile_size)
+	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
 	chunk_min := world_map_tile_position_to_chunk_position(world_map^, tile_min)
 	chunk_max := world_map_tile_position_to_chunk_position(world_map^, tile_max)
 
-	i := 0
-	for i < len(world_map.chunks) {
-		position := world_map.chunks[i].position
+	chunk_list_index := 0
+	for chunk_list_index < len(world_map.chunks) {
+		position := world_map.chunks[chunk_list_index].position
 		if position.x < chunk_min.x - unload_ring ||
-			position.x > chunk_max.x + unload_ring ||
-			position.y < chunk_min.y - unload_ring ||
-			position.y > chunk_max.y + unload_ring {
+		   position.x > chunk_max.x + unload_ring ||
+		   position.y < chunk_min.y - unload_ring ||
+		   position.y > chunk_max.y + unload_ring {
 			world_map_drop_chunk(world_map, position)
 		} else {
-			i += 1
+			chunk_list_index += 1
 		}
 	}
 }

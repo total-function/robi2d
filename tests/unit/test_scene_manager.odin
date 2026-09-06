@@ -98,7 +98,7 @@ test_scene_manager_new :: proc(
 	under_test.scene_manager_add_scene(&manager, Test_Scene_Id.B, test_scene_create(.B))
 	game_state = new(under_test.Game_State)
 	under_test.arena_init(&game_state.scene_arena)
-	return
+	return manager, game_state
 }
 
 test_scene_manager_cleanup :: proc(
