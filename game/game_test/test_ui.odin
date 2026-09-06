@@ -105,7 +105,7 @@ test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 	) {
 		ctx := &game_state.ui.ctx
 		screen_size := engine.screen_get_size()
-		tile_min, tile_max := engine._visible_tile_range(
+		tile_min, tile_max := engine.camera_visible_tile_range(
 			game_state.camera,
 			screen_size,
 			game_world_map.tile_size,
@@ -114,18 +114,18 @@ test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			game_world_map,
 			{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
 		)
-		hover_chunk := engine.world_map_tile_position_to_chunk_position(
-			game_world_map,
-			hover_tile,
-		)
+		hover_chunk := engine.world_map_tile_position_to_chunk_position(game_world_map, hover_tile)
 
 		draw_label_size_to_text(ctx, fmt.tprintf("tiles: %v .. %v", tile_min, tile_max))
-		draw_label_size_to_text(ctx, fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk))
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk),
+		)
 		draw_label_size_to_text(ctx, "LMB paint path / RMB erase")
 		draw_label_size_to_text(ctx, "arrows / LMB-drag pan, wheel zoom, R reset")
 
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_toggle(ctx, "Chunk borders", &show_chunk_borders)
+		engine.ui_toggle(ctx, "Chunk borders", &test_scene_map_show_chunk_borders)
 
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {
@@ -157,7 +157,6 @@ test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "End Scene") {
 			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.End)
-			return
 		}
 	}
 }

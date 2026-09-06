@@ -47,9 +47,9 @@ grid_map_calculate_index :: proc(
 ) -> int {
 	assert(
 		grid_map_position.x >= 0 &&
-			grid_map_position.x < grid_map.grid_width &&
-			grid_map_position.y >= 0 &&
-			grid_map_position.y < grid_map.grid_height,
+		grid_map_position.x < grid_map.grid_width &&
+		grid_map_position.y >= 0 &&
+		grid_map_position.y < grid_map.grid_height,
 		"grid_map_calculate_index: position out of bounds for grid",
 	)
 
@@ -60,7 +60,10 @@ grid_map_pixel_position_to_grid_position :: proc(
 	grid_map: Grid_Map($Cell),
 	pixel_position: Pixel_Position,
 ) -> Grid_Map_Position {
-	assert(grid_map.cell_size > 0, "grid_map_pixel_position_to_grid_position: cell_size must be > 0")
+	assert(
+		grid_map.cell_size > 0,
+		"grid_map_pixel_position_to_grid_position: cell_size must be > 0",
+	)
 	return {
 		_floor_div(pixel_position.x, grid_map.cell_size),
 		_floor_div(pixel_position.y, grid_map.cell_size),
