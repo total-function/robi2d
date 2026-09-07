@@ -224,8 +224,6 @@ camera_reset :: proc(camera: ^Camera) {
 	_camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
 }
 
-// World-unit half extents of the rotated view's bounding box (conservative:
-// ~41% over-coverage at 45 degrees). Unrotated ranges miss rotated corners.
 camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	visible_size := screen_size / camera.zoom
 	half_width := visible_size.x / 2 + camera.visibility_padding
@@ -239,7 +237,6 @@ camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	}
 }
 
-// Tile range covering the rotated view's bounding box.
 camera_visible_tile_range :: proc(
 	camera: Camera,
 	screen_size: Vec2,

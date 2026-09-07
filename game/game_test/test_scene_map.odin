@@ -2,7 +2,6 @@ package game_test
 
 import "../../engine"
 
-// Demo world map for the Test scene; unpainted areas show the clear color.
 
 Test_Map_Tile :: enum {
 	Grass,
@@ -94,7 +93,6 @@ test_scene_map_destroy :: proc() {
 
 test_scene_map_update :: proc(game_state: ^engine.Game_State) {
 	screen_size := engine.screen_get_size()
-	// Mask samples tile-1, so load_ring=1; unload_ring must exceed load_ring.
 	engine.world_map_load_visible(&game_world_map, game_state.camera, screen_size, 1)
 	engine.world_map_drop_far_chunks(&game_world_map, game_state.camera, screen_size, 2)
 
@@ -124,7 +122,6 @@ test_scene_map_draw :: proc(game_state: ^engine.Game_State) {
 	}
 }
 
-// Chunk outlines plus the hovered tile, in world space.
 test_scene_map_draw_chunk_debug :: proc(game_state: ^engine.Game_State) {
 	chunk_pixel_width := f32(game_world_map.chunk_tile_width * game_world_map.tile_size)
 	chunk_pixel_height := f32(game_world_map.chunk_tile_height * game_world_map.tile_size)

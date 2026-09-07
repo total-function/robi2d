@@ -225,7 +225,6 @@ world_map_drop_chunk :: proc(
 		return false
 	}
 
-	// Retired chunks keep their cell_array for reuse by ensure_chunk.
 	append(&world_map.free_chunks, world_map.chunks[index].chunk)
 	ordered_remove(&world_map.chunks, index)
 	return true
