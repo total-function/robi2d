@@ -14,6 +14,12 @@ dual_grid_tileset_make :: proc(
 	return Dual_Grid_Tileset{texture = texture, tile_size = tile_size, mask_to_txty = mask_to_txty}
 }
 
+// Maps a 4-bit neighbor mask to a {tx, ty} coordinate within the 4x4 tileset.
+// The bits mean:
+// Bit 1 (mask 1): Top-left neighbor is the active type
+// Bit 2 (mask 2): Top-right neighbor is the active type
+// Bit 4 (mask 4): Bottom-right neighbor is the active type
+// Bit 8 (mask 8): Bottom-left neighbor is the active type
 DUAL_GRID_DEFAULT_MASK_TO_TXTY :: [16][2]int {
 	{0, 3}, // 0000
 	{3, 3}, // 0001
