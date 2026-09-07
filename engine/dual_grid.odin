@@ -14,8 +14,6 @@ dual_grid_tileset_make :: proc(
 	return Dual_Grid_Tileset{texture = texture, tile_size = tile_size, mask_to_txty = mask_to_txty}
 }
 
-// Default 4-bit neighbor mask to {tx, ty} table for the standard 4x4
-// dual-grid tileset layout; custom art passes its own table instead.
 DUAL_GRID_DEFAULT_MASK_TO_TXTY :: [16][2]int {
 	{0, 3}, // 0000
 	{3, 3}, // 0001
@@ -85,8 +83,6 @@ _world_map_dual_grid_compute_mask :: proc(
 	return mask
 }
 
-// Cells render half a tile up-left (the dual-grid offset). Art must be
-// opaque; transparent pixels show the screen clear color.
 _dual_grid_draw_cell :: proc(tileset: Dual_Grid_Tileset, position: Grid_Map_Position, mask: int) {
 	tile_pixels := f32(tileset.tile_size)
 	cell_position := Vec2 {
