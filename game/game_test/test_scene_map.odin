@@ -140,8 +140,8 @@ test_scene_map_draw :: proc(game_state: ^engine.Game_State) {
 // NOTE: no per-chunk text labels here — 300+ text draws per frame (each a
 // font-atlas batch break) tanked FPS. Chunk coords are in the World UI panel.
 test_scene_map_draw_chunk_debug :: proc(game_state: ^engine.Game_State) {
-	chunk_pixel_width := f32(game_world_map.chunk_tile_w * game_world_map.tile_size)
-	chunk_pixel_height := f32(game_world_map.chunk_tile_h * game_world_map.tile_size)
+	chunk_pixel_width := f32(game_world_map.chunk_tile_width * game_world_map.tile_size)
+	chunk_pixel_height := f32(game_world_map.chunk_tile_height * game_world_map.tile_size)
 
 	for entry in game_world_map.chunks {
 		origin := engine.Vec2 {
