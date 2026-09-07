@@ -4,9 +4,6 @@ import "../../engine"
 import "core:fmt"
 import "core:math"
 
-// Layout: 4 fixed panels, 2 per side, no overlap at 1280x720.
-//   Left column  (x=10,  w=300): Stats, World
-//   Right column (x=960, w=310): Settings, Widgets
 LEFT_PANEL_X :: 10
 LEFT_PANEL_W :: 300
 RIGHT_PANEL_X :: 960
@@ -40,7 +37,6 @@ draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 	engine.ui_label(ctx, text)
 }
 
-// Top-left: frame perf, bullets, camera, mouse, chunk streaming.
 @(private)
 test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	if engine.ui_hud_window(
@@ -94,7 +90,6 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 	}
 }
 
-// Bottom-left: map hover/paint, chunk overlay toggle, camera controls.
 @(private)
 test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	if engine.ui_hud_window(
@@ -161,7 +156,6 @@ test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 	}
 }
 
-// Top-right: display, audio, difficulty, resolution.
 @(private)
 test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 	if engine.ui_hud_window(
@@ -260,7 +254,6 @@ modal_result: int = -1
 @(private)
 show_modal: bool
 
-// Bottom-right: all widget showcases in one tabbed panel.
 @(private)
 test_ui_draw_widgets :: proc(game_state: ^engine.Game_State) {
 	ctx := &game_state.ui.ctx

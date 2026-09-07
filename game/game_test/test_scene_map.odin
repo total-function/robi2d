@@ -2,9 +2,7 @@ package game_test
 
 import "../../engine"
 
-// Demo world map shown by the Test scene. Tileset art is expected to be
-// opaque; anything the tileset leaves unpainted shows the screen clear color
-// (GAME_DEFAULT_SCREEN_CLEAR_COLOR), which serves as the background.
+// Demo world map for the Test scene; unpainted areas show the clear color.
 
 Test_Map_Tile :: enum {
 	Grass,
@@ -20,7 +18,6 @@ TEST_MAP_TILESET_FILE_PATH :: "assets/tileset_path.png"
 game_world_map: engine.World_Map(Test_Map_Tile)
 game_tileset: engine.Dual_Grid_Tileset
 
-// Debug overlay toggle (also flipped from the World UI panel).
 test_scene_map_show_chunk_borders := true
 
 test_scene_map_init :: proc() {
@@ -37,8 +34,6 @@ test_scene_map_init :: proc() {
 		TEST_MAP_TILE_SIZE,
 	)
 
-	// Paint a demo world that spans several 16x16 chunks (including
-	// negative tiles) so panning/zooming visibly loads and drops chunks.
 	path_tiles := [?]engine.Grid_Map_Position {
 		{0, 0},
 		{1, 0},
@@ -65,7 +60,6 @@ test_scene_map_init :: proc() {
 		{12, 10},
 		{12, 11},
 		{12, 12},
-		// Second arm stretching into the next chunks to the east.
 		{13, 12},
 		{14, 12},
 		{15, 12},
@@ -79,7 +73,6 @@ test_scene_map_init :: proc() {
 		{20, 15},
 		{20, 16},
 		{20, 17},
-		// Negative-space arm so floor-div on negatives is visible.
 		{-1, 0},
 		{-2, 0},
 		{-3, 0},
@@ -101,14 +94,10 @@ test_scene_map_destroy :: proc() {
 
 test_scene_map_update :: proc(game_state: ^engine.Game_State) {
 	screen_size := engine.screen_get_size()
-	// load_ring=1 keeps the extra 1-tile ring the dual-grid mask samples
-	// (tile-1) so screen edges never read unloaded chunks as inactive.
-	// unload_ring=2 must stay > load_ring so chunks don't thrash.
+	// Mask samples tile-1, so load_ring=1; unload_ring must exceed load_ring.
 	engine.world_map_load_visible(&game_world_map, game_state.camera, screen_size, 1)
 	engine.world_map_drop_far_chunks(&game_world_map, game_state.camera, screen_size, 2)
 
-	// Paint / erase path tiles with the mouse like the vendor example.
-	// Left paints Path, right erases back to Grass.
 	hover_tile := engine.world_map_pixel_position_to_tile_position(
 		game_world_map,
 		{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
@@ -135,10 +124,7 @@ test_scene_map_draw :: proc(game_state: ^engine.Game_State) {
 	}
 }
 
-// Yellow outlines for every loaded chunk + white outline for the hovered
-// tile, drawn in world space so you can see chunk streaming while panning.
-// NOTE: no per-chunk text labels here — 300+ text draws per frame (each a
-// font-atlas batch break) tanked FPS. Chunk coords are in the World UI panel.
+// Chunk outlines plus the hovered tile, in world space.
 test_scene_map_draw_chunk_debug :: proc(game_state: ^engine.Game_State) {
 	chunk_pixel_width := f32(game_world_map.chunk_tile_width * game_world_map.tile_size)
 	chunk_pixel_height := f32(game_world_map.chunk_tile_height * game_world_map.tile_size)
