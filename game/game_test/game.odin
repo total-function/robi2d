@@ -78,8 +78,6 @@ init :: proc() {
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
 	engine.cursor_set_visible(true)
-	// Demo world map (used by the Test scene). Initialized here so it exists
-	// before any scene runs, alongside the other global game resources.
 	test_scene_map_init()
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())

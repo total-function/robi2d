@@ -9,23 +9,14 @@ Dual_Grid_Tileset :: struct {
 dual_grid_tileset_make :: proc(
 	texture: Texture,
 	tile_size: int,
-	mask_to_txty: [16][2]int = DUAL_GRID_MASK_TO_TXTY,
+	mask_to_txty: [16][2]int = DUAL_GRID_DEFAULT_MASK_TO_TXTY,
 ) -> Dual_Grid_Tileset {
 	return Dual_Grid_Tileset{texture = texture, tile_size = tile_size, mask_to_txty = mask_to_txty}
 }
 
-// Maps a 4-bit neighbor mask to a {tx, ty} coordinate within the 4x4 tileset.
-// The bits mean:
-// Bit 1 (mask 1): Top-left neighbor is the active type
-// Bit 2 (mask 2): Top-right neighbor is the active type
-// Bit 4 (mask 4): Bottom-right neighbor is the active type
-// Bit 8 (mask 8): Bottom-left neighbor is the active type
-//
-// This default table matches the standard 4x4 dual-grid tileset layout (the
-// same arrangement as the vendor example art). Tilesets that arrange their
-// transition tiles differently must pass their own table to
-// dual_grid_tileset_make.
-DUAL_GRID_MASK_TO_TXTY :: [16][2]int {
+// Default 4-bit neighbor mask to {tx, ty} table for the standard 4x4
+// dual-grid tileset layout; custom art passes its own table instead.
+DUAL_GRID_DEFAULT_MASK_TO_TXTY :: [16][2]int {
 	{0, 3}, // 0000
 	{3, 3}, // 0001
 	{0, 2}, // 0010
@@ -94,10 +85,8 @@ _world_map_dual_grid_compute_mask :: proc(
 	return mask
 }
 
-// Display cells are drawn half a tile up-left from their grid position; this
-// is what "undoes" the half-tile offset that dual tile grids need. Tileset
-// art is expected to be opaque — transparent pixels show the screen clear
-// color underneath.
+// Cells render half a tile up-left (the dual-grid offset). Art must be
+// opaque; transparent pixels show the screen clear color.
 _dual_grid_draw_cell :: proc(tileset: Dual_Grid_Tileset, position: Grid_Map_Position, mask: int) {
 	tile_pixels := f32(tileset.tile_size)
 	cell_position := Vec2 {
@@ -131,6 +120,75 @@ dual_grid_draw_tiles :: proc(
 	}
 }
 
+World_Map_Chunk_Cache :: struct($Tile: typeid) {
+	positions:     [4]World_Map_Position,
+	chunks:        [4]^World_Map_Chunk(Tile),
+	count:         int,
+	replace_index: int,
+}
+
+world_map_chunk_cache_get :: proc(
+	world_map: ^World_Map($Tile),
+	cache: ^World_Map_Chunk_Cache(Tile),
+	chunk_position: World_Map_Position,
+) -> (
+	chunk: ^World_Map_Chunk(Tile),
+	found: bool,
+) {
+	for cache_index in 0 ..< cache.count {
+		if cache.positions[cache_index] == chunk_position {
+			return cache.chunks[cache_index], true
+		}
+	}
+	chunk, found = world_map_get_chunk(world_map, chunk_position)
+	if !found do return nil, false
+	if cache.count < 4 {
+		cache.positions[cache.count] = chunk_position
+		cache.chunks[cache.count] = chunk
+		cache.count += 1
+	} else {
+		cache.positions[cache.replace_index] = chunk_position
+		cache.chunks[cache.replace_index] = chunk
+		cache.replace_index = (cache.replace_index + 1) % 4
+	}
+	return chunk, true
+}
+
+_world_map_dual_grid_compute_mask_cached :: proc(
+	world_map: ^World_Map($Tile),
+	position: Grid_Map_Position,
+	active_type: Tile,
+	cache: ^World_Map_Chunk_Cache(Tile),
+) -> int {
+	chunk_tile_width := world_map.chunk_tile_width
+	chunk_tile_height := world_map.chunk_tile_height
+	corner_samples := [4]Grid_Map_Position {
+		{position.x - 1, position.y - 1},
+		{position.x, position.y - 1},
+		{position.x, position.y},
+		{position.x - 1, position.y},
+	}
+	mask := 0
+	for corner_index in 0 ..< 4 {
+		sample_position := corner_samples[corner_index]
+		chunk_position := World_Map_Position {
+			_floor_div(sample_position.x, chunk_tile_width),
+			_floor_div(sample_position.y, chunk_tile_height),
+		}
+		local_position := Grid_Map_Position {
+			_floor_mod(sample_position.x, chunk_tile_width),
+			_floor_mod(sample_position.y, chunk_tile_height),
+		}
+		chunk, chunk_found := world_map_chunk_cache_get(world_map, cache, chunk_position)
+		if !chunk_found do continue
+		if chunk.grid.cell_array[local_position.y * chunk.grid.grid_width + local_position.x] ==
+		   active_type {
+			mask |= (1 << uint(corner_index))
+		}
+	}
+	return mask
+}
+
 world_map_dual_grid_draw_tiles :: proc(
 	world_map: ^World_Map($Tile),
 	tileset: Dual_Grid_Tileset,
@@ -144,69 +202,17 @@ world_map_dual_grid_draw_tiles :: proc(
 	)
 
 	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, tileset.tile_size)
-
-	// Small MRU cache of chunk pointers. Display cells iterate in scanline
-	// order and each mask samples 4 adjacent tiles, so consecutive lookups
-	// almost always hit the same 2-4 chunks. Without this every corner does
-	// a binary search over all loaded chunks (~14k searches/frame at 720p).
-	chunk_tile_width := world_map.chunk_tile_width
-	chunk_tile_height := world_map.chunk_tile_height
-	cached_chunk_positions: [4]World_Map_Position
-	cached_chunks: [4]^World_Map_Chunk(Tile)
-	cached_chunk_count := 0
-	cache_replace_index := 0
-
+	cache: World_Map_Chunk_Cache(Tile)
 	for tile_y in tile_min.y ..= tile_max.y {
 		for tile_x in tile_min.x ..= tile_max.x {
-			mask := 0
-			// Unrolled corners: TL=1, TR=2, BR=4, BL=8.
-			corner_samples := [4]Grid_Map_Position {
-				{tile_x - 1, tile_y - 1},
-				{tile_x, tile_y - 1},
-				{tile_x, tile_y},
-				{tile_x - 1, tile_y},
-			}
-			for corner_index in 0 ..< 4 {
-				sample_position := corner_samples[corner_index]
-				chunk_position := World_Map_Position {
-					_floor_div(sample_position.x, chunk_tile_width),
-					_floor_div(sample_position.y, chunk_tile_height),
-				}
-				local_position := Grid_Map_Position {
-					_floor_mod(sample_position.x, chunk_tile_width),
-					_floor_mod(sample_position.y, chunk_tile_height),
-				}
-				chunk: ^World_Map_Chunk(Tile)
-				cache_hit_index := -1
-				for cache_index in 0 ..< cached_chunk_count {
-					if cached_chunk_positions[cache_index] == chunk_position {
-						cache_hit_index = cache_index
-						break
-					}
-				}
-				if cache_hit_index >= 0 {
-					chunk = cached_chunks[cache_hit_index]
-				} else {
-					chunk_found: bool
-					chunk, chunk_found = world_map_get_chunk(world_map, chunk_position)
-					if !chunk_found do continue
-					if cached_chunk_count < 4 {
-						cached_chunk_positions[cached_chunk_count] = chunk_position
-						cached_chunks[cached_chunk_count] = chunk
-						cached_chunk_count += 1
-					} else {
-						cached_chunk_positions[cache_replace_index] = chunk_position
-						cached_chunks[cache_replace_index] = chunk
-						cache_replace_index = (cache_replace_index + 1) % 4
-					}
-				}
-				// Direct cell access: local pos from floor_mod is always in bounds.
-				if chunk.grid.cell_array[local_position.y * chunk.grid.grid_width + local_position.x] ==
-				   active_type {
-					mask |= (1 << uint(corner_index))
-				}
-			}
-			_dual_grid_draw_cell(tileset, {tile_x, tile_y}, mask)
+			position := Grid_Map_Position{tile_x, tile_y}
+			mask := _world_map_dual_grid_compute_mask_cached(
+				world_map,
+				position,
+				active_type,
+				&cache,
+			)
+			_dual_grid_draw_cell(tileset, position, mask)
 		}
 	}
 }
