@@ -22,8 +22,8 @@ test_world_map_init_bounded :: proc(t: ^testing.T) {
 
 	//Then
 	testing.expect_value(t, world_map.tile_size, 16)
-	testing.expect_value(t, world_map.chunk_tile_w, 4)
-	testing.expect_value(t, world_map.chunk_tile_h, 4)
+	testing.expect_value(t, world_map.chunk_tile_width, 4)
+	testing.expect_value(t, world_map.chunk_tile_height, 4)
 	testing.expect_value(t, len(world_map.chunks), 0)
 }
 

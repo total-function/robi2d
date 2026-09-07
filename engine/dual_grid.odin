@@ -149,8 +149,8 @@ world_map_dual_grid_draw_tiles :: proc(
 	// order and each mask samples 4 adjacent tiles, so consecutive lookups
 	// almost always hit the same 2-4 chunks. Without this every corner does
 	// a binary search over all loaded chunks (~14k searches/frame at 720p).
-	chunk_tile_width := world_map.chunk_tile_w
-	chunk_tile_height := world_map.chunk_tile_h
+	chunk_tile_width := world_map.chunk_tile_width
+	chunk_tile_height := world_map.chunk_tile_height
 	cached_chunk_positions: [4]World_Map_Position
 	cached_chunks: [4]^World_Map_Chunk(Tile)
 	cached_chunk_count := 0
