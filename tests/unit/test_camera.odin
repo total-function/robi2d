@@ -615,3 +615,69 @@ test_camera_update_interactive_with_empty_action_map_is_no_op :: proc(t: ^testin
 	testing.expect_value(t, camera.rotation, f32(1))
 	testing.expect_value(t, camera.zoom, f32(2))
 }
+
+@(test)
+test_camera_visible_tile_range_centered_camera :: proc(t: ^testing.T) {
+	//Given
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.zoom = 1
+	camera.visibility_padding = 0
+	screen_size := under_test.Vec2{1280, 720}
+
+	//When
+	tile_min, tile_max := under_test.camera_visible_tile_range(camera, screen_size, 16)
+
+	//Then
+	testing.expect_value(t, tile_min.x, -40) // floor(-640/16)
+	testing.expect_value(t, tile_min.y, -23) // floor(-360/16)
+	testing.expect_value(t, tile_max.x, 40)
+	testing.expect_value(t, tile_max.y, 22)
+}
+
+@(test)
+test_camera_visible_tile_range_rotated_90_swaps_extents :: proc(t: ^testing.T) {
+	//Given — 90-degree rotation turns the 1280x720 view on its side
+	camera := under_test.DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.zoom = 1
+	camera.visibility_padding = 0
+	camera.rotation = linalg.PI / 2
+	screen_size := under_test.Vec2{1280, 720}
+
+	//When
+	tile_min, tile_max := under_test.camera_visible_tile_range(camera, screen_size, 16)
+
+	//Then — half extents swap: 360 wide, 640 tall
+	testing.expect_value(t, tile_min.x, -23)
+	testing.expect_value(t, tile_min.y, -40)
+	testing.expect_value(t, tile_max.x, 22)
+	testing.expect_value(t, tile_max.y, 40)
+}
+
+@(test)
+test_camera_visible_tile_range_rotated_45_covers_unrotated :: proc(t: ^testing.T) {
+	//Given
+	screen_size := under_test.Vec2{1280, 720}
+	plain := under_test.DEFAULT_CAMERA
+	plain.target = {0, 0}
+	plain.zoom = 1
+	plain.visibility_padding = 0
+	rotated := plain
+	rotated.rotation = linalg.PI / 4
+
+	//When
+	plain_min, plain_max := under_test.camera_visible_tile_range(plain, screen_size, 16)
+	rot_min, rot_max := under_test.camera_visible_tile_range(rotated, screen_size, 16)
+
+	//Then — rotated AABB must be a superset of the unrotated one
+	testing.expect(t, rot_min.x <= plain_min.x, "rotated min.x must cover plain")
+	testing.expect(t, rot_min.y <= plain_min.y, "rotated min.y must cover plain")
+	testing.expect(t, rot_max.x >= plain_max.x, "rotated max.x must cover plain")
+	testing.expect(t, rot_max.y >= plain_max.y, "rotated max.y must cover plain")
+	testing.expect(
+		t,
+		rot_min.x < plain_min.x && rot_max.x > plain_max.x,
+		"45-degree rotation must strictly expand the range",
+	)
+}

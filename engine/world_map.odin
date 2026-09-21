@@ -3,25 +3,86 @@ package engine
 import "base:runtime"
 import "core:slice"
 
-World_Map_Position :: [2]int
+Tile_Position :: [2]int
+Pixel_Position :: [2]int
+
+World_Map_Config :: struct($Tile: typeid) {
+	tile_size:    int,
+	layer_count:  int, // 0 means 1
+	chunk_width:  int,
+	chunk_height: int,
+	extent:       Maybe(Tile_Position),
+	allocator:    runtime.Allocator, // zero value means context.allocator
+}
 
 World_Map_Chunk :: struct($Tile: typeid) {
-	grid: Grid_Map(Tile),
+	layers: [dynamic]_Tile_Layer(Tile),
 }
 
 World_Map_Chunk_Entry :: struct($Tile: typeid) {
-	position: World_Map_Position,
+	position: Tile_Position,
 	chunk:    World_Map_Chunk(Tile),
 }
 
 World_Map :: struct($Tile: typeid) {
 	tile_size:    int,
-	chunk_tile_width: int,
-	chunk_tile_height: int,
-	world_extent: Maybe(World_Map_Position),
+	chunk_width:  int,
+	chunk_height: int,
+	layer_count:  int,
+	world_extent: Maybe(Tile_Position),
 	chunks:       [dynamic]World_Map_Chunk_Entry(Tile),
 	free_chunks:  [dynamic]World_Map_Chunk(Tile),
 	allocator:    runtime.Allocator,
+}
+
+_Tile_Layer :: struct($Tile: typeid) {
+	width:  int,
+	height: int,
+	cells:  [dynamic]Tile,
+}
+
+_tile_layer_init :: proc(
+	layer: ^_Tile_Layer($Tile),
+	width: int,
+	height: int,
+	allocator: runtime.Allocator,
+) {
+	layer.width = width
+	layer.height = height
+	layer.cells = make([dynamic]Tile, allocator)
+	resize(&layer.cells, width * height)
+}
+
+_tile_layer_destroy :: proc(layer: _Tile_Layer($Tile)) {
+	delete(layer.cells)
+}
+
+_tile_layer_index :: proc(layer: _Tile_Layer($Tile), position: Tile_Position) -> int {
+	assert(
+		position.x >= 0 &&
+		position.x < layer.width &&
+		position.y >= 0 &&
+		position.y < layer.height,
+		"_tile_layer_index: position out of bounds for layer",
+	)
+	return position.y * layer.width + position.x
+}
+
+_tile_layer_set :: proc(layer: ^_Tile_Layer($Tile), position: Tile_Position, tile: Tile) {
+	layer.cells[_tile_layer_index(layer^, position)] = tile
+}
+
+_tile_layer_get :: proc(layer: _Tile_Layer($Tile), position: Tile_Position) -> Tile {
+	return layer.cells[_tile_layer_index(layer, position)]
+}
+
+_tile_layer_reset :: proc(layer: ^_Tile_Layer($Tile), width: int, height: int) {
+	layer.width = width
+	layer.height = height
+	resize(&layer.cells, width * height)
+	for &cell in layer.cells {
+		cell = Tile{}
+	}
 }
 
 _floor_div :: proc(value, divisor: int) -> int {
@@ -40,7 +101,7 @@ _floor_mod :: proc(value, divisor: int) -> int {
 	return remainder
 }
 
-_world_map_chunk_entry_order :: proc(left, right: World_Map_Position) -> slice.Ordering {
+_world_map_chunk_entry_order :: proc(left, right: Tile_Position) -> slice.Ordering {
 	if left.y < right.y do return .Less
 	if left.y > right.y do return .Greater
 	if left.x < right.x do return .Less
@@ -50,26 +111,35 @@ _world_map_chunk_entry_order :: proc(left, right: World_Map_Position) -> slice.O
 
 _world_map_chunk_entry_order_by_position :: proc(
 	entry: World_Map_Chunk_Entry($Tile),
-	position: World_Map_Position,
+	position: Tile_Position,
 ) -> slice.Ordering {
 	return _world_map_chunk_entry_order(entry.position, position)
 }
 
-world_map_init :: proc(
-	world_map: ^World_Map($Tile),
-	tile_size: int,
-	chunk_tile_width: int,
-	chunk_tile_height: int,
-	world_extent: Maybe(World_Map_Position),
-	allocator: runtime.Allocator = context.allocator,
-) {
-	assert(tile_size > 0, "world_map_init: tile_size must be > 0")
-	assert(chunk_tile_width > 0, "world_map_init: chunk_tile_width must be > 0")
-	assert(chunk_tile_height > 0, "world_map_init: chunk_tile_height must be > 0")
-	world_map.tile_size = tile_size
-	world_map.chunk_tile_width = chunk_tile_width
-	world_map.chunk_tile_height = chunk_tile_height
-	world_map.world_extent = world_extent
+_world_map_assert_layer :: proc(world_map: World_Map($Tile), layer: int) {
+	assert(
+		layer >= 0 && layer < world_map.layer_count,
+		"_world_map_assert_layer: layer is out of range",
+	)
+}
+
+world_map_init :: proc(world_map: ^World_Map($Tile), config: World_Map_Config(Tile)) {
+	layer_count := config.layer_count
+	if layer_count <= 0 do layer_count = 1
+	allocator := config.allocator
+	if allocator.procedure == nil do allocator = context.allocator
+
+	assert(config.tile_size > 0, "world_map_init: tile_size must be > 0")
+	assert(config.chunk_width > 0, "world_map_init: chunk_width must be > 0")
+	assert(config.chunk_height > 0, "world_map_init: chunk_height must be > 0")
+	if extent, has_extent := config.extent.?; has_extent {
+		assert(extent.x > 0 && extent.y > 0, "world_map_init: extent must be > 0 in both axes")
+	}
+	world_map.tile_size = config.tile_size
+	world_map.chunk_width = config.chunk_width
+	world_map.chunk_height = config.chunk_height
+	world_map.layer_count = layer_count
+	world_map.world_extent = config.extent
 	world_map.allocator = allocator
 	world_map.chunks = make([dynamic]World_Map_Chunk_Entry(Tile), allocator)
 	world_map.free_chunks = make([dynamic]World_Map_Chunk(Tile), allocator)
@@ -77,61 +147,55 @@ world_map_init :: proc(
 
 world_map_destroy :: proc(world_map: ^World_Map($Tile)) {
 	for chunk_entry in world_map.chunks {
-		grid_map_destroy(chunk_entry.chunk.grid)
+		_world_map_chunk_destroy(chunk_entry.chunk)
 	}
 	for chunk in world_map.free_chunks {
-		grid_map_destroy(chunk.grid)
+		_world_map_chunk_destroy(chunk)
 	}
 	delete(world_map.chunks)
 	delete(world_map.free_chunks)
 }
 
-world_map_pixel_position_to_tile_position :: proc(
+_world_map_chunk_destroy :: proc(chunk: World_Map_Chunk($Tile)) {
+	for layer in chunk.layers {
+		_tile_layer_destroy(layer)
+	}
+	delete(chunk.layers)
+}
+
+world_map_pixel_to_tile :: proc(
 	world_map: World_Map($Tile),
 	pixel_position: Pixel_Position,
-) -> Grid_Map_Position {
+) -> Tile_Position {
 	return {
 		_floor_div(pixel_position.x, world_map.tile_size),
 		_floor_div(pixel_position.y, world_map.tile_size),
 	}
 }
 
-world_map_tile_position_to_chunk_position :: proc(
+world_map_tile_to_chunk :: proc(
 	world_map: World_Map($Tile),
-	tile_position: Grid_Map_Position,
-) -> World_Map_Position {
+	tile_position: Tile_Position,
+) -> Tile_Position {
 	return {
-		_floor_div(tile_position.x, world_map.chunk_tile_width),
-		_floor_div(tile_position.y, world_map.chunk_tile_height),
+		_floor_div(tile_position.x, world_map.chunk_width),
+		_floor_div(tile_position.y, world_map.chunk_height),
 	}
 }
 
-world_map_tile_position_to_local_position :: proc(
+_world_map_tile_to_local :: proc(
 	world_map: World_Map($Tile),
-	tile_position: Grid_Map_Position,
-) -> Grid_Map_Position {
+	tile_position: Tile_Position,
+) -> Tile_Position {
 	return {
-		_floor_mod(tile_position.x, world_map.chunk_tile_width),
-		_floor_mod(tile_position.y, world_map.chunk_tile_height),
+		_floor_mod(tile_position.x, world_map.chunk_width),
+		_floor_mod(tile_position.y, world_map.chunk_height),
 	}
-}
-
-world_map_chunk_position_to_pixel_position :: proc(
-	world_map: World_Map($Tile),
-	chunk_position: World_Map_Position,
-) -> Pixel_Position {
-	return(
-		chunk_position *
-		{
-				world_map.chunk_tile_width * world_map.tile_size,
-				world_map.chunk_tile_height * world_map.tile_size,
-			} \
-	)
 }
 
 _world_map_chunk_index :: proc(
 	world_map: World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) -> (
 	index: int,
 	found: bool,
@@ -145,16 +209,16 @@ _world_map_chunk_index :: proc(
 
 _world_map_assert_chunk_in_extent :: proc(
 	world_map: World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) {
 	extent, has_extent := world_map.world_extent.?
 	if has_extent {
 		assert(
 			chunk_position.x >= 0 &&
-				chunk_position.x < extent.x &&
-				chunk_position.y >= 0 &&
-				chunk_position.y < extent.y,
-			"world_map_ensure_chunk: chunk position is out of the world extent",
+			chunk_position.x < extent.x &&
+			chunk_position.y >= 0 &&
+			chunk_position.y < extent.y,
+			"_world_map_ensure_chunk: chunk position is out of the world extent",
 		)
 	}
 }
@@ -162,29 +226,28 @@ _world_map_assert_chunk_in_extent :: proc(
 _world_map_allocate_chunk :: proc(world_map: ^World_Map($Tile)) -> World_Map_Chunk(Tile) {
 	if len(world_map.free_chunks) > 0 {
 		chunk := pop(&world_map.free_chunks)
-		chunk.grid.grid_width = world_map.chunk_tile_width
-		chunk.grid.grid_height = world_map.chunk_tile_height
-		chunk.grid.cell_size = world_map.tile_size
-		resize(&chunk.grid.cell_array, world_map.chunk_tile_width * world_map.chunk_tile_height)
-		for &cell in chunk.grid.cell_array {
-			cell = Tile{}
+		for &layer in chunk.layers {
+			_tile_layer_reset(&layer, world_map.chunk_width, world_map.chunk_height)
 		}
 		return chunk
 	}
 	chunk := World_Map_Chunk(Tile) {
-		grid = Grid_Map(Tile) {
-			grid_width = world_map.chunk_tile_width,
-			grid_height = world_map.chunk_tile_height,
-			cell_size = world_map.tile_size,
-		},
+		layers = make([dynamic]_Tile_Layer(Tile), world_map.layer_count, world_map.allocator),
 	}
-	grid_map_init(&chunk.grid, world_map.allocator)
+	for &layer in chunk.layers {
+		_tile_layer_init(
+			&layer,
+			world_map.chunk_width,
+			world_map.chunk_height,
+			world_map.allocator,
+		)
+	}
 	return chunk
 }
 
 _world_map_insert_chunk_sorted :: proc(
 	world_map: ^World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 	chunk: World_Map_Chunk(Tile),
 	index: int,
 ) -> ^World_Map_Chunk(Tile) {
@@ -202,9 +265,9 @@ _world_map_insert_chunk_sorted :: proc(
 	return &world_map.chunks[index].chunk
 }
 
-world_map_ensure_chunk :: proc(
+_world_map_ensure_chunk :: proc(
 	world_map: ^World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) -> ^World_Map_Chunk(Tile) {
 	_world_map_assert_chunk_in_extent(world_map^, chunk_position)
 
@@ -216,9 +279,9 @@ world_map_ensure_chunk :: proc(
 	return _world_map_insert_chunk_sorted(world_map, chunk_position, chunk, index)
 }
 
-world_map_drop_chunk :: proc(
+_world_map_drop_chunk :: proc(
 	world_map: ^World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) -> bool {
 	index, found := _world_map_chunk_index(world_map^, chunk_position)
 	if !found {
@@ -232,7 +295,7 @@ world_map_drop_chunk :: proc(
 
 _world_map_chunk_in_extent :: proc(
 	world_map: World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) -> bool {
 	extent, has_extent := world_map.world_extent.?
 	if !has_extent do return true
@@ -244,52 +307,9 @@ _world_map_chunk_in_extent :: proc(
 	)
 }
 
-world_map_load_visible :: proc(
+_world_map_get_chunk :: proc(
 	world_map: ^World_Map($Tile),
-	camera: Camera,
-	screen_size: Vec2,
-	load_ring: int = 1,
-) {
-	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
-	chunk_min := world_map_tile_position_to_chunk_position(world_map^, tile_min)
-	chunk_max := world_map_tile_position_to_chunk_position(world_map^, tile_max)
-
-	for chunk_y in chunk_min.y - load_ring ..= chunk_max.y + load_ring {
-		for chunk_x in chunk_min.x - load_ring ..= chunk_max.x + load_ring {
-			chunk_position := World_Map_Position{chunk_x, chunk_y}
-			if !_world_map_chunk_in_extent(world_map^, chunk_position) do continue
-			world_map_ensure_chunk(world_map, chunk_position)
-		}
-	}
-}
-
-world_map_drop_far_chunks :: proc(
-	world_map: ^World_Map($Tile),
-	camera: Camera,
-	screen_size: Vec2,
-	unload_ring: int = 2,
-) {
-	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
-	chunk_min := world_map_tile_position_to_chunk_position(world_map^, tile_min)
-	chunk_max := world_map_tile_position_to_chunk_position(world_map^, tile_max)
-
-	chunk_list_index := 0
-	for chunk_list_index < len(world_map.chunks) {
-		position := world_map.chunks[chunk_list_index].position
-		if position.x < chunk_min.x - unload_ring ||
-		   position.x > chunk_max.x + unload_ring ||
-		   position.y < chunk_min.y - unload_ring ||
-		   position.y > chunk_max.y + unload_ring {
-			world_map_drop_chunk(world_map, position)
-		} else {
-			chunk_list_index += 1
-		}
-	}
-}
-
-world_map_get_chunk :: proc(
-	world_map: ^World_Map($Tile),
-	chunk_position: World_Map_Position,
+	chunk_position: Tile_Position,
 ) -> (
 	chunk: ^World_Map_Chunk(Tile),
 	found: bool,
@@ -301,29 +321,88 @@ world_map_get_chunk :: proc(
 	return &world_map.chunks[index].chunk, true
 }
 
-world_map_set_tile :: proc(
+world_map_set :: proc(
 	world_map: ^World_Map($Tile),
-	tile_position: Grid_Map_Position,
+	tile_position: Tile_Position,
 	tile: Tile,
+	layer: int = 0,
 ) {
-	chunk_position := world_map_tile_position_to_chunk_position(world_map^, tile_position)
-	local_position := world_map_tile_position_to_local_position(world_map^, tile_position)
-	chunk := world_map_ensure_chunk(world_map, chunk_position)
-	grid_map_add(&chunk.grid, tile, local_position)
+	_world_map_assert_layer(world_map^, layer)
+	chunk_position := world_map_tile_to_chunk(world_map^, tile_position)
+	local_position := _world_map_tile_to_local(world_map^, tile_position)
+	chunk := _world_map_ensure_chunk(world_map, chunk_position)
+	_tile_layer_set(&chunk.layers[layer], local_position, tile)
 }
 
-world_map_get_tile :: proc(
+world_map_get :: proc(
 	world_map: ^World_Map($Tile),
-	tile_position: Grid_Map_Position,
+	tile_position: Tile_Position,
+	layer: int = 0,
 ) -> (
 	tile: Tile,
 	found: bool,
 ) {
-	chunk_position := world_map_tile_position_to_chunk_position(world_map^, tile_position)
-	local_position := world_map_tile_position_to_local_position(world_map^, tile_position)
-	chunk, chunk_found := world_map_get_chunk(world_map, chunk_position)
+	_world_map_assert_layer(world_map^, layer)
+	chunk_position := world_map_tile_to_chunk(world_map^, tile_position)
+	local_position := _world_map_tile_to_local(world_map^, tile_position)
+	chunk, chunk_found := _world_map_get_chunk(world_map, chunk_position)
 	if !chunk_found {
 		return {}, false
 	}
-	return grid_map_get(chunk.grid, local_position), true
+	return _tile_layer_get(chunk.layers[layer], local_position), true
+}
+
+_world_map_load_visible :: proc(
+	world_map: ^World_Map($Tile),
+	camera: Camera,
+	screen_size: Vec2,
+	load_ring: int,
+) {
+	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
+	chunk_min := world_map_tile_to_chunk(world_map^, tile_min)
+	chunk_max := world_map_tile_to_chunk(world_map^, tile_max)
+
+	for chunk_y in chunk_min.y - load_ring ..= chunk_max.y + load_ring {
+		for chunk_x in chunk_min.x - load_ring ..= chunk_max.x + load_ring {
+			chunk_position := Tile_Position{chunk_x, chunk_y}
+			if !_world_map_chunk_in_extent(world_map^, chunk_position) do continue
+			_world_map_ensure_chunk(world_map, chunk_position)
+		}
+	}
+}
+
+_world_map_drop_far_chunks :: proc(
+	world_map: ^World_Map($Tile),
+	camera: Camera,
+	screen_size: Vec2,
+	unload_ring: int,
+) {
+	tile_min, tile_max := camera_visible_tile_range(camera, screen_size, world_map.tile_size)
+	chunk_min := world_map_tile_to_chunk(world_map^, tile_min)
+	chunk_max := world_map_tile_to_chunk(world_map^, tile_max)
+
+	chunk_list_index := 0
+	for chunk_list_index < len(world_map.chunks) {
+		position := world_map.chunks[chunk_list_index].position
+		if position.x < chunk_min.x - unload_ring ||
+		   position.x > chunk_max.x + unload_ring ||
+		   position.y < chunk_min.y - unload_ring ||
+		   position.y > chunk_max.y + unload_ring {
+			_world_map_drop_chunk(world_map, position)
+		} else {
+			chunk_list_index += 1
+		}
+	}
+}
+
+world_map_update :: proc(
+	world_map: ^World_Map($Tile),
+	camera: Camera,
+	screen_size: Vec2,
+	load_ring: int = 1,
+	unload_ring: int = 2,
+) {
+	assert(unload_ring >= load_ring, "world_map_update: unload_ring must be >= load_ring")
+	_world_map_load_visible(world_map, camera, screen_size, load_ring)
+	_world_map_drop_far_chunks(world_map, camera, screen_size, unload_ring)
 }
