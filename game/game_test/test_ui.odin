@@ -105,22 +105,34 @@ test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			screen_size,
 			game_world_map.tile_size,
 		)
-		hover_tile := engine.world_map_pixel_position_to_tile_position(
+		hover_tile := engine.world_map_pixel_to_tile(
 			game_world_map,
 			{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
 		)
-		hover_chunk := engine.world_map_tile_position_to_chunk_position(game_world_map, hover_tile)
+		hover_chunk := engine.world_map_tile_to_chunk(game_world_map, hover_tile)
 
 		draw_label_size_to_text(ctx, fmt.tprintf("tiles: %v .. %v", tile_min, tile_max))
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk),
 		)
-		draw_label_size_to_text(ctx, "LMB paint path / RMB erase")
+		draw_label_size_to_text(ctx, "LMB paint selected layer / RMB erase")
 		draw_label_size_to_text(ctx, "arrows / LMB-drag pan, wheel zoom, R reset")
 
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Chunk borders", &test_scene_map_show_chunk_borders)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_radio(ctx, "Paint: Terrain", &test_scene_map_paint_layer, Test_Map_Layer.Terrain)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_radio(
+			ctx,
+			"Paint: Decoration",
+			&test_scene_map_paint_layer,
+			Test_Map_Layer.Decoration,
+		)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_radio(ctx, "Paint: Overlay", &test_scene_map_paint_layer, Test_Map_Layer.Overlay)
 
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {

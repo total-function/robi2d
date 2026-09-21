@@ -242,8 +242,8 @@ camera_visible_tile_range :: proc(
 	screen_size: Vec2,
 	tile_size: int,
 ) -> (
-	tile_min: Grid_Map_Position,
-	tile_max: Grid_Map_Position,
+	tile_min: Tile_Position,
+	tile_max: Tile_Position,
 ) {
 	half_extents := camera_visible_half_extents(camera, screen_size)
 

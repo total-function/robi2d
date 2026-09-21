@@ -33,6 +33,7 @@ drop_animation: Maybe(engine.Texture_Atlas_Animation)
 test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
+	test_scene_map_init(allocator)
 
 	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
 	if !found do tile = placeholder_tile
@@ -152,6 +153,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 }
 
 test_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
+	test_scene_map_destroy()
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
