@@ -4,9 +4,9 @@ GAME       ?= game_test
 TARGET     ?= native
 ODIN_FLAGS ?=
 
-# Toolchain versions (keep ODIN_VERSION in sync with Containerfile.dev)
-ODIN_VERSION ?= dev-2026-09
-OLS_VERSION  ?= dev-2026-08
+# Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
+ODIN_VERSION ?=
+OLS_VERSION  ?=
 
 # Locally downloaded toolchains (see tools/setup-odin.sh)
 TOOLS_DIR ?= $(CURDIR)/.tools
@@ -60,10 +60,10 @@ release: run
 
 # Download the local toolchains on first use; skipped when already available.
 odin:
-	@tools/setup-odin.sh --odin-only --version "$(ODIN_VERSION)" --dir "$(TOOLS_DIR)"
+	@tools/setup-odin.sh --odin-only $(if $(ODIN_VERSION),--version "$(ODIN_VERSION)") --dir "$(TOOLS_DIR)"
 
 ols:
-	@tools/setup-odin.sh --ols-only --ols-version "$(OLS_VERSION)" --dir "$(TOOLS_DIR)"
+	@tools/setup-odin.sh --ols-only $(if $(OLS_VERSION),--ols-version "$(OLS_VERSION)") --dir "$(TOOLS_DIR)"
 
 TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
 RENDER_BACKEND := $(RENDER_$(TARGET))

@@ -13,20 +13,10 @@ RUN dnf install -y \
     alsa-lib-devel mesa-libGL-devel systemd-devel wayland-devel mesa-libEGL-devel lld clang llvm \
     && dnf clean all
 
-# Install Odin compiler
-RUN curl -fsSL https://github.com/odin-lang/Odin/releases/download/dev-2026-09/odin-linux-amd64-dev-2026-09.tar.gz | \
-    tar -xz -C /opt && \
-    mv /opt/odin-* /opt/odin
-
-# Compile STB libraries (required by Odin)
-RUN /opt/odin/vendor/stb/src/build_stb.sh
-
-# Install Odin language server and formatter
-RUN curl -fsSL -o /tmp/ols.zip https://github.com/DanielGavin/ols/releases/download/dev-2026-08/ols-x86_64-unknown-linux-gnu.zip && \
-    unzip /tmp/ols.zip -d /opt/ols && \
-    rm /tmp/ols.zip && \
-    mv /opt/ols/ols-x86_64-unknown-linux-gnu /opt/ols/ols && \
-    mv /opt/ols/odinfmt-x86_64-unknown-linux-gnu /opt/ols/odinfmt
+# Install Odin compiler + ols/odinfmt (same script as `make` on the host).
+# Toolchain versions live in tools/setup-odin.sh.
+COPY tools/setup-odin.sh /tmp/setup-odin.sh
+RUN TOOLS_DIR=/opt /tmp/setup-odin.sh && rm /tmp/setup-odin.sh
 
 # Install OpenCode AI coding agent
 RUN mkdir -p /opt/opencode && \
