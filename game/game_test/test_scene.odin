@@ -33,7 +33,6 @@ drop_animation: Maybe(engine.Texture_Atlas_Animation)
 test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
-	test_scene_map_init(allocator)
 
 	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
 	if !found do tile = placeholder_tile
@@ -95,7 +94,6 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 		)
 	}
 	bullet_pool_update(&test_scene_data.bullet_pool, game_state)
-	test_scene_map_update(game_state)
 
 	test_scene_data.camera_demo_angle += game_state.delta_time * 0.5
 	camera_demo_target = engine.Vec2 {
@@ -111,7 +109,6 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
-	test_scene_map_draw(game_state)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
 	engine.texture_atlas_draw_tile(game_texture_atlas, door_tile, camera_demo_target)
@@ -153,7 +150,6 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 }
 
 test_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
-	test_scene_map_destroy()
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {

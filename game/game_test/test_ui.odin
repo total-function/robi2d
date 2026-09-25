@@ -30,7 +30,6 @@ Difficulty :: enum {
 @(private)
 difficulty: Difficulty = .Normal
 
-@(private)
 draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 	content_width := ctx.text_width(ctx.font, text)
 	engine.ui_layout_row(ctx, {content_width + ctx.style.padding * 2})
@@ -69,14 +68,6 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf(
-				"chunks: %d loaded / %d free",
-				len(game_world_map.chunks),
-				len(game_world_map.free_chunks),
-			),
-		)
-		draw_label_size_to_text(
-			ctx,
-			fmt.tprintf(
 				"camera: %.0f zoom x%.1f rot %.2f",
 				game_state.camera.target,
 				game_state.camera.zoom,
@@ -91,48 +82,16 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 }
 
 @(private)
-test_ui_draw_world :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
+test_ui_draw_camera :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
 	if engine.ui_hud_window(
 		&game_state.ui.ctx,
-		"World",
-		{LEFT_PANEL_X, 250, LEFT_PANEL_W, 250},
+		"Camera",
+		{LEFT_PANEL_X, 250, LEFT_PANEL_W, 200},
 		{.AUTO_SIZE},
 	) {
 		ctx := &game_state.ui.ctx
-		screen_size := engine.screen_get_size()
-		tile_min, tile_max := engine.camera_visible_tile_range(
-			game_state.camera,
-			screen_size,
-			game_world_map.tile_size,
-		)
-		hover_tile := engine.world_map_pixel_to_tile(
-			game_world_map,
-			{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
-		)
-		hover_chunk := engine.world_map_tile_to_chunk(game_world_map, hover_tile)
 
-		draw_label_size_to_text(ctx, fmt.tprintf("tiles: %v .. %v", tile_min, tile_max))
-		draw_label_size_to_text(
-			ctx,
-			fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk),
-		)
-		draw_label_size_to_text(ctx, "LMB paint selected layer / RMB erase")
 		draw_label_size_to_text(ctx, "arrows / LMB-drag pan, wheel zoom, R reset")
-
-		engine.ui_layout_row(ctx, {-1})
-		engine.ui_toggle(ctx, "Chunk borders", &test_scene_map_show_chunk_borders)
-
-		engine.ui_layout_row(ctx, {-1})
-		engine.ui_radio(ctx, "Paint: Terrain", &test_scene_map_paint_layer, Test_Map_Layer.Terrain)
-		engine.ui_layout_row(ctx, {-1})
-		engine.ui_radio(
-			ctx,
-			"Paint: Decoration",
-			&test_scene_map_paint_layer,
-			Test_Map_Layer.Decoration,
-		)
-		engine.ui_layout_row(ctx, {-1})
-		engine.ui_radio(ctx, "Paint: Overlay", &test_scene_map_paint_layer, Test_Map_Layer.Overlay)
 
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {
@@ -331,7 +290,7 @@ test_ui_draw_widgets :: proc(game_state: ^engine.Game_State) {
 
 test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Data) {
 	test_ui_draw_stats(game_state, &scene_data.bullet_pool)
-	test_ui_draw_world(game_state, &scene_data.bullet_pool)
+	test_ui_draw_camera(game_state, &scene_data.bullet_pool)
 	test_ui_draw_settings(game_state)
 	test_ui_draw_widgets(game_state)
 }
