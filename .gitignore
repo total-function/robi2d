@@ -1,4 +1,5 @@
 bin
 .container-home
+.tools
 .worktrees
 **/.DS_Store
