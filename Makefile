@@ -2,8 +2,20 @@ SHELL := /bin/bash
 
 GAME       ?= game_test
 TARGET     ?= native
-ODIN       ?= odin
 ODIN_FLAGS ?=
+
+# Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
+ODIN_VERSION ?=
+OLS_VERSION  ?=
+
+# Locally downloaded toolchains (see tools/setup-odin.sh)
+TOOLS_DIR ?= $(CURDIR)/.tools
+ODIN_HOME ?= $(TOOLS_DIR)/odin
+OLS_HOME  ?= $(TOOLS_DIR)/ols
+
+# Prefer an Odin/odinfmt already on PATH; otherwise fall back to the local copy.
+ODIN    ?= $(shell command -v odin 2>/dev/null || echo $(ODIN_HOME)/odin)
+ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt)
 
 GAME_DIR   := game/$(GAME)
 GAME_BIN   := bin/$(GAME)
@@ -36,7 +48,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check test test-unit test-integration fmt clean debug release
+.PHONY: all build run check test test-unit test-integration fmt clean debug release odin ols
 
 all: run
 
@@ -46,11 +58,18 @@ debug: run
 release: ODIN_FLAGS += -o:aggressive
 release: run
 
+# Download the local toolchains on first use; skipped when already available.
+odin:
+	@tools/setup-odin.sh --odin-only $(if $(ODIN_VERSION),--version "$(ODIN_VERSION)") --dir "$(TOOLS_DIR)"
+
+ols:
+	@tools/setup-odin.sh --ols-only $(if $(OLS_VERSION),--ols-version "$(OLS_VERSION)") --dir "$(TOOLS_DIR)"
+
 TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
 RENDER_BACKEND := $(RENDER_$(TARGET))
 AUDIO_BACKEND  := $(AUDIO_$(TARGET))
 
-build:
+build: odin
 ifeq ($(TARGET),web)
 	$(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
 	mkdir -p bin
@@ -69,7 +88,7 @@ else
 	./$(GAME_BIN)
 endif
 
-check:
+check: odin
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
@@ -77,19 +96,19 @@ check:
 
 test: test-unit test-integration
 
-test-unit:
+test-unit: odin
 	mkdir -p bin
 	$(ODIN) test tests/unit -out:bin/test_unit $(ODIN_FLAGS)
 
 # Integration shares the k2_fake global state across tests, so it is pinned to a
 # single test thread. Unit stays parallel.
-test-integration:
+test-integration: odin
 	mkdir -p bin
 	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
-fmt:
-	odinfmt -path:game/ -w
-	odinfmt -path:engine/ -w
+fmt: ols
+	$(ODINFMT) -path:game/ -w
+	$(ODINFMT) -path:engine/ -w
 
 clean:
 	rm -rf bin/

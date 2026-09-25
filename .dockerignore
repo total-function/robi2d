@@ -1,0 +1,7 @@
+# Local-only state; not needed to build the image.
+.git
+.tools
+.container-home
+.worktrees
+bin
+**/.DS_Store

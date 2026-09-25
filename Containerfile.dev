@@ -13,25 +13,16 @@ RUN dnf install -y \
     alsa-lib-devel mesa-libGL-devel systemd-devel wayland-devel mesa-libEGL-devel lld clang llvm \
     && dnf clean all
 
-# Install Odin compiler
-RUN curl -fsSL https://github.com/odin-lang/Odin/releases/download/dev-2026-09/odin-linux-amd64-dev-2026-09.tar.gz | \
-    tar -xz -C /opt && \
-    mv /opt/odin-* /opt/odin
+# Install Odin compiler + ols/odinfmt (same script as `make` on the host).
+# Toolchain versions live in tools/setup-odin.sh.
+COPY tools/setup-odin.sh /tmp/setup-odin.sh
+RUN TOOLS_DIR=/opt /tmp/setup-odin.sh && rm /tmp/setup-odin.sh
 
-# Compile STB libraries (required by Odin)
-RUN /opt/odin/vendor/stb/src/build_stb.sh
-
-# Install Odin language server and formatter
-RUN curl -fsSL -o /tmp/ols.zip https://github.com/DanielGavin/ols/releases/download/dev-2026-08/ols-x86_64-unknown-linux-gnu.zip && \
-    unzip /tmp/ols.zip -d /opt/ols && \
-    rm /tmp/ols.zip && \
-    mv /opt/ols/ols-x86_64-unknown-linux-gnu /opt/ols/ols && \
-    mv /opt/ols/odinfmt-x86_64-unknown-linux-gnu /opt/ols/odinfmt
-
-# Install OpenCode AI coding agent
-RUN mkdir -p /opt/opencode && \
-    curl -fsSL https://github.com/anomalyco/opencode/releases/download/v1.18.28/opencode-linux-x64.tar.gz | \
-    tar -xz -C /opt/opencode
+# Install OpenCode v2 CLI via the official installer (https://opencode.ai/v2/docs/)
+ARG OPENCODE_VERSION=2.0.16
+RUN curl -fsSL https://opencode.ai/v2/install | \
+      HOME=/opt/opencode SHELL=/bin/bash bash -s -- --version "$OPENCODE_VERSION" --no-modify-path && \
+    ln -sf /opt/opencode/.opencode/bin/opencode /opt/opencode/opencode
 
 ENV PATH="/opt/odin:/opt/ols:/opt/opencode:${PATH}"
 
