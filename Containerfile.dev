@@ -18,10 +18,11 @@ RUN dnf install -y \
 COPY tools/setup-odin.sh /tmp/setup-odin.sh
 RUN TOOLS_DIR=/opt /tmp/setup-odin.sh && rm /tmp/setup-odin.sh
 
-# Install OpenCode AI coding agent
-RUN mkdir -p /opt/opencode && \
-    curl -fsSL https://github.com/anomalyco/opencode/releases/download/v1.18.28/opencode-linux-x64.tar.gz | \
-    tar -xz -C /opt/opencode
+# Install OpenCode v2 CLI via the official installer (https://opencode.ai/v2/docs/)
+ARG OPENCODE_VERSION=2.0.16
+RUN curl -fsSL https://opencode.ai/v2/install | \
+      HOME=/opt/opencode SHELL=/bin/bash bash -s -- --version "$OPENCODE_VERSION" --no-modify-path && \
+    ln -sf /opt/opencode/.opencode/bin/opencode /opt/opencode/opencode
 
 ENV PATH="/opt/odin:/opt/ols:/opt/opencode:${PATH}"
 
