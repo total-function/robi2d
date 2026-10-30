@@ -221,85 +221,15 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 	world_scene_data.show_chunk_borders = true
 	world_scene_data.camera_initialized = false
 
-	world_scene_paint_initial(&world_scene_data.world_map)
+	world_scene_paint_initial(&world_scene_data.world_map, allocator)
 }
 
-world_scene_paint_initial :: proc(world_map: ^engine.World_Map(World_Tile)) {
-	path_tiles := [?]engine.Tile_Position {
-		{0, 0},
-		{1, 0},
-		{2, 0},
-		{3, 0},
-		{4, 0},
-		{5, 0},
-		{6, 0},
-		{6, 1},
-		{6, 2},
-		{6, 3},
-		{6, 4},
-		{6, 5},
-		{6, 6},
-		{7, 6},
-		{8, 6},
-		{9, 6},
-		{10, 6},
-		{11, 6},
-		{12, 6},
-		{12, 7},
-		{12, 8},
-		{12, 9},
-		{12, 10},
-		{12, 11},
-		{12, 12},
-		{13, 12},
-		{14, 12},
-		{15, 12},
-		{16, 12},
-		{17, 12},
-		{18, 12},
-		{19, 12},
-		{20, 12},
-		{20, 13},
-		{20, 14},
-		{20, 15},
-		{20, 16},
-		{20, 17},
-		{-1, 0},
-		{-2, 0},
-		{-3, 0},
-		{-4, 0},
-		{-5, -1},
-		{-6, -2},
-		{-7, -2},
-		{-8, -2},
-	}
-	for tile_position in path_tiles {
-		engine.world_map_set(world_map, tile_position, World_Tile.Path, int(World_Layer.Terrain))
-	}
-
-	tree_tiles := [?]engine.Tile_Position{{3, -3}, {4, -3}, {-2, 3}, {9, 1}}
-	for tile_position in tree_tiles {
-		engine.world_map_set(
-			world_map,
-			tile_position,
-			World_Tile.Tree,
-			int(World_Layer.Decoration),
-		)
-	}
-
-	rock_tiles := [?]engine.Tile_Position{{5, -4}, {-3, 5}, {10, -2}}
-	for tile_position in rock_tiles {
-		engine.world_map_set(
-			world_map,
-			tile_position,
-			World_Tile.Rock,
-			int(World_Layer.Decoration),
-		)
-	}
-
-	water_tiles := [?]engine.Tile_Position{{-4, -4}, {-4, -3}, {-3, -4}, {14, 4}, {15, 4}, {14, 5}}
-	for tile_position in water_tiles {
-		engine.world_map_set(world_map, tile_position, World_Tile.Water, int(World_Layer.Overlay))
+world_scene_paint_initial :: proc(
+	world_map: ^engine.World_Map(World_Tile),
+	allocator: runtime.Allocator,
+) {
+	if !world_initial_map_load(world_map, allocator) {
+		engine.logger_error("world scene: initial map failed to load")
 	}
 }
 
