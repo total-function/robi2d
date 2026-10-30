@@ -25,7 +25,7 @@
 - [x] **Scene manager nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
-- [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine integration*.
+- [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine (XPBD)*.
 - [x] **Double event iteration** — `game_state.odin:25`, `input.odin`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
 - [x] **Input layer event consumption** — `input.odin` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
 - [x] **Internal helper naming convention (`_` prefix)**: `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore and `@(private)`. The unit tests in `engine/camera_test.odin` run in the same package, so they still reach the helpers. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
@@ -48,7 +48,7 @@
 
 Binary tile transition system using a 4-corner neighbor mask and half-tile offset rendering. Enables smooth visual blending between two tile types (e.g. grass/path) with only 16 tileset entries.
 
-- [x] **Renderer separation** — tiles are values in storage; how they are drawn is a renderer. `engine/world_map_render.odin` provides three explicit renderers over any layer: `world_map_draw_dual_grid` (4-corner mask blending for one `active_type`), `world_map_draw_plain` (tile value → `Texture_Atlas_Tile` via an index slice), and `world_map_draw_animated` (tile value → `Texture_Atlas_Animation`, frame from `elapsed_time`). Each takes a small options struct (`Dual_Grid_Draw_Options`, `Plain_Draw_Options`, `Animated_Draw_Options`) and reads through `world_map_get`; plain/animated skip unloaded chunks and are constrained to enum/integer tile types (indexed by `int(tile)`), while dual grid draws the mask-0 background tile where chunks are unloaded. A renderer can be added without touching storage.
+- [x] **Renderer separation** — tiles are values in storage; how they are drawn is a renderer. `engine/world_map_render.odin` provides three explicit renderers over any layer: `world_map_render_draw_dual_grid` (4-corner mask blending for one `active_type`), `world_map_render_draw_plain` (tile value → `Texture_Atlas_Tile` via an index slice), and `world_map_render_draw_animated` (tile value → `Texture_Atlas_Animation`, frame from `elapsed_time`). Each takes a small options struct (`Dual_Grid_Draw_Options`, `Plain_Draw_Options`, `Animated_Draw_Options`) and reads through `world_map_get`; plain/animated skip unloaded chunks and are constrained to enum/integer tile types (indexed by `int(tile)`), while dual grid draws the mask-0 background tile where chunks are unloaded. A renderer can be added without touching storage.
 - [x] **`dual_grid.odin` is technique-only** — holds `DUAL_GRID_DEFAULT_MASK_TO_TXTY` (4-bit corner mask → 4x4 tileset coordinate, bit order TL/TR/BR/BL) and `_dual_grid_draw_cell(texture, tile_size, position, mask, mask_to_txty)`; no map types and no tileset type. The World_Map mask/cache lives in `world_map_render.odin` (4-entry chunk cache keyed by map and layer, unloaded chunks read as inactive). The map owns `tile_size`, so there is no separate tileset struct and no tile-size assert.
 - [x] **Integration with `World_Map` layers** — renderers take a `layer` index, so terrain (dual grid), decoration (plain), and overlay (animated) share one map, one `world_map_update`, and one chunk pool; the game selects the renderer per layer at draw time. The World scene (`game/game_test/world_scene.odin`) uses all three; the Test scene keeps its non-map demos.
 - [x] **World scene gameplay demo** — `Game_Scene_Id.World` owns its `World_Map` in `World_Scene_Data` (no globals): a player moves with WASD/arrows/gamepad, collides against solid Tree/Rock/Water tiles (`world_map_get` + `world_map_pixel_to_tile`, axis-separated AABB), the camera follows the player, chunk streaming is player-centered, bullets are culled on solid tiles (`bullet_pool_cull_solid_tiles`), and an editor mode paints/erases all three layers. The Test scene no longer touches the map. The initial map lives in `game/game_test/assets/world_initial.json`, embedded with `#load`; the game passes its name tables to `world_map_asset_load`.
@@ -85,7 +85,7 @@ The input system lives in a single file, `engine/input.odin` (manager + bindings
 SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mouse, gamepad, text. The karl2d platform backends (X11/Wayland/Win32/macOS) keep owning windowing and render glue; SDL3 is initialized with `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD` only (`SDL_INIT_GAMEPAD` implies joystick/events; no `SDL_INIT_VIDEO`).
 
 - [ ] **Existing `vendor:sdl3` bindings** — Use Odin's bundled package (present in dev-2026-07-nightly: `sdl3_events.odin`, `sdl3_gamepad.odin`, `sdl3_init.odin`, etc.) via `import sdl3 "vendor:sdl3"`. No vendoring required.
-- [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop and CI builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
+- [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
 - [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_begin`.
 - [ ] **Text input event** — Expose SDL3 native text/IME input as `Event_Text_Input` (files the `event.odin` gap listed under *Input action mapping*).
 - [ ] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED/REMOVED` → connect/disconnect events; karl2d currently has no hotplug notification.
@@ -106,7 +106,7 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 ### Animation system
 
 - [ ] **Sprite animation** — No animation state machine, no playback control (play/pause/stop/loop), no animation events.
-- [~] **Tweening** — `animation.odin` now provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `tween_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`; used by the camera. Missing: named easing procs (`ease_in_out_cubic`, `ease_out_back`) and tweening of scale/rotation/color.
+- [~] **Tweening** — `animation.odin` now provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `animation_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`; used by the camera. Missing: named easing procs (`ease_in_out_cubic`, `ease_out_back`) and tweening of scale/rotation/color.
 - [x] **Texture atlas animation** — Playback exists: `texture_atlas_draw_animation` / `texture_atlas_get_animation_index` in `texture_atlas.odin` support Forward/Backward/Ping_Pong_Forward/Ping_Pong_Backward.
 
 ### Physics / collision
@@ -148,7 +148,7 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Math / utility expansions
 
-- [~] **Tweening / easing** — `tween_apply_ease` (`animation.odin`) covers Linear/EaseOut/SmoothStep; linear lerp via `linalg`. Missing `inverse_lerp`, `remap`, `smoothstep`, `ease_in_out_cubic`, `ease_out_back`.
+- [~] **Tweening / easing** — `animation_apply_ease` (`animation.odin`) covers Linear/EaseOut/SmoothStep; linear lerp via `linalg`. Missing `inverse_lerp`, `remap`, `smoothstep`, `ease_in_out_cubic`, `ease_out_back`.
 - [~] **`Rect` expansions** — `rect.odin` now wraps overlap/intersection (`rect_overlap`), point-in-rect, middle/corner points, `rect_create`, shrink/expand, and the four `rect_cut_*` helpers. Missing `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, `rect_split`.
 - [ ] **`Vec` expansions** — `vec_lerp`, `vec_normalize`, `vec_length`, `vec_distance`, `vec_dot`, `vec_reflect`. Integer vector types (`Vec2i`, `Vec2u`).
 - [ ] **`Color` expansions** — `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`. Missing common constants (`COLOR_CYAN`, `COLOR_PINK`, `COLOR_TRANSPARENT`).
@@ -174,28 +174,32 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 - [x] **`grid_map_delete` and `get` also ignore position**: Same bug as `grid_map_add`: `grid_map_calculate_index(grid_map)` was called without passing the position param at lines 36 and 41. Now passes `grid_map_position`. The old `test_grid_map` test file was removed with the `Grid_Map` type; tile position handling is covered by `engine/world_map_test.odin`.
 
-### Physics engine integration
+### Physics engine (XPBD softbody)
 
-- [ ] **Engine choice** — Evaluate a physics engine (candidate: box2d). Gate: the wrapper must stay idiomatic Odin. If box2d's C surface leaks through (`b2World*` userdata, contact callbacks, float/double build flags), abandon it and evaluate an alternative.
-- [ ] **Fixed-timestep loop** — box2d steps at a fixed dt. Add a fixed-step accumulator (e.g. 1/60s) to the engine loop, exposed as a `fixed_update` hook on `Scene`, with interpolation of render state between steps. Only build this here, alongside the physics engine.
-- [ ] **Idiomatic API surface** — Wrap the C API in engine-style types (`Physics_World`, `Physics_Body`, `Physics_Body_Def`, `Physics_Shape`) following existing conventions; no raw box2d handles in game code.
-- [ ] **World lifecycle** — `Physics_World` owned by the scene, created in `scene_init` on the scene arena, stepped each fixed tick, destroyed on scene switch. Pairs with the existing `Scene_Manager` + arena model.
-- [ ] **Game-object binding** — Map bodies to game entities via `Object_Pool` handles / body userdata; sync body transforms back to engine objects each step.
-- [ ] **Collision reporting** — Expose contacts via post-step queries rather than leaking box2d contact-listener callbacks into game code.
-- [ ] **Debug rendering** — Draw fixtures (AABB, circle, polygon) for the existing hitbox toggle.
-- [ ] **Unit conversion** — Define a pixels↔meters scale (engine is pixel-based; box2d is meter-based).
+The engine has its own physics plan. It does not wrap a third-party rigid-body
+engine. Extended Position Based Dynamics (XPBD) handles soft bodies such as
+cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the
+scene.
 
-### XPBD softbody physics
-
-Extended Position Based Dynamics solver layering on top of the box2d rigid-body integration. box2d has no soft-body support, so soft bodies (cloth, jelly, rope) run through a dedicated XPBD solver in the same fixed-timestep loop.
-
-- [ ] **Solver core** — XPBD constraint solver (position-based projection with inverse-mass-complemented Lagrange multipliers) stepped in the `fixed_update` hook at the same 1/60s accumulator as box2d.
-- [ ] **Constraint types** — Distance/stretch, bending, and volume-conservation constraints for near-incompressible 2D bodies.
-- [ ] **Body types** — Cloth mesh, closed jelly/blob, and rope/chain simulated on verlet-style point masses.
-- [ ] **World lifecycle** — XPBD solver state owned by the scene on the scene arena, created in `scene_init`, stepped per fixed tick, destroyed on scene switch (mirrors the `Physics_World` model).
-- [ ] **Rigid/soft interaction** — Collisions between box2d bodies and XPBD soft bodies (push-out vs. XPBD constraints), plus sync of soft-body vertices to game entities via `Object_Pool` / body userdata each step.
-- [ ] **Debug rendering** — Draw the constraint mesh (points + springs) for the existing hitbox toggle.
-- [ ] **Unit conversion** — Reuse the pixels↔meters scale that the box2d wrapper defines.
+- [ ] **Fixed-timestep loop**: Add a fixed-step accumulator (for example 1/60s)
+  to the engine loop. Expose it as a `fixed_update` hook on `Scene`, and
+  interpolate render state between steps.
+- [ ] **Solver core**: XPBD constraint solver (position-based projection with
+  inverse-mass-complemented Lagrange multipliers) stepped in `fixed_update`.
+- [ ] **Constraint types**: Distance/stretch, bending, and volume-conservation
+  constraints for near-incompressible 2D bodies.
+- [ ] **Body types**: Cloth mesh, closed jelly/blob, and rope/chain simulated on
+  verlet-style point masses.
+- [ ] **World lifecycle**: XPBD solver state owned by the scene on the scene
+  arena, created in `scene_init`, stepped per fixed tick, destroyed on scene
+  switch.
+- [ ] **Soft-body collision**: Resolve point and edge contacts against world
+  geometry and other soft bodies. Sync soft-body vertices back to game objects
+  through `Object_Pool` handles each step.
+- [ ] **Unit scale**: Choose whether the simulation runs in pixels or meters.
+  If it runs in pixels, define a tuning scale for stiffness and damping.
+- [ ] **Debug rendering**: Draw the constraint mesh (points and springs) for
+  the existing hitbox toggle.
 
 ---
 
@@ -222,7 +226,6 @@ Extended Position Based Dynamics solver layering on top of the box2d rigid-body 
 - [x] **Unit tests**: 10 `@(test)`-based files beside the source in `engine/` (`camera_test`, `debug_test`, `input_test`, `object_pool_test`, `scene_manager_test`, `texture_atlas_test`, `ui_engine_test`, `world_map_test`, `world_map_asset_test`, `world_map_render_test`) using `core:testing` in `package engine`; integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends. Run via `make test-unit` / `make test-integration`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
-- [ ] **No CI test configuration** — No test runner configuration visible.
 
 ### Profiling / debugging
 

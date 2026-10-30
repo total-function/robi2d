@@ -19,7 +19,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`engine.odin`** — doc comments on `engine_init`, `engine_update`, `engine_shutdown`, `get_frame_time`, `get_time`
 - [ ] **`window.odin`** — doc comments on `Window`, `Window_Mode`, `window_init`, `window_update`, `window_set_position`, `window_set_mode`
 - [ ] **`screen.odin`** — doc comments on `Screen`, `screen_init`, `screen_clear`, `screen_present`, `screen_set_scissor_rect`, `screen_set_blend_mode`, screen size helpers
-- [ ] **`camera.odin`** — doc comments on `Camera`, `camera_init`, `camera_update`, `camera_screen_to_world`, `camera_world_to_screen`, `is_visible`
+- [ ] **`camera.odin`** — doc comments on `Camera`, `camera_init`, `camera_update`, `camera_screen_to_world`, `camera_world_to_screen`, `camera_is_target_visible`
 - [ ] **`vec.odin`** — doc comments on `Vec2`, `Vec3`, `Vec4`, `vec_rotate`
 - [ ] **`rect.odin`** — doc comments on `Rect`, overlap/collision/intersect helpers, cut/shrink/expand
 - [ ] **`color.odin`** — doc comments on `Color` and all color constants
@@ -32,7 +32,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`audio_clip.odin`** — doc comments on load/destroy
 - [ ] **`audio_sound.odin`** — doc comments on load/create/play/stop/volume/pan/pitch/loop
 - [ ] **`audio_stream.odin`** — doc comments on load/destroy/update/play/stop/pause/volume/pan/pitch/loop
-- [ ] **`input_manager.odin`** — doc comments on `Input_Layer`, `Input_Peripheral_Event`, init/begin/query/consume
+- [ ] **`input.odin`** — doc comments on `Input_Layer`, `Input_Peripheral_Event`, init/begin/query/consume
 - [ ] **`mouse.odin`** — doc comments on all mouse query functions
 - [ ] **`keyboard.odin`** — doc comments on all keyboard query functions
 - [ ] **`gamepad.odin`** — doc comments on all gamepad query functions
@@ -139,7 +139,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 - [ ] **`package.odin` files** — Ensure each directory has a `package.odin` with doc comment for LSP hover
 - [ ] **Odin `#config` defaults** — Document all `#config` variables at the top of affected files so LSP shows them
-- [ ] **Vet suppression** — Suppress known false positives from `odin check -vet -strict-style` to keep CI green for LLM contributions
+- [ ] **Vet suppression** — Suppress known false positives from `odin check -vet -strict-style` to keep `make check` clean for LLM contributions
 
 ### LLM context optimization
 
