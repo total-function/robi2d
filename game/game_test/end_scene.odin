@@ -21,12 +21,11 @@ end_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Ga
 		engine.ui_layout_row(ctx, {-1}, 60)
 		if .SUBMIT in engine.ui_button(ctx, "Back to Main Menu") {
 			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.Start)
-			return
-		}
-
-		engine.ui_layout_row(ctx, {-1}, 60)
-		if .SUBMIT in engine.ui_button(ctx, "Exit Game") {
-			game_quit_requested = true
+		} else {
+			engine.ui_layout_row(ctx, {-1}, 60)
+			if .SUBMIT in engine.ui_button(ctx, "Exit Game") {
+				game_quit_requested = true
+			}
 		}
 	}
 }

@@ -39,8 +39,8 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`event.odin`** — doc comments on `event_get_events` and all event types
 - [ ] **`cursor.odin`** — doc comments on `cursor_set_visible`
 - [ ] **`object_pool.odin`** — doc comments on generic `Object_Pool(T)` init/add/remove/get/len/valid/iterate
-- [ ] **`grid_map.odin`** — doc comments on generic `Grid_Map(Cell)` init/add/delete/get/calculate_index (include known bug notes)
-- [ ] **`world_map.odin`** — doc comments on `World_Map`, `World_Map_Chunk` (include known bug notes)
+- [ ] **`world_map.odin`** — doc comments on `World_Map`, `World_Map_Chunk`, `World_Map_Config`, `_Tile_Layer`
+- [ ] **`world_map_render.odin`** — doc comments on the three renderers and their options structs
 - [ ] **`scene.odin`** — doc comments on `Scene(Scene_Data)` struct and init/update/draw/destroy proc type signatures
 - [ ] **`scene_manager.odin`** — doc comments on `Scene_Manager(Scene_Id, Scene_Data)` init/add/switch/update/draw
 - [ ] **`game_state.odin`** — doc comments on `Game_State` and `game_state_update`
@@ -58,7 +58,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
   - Module relationships and dependency graph
   - How subsystems communicate (e.g. input_manager feeds ui_engine via events)
   - The frame lifecycle (update order: events → input → camera → UI → scene → draw → present)
-  - How generic types (`Scene`, `Scene_Manager`, `Object_Pool`, `Grid_Map`) are parameterized
+  - How generic types (`Scene`, `Scene_Manager`, `Object_Pool`, `World_Map`) are parameterized
   - The input layer system and event consumption pattern
   - Known bugs / files to avoid
 
@@ -83,8 +83,7 @@ Create an OpenCode skill `.opencode/skills/make-game.md` that injects concise en
 
 Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so LLMs immediately see the issue without reading docs.
 
-- [ ] `grid_map.odin` — annotate `Entity` → `Cell` bug, missing position arg in add/delete/get
-- [ ] `world_map.odin` — annotate undefined `Size_In_Chunk` type
+- [ ] `world_map.odin` — annotate any remaining internal gotchas (`_Tile_Layer` bounds, chunk pooling per layer)
 - [ ] `event.odin` — annotate double iteration issue
 - [ ] `ui_core.odin` — annotate command overflow (release build silent corruption)
 
@@ -116,7 +115,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Naming consistency
 
-- [~] **Verb prefix convention** — Spot-check is clean (`camera_world_to_screen`, `scene_manager_switch_scene_instant`, `grid_map_pixel_position_to_grid_position`); one straggler typo remains: `grid_map.odin:28` parameter `drid_map_position` (missing 'g')
+- [x] **Verb prefix convention** — Spot-check is clean (`camera_world_to_screen`, `scene_manager_switch_scene_instant`, `world_map_pixel_to_tile`); the old `drid_map_position` typo is gone with `grid_map.odin`.
 - [ ] **Parameter order convention** — Ensure consistent ordering: `(ctx, input, output, options)` or `(target, source, params)`
 - [ ] **Boolean parameter convention** — Replace bare `bool` params with named enums or struct options (e.g. `screen_set_blend_mode(.Alpha)` instead of `screen_set_blend_mode(true)`)
 

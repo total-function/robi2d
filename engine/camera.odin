@@ -1,6 +1,7 @@
 package engine
 
 import k2 "../vendor/karl2d"
+import "core:math"
 import "core:math/linalg"
 
 Camera_Mode :: enum {
@@ -223,13 +224,49 @@ camera_reset :: proc(camera: ^Camera) {
 	_camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
 }
 
-camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
+camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	visible_size := screen_size / camera.zoom
+	half_width := visible_size.x / 2 + camera.visibility_padding
+	half_height := visible_size.y / 2 + camera.visibility_padding
+
+	cos_rotation := abs(math.cos_f32(camera.rotation))
+	sin_rotation := abs(math.sin_f32(camera.rotation))
+	return {
+		half_width * cos_rotation + half_height * sin_rotation,
+		half_width * sin_rotation + half_height * cos_rotation,
+	}
+}
+
+camera_visible_tile_range :: proc(
+	camera: Camera,
+	screen_size: Vec2,
+	tile_size: int,
+) -> (
+	tile_min: Tile_Position,
+	tile_max: Tile_Position,
+) {
+	half_extents := camera_visible_half_extents(camera, screen_size)
+
+	left := camera.target.x - half_extents.x
+	top := camera.target.y - half_extents.y
+	right := camera.target.x + half_extents.x
+	bottom := camera.target.y + half_extents.y
+
+	tile_min.x = int(math.floor_f32(left / f32(tile_size)))
+	tile_min.y = int(math.floor_f32(top / f32(tile_size)))
+	tile_max.x = int(math.floor_f32(right / f32(tile_size)))
+	tile_max.y = int(math.floor_f32(bottom / f32(tile_size)))
+	return tile_min, tile_max
+}
+
+camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
+	half_extents := camera_visible_half_extents(camera, screen_size)
+
 	return(
-		target.x >= camera.target.x - visible_size.x / 2 - camera.visibility_padding &&
-		target.x <= camera.target.x + visible_size.x / 2 + camera.visibility_padding &&
-		target.y >= camera.target.y - visible_size.y / 2 - camera.visibility_padding &&
-		target.y <= camera.target.y + visible_size.y / 2 + camera.visibility_padding \
+		target.x >= camera.target.x - half_extents.x &&
+		target.x <= camera.target.x + half_extents.x &&
+		target.y >= camera.target.y - half_extents.y &&
+		target.y <= camera.target.y + half_extents.y \
 	)
 }
 

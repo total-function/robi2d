@@ -6,7 +6,6 @@ import "core:math"
 
 Test_Scene_Data :: struct {
 	bullet_pool:       Bullet_Pool,
-	scene_map:         Scene_Map,
 	camera_demo_angle: f32,
 }
 
@@ -144,7 +143,6 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 		)
 	}
 
-	scene_map_draw(test_scene_data.scene_map, game_state.camera)
 	engine.camera_end()
 
 	test_ui_draw(game_state, test_scene_data)

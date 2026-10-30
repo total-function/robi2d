@@ -13,12 +13,14 @@ GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH :: "assets/colored-transparent_
 
 Game_Scene_Id :: enum {
 	Start,
+	World,
 	Test,
 	End,
 }
 
 Game_Scene_Data :: union {
 	Start_Scene_Data,
+	World_Scene_Data,
 	Test_Scene_Data,
 	End_Scene_Data,
 }
@@ -32,6 +34,7 @@ game_texture_atlas: engine.Texture_Atlas
 game_scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data)
 game_state: engine.Game_State
 game_action_map: engine.Input_Action_Map(Game_Action)
+world_action_map: engine.Input_Action_Map(World_Action)
 game_quit_requested: bool
 
 init :: proc() {
@@ -47,6 +50,12 @@ init :: proc() {
 		&game_state.camera_action_map,
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
+	engine.input_map_init(
+		&world_action_map,
+		0.2,
+		engine.arena_allocator(&game_state.gameplay_arena),
+	)
+	world_input_bind_defaults(&world_action_map)
 	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
 	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
 	engine.input_bind(
@@ -80,6 +89,7 @@ init :: proc() {
 	engine.cursor_set_visible(true)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
+	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.World, world_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.End, end_scene_create())
 	engine.scene_manager_switch_scene_instant(
