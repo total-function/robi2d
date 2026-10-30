@@ -19,7 +19,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`engine.odin`** — doc comments on `engine_init`, `engine_update`, `engine_shutdown`, `get_frame_time`, `get_time`
 - [ ] **`window.odin`** — doc comments on `Window`, `Window_Mode`, `window_init`, `window_update`, `window_set_position`, `window_set_mode`
 - [ ] **`screen.odin`** — doc comments on `Screen`, `screen_init`, `screen_clear`, `screen_present`, `screen_set_scissor_rect`, `screen_set_blend_mode`, screen size helpers
-- [ ] **`camera.odin`** — doc comments on `Camera`, `camera_init`, `camera_update`, `screen_to_world`, `world_to_screen`, `is_visible`
+- [ ] **`camera.odin`** — doc comments on `Camera`, `camera_init`, `camera_update`, `camera_screen_to_world`, `camera_world_to_screen`, `is_visible`
 - [ ] **`vec.odin`** — doc comments on `Vec2`, `Vec3`, `Vec4`, `vec_rotate`
 - [ ] **`rect.odin`** — doc comments on `Rect`, overlap/collision/intersect helpers, cut/shrink/expand
 - [ ] **`color.odin`** — doc comments on `Color` and all color constants
@@ -29,7 +29,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`render_texture.odin`** — doc comments on create/destroy/set
 - [ ] **`text.odin`** — doc comments on font load/destroy/measure/draw
 - [ ] **`shapes.odin`** — doc comments on all shape draw functions
-- [ ] **`audio_buffer.odin`** — doc comments on load/destroy
+- [ ] **`audio_clip.odin`** — doc comments on load/destroy
 - [ ] **`audio_sound.odin`** — doc comments on load/create/play/stop/volume/pan/pitch/loop
 - [ ] **`audio_stream.odin`** — doc comments on load/destroy/update/play/stop/pause/volume/pan/pitch/loop
 - [ ] **`input_manager.odin`** — doc comments on `Input_Layer`, `Input_Peripheral_Event`, init/begin/query/consume
@@ -37,7 +37,7 @@ Zero doc comments exist across all 35 engine files. An LLM must read raw source 
 - [ ] **`keyboard.odin`** — doc comments on all keyboard query functions
 - [ ] **`gamepad.odin`** — doc comments on all gamepad query functions
 - [ ] **`event.odin`** — doc comments on `event_get_events` and all event types
-- [ ] **`cursor.odin`** — doc comments on `cursor_set_visible`
+- [ ] **`cursor.odin`** — doc comments on `cursor_set_hidden`
 - [ ] **`object_pool.odin`** — doc comments on generic `Object_Pool(T)` init/add/remove/get/len/valid/iterate
 - [ ] **`world_map.odin`** — doc comments on `World_Map`, `World_Map_Chunk`, `World_Map_Config`, `_Tile_Layer`
 - [ ] **`world_map_render.odin`** — doc comments on the three renderers and their options structs
@@ -109,7 +109,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc** — `tests/unit/` has 7 files (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `@(test)` + `core:testing` with Given/When/Then style (`import under_test "../../engine"`); integration tests in `tests/integration/` run against a karl2d fake
+- [x] **Engine tests as doc** — `tests/unit/` has 7 files (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `@(test)` + `core:testing` with Given/When/Then style (`import under_test "../../engine"`); integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends
 - [~] **Test naming convention** — Test procs follow `test_<subsystem>_<feature>_when_<cond>`; file names are still single-segment `test_<subsystem>.odin`
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 

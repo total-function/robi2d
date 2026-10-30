@@ -1,40 +1,55 @@
-// Glues together OpenGL with an X11 window. This is done by making a glX context and using it to
-// SwapBuffers etc.
+// Glues together OpenGL with a Wayland window. This is done by making an EGL context and using
+// it to SwapBuffers etc.
 #+build linux
-
+#+private package
 package karl2d
 
 import gl "vendor:OpenGL"
 import "log"
-import "vendor:egl"
+import egl "platform_bindings/linux/egl"
 import wl "platform_bindings/linux/wayland"
 import "base:runtime"
+import "core:c"
 import "core:slice"
+import "core:sys/posix"
+import "core:time"
 
-@(private="package")
-make_linux_gl_wayland_glue :: proc(
+create_linux_gl_wayland_glue :: proc(
 	display: ^wl.Display,
+	surface: ^wl.Surface,
 	window: ^wl.EGL_Window,
 	allocator: runtime.Allocator,
-	loc := #caller_location
-) -> Window_Render_Glue {
-	state := new(Linux_GL_Wayland_Glue_State, allocator, loc)
+	loc := #caller_location,
+) -> ^Window_Render_Glue {
+	state := new(Linux_GL_Wayland_Glue, allocator, loc)
 	state.display = display
 	state.window = window
 	state.allocator = allocator
-	return {
-		state = (^Window_Render_Glue_State)(state),
 
-		// these casts just make the proc take a Windows_GL_Glue_State instead of a Window_Render_Glue_State
-		make_context = cast(proc(state: ^Window_Render_Glue_State, options: Init_Options) -> bool)(linux_gl_wayland_glue_make_context),
-		present = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_wayland_glue_present),
-		destroy = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_wayland_glue_destroy),
-		viewport_resized = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_wayland_glue_viewport_resized),
+	// We use a separate queue for our custom "frame sync". This way we don't drain the default
+	// queue in the middle of a present.
+	state.frame_queue = wl.display_create_queue(display)
+	state.frame_surface = (^wl.Surface)(wl.proxy_create_wrapper(surface))
+	wl.proxy_set_queue(state.frame_surface, state.frame_queue)
+
+	state.interface = {
+		make_context = linux_gl_wayland_glue_make_context,
+		present = linux_gl_wayland_glue_present,
+		set_vsync = linux_gl_wayland_glue_set_vsync,
+		destroy = linux_gl_wayland_glue_destroy,
+		viewport_resized = linux_gl_wayland_glue_viewport_resized,
 	}
+
+	return state
 }
 
-Linux_GL_Wayland_Glue_State :: struct {
+Linux_GL_Wayland_Glue :: struct {
+	using interface: Window_Render_Glue,
 	display: ^wl.Display,
+	frame_queue: ^wl.Event_Queue,
+	frame_surface: ^wl.Surface,
+	frame_callback: ^wl.Callback,
+	vsync: bool,
 	window: ^wl.EGL_Window,
 	egl_context: egl.Context,
 	egl_display: egl.Display,
@@ -42,7 +57,14 @@ Linux_GL_Wayland_Glue_State :: struct {
 	allocator: runtime.Allocator,
 }
 
-linux_gl_wayland_glue_make_context :: proc(s: ^Linux_GL_Wayland_Glue_State, options: Init_Options) -> bool {
+linux_gl_wayland_glue_make_context :: proc(s: ^Linux_GL_Wayland_Glue, options: Init_Options) -> bool {
+	if missing, ok := egl.load(); !ok {
+		log.errorf("Failed loading EGL. Could not load %v.", missing)
+		return false
+	}
+
+	s.vsync = !options.disable_vsync
+
 	// Get a valid EGL configuration based on some attribute guidelines
 	// Create a context based on a "chosen" configuration
 	EGL_CONTEXT_FLAGS_KHR :: 0x30FC
@@ -120,11 +142,11 @@ linux_gl_wayland_glue_make_context :: proc(s: ^Linux_GL_Wayland_Glue_State, opti
 	}
 
 	if egl.MakeCurrent(s.egl_display, s.egl_surface, s.egl_surface, s.egl_context) {
-		egl.SwapInterval(s.egl_display, 1)
 		gl.load_up_to(3, 3, egl.gl_set_proc_address)
 
-		// vsync
-		egl.SwapInterval(s.egl_display, 1)
+		// No vsync on wayland. We implement it ourselves using `linux_gl_wayland_wait_for_frame`. This is
+		// because windows that are unfocused tend to block forever otherwise.
+		egl.SwapInterval(s.egl_display, interval=0)
 
 		return true
 	}
@@ -132,15 +154,114 @@ linux_gl_wayland_glue_make_context :: proc(s: ^Linux_GL_Wayland_Glue_State, opti
 	return false
 }
 
-linux_gl_wayland_glue_present :: proc(s: ^Linux_GL_Wayland_Glue_State) {
+linux_gl_wayland_glue_set_vsync :: proc(s: ^Linux_GL_Wayland_Glue, enabled: bool) {
+	s.vsync = enabled
+}
+
+linux_gl_wayland_glue_present :: proc(s: ^Linux_GL_Wayland_Glue) {
+	if s.vsync {
+		if s.frame_callback != nil {
+			gl.Flush()
+			linux_gl_wayland_wait_for_frame(s)
+		}
+
+		// The frame_callback may never have existed, or may have been cleared inside
+		// `linux_gl_wayland_wait_for_frame`, so we create it now.
+		if s.frame_callback == nil {
+			s.frame_callback = wl.surface_frame(s.frame_surface)
+			wl.add_listener(s.frame_callback, &linux_gl_wayland_frame_listener, s)
+		}
+	}
+
+	// Non-blocking swap (egl.SwapInterval is 0). It commits the surface, which is what carries
+	// the frame request above to the compositor.
 	egl.SwapBuffers(s.egl_display, s.egl_surface)
 }
 
-linux_gl_wayland_glue_destroy :: proc(s: ^Linux_GL_Wayland_Glue_State) {
+@rodata
+linux_gl_wayland_frame_listener := wl.Callback_Listener {
+	proc "c" (data: rawptr, callback: ^wl.Callback, callback_data: u32) {
+		wl.destroy(callback)
+		(^Linux_GL_Wayland_Glue)(data).frame_callback = nil
+	},
+}
+
+// Wait for frame to finish, which emulates vsync
+linux_gl_wayland_wait_for_frame :: proc(s: ^Linux_GL_Wayland_Glue) {
+	fd := posix.FD(wl.display_get_fd(s.display))
+
+	// Max time to wait for a frame to complete.
+	FRAME_CALLBACK_TIMEOUT :: 50*time.Millisecond
+
+	deadline := time.tick_add(time.tick_now(), FRAME_CALLBACK_TIMEOUT)
+
+	for s.frame_callback != nil {
+		for wl.display_prepare_read_queue(s.display, s.frame_queue) != 0 {
+			if wl.display_dispatch_queue_pending(s.display, s.frame_queue) < 0 {
+				return
+			}
+		}
+
+		if s.frame_callback == nil {
+			wl.display_cancel_read(s.display)
+			return
+		}
+
+		// Sends the frame request off. EAGAIN only means the socket buffer is full, and the
+		// poll below gives the compositor time to drain it.
+		if wl.display_flush(s.display) < 0 && posix.errno() != .EAGAIN {
+			wl.display_cancel_read(s.display)
+			return
+		}
+
+		remaining := time.tick_diff(time.tick_now(), deadline)
+
+		if remaining <= 0 {
+			wl.display_cancel_read(s.display)
+			return
+		}
+
+		pfd := posix.pollfd {
+			fd     = fd,
+			events = {.IN},
+		}
+
+		timeout_ms := c.int(remaining/time.Millisecond)
+		poll_res := posix.poll(&pfd, nfds=1, timeout=timeout_ms)
+
+		if poll_res <= 0 {
+			wl.display_cancel_read(s.display)
+
+			// Zero is the timeout. -1 with EINTR or EAGAIN is just a signal arriving, so try
+			// again until the deadline runs out. Anything else is a real error.
+			if poll_res < 0 && (posix.errno() == .EINTR || posix.errno() == .EAGAIN) {
+				continue
+			}
+
+			return
+		}
+
+		if wl.display_read_events(s.display) < 0 {
+			return
+		}
+
+		if wl.display_dispatch_queue_pending(s.display, s.frame_queue) < 0 {
+			return
+		}
+	}
+}
+
+linux_gl_wayland_glue_destroy :: proc(s: ^Linux_GL_Wayland_Glue) {
+	if s.frame_callback != nil {
+		wl.destroy(s.frame_callback)
+	}
+
+	wl.proxy_wrapper_destroy(s.frame_surface)
+	wl.event_queue_destroy(s.frame_queue)
 	egl.DestroyContext(s.egl_display, s.egl_context)
 	a := s.allocator
 	free(s, a)
 }
 
-linux_gl_wayland_glue_viewport_resized :: proc(s: ^Linux_GL_Wayland_Glue_State) {
+linux_gl_wayland_glue_viewport_resized :: proc(s: ^Linux_GL_Wayland_Glue) {
 }

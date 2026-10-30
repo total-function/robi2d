@@ -57,7 +57,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Error handling on resource loading
 
-- [ ] **Error returns everywhere** — `audio_buffer.odin`, `audio_sound.odin`, `shader.odin`, `texture.odin`, `render_texture.odin` all return zero/nil on failure with no error diagnostic. Callers cannot distinguish "file not found" from "out of memory" from "invalid format".
+- [ ] **Error returns everywhere** — `audio_clip.odin`, `audio_sound.odin`, `shader.odin`, `texture.odin`, `render_texture.odin` all return zero/nil on failure with no error diagnostic. Callers cannot distinguish "file not found" from "out of memory" from "invalid format".
 
 ### Resource / asset manager
 
@@ -219,8 +219,8 @@ Extended Position Based Dynamics solver layering on top of the box2d rigid-body 
 
 ### Testing
 
-- [x] **Unit tests** — 7 `@(test)`-based files in `tests/unit/` (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `core:testing` + `import under_test "../../engine"`; integration tests in `tests/integration/` run against a karl2d fake. Run via `make test-unit` / `make test-integration` (Makefile:78-88).
-- [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` now stubs karl2d for integration tests.
+- [x] **Unit tests** — 7 `@(test)`-based files in `tests/unit/` (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `core:testing` + `import under_test "../../engine"`; integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends. Run via `make test-unit` / `make test-integration` (Makefile:78-88).
+- [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [~] **Extend `_` internal-naming convention to other engine files** — Apply the `camera.odin` pattern (pure `_`-prefixed helper + `_`-prefixed input wrapper, no `@(private)`) so logic is unit-testable from `tests/unit`. Candidates: `input.odin`, `scene_manager.odin`, `animation.odin`, `game_state.odin`. (`input.odin` partially done: `_input_begin` prefixed, no `@(private)`; `_input_action_find` / `_input_modifiers_satisfied` / `_input_max_magnitude` still use `@(private)`, breaking the pattern.)
 - [ ] **No CI test configuration** — No test runner configuration visible.
 

@@ -1,41 +1,41 @@
 #+build windows
 #+vet explicit-allocators
-#+private file
+#+private package
 package karl2d
 
-@(private="package")
-AUDIO_BACKEND_WAVEOUT :: Audio_Backend_Interface {
-	state_size = waveout_state_size,
-	init = waveout_init,
-	shutdown = waveout_shutdown,
-	set_internal_state = waveout_set_internal_state,
-
-	feed = waveout_feed,
-	remaining_samples = waveout_remaining_samples,
-}
-
-import "base:runtime"
 import "log"
 import win32 "core:sys/windows"
 import "core:time"
 import "core:slice"
+import "core:sync"
+import "core:thread"
+
+WAVEOUT_BUFFER_SAMPLES :: 441
+WAVEOUT_BUFFER_COUNT :: 6
+
+AUDIO_BACKEND_WAVEOUT :: Audio_Backend_Interface {
+	state_type = Waveout_State,
+	init = waveout_init,
+	shutdown = waveout_shutdown,
+	mix_chunk_size = WAVEOUT_BUFFER_SAMPLES,
+	has_mixer_thread = true,
+	pushed_samples_remaining = nil,
+	push_samples = nil,
+}
 
 Waveout_State :: struct {
+	using _: Audio_Backend_State,
 	device: win32.HWAVEOUT,
-	headers: [32]win32.WAVEHDR,
+	headers: [WAVEOUT_BUFFER_COUNT]win32.WAVEHDR,
+
+	buffers: [WAVEOUT_BUFFER_COUNT][WAVEOUT_BUFFER_SAMPLES][2]Audio_Sample,
 	cur_header: int,
-	submitted_samples: int,
+
+	mix_thread: ^thread.Thread,
+	run_mix_thread: bool,
 }
 
-waveout_state_size :: proc() -> int {
-	return size_of(Waveout_State)
-}
-
-s: ^Waveout_State
-
-waveout_init :: proc(state: rawptr, allocator: runtime.Allocator) {
-	assert(state != nil)
-	s = (^Waveout_State)(state)
+waveout_init :: proc(s: ^Waveout_State) -> bool {
 	log.debug("Init audio backend waveout")
 
 	// Added constant missing in bindings:
@@ -60,64 +60,92 @@ waveout_init :: proc(state: rawptr, allocator: runtime.Allocator) {
 	format.nBlockAlign = (format.wBitsPerSample * format.nChannels) / 8 // see nBlockAlign docs
 	format.nAvgBytesPerSec = (u32(format.wBitsPerSample * format.nChannels) * format.nSamplesPerSec) / 8
 
-	ch(win32.waveOutOpen(
+	open_err := win32.waveOutOpen(
 		&s.device,
 		win32.WAVE_MAPPER,
 		&format,
 		0,
 		0,
 		win32.CALLBACK_NULL,
-	))
-}
+	)
 
-ch :: proc(mr: win32.MMRESULT, loc := #caller_location) -> win32.MMRESULT {
-	if mr == 0 {
-		return mr
+	if open_err != 0 {
+		log.errorf("waveOutOpen failed. Error code: %v", int(open_err))
+		return false
 	}
 
-	log.errorf("waveout error. Error code: %v", u32(mr), location = loc)
-	return mr
+	win32.timeBeginPeriod(1)
+	s.run_mix_thread = true
+	s.mix_thread = thread.create(waveout_thread_proc)
+
+	if s.mix_thread == nil {
+		log.errorf("Failed creating waveout mixer thread")
+		win32.timeEndPeriod(1)
+		win32.waveOutClose(s.device)
+		return false
+	}
+
+	s.mix_thread.data = s
+
+	// Don't set `s.mix_thread.init_context` here. We set the parts of the context we need in the
+	// thread proc. `init_context` has too many unpredictable side-effects.
+
+	thread.start(s.mix_thread)
+	return true
 }
 
-waveout_shutdown :: proc() {
+waveout_shutdown :: proc(s: ^Waveout_State) {
 	log.debug("Shutdown audio backend waveout")
+
+	if s.mix_thread != nil {
+		sync.atomic_store(&s.run_mix_thread, false)
+		thread.join(s.mix_thread)
+		thread.destroy(s.mix_thread)
+		win32.timeEndPeriod(1)
+	}
+
+	win32.waveOutReset(s.device)
 	win32.waveOutClose(s.device)
 }
 
-waveout_set_internal_state :: proc(state: rawptr) {
-	assert(state != nil)
-	s = (^Waveout_State)(state)
-}
+waveout_thread_proc :: proc(t: ^thread.Thread) {
+	context = _audio_thread_context()
 
-waveout_feed :: proc(samples: [][2]Audio_Sample) {
-	h := &s.headers[s.cur_header]
+	s := (^Waveout_State)(t.data)
 
-	for win32.waveOutUnprepareHeader(s.device, h, size_of(win32.WAVEHDR)) == win32.WAVERR_STILLPLAYING {
-		time.sleep(1 * time.Millisecond)
+	thread_loop: for sync.atomic_load(&s.run_mix_thread) {
+		h := &s.headers[s.cur_header]
+
+		// There is a circular buffer of headers that are playing audio. If one is still playing,
+		// then it means we have wrapped around to the start of the buffer. Then we can only wait.
+		//
+		// The game may quit while we wait. Therefore we do an internal check of `run_mix_thread`.
+		for win32.waveOutUnprepareHeader(s.device, h, size_of(win32.WAVEHDR)) == win32.WAVERR_STILLPLAYING {
+			if !sync.atomic_load(&s.run_mix_thread) {
+				break thread_loop
+			}
+
+			time.sleep(1 * time.Millisecond)
+		}
+
+		buffer := s.buffers[s.cur_header][:]
+		_mix_audio_into_buffer(buffer)
+		byte_samples := slice.reinterpret([]u8, buffer)
+
+		h^ = {
+			dwBufferLength = u32(len(byte_samples)),
+			lpData = raw_data(byte_samples),
+		}
+
+		win32.waveOutPrepareHeader(s.device, h, size_of(win32.WAVEHDR))
+		win32.waveOutWrite(s.device, h, size_of(win32.WAVEHDR))
+
+		s.cur_header += 1
+
+		if s.cur_header >= len(s.headers) {
+			s.cur_header = 0
+		}
+
+		free_all(context.temp_allocator)
 	}
-
-	byte_samples := slice.reinterpret([]u8, samples)
-
-	h^ = {
-		dwBufferLength = u32(len(byte_samples)),
-		lpData = raw_data(byte_samples),
-	}
-
-	win32.waveOutPrepareHeader(s.device, h, size_of(win32.WAVEHDR))
-	win32.waveOutWrite(s.device, h, size_of(win32.WAVEHDR))
-
-	s.submitted_samples += len(samples)
-	s.cur_header += 1
-
-	if s.cur_header >= len(s.headers) {
-		s.cur_header = 0
-	}
-}
-
-waveout_remaining_samples :: proc() -> int {
-	t := win32.MMTIME {
-		wType = .TIME_SAMPLES,
-	}
-	win32.waveOutGetPosition(s.device, &t, size_of(win32.MMTIME))
-	return s.submitted_samples - int(t.u.sample)
 }

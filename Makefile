@@ -71,7 +71,8 @@ AUDIO_BACKEND  := $(AUDIO_$(TARGET))
 
 build: odin
 ifeq ($(TARGET),web)
-	$(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
+	# build_web spawns `odin` from PATH, so add the directory of $(ODIN).
+	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
 	mkdir -p bin
 	cp -r $(GAME_DIR)/bin/web bin/web
 else

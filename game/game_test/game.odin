@@ -86,7 +86,7 @@ init :: proc() {
 		#load(GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH),
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
-	engine.cursor_set_visible(true)
+	engine.cursor_set_hidden(false)
 	engine.scene_manager_init(&game_scene_manager)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.World, world_scene_create())

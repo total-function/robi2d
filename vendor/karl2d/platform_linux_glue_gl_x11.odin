@@ -1,46 +1,55 @@
 // Glues together OpenGL with an X11 window. This is done by making a glX context and using it to
 // SwapBuffers etc.
 #+build linux
-
+#+private package
 package karl2d
 
 import "platform_bindings/linux/glx"
 import gl "vendor:OpenGL"
-import X "vendor:x11/xlib"
+import X "platform_bindings/linux/x11"
 import "log"
 import "base:runtime"
 import "core:slice"
 
-@(private="package")
-make_linux_gl_x11_glue :: proc(
+create_linux_gl_x11_glue :: proc(
 	display: ^X.Display,
 	window: X.Window,
 	allocator: runtime.Allocator,
-	loc := #caller_location
-) -> Window_Render_Glue {
-	state := new(Linux_GL_X11_Glue_State, allocator, loc)
-	state.display = display
-	state.window = window
-	state.allocator = allocator
-	return {
-		state = (^Window_Render_Glue_State)(state),
+	loc := #caller_location,
+) -> ^Window_Render_Glue {
+	state := new(Linux_GL_X11_Glue, allocator, loc)
 
-		// these casts just make the proc take a Windows_GL_Glue_State instead of a Window_Render_Glue_State
-		make_context = cast(proc(state: ^Window_Render_Glue_State, options: Init_Options) -> bool)(linux_gl_x11_glue_make_context),
-		present = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_x11_glue_present),
-		destroy = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_x11_glue_destroy),
-		viewport_resized = cast(proc(state: ^Window_Render_Glue_State))(linux_gl_x11_glue_viewport_resized),
+	state^ = {
+		display = display,
+		window = window,
+		allocator = allocator,
+		interface = {
+			make_context =  linux_gl_x11_glue_make_context,
+			present = linux_gl_x11_glue_present,
+			set_vsync = linux_gl_x11_glue_set_vsync,
+			destroy = linux_gl_x11_glue_destroy,
+			viewport_resized = linux_gl_x11_glue_viewport_resized,
+		},
 	}
+
+	return state
 }
 
-Linux_GL_X11_Glue_State :: struct {
+Linux_GL_X11_Glue :: struct {
+	using interface: Window_Render_Glue,
 	display: ^X.Display,
 	window: X.Window,
 	gl_ctx: ^glx.Context,
+	swap_interval_ext: glx.SwapIntervalEXT,
 	allocator: runtime.Allocator,
 }
 
-linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue_State, options: Init_Options) -> bool {
+linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue, options: Init_Options) -> bool {
+	if missing, ok := glx.load(); !ok {
+		log.errorf("Failed loading GLX. Could not load %v.", missing)
+		return false
+	}
+
 	visual_attribs := slice.to_dynamic(
 		[]i32 {
 			glx.RENDER_TYPE, glx.RGBA_BIT,
@@ -57,6 +66,10 @@ linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue_State, options: Ini
 	if options.anti_alias {
 		append(&visual_attribs, glx.SAMPLE_BUFFERS, 1)
 		append(&visual_attribs, glx.SAMPLES, 4)
+	}
+
+	if options.depth_test {
+		append(&visual_attribs, glx.DEPTH_SIZE, 24)
 	}
 
 	// null termination
@@ -79,10 +92,9 @@ linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue_State, options: Ini
 		return false
 	}
 
-	glXSwapIntervalEXT: glx.SwapIntervalEXT
-	glx.SetProcAddress((rawptr)(&glXSwapIntervalEXT), "glXSwapIntervalEXT")
+	glx.SetProcAddress((rawptr)(&s.swap_interval_ext), "glXSwapIntervalEXT")
 
-	if glXSwapIntervalEXT == {} {
+	if s.swap_interval_ext == nil {
 		log.error("Failed fetching glXSwapIntervalEXT")
 		return false
 	}
@@ -100,7 +112,7 @@ linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue_State, options: Ini
 		gl.load_up_to(3, 3, glx.SetProcAddress)
 
 		// vsync
-		glXSwapIntervalEXT(s.display, s.window, 1)
+		s.swap_interval_ext(s.display, s.window, options.disable_vsync ? 0 : 1)
 
 		return true
 	}
@@ -108,15 +120,19 @@ linux_gl_x11_glue_make_context :: proc(s: ^Linux_GL_X11_Glue_State, options: Ini
 	return false
 }
 
-linux_gl_x11_glue_present :: proc(s: ^Linux_GL_X11_Glue_State) {
+linux_gl_x11_glue_set_vsync :: proc(s: ^Linux_GL_X11_Glue, enabled: bool) {
+	s.swap_interval_ext(s.display, s.window, enabled ? 1 : 0)
+}
+
+linux_gl_x11_glue_present :: proc(s: ^Linux_GL_X11_Glue) {
 	glx.SwapBuffers(s.display, s.window)
 }
 
-linux_gl_x11_glue_destroy :: proc(s: ^Linux_GL_X11_Glue_State) {
+linux_gl_x11_glue_destroy :: proc(s: ^Linux_GL_X11_Glue) {
 	glx.DestroyContext(s.display, s.gl_ctx)
 	a := s.allocator
 	free(s, a)
 }
 
-linux_gl_x11_glue_viewport_resized :: proc(s: ^Linux_GL_X11_Glue_State) {
+linux_gl_x11_glue_viewport_resized :: proc(s: ^Linux_GL_X11_Glue) {
 }

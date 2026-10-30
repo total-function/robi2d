@@ -1,4 +1,5 @@
 bin
+build
 .container-home
 .tools
 .worktrees

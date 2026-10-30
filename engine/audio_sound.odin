@@ -5,12 +5,16 @@ import k2 "../vendor/karl2d"
 Audio_Sound :: k2.Sound
 Audio_Sound_None :: k2.SOUND_NONE
 
+// The audio clip behind the sound stays alive until karl2d shuts down. karl2d destroys a sound
+// independently from its clip, and the wrapper does not keep the clip handle.
 audio_sound_load_from_file :: proc(filename: string) -> Audio_Sound {
-	return k2.load_sound_from_file(filename)
+	clip := k2.load_audio_clip_from_file(filename)
+	return k2.create_sound(clip)
 }
 
-audio_sound_load_from_bytes :: proc(bytes: []byte) -> Audio_Sound {
-	return k2.load_sound_from_bytes(bytes)
+audio_sound_load_from_bytes :: proc(bytes: []u8) -> Audio_Sound {
+	clip := k2.load_audio_clip_from_bytes(bytes)
+	return k2.create_sound(clip)
 }
 
 audio_sound_load_from_bytes_raw :: proc(
@@ -19,11 +23,12 @@ audio_sound_load_from_bytes_raw :: proc(
 	sample_rate: int,
 	channels: Audio_Channels,
 ) -> Audio_Sound {
-	return k2.load_sound_from_bytes_raw(bytes, format, sample_rate, channels)
+	clip := k2.load_audio_clip_from_bytes_raw(bytes, format, sample_rate, channels)
+	return k2.create_sound(clip)
 }
 
-audio_sound_create_from_audio_buffer :: proc(buffer: Audio_Buffer) -> Audio_Sound {
-	return k2.create_sound_from_audio_buffer(buffer)
+audio_sound_create_from_audio_clip :: proc(clip: Audio_Clip) -> Audio_Sound {
+	return k2.create_sound(clip)
 }
 
 audio_sound_destroy :: proc(sound: Audio_Sound) {

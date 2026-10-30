@@ -16,16 +16,23 @@
 #   ./tools/setup-odin.sh --dir /tmp/tools # Install root (default: <repo>/.tools)
 #
 # Environment overrides:
-#   ODIN_VERSION   Odin release tag (default: dev-2026-09)
-#   OLS_VERSION    ols release tag (default: dev-2026-08)
-#   TOOLS_DIR      Install root (default: <repo>/.tools)
-#   CC             C compiler used to build Odin's bundled STB libraries on Linux
+#   ODIN_VERSION     Odin release tag or commit (default: the pin below)
+#   ODIN_FROM_SOURCE auto|1|0. "auto" builds from source when upstream ships no
+#                    release binary for this platform, or when the pin is a commit
+#   OLS_VERSION      ols release tag (default: dev-2026-08)
+#   TOOLS_DIR        Install root (default: <repo>/.tools)
+#   CC               C compiler used to build Odin's bundled STB libraries on Linux
+#   LLVM_CONFIG      llvm-config used by a source build (auto-detected)
+#   ODIN_CXX         C++ compiler used by a source build (auto-detected)
 #
 # Requirements:
 #   - curl, tar
 #   - unzip (only needed for ols/odinfmt)
 #   - Linux: a C compiler (cc) and ar, to build the bundled STB libraries
 #   - macOS: Xcode command line tools (`xcode-select --install`) to link programs
+#   - Source build: LLVM 17 to 22 and a C++ compiler, because upstream ships no
+#     macOS amd64 binary after dev-2026-09. With MacPorts:
+#     port install llvm-22 clang-20
 #
 # Layout:
 #   .tools/odin/odin        Odin compiler (core/vendor bundled)
@@ -40,10 +47,12 @@
 #   - Each git worktree has its own root, so .tools/ is downloaded per worktree
 #   - Odin dev releases are monthly; bump ODIN_VERSION here and in Containerfile.dev
 #   - On Apple Silicon under Rosetta the arm64 build is downloaded, not amd64
+#   - karl2d beta-4 needs the `vendor:darwin/AppKit` bindings, which Odin first
+#     shipped in master on 2026-10-15. A commit is pinned until dev-2026-11 lands
 
 set -euo pipefail
 
-DEFAULT_ODIN_VERSION="dev-2026-09"
+DEFAULT_ODIN_VERSION="93c7cbe66071674d9d4b999b6dbc5ef9b1bdea13"
 DEFAULT_OLS_VERSION="dev-2026-08"
 ODIN_REPO="odin-lang/Odin"
 OLS_REPO="DanielGavin/ols"
@@ -53,6 +62,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 TOOLS_DIR="${TOOLS_DIR:-$PROJECT_DIR/.tools}"
 ODIN_VERSION="${ODIN_VERSION:-$DEFAULT_ODIN_VERSION}"
+ODIN_FROM_SOURCE="${ODIN_FROM_SOURCE:-auto}"
 OLS_VERSION="${OLS_VERSION:-$DEFAULT_OLS_VERSION}"
 
 DO_ODIN=true
@@ -204,40 +214,61 @@ build_stb() { # <odin-home>
   (cd "$home/vendor/stb/src" && sh ./build_stb.sh)
 }
 
-install_odin() {
-  local tag marker url archive installed
-  tag="$ODIN_VERSION"
-  if [ "$tag" = "latest" ]; then
-    tag="$(resolve_latest_tag "$ODIN_REPO")"
-  fi
-  marker="$tag $OS_NAME-$ARCH_NAME"
+odin_pin_is_commit() { # <tag>
+  printf '%s\n' "$1" | grep -Eq '^[0-9a-f]{7,40}$'
+}
 
-  if [ "$FORCE" != true ]; then
-    if command -v odin >/dev/null 2>&1; then
-      installed="$(odin version 2>/dev/null | head -n 1 || true)"
-      echo "Odin found on PATH: $(command -v odin)"
-      echo "  $installed"
-      if ! printf '%s\n' "$installed" | grep -q "$tag"; then
-        echo "  Warning: expected '$tag'; builds may differ from the pinned version." >&2
-      fi
+find_llvm_config() {
+  local candidate
+  for candidate in llvm-config-mp-22 llvm-config-mp-21 llvm-config-mp-20 \
+    llvm-config-mp-19 llvm-config-mp-18 llvm-config-mp-17 \
+    /opt/local/libexec/llvm-22/bin/llvm-config \
+    /opt/local/libexec/llvm-21/bin/llvm-config \
+    /opt/local/libexec/llvm-20/bin/llvm-config \
+    llvm-config-22 llvm-config-21 llvm-config-20 llvm-config-19 \
+    llvm-config-18 llvm-config-17 llvm-config; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
       return 0
     fi
-    if [ -x "$ODIN_HOME/odin" ] && [ -f "$ODIN_HOME/.version" ] &&
-      [ "$(cat "$ODIN_HOME/.version")" = "$marker" ]; then
-      echo "Odin $tag ($OS_NAME-$ARCH_NAME) already installed: $ODIN_HOME"
+  done
+  return 0
+}
+
+find_cxx() {
+  local candidate
+  for candidate in clang++-mp-22 clang++-mp-21 clang++-mp-20 clang++-mp-19 \
+    clang++-mp-18 clang++-mp-17 clang++ g++; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
       return 0
     fi
-  fi
+  done
+  return 0
+}
 
+odin_needs_source() { # <tag>
+  local tag="$1"
+  case "$ODIN_FROM_SOURCE" in
+  1 | true | yes) return 0 ;;
+  0 | false | no) return 1 ;;
+  esac
+  if odin_pin_is_commit "$tag"; then
+    return 0
+  fi
+  # Upstream ships no macOS amd64 release binary after dev-2026-09.
+  if [ "$OS_NAME" = "macos" ] && [ "$ARCH_NAME" = "amd64" ] &&
+    [ "$tag" \> "dev-2026-09" ]; then
+    return 0
+  fi
+  return 1
+}
+
+install_odin_prebuilt() { # <tag> <marker>
+  local tag="$1" marker="$2" url archive
   url="https://github.com/$ODIN_REPO/releases/download/$tag/odin-$OS_NAME-$ARCH_NAME-$tag.tar.gz"
-
-  if [ -z "$ODIN_HOME" ] || [ "$ODIN_HOME" = "/" ]; then
-    echo "Error: refusing to replace '$ODIN_HOME'." >&2
-    exit 1
-  fi
-
-  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/setup-odin.XXXXXX")"
   archive="$TMP_DIR/odin.tar.gz"
+
   echo "Downloading Odin $tag ($OS_NAME-$ARCH_NAME)..."
   if ! curl -fL --retry 3 --retry-delay 2 -o "$archive" "$url"; then
     echo "Error: failed to download $url" >&2
@@ -252,6 +283,95 @@ install_odin() {
 
   if [ "$OS_NAME" = "linux" ]; then
     build_stb "$ODIN_HOME"
+  fi
+}
+
+install_odin_source() { # <tag> <marker>
+  local tag="$1" marker="$2" url archive src_dir llvm_config cxx
+  llvm_config="${LLVM_CONFIG:-$(find_llvm_config)}"
+  cxx="${ODIN_CXX:-$(find_cxx)}"
+
+  if [ -z "$llvm_config" ]; then
+    echo "Error: no llvm-config found. Install LLVM 17 to 22, or set LLVM_CONFIG." >&2
+    exit 1
+  fi
+  if [ -z "$cxx" ]; then
+    echo "Error: no C++ compiler found. Install one, or set ODIN_CXX." >&2
+    exit 1
+  fi
+
+  url="https://github.com/$ODIN_REPO/archive/$tag.tar.gz"
+  archive="$TMP_DIR/odin-src.tar.gz"
+  src_dir="$TMP_DIR/odin-src"
+
+  echo "Downloading Odin $tag sources from $url..."
+  if ! curl -fL --retry 3 --retry-delay 2 -o "$archive" "$url"; then
+    echo "Error: failed to download $url" >&2
+    exit 1
+  fi
+
+  mkdir -p "$src_dir"
+  tar -xzf "$archive" -C "$src_dir" --strip-components=1
+
+  echo "Building Odin $tag (LLVM: $llvm_config, C++: $cxx)..."
+  if ! (
+    cd "$src_dir"
+    LLVM_CONFIG="$llvm_config" CXX="$cxx" ./build_odin.sh release-native
+  ); then
+    echo "Error: the Odin source build failed." >&2
+    exit 1
+  fi
+
+  echo "Installing to $ODIN_HOME"
+  rm -rf "$ODIN_HOME"
+  mkdir -p "$ODIN_HOME"
+  cp "$src_dir/odin" "$ODIN_HOME/odin"
+  cp -R "$src_dir/core" "$src_dir/base" "$src_dir/shared" "$src_dir/vendor" "$ODIN_HOME/"
+  printf '%s\n' "$marker" >"$ODIN_HOME/.version"
+
+  if [ "$OS_NAME" = "linux" ]; then
+    build_stb "$ODIN_HOME"
+  fi
+}
+
+install_odin() {
+  local tag marker installed
+  tag="$ODIN_VERSION"
+  if [ "$tag" = "latest" ]; then
+    tag="$(resolve_latest_tag "$ODIN_REPO")"
+  fi
+  marker="$tag $OS_NAME-$ARCH_NAME"
+
+  if [ "$FORCE" != true ]; then
+    if command -v odin >/dev/null 2>&1; then
+      installed="$(odin version 2>/dev/null | head -n 1 || true)"
+      echo "Odin found on PATH: $(command -v odin)"
+      echo "  $installed"
+      if odin_pin_is_commit "$tag"; then
+        echo "  Pinned commit $tag; the binary does not report commit hashes." >&2
+      elif ! printf '%s\n' "$installed" | grep -q "$tag"; then
+        echo "  Warning: expected '$tag'; builds may differ from the pinned version." >&2
+      fi
+      return 0
+    fi
+    if [ -x "$ODIN_HOME/odin" ] && [ -f "$ODIN_HOME/.version" ] &&
+      [ "$(cat "$ODIN_HOME/.version")" = "$marker" ]; then
+      echo "Odin $tag ($OS_NAME-$ARCH_NAME) already installed: $ODIN_HOME"
+      return 0
+    fi
+  fi
+
+  if [ -z "$ODIN_HOME" ] || [ "$ODIN_HOME" = "/" ]; then
+    echo "Error: refusing to replace '$ODIN_HOME'." >&2
+    exit 1
+  fi
+
+  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/setup-odin.XXXXXX")"
+
+  if odin_needs_source "$tag"; then
+    install_odin_source "$tag" "$marker"
+  else
+    install_odin_prebuilt "$tag" "$marker"
   fi
 
   if ! "$ODIN_HOME/odin" version; then

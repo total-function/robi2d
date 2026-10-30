@@ -8,11 +8,11 @@ Text_Font :: k2.Font
 Text_Font_Options :: k2.Font_Options
 
 text_load_font_from_bytes :: proc(data: []u8, options: Text_Font_Options = {}) -> Text_Font {
-	return k2.load_font_from_bytes(data, options)
+	return k2.load_dynamic_font_from_bytes(data, options)
 }
 
 text_load_font_from_file :: proc(filename: string, options: Text_Font_Options = {}) -> Text_Font {
-	return k2.load_font_from_file(filename, options)
+	return k2.load_dynamic_font_from_file(filename, options)
 }
 
 text_destroy_font :: proc(font: Text_Font) {

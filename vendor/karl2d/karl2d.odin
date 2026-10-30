@@ -3,6 +3,7 @@
 package karl2d
 
 import "base:runtime"
+import "base:intrinsics"
 import "core:mem"
 import "log"
 import "core:math"
@@ -11,10 +12,13 @@ import "core:slice"
 import "core:strings"
 import "core:reflect"
 import "core:time"
+import "core:sync"
 import "core:encoding/endian"
 
-import fs "vendor:fontstash"
+import fc "font_cache"
 import stbv "vendor:stb/vorbis"
+import stbtt "vendor:stb/truetype"
+import stbrp "vendor:stb/rect_pack"
 
 import "core:image"
 import "core:image/jpeg"
@@ -28,28 +32,44 @@ import hm "core:container/handle_map"
 // SETUP, WINDOW MANAGEMENT AND FRAME MANAGEMENT //
 //-----------------------------------------------//
 
-// Opens a window and initializes some internal state. The internal state will use `allocator` for
-// all dynamically allocated memory.
+// Opens a window, initializes the renderer and starts up the audio systems.
 //
 // `screen_width` and `screen_height` refer to the resolution of the drawable area of the window.
 // The window might be slightly larger due to borders and headers. The true width and height will be
 // scaled up by the scaling setting in the operating system.
 //
+// Use the argument `options = { window_mode = .Borderless_Fullscreen }` to start the game in full-
+// screen mode. Note that `screen_width` and `screen_height` don't apply to borderless fullscreen.
+// It will use the full resolution of the desktop.
+//
+// Karl2D will use `allocator` for all dynamically allocated memory that is needed more than one
+// frame. For single frame allocations the library uses an internal "frame allocator".
+// The frame allocator is cleared when `update()` runs.
+//
 // The return value is a pointer to Karl2D's internal state. You can restore this state later using
-// `set_internal_state()`. This is useful for example when doing game code reload, as the state may
-// get reset when the library is reloaded. You can safely ignore the return value if you have no
-// such needs.
+// `set_internal_state()`. This is useful when doing hot reload, as the internal state pointer gets
+// reset when the library is reloaded. You can safely ignore the return value if you have no such
+// needs.
+//
+// THREAD INFO: The value of `audio_thread_logger` will be stored for later use by the audio thread.
+// Make sure your logger is thread safe (the file/console loggers in Odin are).
+//
+// WARNING: Many procedures in Karl2D assume that this procedure has already been run. To be on the
+// safe side, don't use any Karl2D procedures before running `init`. The only exception is
+// `get_monitors`: It is guaranteed to be possible to call ahead of `init`.
 init :: proc(
 	screen_width: int,
 	screen_height: int,
 	window_title: string,
 	options := Init_Options {},
 	allocator := context.allocator,
-	loc := #caller_location
+	loc := #caller_location,
+	audio_thread_logger := context.logger,
 ) -> ^State {
 	assert(s == nil, "Don't call 'init' twice.")
 	s = new(State, allocator, loc)
 	s.allocator = allocator
+	s.audio_thread_logger = audio_thread_logger
 
 	// This is the same type of arena as the default temp allocator. This arena is for allocations
 	// that have a lifetime of "one frame". They are valid until you call `present()`, at which
@@ -57,55 +77,83 @@ init :: proc(
 	s.frame_allocator = runtime.arena_allocator(&s.frame_arena)
 	frame_allocator = s.frame_allocator
 
-	when ODIN_OS == .Windows {
-		s.platform = PLATFORM_WINDOWS
-	} else when ODIN_OS == .JS {
-		s.platform = PLATFORM_WEB
-	} else when ODIN_OS == .Linux {
-		s.platform = PLATFORM_LINUX
-	} else when ODIN_OS == .Darwin {
-		s.platform = PLATFORM_MAC
-	} else {
-		#panic("Unsupported platform")
-	}
-
-	pf = s.platform
-
-	// We allocate memory for the windowing backend and pass the blob of memory to it.
-	platform_state_alloc_error: runtime.Allocator_Error
-	
-	s.platform_state, platform_state_alloc_error = mem.alloc(
-		pf.state_size(),
-		allocator = s.allocator,
-	)
+	// `pf` is a global constant that contains the platform interface. We create the state some of
+	// its procedures need here.
+	pf_state, pf_state_err := new(Platform_State_Type, s.allocator)
 
 	log.assertf(
-		platform_state_alloc_error == nil,
+		pf_state_err == nil,
 		"Failed allocating memory for platform state: %v",
-		platform_state_alloc_error,
+		pf_state_err,
 	)
 
-	pf.init(s.platform_state, screen_width, screen_height, window_title, options, s.allocator)
+	s.pf_state = pf_state
+	pf.init(s.pf_state, screen_width, screen_height, window_title, options, s.allocator)
 
-	// This is an OS-independent handle that we can pass to any rendering backend.
-	window_render_glue := pf.get_window_render_glue()
+	// Web has small icon because it doesn't ever show a bigger one.
+	DEFAULT_ICON_SIZE :: 256 when ODIN_OS != .JS else 64
+	default_icon := make_karl2d_icon(DEFAULT_ICON_SIZE)
+	pf.set_window_icon(s.pf_state, default_icon)
+	destroy_image(default_icon)
+
+	// This is an OS-independent handle that we can pass to any rendering backend. It lets the
+	// rendering backend draw into the window.
+	window_render_glue := pf.get_window_render_glue(s.pf_state)
 
 	// See `render_backend_chooser.odin` for how this is picked.
-	s.render_backend = RENDER_BACKEND
+	s.rb = RENDER_BACKEND
 
-	rb = s.render_backend
-	rb_alloc_error: runtime.Allocator_Error
-	s.render_backend_state, rb_alloc_error = mem.alloc(rb.state_size(), allocator = s.allocator)
-	log.assertf(rb_alloc_error == nil, "Failed allocating memory for rendering backend: %v", rb_alloc_error)
-	s.proj_matrix = make_default_projection(pf.get_screen_width(), pf.get_screen_height())
+	if s.rb.state_type != nil {
+		rb_state_type := type_info_of(s.rb.state_type)
+
+		rb_state_mem, rb_state_mem_err := mem.alloc(
+			rb_state_type.size,
+			rb_state_type.align,
+			s.allocator,
+		)
+
+		log.assertf(
+			rb_state_mem_err == nil,
+			"Failed allocating memory for rendering backend: %v",
+			rb_state_mem_err,
+		)
+
+		s.rb_state = (^Render_Backend_State)(rb_state_mem)
+	}
+
+	if options.fps_limit > 0 {
+		when FPS_LIMIT_SUPPORTED {
+			s.fps_limit_frame_duration = time.Second / time.Duration(options.fps_limit)
+		} else {
+			log.warn("Limiting the FPS is not supported on this platform.")
+		}
+	}
+
+	s.depth_test = options.depth_test
+	s.depth_range_min = options.depth_range_min
+	s.depth_range_max = options.depth_range_max
+
+	if !s.depth_test || (s.depth_range_min == 0 && s.depth_range_max == 0) {
+		s.depth_range_min = DEPTH_RANGE_DEFAULT_MIN
+		s.depth_range_max = DEPTH_RANGE_DEFAULT_MAX
+	} else if s.depth_range_min == s.depth_range_max {
+		log.errorf(
+			"depth_range_min and depth_range_max must differ, both were %v. Using the default range.",
+			s.depth_range_min,
+		)
+		s.depth_range_min = DEPTH_RANGE_DEFAULT_MIN
+		s.depth_range_max = DEPTH_RANGE_DEFAULT_MAX
+	}
+
 	s.view_matrix = 1
+	_update_projection_matrix()
 
 	// Boot up the render backend. It will render into our previously created window.
-	rb.init(
-		s.render_backend_state,
+	s.rb.init(
+		s.rb_state,
 		window_render_glue,
-		pf.get_screen_width(),
-		pf.get_screen_height(), 
+		pf.get_screen_width(s.pf_state),
+		pf.get_screen_height(s.pf_state), 
 		options,
 		s.allocator,
 	)
@@ -114,52 +162,127 @@ init :: proc(
 	// render backend each frame as part of `draw_current_batch()`.
 	s.vertex_buffer_cpu = make([]u8, VERTEX_BUFFER_MAX, s.allocator, loc)
 
+	// New draw calls are created when drawing settings change. One batch can have multiple draw
+	// calls. See `draw_current_batch` to see how the draw calls are sent off to the rendering
+	// backend.
+	//
+	// The arena is emptied when the draw calls array is emptied. It exists because draw calls cache
+	// some shader constant values etc, those are put into the arena.
+	s.batch_draw_calls = make([dynamic]Draw_Call, s.allocator, loc)
+	batch_arena_err := runtime.arena_init(&s.batch_arena, BATCH_ARENA_BLOCK_SIZE, s.allocator, loc)
+	log.assertf(batch_arena_err == nil, "Failed allocating batch arena: %v", batch_arena_err)
+	s.batch_allocator = runtime.arena_allocator(&s.batch_arena)
+
 	// The shapes drawing texture is sampled when any shape is drawn. This way we can use the same
 	// shader for textured drawing and shape drawing. It's just a white box.
 	white_rect: [16*16*4]u8
 	slice.fill(white_rect[:], 255)
-	s.shape_drawing_texture = rb.load_texture(white_rect[:], 16, 16, .RGBA_8_Norm)
+	shape_drawing_texture, shape_drawing_texture_ok := s.rb.load_texture(
+		s.rb_state,
+		white_rect[:],
+		16,
+		16,
+		.RGBA_8_Norm,
+	)
+	log.assertf(shape_drawing_texture_ok, "Failed loading shape drawing texture")
+	s.shape_drawing_texture = shape_drawing_texture
 
 	// The default shader will arrive in a different format depending on backend. GLSL for GL,
 	// HLSL for d3d etc.
-	s.default_shader = load_shader_from_bytes(rb.default_shader_vertex_source(), rb.default_shader_fragment_source())
-	s.batch_shader = s.default_shader
+	s.default_shader = load_shader_from_bytes(
+		s.rb.default_shader_vertex_source(),
+		s.rb.default_shader_fragment_source(),
+	)
+	s.current_shader = s.default_shader
+	s.draw_call_changes = DRAW_CALL_CHANGE_ALL
 
-	// FontStash enables us to bake fonts from TTF files on-the-fly.
-	fs.Init(&s.fs, FONT_DEFAULT_ATLAS_SIZE, FONT_DEFAULT_ATLAS_SIZE, .TOPLEFT)
-	fs.SetAlignVertical(&s.fs, .TOP)
-
-	// Dummy element so font with index 0 means 'no font'.
-	append_nothing(&s.fonts)
-
-	default_font := load_font_from_bytes(DEFAULT_FONT_DATA)
+	s.fonts = make([dynamic]Font_Data, s.allocator)
+	fc.init_cache(&s.font_cache, s.allocator)
+	default_font := load_dynamic_font_from_bytes(DEFAULT_FONT_DATA)
 	log.assertf(default_font == FONT_DEFAULT, "Default font must be at index %i", FONT_DEFAULT)
-	_set_font(FONT_DEFAULT)
+
+	s.events = make([dynamic]Event, s.allocator)
+	s.typed_runes = make([dynamic]rune, s.allocator)
+	s.mouse_touch_emulation = .Touch_To_Mouse
+	s.touch_to_mouse_id = TOUCH_TO_MOUSE_ID_NONE
 
 	// Audio
 	{
-		s.audio_backend = AUDIO_BACKEND
-		ab = s.audio_backend
+		mem.arena_init(
+			&s.audio_thread_temp_allocator_arena,
+			s.audio_thread_temp_allocator_buffer[:],
+		)
 
-		audio_alloc_error: runtime.Allocator_Error
-		s.audio_backend_state, audio_alloc_error = mem.alloc(ab.state_size(), allocator = s.allocator)
-		log.assertf(audio_alloc_error == nil, "Failed allocating memory for audio backend: %v", audio_alloc_error)
-		ab.init(s.audio_backend_state, s.allocator)
-		hm.dynamic_init(&s.playing_audio_buffers, s.allocator)
-		hm.dynamic_init(&s.audio_buffers, s.allocator)
+		hm.dynamic_init(&s.audio_voices, s.allocator)
 		hm.dynamic_init(&s.sounds, s.allocator)
+		hm.dynamic_init(&s.audio_buffers, s.allocator)
+		hm.dynamic_init(&s.audio_streams, s.allocator)
+		hm.dynamic_init(&s.audio_buses, s.allocator)
 
-		VORBIS_STATE_SIZE :: 500 * mem.Kilobyte
-
-		s.vorbis_alloc = {
-			alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, s.allocator),
-			alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
+		s.master_bus = {
+			volume = 1,
+			target_volume = 1,
 		}
 
-		hm.dynamic_init(&s.audio_streams, s.allocator)
+		ab_ok := _init_audio_backend(AUDIO_BACKEND)
+
+		if !ab_ok {
+			log.error("Failed initializing audio backend. Sounds will play silently through the 'nil audio backend'")
+			nil_ab_ok := _init_audio_backend(AUDIO_BACKEND_NIL)
+			log.ensure(nil_ab_ok, "Failed initializing nil audio backend state")
+		}
 	}
 
 	return s
+}
+
+_init_audio_backend :: proc(ab: Audio_Backend_Interface) -> bool {
+	log.ensure(ab.mix_chunk_size > 0)
+
+	if ab.state_type != nil {
+		ab_state_type := type_info_of(ab.state_type)
+
+		ab_state_mem, ab_state_mem_err := mem.alloc(
+			ab_state_type.size,
+			ab_state_type.align,
+			s.allocator,
+		)
+
+		if ab_state_mem_err != nil {
+			log.errorf(
+				"Failed allocating memory for audio backend state. Error: %v",
+				ab_state_mem_err,
+			)
+			return false
+		}
+
+		s.ab_state = (^Audio_Backend_State)(ab_state_mem)
+	}
+
+	s.ab = ab
+
+	if !s.ab.init(s.ab_state) {
+		free(s.ab_state, s.allocator)
+		s.ab = {}
+		s.ab_state = nil
+		return false
+	}
+
+	if s.ab.has_mixer_thread {
+		log.ensure(
+			s.ab.push_samples == nil &&
+			s.ab.pushed_samples_remaining == nil,
+		)
+	} else {
+		log.ensure(
+			s.ab.push_samples != nil &&
+			s.ab.pushed_samples_remaining != nil,
+		)
+
+		s.master_bus.chunk = make([][2]Audio_Sample, s.ab.mix_chunk_size, s.allocator)
+	}
+
+	return true
 }
 
 // Updates the internal state of the library. Call this early in the frame to make sure inputs and
@@ -177,8 +300,8 @@ init :: proc(
 //// for {
 ////     k2.reset_frame_allocator()
 ////     k2.calculate_frame_time()
+////     k2.update_audio()
 ////     k2.process_events()
-////     k2.update_audio_mixer()
 ////     
 ////     k2.clear(k2.BLUE)
 ////     k2.present()
@@ -188,19 +311,21 @@ init :: proc(
 ////     }
 //// }
 update :: proc() -> bool {
+	assert_initialized()
 	reset_frame_allocator()
 	calculate_frame_time()
-	update_audio_mixer()
+	update_audio()
 	process_events()
 	return !close_window_requested()
 }
 
-// Returns true the user has pressed the close button on the window, or used a key stroke such as
-// ALT+F4 on Windows. The application can decide if it wants to shut down or if it wants to show
+// Returns `true` if the user has pressed the close button on the window, or used a key stroke such
+// as ALT+F4 on Windows. The application can decide if it wants to shut down or if it wants to show
 // some kind of confirmation dialogue.
 //
 // Called by `update`, but can be called manually if you need more control.
 close_window_requested :: proc() -> bool {
+	assert_initialized()
 	return s.close_window_requested
 }
 
@@ -210,30 +335,36 @@ shutdown :: proc() {
 
 	// Audio
 	{
+		s.ab.shutdown(s.ab_state)
+		free(s.ab_state, s.allocator)
+		delete(s.master_bus.chunk, s.allocator)
 		hm.dynamic_destroy(&s.audio_streams)
-		free(s.vorbis_alloc.alloc_buffer, s.allocator)
-		ab.shutdown()
-		hm.dynamic_destroy(&s.playing_audio_buffers)
+		hm.dynamic_destroy(&s.audio_voices)
 		hm.dynamic_destroy(&s.sounds)
 		hm.dynamic_destroy(&s.audio_buffers)
-		free(s.audio_backend_state, s.allocator)
+		hm.dynamic_destroy(&s.audio_buses)
 	}
 
 	delete(s.events)
 	destroy_font(FONT_DEFAULT)
-	rb.destroy_texture(s.shape_drawing_texture)
+	s.rb.destroy_texture(s.rb_state, s.font_atlas_texture.handle)
+	fc.destroy_cache(&s.font_cache)
+	s.rb.destroy_texture(s.rb_state, s.shape_drawing_texture)
 	destroy_shader(s.default_shader)
-	rb.shutdown()
+	s.rb.shutdown(s.rb_state)
 	delete(s.vertex_buffer_cpu, s.allocator)
+	delete(s.batch_draw_calls)
+	runtime.arena_destroy(&s.batch_arena)
 
-	pf.shutdown()
+	pf.shutdown(s.pf_state)
 
-	fs.Destroy(&s.fs)
 	delete(s.fonts)
 
+	delete(s.typed_runes)
+
 	a := s.allocator
-	free(s.platform_state, a)
-	free(s.render_backend_state, a)
+	free(s.pf_state, a)
+	free(s.rb_state, a)
 	free(s, a)
 	s = nil
 }
@@ -242,51 +373,76 @@ shutdown :: proc() {
 // have set a Render Texture using the `set_render_texture` procedure, then that Render Texture will
 // be cleared instead.
 clear :: proc(color: Color) {
+	assert_initialized()
 	draw_current_batch()
-	rb.clear(s.batch_render_target, color)
+	s.rb.clear(s.rb_state, s.current_render_target, color)
 }
 
-// The library may do some internal allocations that have the lifetime of a single frame. This
-// procedure empties that Frame Allocator.
+// The library may do some internal allocations that have the lifetime of a single frame. Those
+// allocations go into a Frame Allocator. This procedure empties that Frame Allocator.
 //
 // Called as part of `update`, but can be called manually if you need more control.
 reset_frame_allocator :: proc() {
+	assert_initialized()
 	free_all(s.frame_allocator)
 }
 
-// Calculates how long the previous frame took and how it has been since the application started.
-// You can fetch the calculated values using `get_frame_time` and `get_time`.
+// Calculates how long the previous frame took and how long it has been since the application
+// started. You can fetch the calculated values using `get_frame_time` and `get_time`.
 //
 // Called as part of `update`, but can be called manually if you need more control.
 calculate_frame_time :: proc() {
-	now := time.now()
+	assert_initialized()
+	now := time.tick_now()
 
-	if s.prev_frame_time != {} {
-		since := time.diff(s.prev_frame_time, now)
+	if s.prev_frame_tick != {} {
+		since := time.tick_diff(s.prev_frame_tick, now)
 		s.frame_time = f32(time.duration_seconds(since))
 	}
 
-	s.prev_frame_time = now
+	s.prev_frame_tick = now
 
 	if s.start_time == {} {
-		s.start_time = time.now()
+		s.start_time = time.tick_now()
 	}
 
-	s.time = time.duration_seconds(time.since(s.start_time))
+	s.time = time.duration_seconds(time.tick_since(s.start_time))
 }
 
-// Present the drawn stuff to the player. Also known as "flipping the backbuffer": Call at end of
-// frame to make everything you've drawn appear on the screen.
+// Present the graphics drawn on the screen to the player. Also known as "flipping the backbuffer":
+// Call at end of frame to make everything you've drawn appear on the screen.
 //
 // When you draw using for example `draw_texture`, then that stuff is drawn to an invisible texture
 // called a "backbuffer". This makes sure that we don't see half-drawn frames. So when you are happy
 // with a frame and want to show it to the player, call this procedure.
 //
+// The FPS limit set using `set_fps_limit` is implemented in this procedure. It will use a
+// combination of sleeps and busy looping to get to the target framerate. 
+//
 // WebGL note: WebGL does the backbuffer flipping automatically. But you should still call this to
 // make sure that all rendering has been sent off to the GPU (as it calls `draw_current_batch()`).
 present :: proc() {
+	assert_initialized()
 	draw_current_batch()
-	rb.present()
+	pf.before_present(s.pf_state)
+	s.rb.present(s.rb_state)
+
+	when FPS_LIMIT_SUPPORTED {
+		if s.fps_limit_frame_duration > 0 {
+			next_present_tick := time.tick_add(s.last_present_tick, s.fps_limit_frame_duration)
+			remaining := time.tick_diff(time.tick_now(), next_present_tick)
+
+			// Sleep up to 2 ms within the target time.
+			if remaining > 2*time.Millisecond {
+				time.sleep(remaining - 2*time.Millisecond)
+			}
+
+			// Spin the last 2 ms, so we get good precision in the waiting.
+			for time.tick_diff(time.tick_now(), next_present_tick) > 0 {}
+		}
+	}
+
+	s.last_present_tick = time.tick_now()
 }
 
 // Process all events that have arrived from the platform APIs. This includes keyboard, mouse,
@@ -295,17 +451,117 @@ present :: proc() {
 //
 // Called by `update`, but can be called manually if you need more control.
 process_events :: proc() {
+	assert_initialized()
 	s.key_went_up = {}
 	s.key_went_down = {}
+	s.key_repeat = {}
 	s.mouse_button_went_up = {}
 	s.mouse_button_went_down = {}
 	s.gamepad_button_went_up = {}
 	s.gamepad_button_went_down = {}
 	s.mouse_delta = {}
 	s.mouse_wheel_delta = 0
+	s.mouse_wheel_delta_horizontal = 0
+
+	// Drop touches that ended last frame, clear the per-frame flags on the rest.
+	#reverse for &t, i in s.touches {
+		if t.went_up {
+			unordered_remove(&s.touches, i)
+			continue
+		}
+
+		t.went_down = false
+		t.delta = {}
+	}
 
 	runtime.clear(&s.events)
-	pf.get_events(&s.events)
+	runtime.clear(&s.typed_runes)
+	pf.get_events(s.pf_state, &s.events)
+
+	switch s.mouse_touch_emulation {
+	case .None:
+
+	case .Touch_To_Mouse:
+		num_platform_events := len(s.events)
+		touches_down := len(s.touches)
+
+		for i in 0..<num_platform_events {
+			#partial switch e in s.events[i] {
+			case Event_Touch_Went_Down:
+				if touches_down == 0 {
+					s.touch_to_mouse_id = e.id
+					append(&s.events, Event_Mouse_Teleported { position = e.position })
+					append(&s.events, Event_Mouse_Button_Went_Down { button = .Left })
+				}
+
+				touches_down += 1
+
+			case Event_Touch_Moved:
+				if e.id == s.touch_to_mouse_id {
+					append(&s.events, Event_Mouse_Move { position = e.position })
+				}
+
+			case Event_Touch_Went_Up:
+				touches_down = max(touches_down - 1, 0)
+
+				if e.id == s.touch_to_mouse_id {
+					s.touch_to_mouse_id = TOUCH_TO_MOUSE_ID_NONE
+					append(&s.events, Event_Mouse_Move { position = e.position })
+					append(&s.events, Event_Mouse_Button_Went_Up { button = .Left })
+				}
+
+			case Event_Touch_Cancelled:
+				touches_down = max(touches_down - 1, 0)
+
+				if e.id == s.touch_to_mouse_id {
+					s.touch_to_mouse_id = TOUCH_TO_MOUSE_ID_NONE
+					append(&s.events, Event_Mouse_Button_Went_Up { button = .Left })
+				}
+			}
+		}
+
+	case .Mouse_To_Touch:
+		num_platform_events := len(s.events)
+		mouse_position := s.mouse_position
+		touch_is_down := _find_touch(EMULATED_TOUCH_ID) != nil
+		touch_ended_this_frame := false
+
+		for i in 0..<num_platform_events {
+			#partial switch e in s.events[i] {
+			case Event_Mouse_Move:
+				mouse_position = e.position
+
+				if touch_is_down {
+					append(&s.events, Event_Touch_Moved {
+						id = EMULATED_TOUCH_ID,
+						position = e.position,
+					})
+				}
+
+			case Event_Mouse_Teleported:
+				mouse_position = e.position
+
+			case Event_Mouse_Button_Went_Down:
+				if e.button == .Left && !touch_is_down && !touch_ended_this_frame {
+					touch_is_down = true
+					append(&s.events, Event_Touch_Went_Down {
+						id = EMULATED_TOUCH_ID,
+						position = mouse_position,
+					})
+				}
+
+			case Event_Mouse_Button_Went_Up:
+				if e.button == .Left && touch_is_down {
+					touch_is_down = false
+					touch_ended_this_frame = true
+					append(&s.events, Event_Touch_Went_Up {
+						id = EMULATED_TOUCH_ID,
+						position = mouse_position,
+					})
+				}
+			}
+		}
+	}
 
 	for &event in s.events {
 		switch &e in event {
@@ -320,6 +576,9 @@ process_events :: proc() {
 			s.key_went_up[e.key] = true
 			s.key_is_held[e.key] = false
 
+		case Event_Key_Repeat:
+			s.key_repeat[e.key] = true
+
 		case Event_Mouse_Button_Went_Down:
 			s.mouse_button_went_down[e.button] = true
 			s.mouse_button_is_held[e.button] = true
@@ -328,16 +587,57 @@ process_events :: proc() {
 			s.mouse_button_went_up[e.button] = true
 			s.mouse_button_is_held[e.button] = false
 
+		case Event_Typed_Rune:
+			append(&s.typed_runes, e.typed)
+
 		case Event_Mouse_Move:
 			prev_pos := s.mouse_position
-
 			s.mouse_position.x = e.position.x
 			s.mouse_position.y = e.position.y
 
-			s.mouse_delta = s.mouse_position - prev_pos
+			s.mouse_delta += s.mouse_position - prev_pos
+
+		case Event_Mouse_Teleported:
+			s.mouse_position.x = e.position.x
+			s.mouse_position.y = e.position.y
 
 		case Event_Mouse_Wheel:
 			s.mouse_wheel_delta = e.delta
+
+		case Event_Mouse_Wheel_Horizontal:
+			s.mouse_wheel_delta_horizontal = e.delta
+
+		case Event_Touch_Went_Down:
+			appended := append(&s.touches, Touch {
+				id = e.id,
+				position = e.position,
+				went_down = true,
+			})
+
+			if appended == 0 {
+				log.debugf("Dropped a touch, already tracking the maximum of %v touches", MAX_TOUCHES)
+			}
+
+		case Event_Touch_Moved:
+			if t := _find_touch(e.id); t != nil {
+				t.delta += e.position - t.position
+				t.position = e.position
+			}
+
+		case Event_Touch_Went_Up:
+			if t := _find_touch(e.id); t != nil {
+				t.delta += e.position - t.position
+				t.position = e.position
+				t.went_up = true
+			}
+
+		case Event_Touch_Cancelled:
+			if t := _find_touch(e.id); t != nil {
+				// The position is left as it is. The Touch Cancelled event does not carry it, so we
+				// reuse the position from the last frame.
+				t.went_up = true
+				t.cancelled = true
+			}
 
 		case Event_Gamepad_Button_Went_Down:
 			if e.gamepad < MAX_GAMEPADS {
@@ -352,8 +652,10 @@ process_events :: proc() {
 			}
 
 		case Event_Screen_Resize:
-			rb.resize_swapchain(e.width, e.height)
-			s.proj_matrix = make_default_projection(e.width, e.height)
+			// Recorded draw calls were meant for the old swapchain size.
+			draw_current_batch()
+			s.rb.resize_swapchain(s.rb_state, e.width, e.height)
+			_update_projection_matrix()
 
 		case Event_Window_Focused:			
 
@@ -381,8 +683,18 @@ process_events :: proc() {
 				}
 			}
 
+			for &t in s.touches {
+				if !t.went_up {
+					t.went_up = true
+					t.cancelled = true
+				}
+			}
+
+			s.touch_to_mouse_id = TOUCH_TO_MOUSE_ID_NONE
+
 		case Event_Window_Scale_Changed:
-			rb.resize_swapchain(e.screen_width, e.screen_height)
+			draw_current_batch()
+			s.rb.resize_swapchain(s.rb_state, e.screen_width, e.screen_height)
 		}
 	}
 }
@@ -398,6 +710,7 @@ process_events :: proc() {
 // Warning: The returned slice is only valid during the current frame! You can make a clone of it
 // using the `slice.clone` procedure (import `core:slice`).
 get_events :: proc() -> []Event {
+	assert_initialized()
 	return s.events[:]
 }
 
@@ -405,6 +718,7 @@ get_events :: proc() -> []Event {
 //
 // This value is updated when `calculate_frame_time()` runs (which is also called by `update()`).
 get_frame_time :: proc() -> f32 {
+	assert_initialized()
 	return s.frame_time
 }
 
@@ -413,36 +727,98 @@ get_frame_time :: proc() -> f32 {
 //
 // This value is updated when `calculate_frame_time()` runs (which is also called by `update()`).
 get_time :: proc() -> f64 {
+	assert_initialized()
 	return s.time
+}
+
+// Enable or disable vertical sync. When `present` runs, vertical sync makes the game wait until the
+// screen has refreshed. This avoids any "tearing" where you see two frames at once. Vertical sync
+// effectively limits the framerate of your game to the refresh rate of your monitor.
+//
+// Vertical sync is enabled by default. It can be disabled when `init` is called using
+// `options.disable_vsync = true`.
+//
+// WEB: Vertical sync is not possible to disable.
+set_vsync :: proc(enabled: bool) {
+	assert_initialized()
+	s.rb.set_vsync(s.rb_state, enabled)
+}
+
+// Limit the game to not running any faster than a certain number of frames per second. Set `0` to
+// disable FPS limit. The FPS limit is disabled by default. It can be set during `init` using
+// `options.fps_limit`.
+//
+// The FPS limit is implemented by sleeping inside `k2.present()`. Since sleeps are not exact, it
+// will sleep within 2 milliseconds of the target time and then "busy loop" the last 2 milliseconds.
+//
+// WEB: FPS limit is not available.
+set_fps_limit :: proc(fps: int) {
+	assert_initialized()
+
+	when !FPS_LIMIT_SUPPORTED {
+		log.warn("Limiting the FPS is not supported on this platform.")
+		return
+	}
+
+	s.fps_limit_frame_duration = fps > 0 ? time.Second / time.Duration(fps) : 0
 }
 
 // Resize the drawing area of the window (the screen) to a new size. While the user cannot resize
 // windows with `window_mode == .Windowed_Resizable`, this procedure is able to resize such windows.
 set_screen_size :: proc(width: int, height: int) {
-	pf.set_screen_size(width, height)
-	rb.resize_swapchain(pf.get_screen_width(), pf.get_screen_height())
+	assert_initialized()
+
+	// Recorded draw calls were meant for the old screen size.
+	draw_current_batch()
+	pf.set_screen_size(s.pf_state, width, height)
+	s.rb.resize_swapchain(
+		s.rb_state,
+		pf.get_screen_width(s.pf_state),
+		pf.get_screen_height(s.pf_state),
+	)
 }
 
 // Gets the width of the drawing area within the window.
 get_screen_width :: proc() -> int {
-	return pf.get_screen_width()
+	assert_initialized()
+	return pf.get_screen_width(s.pf_state)
 }
 
 // Gets the height of the drawing area within the window.
 get_screen_height :: proc() -> int  {
-	return pf.get_screen_height()
+	assert_initialized()
+	return pf.get_screen_height(s.pf_state)
 }
 
 // Gets the screen width and height as a 2D vector.
 get_screen_size :: proc() -> Vec2 {
-	return { f32(pf.get_screen_width()), f32(pf.get_screen_height()) }
+	assert_initialized()
+	return {
+		f32(pf.get_screen_width(s.pf_state)),
+		f32(pf.get_screen_height(s.pf_state)),
+	}
+}
+
+// Change the window title.
+set_window_title :: proc(title: string) {
+	assert_initialized()
+	pf.set_window_title(s.pf_state, title)
 }
 
 // Moves the window.
 //
 // This does nothing for web builds.
 set_window_position :: proc(x: int, y: int) {
-	pf.set_window_position(x, y)
+	assert_initialized()
+	pf.set_window_position(s.pf_state, x, y)
+}
+
+// Gets the window position in the same coordinate system used by `set_window_position`.
+//
+// This returns {} for web and Wayland builds.
+get_window_position :: proc() -> Vec2 {
+	assert_initialized()
+	return pf.get_window_position(s.pf_state)
 }
 
 // Fetch the scale of the window. This usually comes from some DPI scaling setting in the OS.
@@ -452,86 +828,103 @@ set_window_position :: proc(x: int, y: int) {
 // wanted resolution by the scale and send it into `set_screen_size`. You can use a camera and set
 // the zoom to the window scale in order to make things the same percieved size.
 get_window_scale :: proc() -> f32 {
-	return pf.get_window_scale()
+	assert_initialized()
+	return pf.get_window_scale(s.pf_state)
 }
 
 // Use to change between windowed mode, resizable windowed mode and fullscreen
 set_window_mode :: proc(window_mode: Window_Mode) {
-	pf.set_window_mode(window_mode)
+	assert_initialized()
+	pf.set_window_mode(s.pf_state, window_mode)
 }
 
-// Hide or show the OS cursor.
-set_cursor_visible :: proc(visible: bool) {
-	pf.set_cursor_visible(visible)
+// Fetch the most recent window mode, set by either `init` or `set_window_mode`.
+get_window_mode :: proc() -> Window_Mode {
+	assert_initialized()
+	return pf.get_window_mode(s.pf_state)
 }
 
-// Flushes the current batch. This sends off everything to the GPU that has been queued in the
-// current batch. Normally, you do not need to do this manually. It is done automatically when these
-// procedures run:
-// 
-// - present
-// - set_camera
-// - set_shader
-// - set_shader_constant
-// - set_scissor_rect
-// - set_blend_mode
-// - set_render_texture
-// - clear
-// - draw_texture_* IF previous draw did not use the same texture (1)
-// - draw_rect_*, draw_circle_*, draw_line IF previous draw did not use the shapes drawing texture (2)
-// 
-// (1) When drawing textures, the current texture is fed into the active shader. Everything within
-//     the same batch must use the same texture. So drawing with a new texture forces the current to
-//     be drawn. You can combine several textures into an atlas to get bigger batches.
+// SPECIAL PROC: Can be used before `k2.init` has been executed.
 //
-// (2) In order to use the same shader for shapes drawing and textured drawing, the shapes drawing
-//     uses a blank, white texture. For the same reasons as (1), drawing something else than shapes
-//     before drawing a shape will break up the batches. In a future update I'll add so that you can
-//     set your own shapes drawing texture, making it possible to combine it with a bigger atlas.
+// Get a list of all currently connected monitors. The `id` on each `Monitor_Info` can be used with
+// `set_window_monitor`.
 //
-// The batch has maximum size of VERTEX_BUFFER_MAX bytes. The shader dictates how big a vertex is
-// so the maximum number of vertices that can be drawn in each batch is
-// VERTEX_BUFFER_MAX / shader.vertex_size
+// Note the allocator parameter: The returned slice is allocated and also contains `name` fields
+// that are allocated.
+get_monitors :: proc(allocator := context.allocator) -> []Monitor_Info {
+	return pf.get_monitors(s != nil ? s.pf_state : nil, allocator)
+}
+
+// Get the ID of the monitor that the game is currently displayed on. If the window spans several
+// monitors, then the one it overlaps the most is used.
+get_window_monitor :: proc() -> Monitor_Id {
+	assert_initialized()
+	return pf.get_window_monitor(s.pf_state)
+}
+
+// Move the window to some monitor. If the game is running in fullscreen, then the fullscreen window
+// will be moved and properly resized.
+//
+// Get a list of all monitors using `get_monitors`.
+set_window_monitor :: proc(monitor: Monitor_Id) {
+	assert_initialized()
+	pf.set_window_monitor(s.pf_state, monitor)
+}
+
+// Sets the icon shown in the titlebar and the OS's program switcher bar. Load the image using for
+// example `k2.load_image_from_file`.
+//
+// The data of `image` is copied, so you can destroy it after running this.
+//
+// On web this modifies the icon shown on the tab.
+//
+// Returns `true` if the icon was set.
+set_window_icon :: proc(image: Image) -> bool {
+	assert_initialized()
+
+	if image.width <= 0 || image.height <= 0 {
+		log.error("Invalid icon image: height or width is zero or negative")
+		return false
+	}
+
+	if len(image.pixels) != image.width*image.height {
+		log.error("Invalid icon image: the pixels array is not of size image.width*image.height")
+		return false
+	}
+
+	return pf.set_window_icon(s.pf_state, image)
+}
+
+// Flushes the current batch. A batch consists of a number of draw calls and a vertex buffer. This
+// procedure sends all that off to the rendering backend for drawing. Normally, you do not need to
+// call this procedure manually. It is done automatically when `present` or `clear` run. It can also
+// happen when you destroy a resource such as a texture or shader that is used in the current
+// batch.
+//
+// All the draw calls of a batch share a vertex buffer of VERTEX_BUFFER_MAX bytes. The shader
+// dictates how big a vertex is. The maximum number of vertices in a batch is therefore
+// `VERTEX_BUFFER_MAX / shader.vertex_size`. Running out of room flushes the batch automatically.
 draw_current_batch :: proc() {
-	if s.vertex_buffer_cpu_used == 0 {
-		return
+	if s.current_draw_call.vertex_count > 0 {
+		append(&s.batch_draw_calls, s.current_draw_call)
 	}
 
-	_update_font(s.batch_font)
-
-	shader := s.batch_shader
-
-	view_projection := s.proj_matrix * s.view_matrix
-	for mloc, builtin in shader.constant_builtin_locations {
-		constant, constant_ok := mloc.?
-
-		if !constant_ok {
-			continue
-		}
-
-		switch builtin {
-		case .View_Projection_Matrix:
-			if constant.size == size_of(view_projection) {
-				dst := (^matrix[4,4]f32)(&shader.constants_data[constant.offset])
-				dst^ = view_projection
-			} 
-		}
+	if len(s.batch_draw_calls) > 0 {
+		_update_font_atlas()
+		s.rb.draw(
+			s.rb_state,
+			s.vertex_buffer_cpu[:s.vertex_buffer_cpu_used],
+			s.batch_draw_calls[:],
+		)
+		runtime.clear(&s.batch_draw_calls)
 	}
 
-	if def_tex_idx, has_def_tex_idx := shader.default_texture_index.?; has_def_tex_idx {
-		shader.texture_bindpoints[def_tex_idx] = s.batch_texture
-	}
-
-	rb.draw(
-		shader,
-		s.batch_render_target,
-		shader.texture_bindpoints,
-		s.batch_scissor,
-		s.batch_blend_mode,
-		s.vertex_buffer_cpu[:s.vertex_buffer_cpu_used],
-	)
-	
+	// The draw calls have data that is allocated using the batch_allocator. It can now be cleared,
+	// since all draw calls have been dispatched.
+	s.current_draw_call = {}
+	s.draw_call_changes = DRAW_CALL_CHANGE_ALL
 	s.vertex_buffer_cpu_used = 0
+	free_all(s.batch_allocator)
 }
 
 //-------//
@@ -540,8 +933,20 @@ draw_current_batch :: proc() {
 
 // Returns true if a keyboard key went down between the current and the previous frame. Set when
 // 'process_events' runs.
-key_went_down :: proc(key: Keyboard_Key) -> bool {
-	return s.key_went_down[key]
+//
+// If `allow_repeat` is true, then this also returns true for OS-generated key-repeat events (the
+// same behavior a text editor wants when you hold down Backspace). The repeat rate and initial
+// delay come from the operating system's keyboard settings.
+key_went_down :: proc(key: Keyboard_Key, allow_repeat := false) -> bool {
+	if s.key_went_down[key] {
+		return true
+	}
+
+	if allow_repeat && s.key_repeat[key] {
+		return true
+	}
+
+	return false
 }
 
 // Returns true if a keyboard key went up (was released) between the current and the previous frame.
@@ -555,13 +960,78 @@ key_is_held :: proc(key: Keyboard_Key) -> bool {
 	return s.key_is_held[key]
 }
 
+// Returns all the Unicode code points that were typed since the last frame, taking the current
+// keyboard layout into account. Commonly used for text input fields.
+//
+// Warning: The returned slice is only valid during the current frame! You can make a clone of it
+// using the `slice.clone` procedure (import `core:slice`).
+get_typed_runes :: proc() -> []rune {
+	return s.typed_runes[:]
+}
+
+// Returns all touches that were active during this frame. Touches that ended this frame are also
+// included: They have `went_up` set to `true`.
+//
+// Note: The order of touches may vary from frame to frame. Use the `id` of a touch to identify it
+// between frames.
+//
+// By default, touches cause left mouse button events to happen as well. This way, many mouse-
+// controlled desktop games work on touch as well. Control that behavior using
+// `set_mouse_touch_emulation`.
+//
+// Warning: The returned slice is only valid during the current frame!
+get_touches :: proc() -> []Touch {
+	assert_initialized()
+	return s.touches[:]
+}
+
+// Controls if touches should cause mouse events, or if mouse events should cause touche events. Or
+// if none of these things should happen. `k2.init` sets this to `.Touch_To_Mouse` by default so
+// that desktop games have rudimentary functionality on touch screens.
+//
+// If your handles both touch and mouse input, then you want this set to `.None`.
+set_mouse_touch_emulation :: proc(emulation: Mouse_Touch_Emulation) {
+	assert_initialized()
+
+	if emulation == s.mouse_touch_emulation {
+		return
+	}
+
+	switch s.mouse_touch_emulation {
+	case .None:
+
+	case .Touch_To_Mouse:
+		if s.touch_to_mouse_id != TOUCH_TO_MOUSE_ID_NONE {
+			s.touch_to_mouse_id = TOUCH_TO_MOUSE_ID_NONE
+
+			if s.mouse_button_is_held[.Left] {
+				s.mouse_button_is_held[.Left] = false
+				s.mouse_button_went_up[.Left] = true
+			}
+		}
+
+	case .Mouse_To_Touch:
+		if t := _find_touch(EMULATED_TOUCH_ID); t != nil && !t.went_up {
+			t.went_up = true
+			t.cancelled = true
+		}
+	}
+
+	s.mouse_touch_emulation = emulation
+}
+
+@(deprecated="Use set_mouse_touch_emulation instead.")
+set_touch_events_from_mouse :: proc(enabled: bool) {
+	set_mouse_touch_emulation(enabled ? .Mouse_To_Touch : .None)
+}
+
 // Returns which modifiers are held. The possible values are `Control`, `Alt`, `Shift` and `Super`.
 // You can check that an exact set of modifiers are held like so:
 //
 // `if k2.get_held_modifiers() == { .Control, Shift} {}`
 //
-// This will only be true if left/right control are held and left/right shift are held, but it also
-// makes sure that no alt or super (windows) key are held.
+// The above will only be true if left/right control are held and left/right shift are held. It will
+// return false if any of the alt or super keys are held.
 //
 // This is useful for checking for held modifiers for hotkeys in user interfaces. If you want to
 // associate an in-game action with a specific key such as Left Control, then it's better to just do
@@ -611,8 +1081,17 @@ mouse_button_is_held :: proc(button: Mouse_Button) -> bool {
 }
 
 // Returns how many clicks the mouse wheel has scrolled between the previous and current frame.
+// Positive means scrolling up.
 get_mouse_wheel_delta :: proc() -> f32 {
 	return s.mouse_wheel_delta
+}
+
+// Returns how many clicks the horizontal mouse wheel has scrolled between the previous and current
+// frame. Positive means scrolling right.
+//
+// A tilt wheel or a two-finger sideways swipe on a trackpad drives this one.
+get_mouse_wheel_delta_horizontal :: proc() -> f32 {
+	return s.mouse_wheel_delta_horizontal
 }
 
 // Returns the mouse position, measured from the top-left corner of the window.
@@ -625,10 +1104,42 @@ get_mouse_delta :: proc() -> Vec2 {
 	return s.mouse_delta
 }
 
+// Locks the mouse within the window. While the mouse is locked, you should no longer use
+// get_mouse_position, as it may have weird/static values. Instead, use get_mouse_delta to fetch how
+// much the mouse have been moved.
+//
+// On some platforms the mouse is just stuck at a specific point. On other platforms it may be
+// teleported back to the center of the window on each frame.
+//
+// This call does not hide the cursor, do that separately using `set_cursor_hidden`.
+//
+// If the window loses focus, then the mouse may get unlocked. You can query the current lock
+// status using `is_mouse_locked`, which should take into account if the OS has unlocked it for you
+set_mouse_locked :: proc(locked: bool) {
+	pf.set_mouse_locked(s.pf_state, locked)
+}
+
+// Returns true if the mouse is currently locked. Note that the mouse can get unlocked by the OS,
+// even though you previously called `set_mouse_locked(true)`. Therefore, it's best to check the
+// current status using this procedure and then lock the mouse if needed.
+is_mouse_locked :: proc() -> bool {
+	return pf.is_mouse_locked(s.pf_state)
+}
+
+@(deprecated="Use set_mouse_locked instead")
+set_cursor_locked :: proc(locked: bool) {
+	set_mouse_locked(locked)
+}
+
+@(deprecated="Use is_mouse_locked instead")
+is_cursor_locked :: proc() -> bool {
+	return is_mouse_locked()
+}
+
 // Returns true if a gamepad with the supplied index is connected. The parameter should be a value
 // between 0 and MAX_GAMEPADS.
 is_gamepad_active :: proc(gamepad: Gamepad_Index) -> bool {
-	return pf.is_gamepad_active(gamepad)
+	return pf.is_gamepad_active(s.pf_state, gamepad)
 }
 
 // Returns true if a gamepad button went down between the previous and the current frame.
@@ -665,14 +1176,14 @@ gamepad_button_is_held :: proc(gamepad: Gamepad_Index, button: Gamepad_Button) -
 // Returns the value of analogue gamepad axes such as the thumbsticks and trigger buttons. The value
 // is in the range -1 to 1 for sticks and 0 to 1 for trigger buttons.
 get_gamepad_axis :: proc(gamepad: Gamepad_Index, axis: Gamepad_Axis) -> f32 {
-	return pf.get_gamepad_axis(gamepad, axis)
+	return pf.get_gamepad_axis(s.pf_state, gamepad, axis)
 }
 
 // Set the left and right vibration motor speed. The range of left and right is 0 to 1. Note that on
 // most gamepads, the left motor is "low frequency" and the right motor is "high frequency". They do
 // not vibrate with the same speed.
 set_gamepad_vibration :: proc(gamepad: Gamepad_Index, left: f32, right: f32) {
-	pf.set_gamepad_vibration(gamepad, left, right)
+	pf.set_gamepad_vibration(s.pf_state, gamepad, left, right)
 }
 
 //---------//
@@ -688,15 +1199,7 @@ set_gamepad_vibration :: proc(gamepad: Gamepad_Index, left: f32, right: f32) {
 //   `(rect.w/2, rect.h/2)` then the rectangle rotates around its center.
 // - rotation: The rotation to apply, in radians
 draw_rect :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0) {
-	if s.vertex_buffer_cpu_used + s.batch_shader.vertex_size * 6 > len(s.vertex_buffer_cpu) {
-		draw_current_batch()
-	}
-
-	if s.batch_texture != s.shape_drawing_texture {
-		draw_current_batch()
-	}
-
-	s.batch_texture = s.shape_drawing_texture
+	_prepare_draw(s.shape_drawing_texture, 6)
 	tl, tr, bl, br: Vec2
 
 	// Rotation adapted from Raylib's "DrawTexturePro"
@@ -756,7 +1259,7 @@ draw_rect_vec :: proc(
 	size: Vec2,
 	color: Color,
 	origin: Vec2 = {},
-	rotation: f32 = 0
+	rotation: f32 = 0,
 ) {
 	draw_rect(rect_from_pos_size(position, size), color, origin, rotation)
 }
@@ -810,15 +1313,7 @@ draw_rect_outline :: proc(r: Rect, thickness: f32, color: Color) {
 // Draw a circle with a certain center and radius. Note the `segments` parameter: This circle is not
 // perfect! It is drawn using a number of "cake segments".
 draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16) {
-	if s.vertex_buffer_cpu_used + s.batch_shader.vertex_size * 3 * segments > len(s.vertex_buffer_cpu) {
-		draw_current_batch()
-	}
-
-	if s.batch_texture != s.shape_drawing_texture {
-		draw_current_batch()
-	}
-
-	s.batch_texture = s.shape_drawing_texture
+	_prepare_draw(s.shape_drawing_texture, 3*segments)
 
 	prev := center + {radius, 0}
 	for s in 1..=segments {
@@ -862,15 +1357,7 @@ draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color) {
 // Draws a triangle using three vertices. The order of the vertices does not matter: Clockwise and
 // counter-clockwise triangles will give the same result.
 draw_triangle :: proc(vertices: [3]Vec2, c: Color) {
-	if s.vertex_buffer_cpu_used + s.batch_shader.vertex_size * 3 > len(s.vertex_buffer_cpu) {
-		draw_current_batch()
-	}
-
-	if s.batch_texture != s.shape_drawing_texture {
-		draw_current_batch()
-	}
-
-	s.batch_texture = s.shape_drawing_texture
+	_prepare_draw(s.shape_drawing_texture, 3)
 
 	batch_vertex(vertices[0], {0, 0}, c)
 	batch_vertex(vertices[1], {1, 1}, c)
@@ -885,9 +1372,13 @@ draw_triangle :: proc(vertices: [3]Vec2, c: Color) {
 // - tint: A color to apply to the texture, in a multiplicative way. WHITE means no tinting.
 //
 // If you want to rotate around the middle of the texture, then try this:
-// 
+//
 //// middle := k2.rect_middle(k2.get_texture_rect(tex))
 //// draw_texture(tex, pos + middle, middle, rot)
+//
+// The texture is fed into the active shader. Everything drawn in a single draw call must therefore
+// use the same texture. Drawing with a new texture starts a new draw call. Put several images into
+// one big texture, an atlas, to get fewer draw calls.
 draw_texture :: proc(
 	texture: Texture,
 	position: Vec2,
@@ -967,17 +1458,14 @@ draw_texture_fit :: proc(
 		return
 	}
 
-	if s.vertex_buffer_cpu_used + s.batch_shader.vertex_size * 6 > len(s.vertex_buffer_cpu) {
-		draw_current_batch()
-	}
+	_prepare_draw(texture.handle, 6)
 
-	if s.batch_texture != texture.handle {
-		draw_current_batch()
-	}
-	
-	s.batch_texture = texture.handle
+	flip_x: bool
 
-	flip_x, flip_y: bool
+	// Texture pixels are stored top-down, but a flipped `dest` grows upwards, so the texture has to
+	// be sampled bottom-up to come out the right way round.
+	flip_y := _camera_flip_y()
+
 	source := source
 	dest := dest
 
@@ -987,7 +1475,7 @@ draw_texture_fit :: proc(
 	}
 
 	if source.h < 0 {
-		flip_y = true
+		flip_y = !flip_y
 		source.h = -source.h
 	}
 
@@ -996,7 +1484,7 @@ draw_texture_fit :: proc(
 	//
 	// Could we do something with the projection matrix while drawing into those render textures
 	// instead? I tried that, but couldn't get it to work.
-	if rb.texture_needs_vertical_flip(texture.handle) {
+	if s.rb.texture_needs_vertical_flip(s.rb_state, texture.handle) {
 		flip_y = !flip_y
 
 		if source.h != f32(texture.height) {
@@ -1117,57 +1605,118 @@ measure_text :: proc(text: string, font_size: f32, font: Font = FONT_DEFAULT) ->
 
 	font_object := s.fonts[font]
 
-	// Temporary until I rewrite the font caching system.
-	_set_font(font)
+	switch font_object.type {
+	case .Static:
+		return measure_text_static(text, font_size, font)
 
-	// TextBounds from fontstash, but fixed and simplified for my purposes.
-	// The version in there is broken.
-	TextBounds :: proc(
-		ctx:  ^fs.FontContext,
-		font_idx: int,
-		size: f32,
-		text: string,
-	) -> Vec2 {
-		font  := fs.__getFont(ctx, font_idx)
-		isize := i16(size * 10)
+	case .Dynamic:
+		return measure_text_dynamic(text, font_size, font)
+	}
 
-		x, y: f32
-		max_x := x
+	return {}
 
-		scale := fs.__getPixelHeightScale(font, f32(isize) / 10)
-		previousGlyphIndex: fs.Glyph_Index = -1
-		quad: fs.Quad
-		lines := 1
+	// ----------
 
-		for codepoint in text {
-			if codepoint == '\n' {
-				x = 0
-				lines += 1
+	measure_text_static :: proc(text: string, font_size: f32, font: Font) -> Vec2 {
+		w: f32
+		line_w: f32
+
+		if font < 0 || int(font) >= len(s.fonts) {
+			return {}
+		}
+
+		font_object := &s.fonts[font]
+		scl := font_size / font_object.static_font_size
+		num_linebreaks := 0
+
+		for c in text {
+			if c == '\r' {
 				continue
 			}
 
-			if glyph, ok := fs.__getGlyph(ctx, font, codepoint, isize); ok {
-				if glyph.xadvance > 0 {
-					x += f32(int(f32(glyph.xadvance) / 10 + 0.5))
-				} else {
-					// updates x
-					fs.__getQuad(ctx, font, previousGlyphIndex, glyph, scale, 0, &x, &y, &quad)
+			if c == '\n' {
+				if line_w > w {
+					w = line_w
 				}
 
-				if x > max_x {
-					max_x = x
-				}
-
-				previousGlyphIndex = glyph.index
-			} else {
-				previousGlyphIndex = -1
+				line_w = 0
+				num_linebreaks += 1
+				continue
 			}
 
+			if c == '\t' {
+				line_w += font_size * 2
+				continue
+			}
+			
+			g: ^Font_Baked_Glyph
+
+			for &r in font_object.static_glyph_ranges {
+				if c >= r.start && c < r.end {
+					g = &font_object.static_glyphs[r.start_idx + int(c - r.start)]
+					break
+				}
+			}
+
+			if g != nil {
+				line_w += g.advance*scl
+			} else {
+				line_w += font_size * 0.5
+			}
 		}
-		return { max_x, f32(lines)*size }
+
+		// Check last line
+		if line_w > w {
+			w = line_w
+		}
+
+		h := f32(num_linebreaks + 1) * font_object.static_line_spacing * scl
+
+		return {
+			w,
+			h,
+		}
 	}
 
-	return TextBounds(&s.fs, font_object.fontstash_handle, font_size, text)
+	measure_text_dynamic :: proc(text: string, font_size: f32, font: Font) -> Vec2 {
+		if font < 0 || int(font) >= len(s.fonts) {
+			return {}
+		}
+
+		font_object := &s.fonts[font]
+
+		if len(font_object.dynamic_font.data) == 0 {
+			return {}
+		}
+
+		render_size := _font_render_size(font_size)
+		size, size_ok := fc.measure(
+			&s.font_cache,
+			&font_object.dynamic_font,
+			text,
+			render_size,
+			s.time,
+		)
+
+		for !size_ok {
+			draw_current_batch()
+
+			if !fc.make_room(&s.font_cache, s.time) {
+				break
+			}
+
+			size, size_ok = fc.measure(
+				&s.font_cache,
+				&font_object.dynamic_font,
+				text,
+				render_size,
+				s.time,
+			)
+		}
+
+		return size * (font_size / f32(render_size))
+	}
+
 }
 
 @(deprecated="Use measure_text(text, font_size, font) instead")
@@ -1181,7 +1730,7 @@ measure_text_ex :: proc(font_handle: Font, text: string, font_size: f32) -> Vec2
 //
 // Optional parameters:
 // - font: The font to use, uses a default font if none is specified.
-// - origin: The origin relative top the top-left position of the text. Used when rotating the text.
+// - origin: The origin relative to the top-left position of the text. Used when rotating the text.
 // - rotation: Rotating to apply to the text, measured in radians.
 draw_text :: proc(
 	text: string,
@@ -1192,66 +1741,247 @@ draw_text :: proc(
 	origin: Vec2 = {},
 	rotation: f32 = 0,
 ) {
-	if int(font) >= len(s.fonts) {
+	if font < 0 || int(font) >= len(s.fonts) {
 		return
 	}
 
-	_set_font(font)
 	font_object := &s.fonts[font]
 
-	camera_zoom: f32 = 1
+	switch font_object.type {
+	case .Static:
+		draw_text_static(
+			text,
+			position,
+			font_size,
+			color,
+			font,
+			origin,
+			rotation,
+		)
 
-	if cam, cam_ok := s.batch_camera.?; cam_ok && cam.zoom > 0.001 {
-		camera_zoom = cam.zoom
+	case .Dynamic:
+		draw_text_dynamic(
+			text,
+			position,
+			font_size,
+			color,
+			font,
+			origin,
+			rotation,
+		)
 	}
 
-	// Bake the glyph at font_size*camera_zoom pixels so it is sharp at the current zoom level.
-	// We then divide quad positions back by camera_zoom to recover world-space coordinates.
-	render_size := font_size * camera_zoom
-	scaled_pos  := position * camera_zoom
+	// ----------
 
-	fs.SetSize(&s.fs, render_size)
-	iter := fs.TextIterInit(&s.fs, scaled_pos.x, scaled_pos.y, text)
+	draw_text_static :: proc(
+		text: string,
+		position: Vec2,
+		font_size: f32,
+		color: Color,
+		font := FONT_DEFAULT,
+		origin: Vec2 = {},
+		rotation: f32 = 0,
+	) {
+		// TODO: Add kerning.
 
-	q: fs.Quad
-	for fs.TextIterNext(&s.fs, &iter, &q) {
-		if iter.codepoint == '\n' {
-			iter.nexty += render_size
-			iter.nextx = scaled_pos.x
-			continue
+		if font < 0 || int(font) >= len(s.fonts) {
+			return
 		}
 
-		if iter.codepoint == '\t' {
-			iter.nextx += 2*render_size
-			continue
+		font_object := &s.fonts[font]
+
+		// Laid out top-down: `char_offset` walks right along a line and down between lines, matching
+		// the offsets stbtt baked into the glyphs.
+		char_offset: Vec2
+		scl := font_size / font_object.static_font_size
+
+		// Where the top of the text block is. The glyph offsets are measured down from it. With
+		// flipped Y `position` is the bottom-left corner of the block, so the top is a whole block
+		// higher. The height must agree with what `measure_text_static` reports.
+		y_up := _camera_flip_y()
+		block_top := position.y
+
+		if y_up {
+			block_top += f32(count_text_lines(text))*font_object.static_line_spacing*scl
 		}
 
-		src := Rect {
-			q.s0, q.t0,
-			q.s1 - q.s0, q.t1 - q.t0,
+		for c in text {
+			if c == '\r' {
+				continue
+			}
+
+			if c == '\n' {
+				char_offset.x = 0 
+				char_offset.y += font_object.static_line_spacing * scl
+				continue
+			}
+
+			if c == '\t' {
+				char_offset.x += font_size * 2
+				continue
+			}
+
+			g: ^Font_Baked_Glyph
+
+			for &r in font_object.static_glyph_ranges {
+				if c >= r.start && c < r.end {
+					g = &font_object.static_glyphs[r.start_idx + int(c - r.start)]
+					break
+				}
+			}
+
+			if g != nil {
+				src := g.rect
+				w := src.w * scl
+				h := src.h * scl
+
+				// `g.offset` is stbtt's top-down offset from the top of the line to the top of the
+				// glyph bitmap. It is what makes descenders hang below the baseline, so it counts
+				// down from the top of the block whichever way the Y axis points.
+				offset_from_top := char_offset.y + g.offset.y*scl
+				glyph_y := y_up ? block_top - offset_from_top - h : block_top + offset_from_top
+
+				glyph_x := position.x + char_offset.x + g.offset.x*scl
+
+				// The destination stays at `position` for every glyph and the per-glyph offset is
+				// folded into the origin instead. That way `rotation` pivots the whole text block
+				// around `position` rather than each glyph around itself.
+				dst := Rect { position.x, position.y, w, h }
+				char_origin := origin + position - { glyph_x, glyph_y }
+
+				draw_texture_fit(
+					font_object.static_atlas,
+					src,
+					dst,
+					tint = color,
+					origin = char_origin,
+					rotation = rotation,
+				)
+
+				char_offset.x += g.advance*scl
+			} else {
+				invalid_rect_size := Vec2 {font_size*0.5, font_size*0.5}
+				offset_from_top := char_offset.y + invalid_rect_size.y/2
+
+				invalid_rect_y := y_up \
+					? block_top - offset_from_top - invalid_rect_size.y \
+					: block_top + offset_from_top
+
+				invalid_rect := Rect {
+					position.x + char_offset.x, invalid_rect_y,
+					invalid_rect_size.x, invalid_rect_size.y,
+				}
+
+				draw_rect(invalid_rect, RED)
+
+				char_offset.x += invalid_rect_size.x
+			}
 		}
-
-		w := f32(FONT_DEFAULT_ATLAS_SIZE)
-		h := f32(FONT_DEFAULT_ATLAS_SIZE)
-		src.x *= w
-		src.y *= h
-		src.w *= w
-		src.h *= h
-
-		// Unscale quad positions from atlas-space back to world-space.
-		qx0 := q.x0 / camera_zoom
-		qy0 := q.y0 / camera_zoom
-		qx1 := q.x1 / camera_zoom
-		qy1 := q.y1 / camera_zoom
-		
-		dst := Rect {
-			position.x, position.y,
-			qx1 - qx0, qy1 - qy0,
-		}
-
-		char_origin := origin + {position.x - qx0, position.y - qy0}
-		draw_texture_fit(font_object.atlas, src, dst, char_origin, rotation, color)
 	}
+
+	draw_text_dynamic :: proc(
+		text: string,
+		position: Vec2,
+		font_size: f32,
+		color: Color,
+		font := FONT_DEFAULT,
+		origin: Vec2 = {},
+		rotation: f32 = 0,
+	) {
+		if font < 0 || int(font) >= len(s.fonts) {
+			return
+		}
+
+		font_object := &s.fonts[font]
+
+		if len(font_object.dynamic_font.data) == 0 {
+			return
+		}
+
+		// `_font_render_size` will scale the font size by the camera zoom and round it to nearest
+		// pixel size. We'll use `inv_render_scale` further down to cancel out the scale, since the
+		// scaling happens in the camera.
+		render_size := _font_render_size(font_size)
+		inv_render_scale := font_size / f32(render_size)
+		_sync_font_atlas_texture()
+
+		// This is a temporary hack that may be removed later if we can put filtering options into
+		// draw calls more easily.
+		if font_object.options.filter != s.font_atlas_filter {
+			s.font_atlas_filter = font_object.options.filter
+			set_texture_filter(s.font_atlas_texture, s.font_atlas_filter)
+		}
+
+		y_up := _camera_flip_y()
+		block_top := position.y
+
+		// In Y up mode the top of the text block is offset by its total height.
+		if y_up {
+			block_top += f32(count_text_lines(text))*font_size
+		}
+
+		// The font_cache iterator will go through the text and lay the letters out.
+		it := fc.place_text_iterator_init(text, render_size, s.time)
+
+		for {
+			placed, place_res := fc.place_text_iterate(
+				&s.font_cache,
+				&font_object.dynamic_font,
+				&it,
+			)
+
+			if place_res == .Done {
+				break
+			}
+
+			if place_res == .No_Room {
+				draw_current_batch()
+
+				if !fc.make_room(&s.font_cache, s.time) {
+					break
+				}
+
+				_sync_font_atlas_texture()
+				continue
+			}
+
+			g := placed.glyph
+
+			if g.width == 0 {
+				continue
+			}
+
+			src := Rect {
+				f32(g.x), f32(g.y),
+				f32(g.width), f32(g.height),
+			}
+
+			// Unscale quad positions from render-size space back to text-local world units.
+			offset_from_left := placed.x * inv_render_scale
+			offset_from_top := placed.y * inv_render_scale
+			glyph_w := f32(g.width) * inv_render_scale
+			glyph_h := f32(g.height) * inv_render_scale
+
+			glyph_y := y_up ? block_top - offset_from_top - glyph_h : block_top + offset_from_top
+
+			glyph_x := position.x + offset_from_left
+
+			// As in `draw_text_static`: keep the destination at `position` and fold the per-glyph
+			// offset into the origin, so that `rotation` pivots the block and not each glyph.
+			dst := Rect { position.x, position.y, glyph_w, glyph_h }
+			char_origin := origin + position - { glyph_x, glyph_y }
+
+			draw_texture_fit(
+				s.font_atlas_texture,
+				src,
+				dst,
+				char_origin,
+				rotation,
+				color,
+			)
+		}
+	}
+
 }
 
 @(deprecated="Use draw_text instead")
@@ -1264,26 +1994,52 @@ draw_text_ex :: proc(font_handle: Font, text: string, pos: Vec2, font_size: f32,
 //--------------------//
 
 // Create an empty texture.
-create_texture :: proc(width: int, height: int, format: Pixel_Format) -> Texture {
-	h := rb.create_texture(width, height, format)
+//
+// The second return value is `true` if the texture was created correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Texture` will still be
+// possible to use, but it won't draw anything.
+create_texture :: proc(
+	width: int,
+	height: int,
+	format: Pixel_Format,
+) -> (Texture, bool) #optional_ok {
+	h, h_ok := s.rb.create_texture(s.rb_state, width, height, format)
+
+	if !h_ok {
+		log.errorf(
+			"Failed creating texture with dimensions %v x %v and pixel format %v",
+			width,
+			height,
+			format,
+		)
+
+		return {}, false
+	}
 
 	return {
 		handle = h,
 		width = width,
 		height = height,
-	}
+	}, true
 }
 
 // Load a texture from disk and upload it to the GPU so you can draw it to the screen.
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
 // The `options` parameter can be used to specify things things such as premultiplication of alpha.
-load_texture_from_file :: proc(filename: string, options: Load_Texture_Options = {}) -> Texture {
+//
+// The second return value is `true` if the texture was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Texture` will still be
+// possible to use, but it won't draw anything.
+load_texture_from_file :: proc(
+	filename: string,
+	options: Load_Texture_Options = {},
+) -> (Texture, bool) #optional_ok {
 	data, data_ok := read_entire_file(filename, frame_allocator)
 
 	if !data_ok {
 		log.errorf("Failed loading texture %s", filename)
-		return {}
+		return {}, false
 	}
 
 	load_options := image.Options {
@@ -1298,7 +2054,7 @@ load_texture_from_file :: proc(filename: string, options: Load_Texture_Options =
 
 	if img_err != nil {
 		log.errorf("Error loading texture '%v': %v", filename, img_err)
-		return {}
+		return {}, false
 	}
 
 	return load_texture_from_bytes_raw(img.pixels.buf[:], img.width, img.height, .RGBA_8_Norm)
@@ -1308,7 +2064,14 @@ load_texture_from_file :: proc(filename: string, options: Load_Texture_Options =
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
 // The `options` parameter can be used to specify things things such as premultiplication of alpha.
-load_texture_from_bytes :: proc(bytes: []u8, options: Load_Texture_Options = {}) -> Texture {
+//
+// The second return value is `true` if the texture was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Texture` will still be
+// possible to use, but it won't draw anything.
+load_texture_from_bytes :: proc(
+	bytes: []u8,
+	options: Load_Texture_Options = {},
+) -> (Texture, bool) #optional_ok {
 	load_options := image.Options {
 		.alpha_add_if_missing,
 	}
@@ -1321,7 +2084,7 @@ load_texture_from_bytes :: proc(bytes: []u8, options: Load_Texture_Options = {})
 
 	if img_err != nil {
 		log.errorf("Error loading texture: %v", img_err)
-		return {}
+		return {}, false
 	}
 
 	return load_texture_from_bytes_raw(img.pixels.buf[:], img.width, img.height, .RGBA_8_Norm)
@@ -1330,18 +2093,148 @@ load_texture_from_bytes :: proc(bytes: []u8, options: Load_Texture_Options = {})
 // Load raw texture data. You need to specify the data, size and format of the texture yourself.
 // This assumes that there is no header in the data. If your data has a header (you read the data
 // from a file on disk), then please use `load_texture_from_bytes` instead.
-load_texture_from_bytes_raw :: proc(bytes: []u8, width: int, height: int, format: Pixel_Format) -> Texture {
-	backend_tex := rb.load_texture(bytes[:], width, height, format)
+//
+// The second return value is `true` if the texture was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Texture` will still be
+// possible to use, but it won't draw anything.
+load_texture_from_bytes_raw :: proc(
+	bytes: []u8,
+	width: int,
+	height: int,
+	format: Pixel_Format,
+) -> (Texture, bool) #optional_ok {
+	backend_tex, backend_tex_ok := s.rb.load_texture(
+		s.rb_state,
+		bytes[:],
+		width,
+		height,
+		format,
+	)
 
-	if backend_tex == TEXTURE_NONE {
-		return {}
+	if !backend_tex_ok {
+		log.errorf(
+			"Failed loading texture with dimensions %v x %v and pixel format %v",
+			width,
+			height,
+			format,
+		)
+
+		return {}, false
 	}
 
 	return {
 		handle = backend_tex,
 		width = width,
 		height = height,
+	}, true
+}
+
+// Create a GPU texture from an image stored in RAM. There are currently no procedures to manipulate
+// the image. However, you can create an `Image` struct manually and fill out the data as needed.
+//
+// The second return value is `true` if the texture was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Texture` will still be
+// possible to use, but it won't draw anything.
+load_texture_from_image :: proc(image: Image) -> (Texture, bool) #optional_ok {
+	if image.width == 0 || image.height == 0 {
+		log.error("Invalid image: Height or width is zero")
+		return {}, false
 	}
+
+	if len(image.pixels) != (image.width*image.height) {
+		log.error("Invalid image: the pixels array is not of size image.width*image.height")
+		return {}, false
+	}
+
+	backend_tex, backend_tex_ok := s.rb.load_texture(
+		s.rb_state,
+		slice.reinterpret([]u8, image.pixels[:]),
+		image.width,
+		image.height,
+		.RGBA_8_Norm,
+	)
+
+	if !backend_tex_ok {
+		return {}, false
+	}
+
+	return {
+		handle = backend_tex,
+		width = image.width,
+		height = image.height,
+	}, true
+}
+
+// Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
+// image is always RGBA8 with straight (non-premultiplied) alpha.
+//
+// Use `destroy_image` when you are done with it.
+//
+// The second return value is `true` if the image was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
+// has no pixels and a width and height of zero.
+load_image_from_file :: proc(filename: string) -> (Image, bool) #optional_ok {
+	data, data_ok := read_entire_file(filename, frame_allocator)
+
+	if !data_ok {
+		log.errorf("Failed loading image %s", filename)
+		return {}, false
+	}
+
+	return load_image_from_bytes(data)
+}
+
+// Load an image from a byte slice into RAM, for instance from `#load("my_image.png")`. Supports
+// the same formats as `load_texture_from_bytes`. The image is always RGBA8 with straight
+// (non-premultiplied) alpha.
+//
+// Use `destroy_image` when you are done with it.
+//
+// The second return value is `true` if the image was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
+// has no pixels and a width and height of zero.
+load_image_from_bytes :: proc(bytes: []u8) -> (Image, bool) #optional_ok {
+	img, img_err := image.load_from_bytes(
+		bytes,
+		options = {.alpha_add_if_missing},
+		allocator = s.frame_allocator,
+	)
+
+	if img_err != nil {
+		log.errorf("Error loading image: %v", img_err)
+		return {}, false
+	}
+
+	if img.depth != 8 || img.channels != 4 {
+		log.errorf(
+			"Error loading image: expected 8-bit RGBA, got %v-bit with %v channels",
+			img.depth, img.channels,
+		)
+		image.destroy(img, s.frame_allocator)
+		return {}, false
+	}
+
+	pixels := make([]Color, img.width*img.height, s.allocator)
+	copy(pixels, slice.reinterpret([]Color, img.pixels.buf[:]))
+
+	res := Image {
+		pixels = pixels,
+		width = img.width,
+		height = img.height,
+	}
+
+	image.destroy(img, s.frame_allocator)
+	return res, true
+}
+
+@(deprecated="Use load_image_from_file instead")
+load_image :: proc(filename: string) -> (Image, bool) #optional_ok {
+	return load_image_from_file(filename)
+}
+
+// Destroy an image previously loaded using `load_image_from_file` or `load_image_from_bytes`.
+destroy_image :: proc(img: Image) {
+	delete(img.pixels, s.allocator)
 }
 
 // Get a rectangle that spans the whole texture. Coordinates will be (x, y) = (0, 0) and size
@@ -1354,14 +2247,18 @@ get_texture_rect :: proc(t: Texture) -> Rect {
 }
 
 // Update a texture with new pixels. `bytes` is the new pixel data. `rect` is the rectangle in
-// `tex` where the new pixels should end up.
-update_texture :: proc(tex: Texture, bytes: []u8, rect: Rect) -> bool {
-	return rb.update_texture(tex.handle, bytes, rect)
+// `tex` where the new pixels should end up. `pitch` is the number of bytes between the start of two
+// rows, the default of `0` means that the rows are tightly packed.
+update_texture :: proc(tex: Texture, bytes: []u8, rect: Rect, pitch := 0) -> bool {
+	// Recorded draw calls may still be waiting to use the old pixels.
+	_flush_if_batch_uses_texture(tex.handle)
+	return s.rb.update_texture(s.rb_state, tex.handle, bytes, rect, pitch)
 }
 
 // Destroy a texture, freeing up any memory it has used on the GPU.
 destroy_texture :: proc(tex: Texture) {
-	rb.destroy_texture(tex.handle)
+	_flush_if_batch_uses_texture(tex.handle)
+	s.rb.destroy_texture(s.rb_state, tex.handle)
 }
 
 // Controls how a texture should be filtered. You can choose "point" or "linear" filtering. Which
@@ -1382,450 +2279,825 @@ set_texture_filter_ex :: proc(
 	scale_up_filter: Texture_Filter,
 	mip_filter: Texture_Filter,
 ) {
-	rb.set_texture_filter(t.handle, scale_down_filter, scale_up_filter, mip_filter)
+	// Recorded draw calls may still be waiting to sample this texture with the old filter.
+	_flush_if_batch_uses_texture(t.handle)
+	s.rb.set_texture_filter(
+		s.rb_state,
+		t.handle,
+		scale_down_filter,
+		scale_up_filter,
+		mip_filter,
+	)
 }
 
 //-------//
 // AUDIO //
 //-------//
 
-// Play a sound previous created using `load_sound_from_xxx` or `create_sound_from_audio_buffer`.
-// The sound will be mixed when `update_audio_mixer` runs, which happens as part of `update`.
-play_sound :: proc(sound: Sound) {
-	sound_object := hm.get(&s.sounds, sound)
+// Play an audio clip with the supplied settings. Audio clips are loaded using
+// `load_audio_clip_from_file`, `load_audio_clip_from_bytes` and `load_audio_clip_from_bytes_raw`.
+//
+// Pass `bus` to play the sound on an audio bus. It plays on the master bus by default.
+//
+// This is for "fire-and-forget" type of sounds that you do not need to control after they have
+// started. The audio clip will play until it ends. If you need control as the clip plays, then use
+// `create_sound`, `play_sound` and the other `set_sound_xxx` procedures to control it.
+//
+// You cannot loop audio clips using this procedure, since you would have no way to stop them. For
+// looping audio clips, use a Sound.
+play_audio_clip :: proc(
+	clip: Audio_Clip,
+	volume: f32 = 1,
+	pan: f32 = 0,
+	pitch: f32 = 1,
+	bus: Audio_Bus = AUDIO_BUS_MASTER,
+) {
+	sync.mutex_guard(&s.audio_mutex)
 
-	if sound_object == nil {
-		log.error("Cannot play sound, sound does not exist.")
+	audio_buffer_object := hm.get(&s.audio_buffers, Audio_Buffer(clip))
+
+	if audio_buffer_object == nil {
+		log.error("Cannot play audio clip, audio clip does not exist.")
 		return
 	}
 
-	if existing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); existing != nil {
-		hm.remove(&s.playing_audio_buffers, sound_object.playing_buffer_handle)
+	if bus != AUDIO_BUS_MASTER && hm.get(&s.audio_buses, bus) == nil {
+		log.error("Cannot play audio clip, audio bus does not exist.")
+		return
 	}
 
-	playing_audio_buffer := Playing_Audio_Buffer {
-		audio_buffer = sound_object.audio_buffer,
-		target_settings = sound_object.playback_settings,
-		current_settings = sound_object.playback_settings,
-		loop = sound_object.loop,
+	audio_voice_object := Audio_Voice_Object {
+		buffer = Audio_Buffer(clip),
+		volume = clamp(volume, 0, 1),
+		target_volume = clamp(volume, 0, 1),
+		pan = clamp(pan, -1, 1),
+		target_pan = clamp(pan, -1, 1),
+		pitch = max(pitch, 0.01),
+		bus = bus,
+		source = clip,
+	}
+
+	_, add_err := hm.add(&s.audio_voices, audio_voice_object)
+
+	if add_err != nil {
+		log.errorf("Failed playing audio clip. Error: %v", add_err)
+	}
+}
+
+// Returns how many seconds long this audio clip is. Returns `0` if the audio clip has been
+// destroyed.
+get_audio_clip_duration :: proc(clip: Audio_Clip) -> f32 {
+	sync.mutex_guard(&s.audio_mutex)
+	ab := hm.get(&s.audio_buffers, Audio_Buffer(clip))
+
+	if ab == nil {
+		return 0
+	}
+
+	return f32(len(ab.samples) / ab.channels) / f32(ab.sample_rate)
+}
+
+// How many playing instances there are of this clip. Useful for limiting how many overlapping
+// sounds you start from the same clip. This counts playback started both using `play_audio_clip`
+// and `play_sound`. Paused sounds are also included, this procedures counts how many times an audio
+// clip is referenced in the mixer.
+count_audio_clip_instances :: proc(clip: Audio_Clip) -> int {
+	sync.mutex_guard(&s.audio_mutex)
+	count: int
+
+	for it := hm.dynamic_iterator_make(&s.audio_voices); vo, _ in hm.dynamic_iterate(&it) {
+		if vo.buffer == Audio_Buffer(clip) && vo.play_state != .Stopped {
+			count += 1
+		}
+	}
+
+	return count
+}
+
+@(deprecated="Use count_audio_clip_instances instead")
+get_num_sounds_playing_clip :: proc(clip: Audio_Clip) -> int {
+	return count_audio_clip_instances(clip)
+}
+
+// Create a `Sound` from an `Audio_Clip` using supplied settings. A Sound is a persistent thing that
+// can be used to modify the playback settings of an audio clip as it is playing. It can also be
+// used to loop audio clips. Sounds remember the settings you set on them, both when playing and not
+// playing.
+//
+// Start playing the Sound using `play_sound`. Destroy the Sound using `destroy_sound` when you no
+// longer need it. There are procedures named `set_sound_xxx` to control the settings of the sound.
+create_sound :: proc(
+	clip: Audio_Clip,
+	volume: f32 = 1,
+	pan: f32 = 0,
+	pitch: f32 = 1,
+	loop := false,
+	bus: Audio_Bus = AUDIO_BUS_MASTER,
+) -> Sound {
+	sync.mutex_guard(&s.audio_mutex)
+
+	if hm.get(&s.audio_buffers, Audio_Buffer(clip)) == nil {
+		log.error("Cannot create sound, audio clip does not exist.")
+		return SOUND_NONE
+	}
+
+	if bus != AUDIO_BUS_MASTER && hm.get(&s.audio_buses, bus) == nil {
+		log.error("Cannot create sound, audio bus does not exist.")
+		return SOUND_NONE
+	}
+
+	so := Sound_Object {
+		clip = clip,
+		volume = clamp(volume, 0, 1),
+		pan = clamp(pan, -1, 1),
+		pitch = max(pitch, 0.01),
+		loop = loop,
+		bus = bus,
+	}
+
+	sound, add_err := hm.add(&s.sounds, so)
+
+	if add_err != nil {
+		log.errorf("Failed creating sound. Error: %v", add_err)
+		return SOUND_NONE
+	}
+
+	return sound
+}
+
+// Destroy a Sound previously created using `create_sound`. This does not destroy the Audio_Clip
+// that was used to create the Sound.
+//
+// Note: Running `destroy_audio_clip` will destroy all sounds that reference that audio clip.
+destroy_sound :: proc(sound: Sound) {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return
+	}
+
+	hm.remove(&s.audio_voices, so.voice)
+	hm.remove(&s.sounds, sound)
+}
+
+// Play a Sound. It will be played with the settings of the sound. The settings come from both 
+// `create_sound` as well as any changes that come from `set_sound_xxx`.
+//
+// A Sound that is already playing will restart.
+play_sound :: proc(sound: Sound) {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return
+	}
+
+	vo := hm.get(&s.audio_voices, so.voice)
+
+	if vo != nil && (vo.play_state == .Paused || vo.play_state == .Pausing) {
+		vo.play_state = .Playing
+		return
+	}
+
+	if vo != nil && vo.play_state != .Stopped {
+		vo.play_state = .Stopping
+	}
+
+	offset := 0
+	volume := so.volume
+
+	if so.seek_requested {
+		offset = so.seek_offset
+
+		// Since we have jumped into the middle of the sound, hopping from no sound to some sound
+		// causes wave discontinuities, heard as a pop. The mixer will fade in the sound since
+		// `target_volume` will be set to the correct volume. This will happen over ~30 ms.
+		volume = 0
+		so.seek_requested = false
+	}
+
+	audio_voice_object := Audio_Voice_Object {
+		buffer = Audio_Buffer(so.clip),
+		volume = volume,
+		target_volume = so.volume,
+		pan = so.pan,
+		target_pan = so.pan,
+		pitch = so.pitch,
+		offset = offset,
+		loop = so.loop,
+		bus = so.bus,
+		source = sound,
 	}
 
 	add_err: runtime.Allocator_Error
-	sound_object.playing_buffer_handle, add_err = hm.add(&s.playing_audio_buffers, playing_audio_buffer)
+	so.voice, add_err = hm.add(&s.audio_voices, audio_voice_object)
 
 	if add_err != nil {
-		log.errorf("Failed to play sound. Error: %v", add_err)
+		log.errorf("Failed playing sound. Error: %v", add_err)
 	}
 }
 
-// Stop a sound. Rewinds it to the start.
+// Stop a playing Sound. This will remove its playback state from the mixer. It'll remember the last
+// settings it was played with for when `play_sound` runs again.
 stop_sound :: proc(sound: Sound) {
-	sound_object := hm.get(&s.sounds, sound)
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
 
-	if sound_object == nil {
-		log.error("Cannot stop sound, sound does not exist.")
+	if so == nil {
 		return
 	}
 
-	if existing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); existing != nil {
-		hm.remove(&s.playing_audio_buffers, sound_object.playing_buffer_handle)
-	}
+	so.seek_requested = false
 
-	sound_object.playing_buffer_handle = PLAYING_AUDIO_BUFFER_NONE
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		if vo.play_state == .Paused {
+			vo.play_state = .Stopped
+		} else if vo.play_state != .Stopped {
+			vo.play_state = .Stopping
+		}
+	}
 }
 
-// Returns true if the sound is currently playing.
-sound_is_playing :: proc(sound: Sound) -> bool {
-	sound_object := hm.get(&s.sounds, sound)
+// Pauses a playing sound. Use `play_sound` to resume. You can check the paused state using
+// `sound_is_paused`, or check if a sound is playing and non-paused using `sound_is_playing`.
+pause_sound :: proc(sound: Sound) {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
 
-	if sound_object == nil {
+	if so == nil {
+		return
+	}
+
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil && vo.play_state == .Playing {
+		vo.play_state = .Pausing
+	}
+}
+
+@(deprecated="Use pause_sound and play_sound instead")
+set_sound_paused :: proc(sound: Sound, paused: bool) {
+	if paused {
+		pause_sound(sound)
+	} else if sound_is_paused(sound) {
+		play_sound(sound)
+	}
+}
+
+// Returns true if the sound is playing. Returns false if the sound is paused.
+sound_is_playing :: proc(sound: Sound) -> bool {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
 		return false
 	}
 
-	return hm.is_valid(&s.playing_audio_buffers, sound_object.playing_buffer_handle)
+	vo := hm.get(&s.audio_voices, so.voice)
+	return vo != nil && vo.play_state == .Playing
 }
 
-// Set the volume of a sound. Range: 0 to 1, where 0 is silence and 1 is the original volume of the
-// sound. The volume change will only affect this instance of the sound. Use `create_sound_instance`
-// to create more instances without duplicating data.
+// Returns true if the sound is currently playing, but it is in a paused state.
+sound_is_paused :: proc(sound: Sound) -> bool {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return false
+	}
+
+	vo := hm.get(&s.audio_voices, so.voice)
+	return vo != nil && (vo.play_state == .Paused || vo.play_state == .Pausing)
+}
+
+// Set the volume of a sound. Range: 0 to 1.
+//
+// Affects a playing Sound, but is also remembered for the next time the sound is played.
 set_sound_volume :: proc(sound: Sound, volume: f32) {
-	sound_object := hm.get(&s.sounds, sound)
-	
-	if sound_object == nil {
-		log.error("Cannot set volume, sound does not exist.")
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
 		return
 	}
 
-	clamped_volume := clamp(volume, 0, 1)
+	so.volume = clamp(volume, 0, 1)
 
-	if playing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); playing != nil {
-		playing.target_settings.volume = clamped_volume
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		vo.target_volume = so.volume
 	}
-	
-	sound_object.playback_settings.volume = clamped_volume
 }
 
 // Set the pan of a sound. Range: -1 to 1, where -1 is full left, 0 is center and 1 is full right.
-// The pan change will only affect this instance of the sound. Use `create_sound_instance` to create
-// more instances without duplicating data.
+//
+// Affects a playing Sound, but is also remembered for the next time the sound is played.
 set_sound_pan :: proc(sound: Sound, pan: f32) {
-	sound_object := hm.get(&s.sounds, sound)
-	
-	if sound_object == nil {
-		log.error("Cannot set pan, sound does not exist.")
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
 		return
 	}
 
-	clamped_pan := clamp(pan, -1, 1)
+	so.pan = clamp(pan, -1, 1)
 
-	if playing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); playing != nil {
-		playing.target_settings.pan = clamped_pan
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		vo.target_pan = so.pan
 	}
-
-	sound_object.playback_settings.pan = clamped_pan
 }
 
-// Set the pitch of a sound. Range: 0.01 to infinity, where 0.01 is the lowest pitch and higher
-// values increase the pitch. The pitch change will only affect this instance of the sound. Use
-// `create_sound_instance` to create more instances without duplicating data.
+// Set the pitch of a sound. Range: 0.01 and up, where 1 is the default. Pitch 2 makes the sound
+// play twice as fast, which also makes it sound higher pitched.
+//
+// Affects a playing Sound, but is also remembered for the next time the sound is played.
 set_sound_pitch :: proc(sound: Sound, pitch: f32) {
-	sound_object := hm.get(&s.sounds, sound)
-	
-	if sound_object == nil {
-		log.error("Cannot set pitch, sound does not exist.")
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
 		return
 	}
 
-	capped_pitch := max(pitch, 0.01)
+	so.pitch = max(pitch, 0.01)
 
-	if playing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); playing != nil {
-		playing.target_settings.pitch = capped_pitch
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		vo.pitch = so.pitch
 	}
-	
-	sound_object.playback_settings.pitch = capped_pitch
 }
 
-// Makes a sound loop when it reaches the end. You can set this before playing but also while
-// playing the sound.
+// Move the sound to another spot in its audio. `seconds` is measured from the start of the audio.
+// Use `get_sound_duration` to find out how long the sound is.
+//
+// The seek will happen during the next mixing pass. It happens by quickly fading out the sound,
+// moving to the new position and then fading it back in. This avoids any pops in the sound due to
+// audio wave discontinuities.
+//
+// If you set the time for a non-playing or paused sound, then they will start from there when
+// played.
+set_sound_time :: proc(sound: Sound, seconds: f32) {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return
+	}
+
+	ab := hm.get(&s.audio_buffers, Audio_Buffer(so.clip))
+
+	if ab == nil {
+		return
+	}
+
+	total_frames := len(ab.samples) / ab.channels
+	target_frame := int(seconds * f32(ab.sample_rate))
+	so.seek_requested = true
+	so.seek_offset = clamp(target_frame, 0, total_frames) * ab.channels
+}
+
+// Get how far into its audio the sound currently is, in seconds. A looping sound goes back to 0
+// each time it starts over. Returns 0 if the sound doesn't exist.
+get_sound_time :: proc(sound: Sound) -> f32 {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return 0
+	}
+
+	ab := hm.get(&s.audio_buffers, Audio_Buffer(so.clip))
+
+	if ab == nil {
+		return 0
+	}
+
+	if so.seek_requested {
+		return f32(so.seek_offset / ab.channels) / f32(ab.sample_rate)
+	}
+
+	vo := hm.get(&s.audio_voices, so.voice)
+
+	if vo == nil {
+		return 0
+	}
+
+	return f32(vo.offset / ab.channels) / f32(ab.sample_rate)
+}
+
+// Get the duration of the sound's audio, in seconds. Use it together with `get_sound_time` to show
+// how far into a sound you are. Returns 0 if the sound doesn't exist.
+get_sound_duration :: proc(sound: Sound) -> f32 {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return 0
+	}
+
+	ab := hm.get(&s.audio_buffers, Audio_Buffer(so.clip))
+
+	if ab == nil {
+		return 0
+	}
+
+	return f32(len(ab.samples) / ab.channels) / f32(ab.sample_rate)
+}
+
+@(deprecated="Use get_sound_duration instead")
+get_sound_length :: proc(sound: Sound) -> f32 {
+	return get_sound_duration(sound)
+}
+
+// Make a sound loop when it reaches the end.
+//
+// Affects a playing Sound, but is also remembered for the next time the sound is played.
 set_sound_loop :: proc(sound: Sound, loop: bool) {
-	sound_object := hm.get(&s.sounds, sound)
-	
-	if sound_object == nil {
-		log.errorf("Cannot set loop = %v, sound does not exist.", loop)
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
 		return
 	}
 
-	if playing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); playing != nil {
-		playing.loop = loop
+	so.loop = loop
+
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		vo.loop = loop
 	}
-	
-	sound_object.loop = loop
 }
 
-// Load a WAV file from disk. Returns a `Sound` which can be used with `play_sound`. If you need to
-// play a sound multiple times simultaneously, then use `load_audio_buffer_from_file` followed by
-// one or more calls to `create_sound_from_audio_buffer`.
+// Route a sound into an audio bus. Pass `AUDIO_BUS_MASTER` for the master bus.
 //
-// Sounds created using this procedure owns their internal audio buffer: Calling `destroy_sound`
-// will also destroy the audio buffer. 
+// Affects a playing Sound, but is also remembered for the next time the sound is played.
+set_sound_bus :: proc(sound: Sound, bus: Audio_Bus) {
+	sync.mutex_guard(&s.audio_mutex)
+	so := hm.get(&s.sounds, sound)
+
+	if so == nil {
+		return
+	}
+
+	if bus != AUDIO_BUS_MASTER && hm.get(&s.audio_buses, bus) == nil {
+		log.error("Cannot set bus, audio bus does not exist.")
+		return
+	}
+
+	so.bus = bus
+
+	if vo := hm.get(&s.audio_voices, so.voice); vo != nil {
+		vo.bus = bus
+	}
+}
+
+// Returns how many `Sound` objects there are that refer to the same audio clip.
+count_sounds_from_clip :: proc(clip: Audio_Clip) -> int {
+	sync.mutex_guard(&s.audio_mutex)
+	count: int
+
+	for it := hm.dynamic_iterator_make(&s.sounds); so, _ in hm.dynamic_iterate(&it) {
+		if so.clip == clip {
+			count += 1
+		}
+	}
+
+	return count
+}
+
+// Load an audio file from disk. Returns an `Audio_Clip` which can be played using `play_audio_clip`
 //
-// Currently only supports 16 bit WAV files.
-load_sound_from_file :: proc(filename: string) -> Sound {
+// Supports WAV and OGG files.
+//
+// The second return value is `true` if the audio clip was loaded correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Audio_Clip` will
+// still be possible to use, but it won't play anything.
+load_audio_clip_from_file :: proc(filename: string) -> (Audio_Clip, bool) #optional_ok {
 	data, data_ok := read_entire_file(filename, frame_allocator)
 
 	if !data_ok {
-		log.errorf("Failed to load sound from file '%v'", filename)
-		return SOUND_NONE
+		log.errorf("Failed to load audio clip from file '%v'", filename)
+		return AUDIO_CLIP_NONE, false
 	}
 
-	return load_sound_from_bytes(data)
+	return load_audio_clip_from_bytes(data)
 }
 
-// Load a sound some pre-loaded memory (for example using `#load("sound.wav")`). Returns a `Sound`
-// which can be used with `play_sound`. If you need to play a sound multiple times simultaneously,
-// then use `load_audio_buffer_from_bytes` followed by one or more calls to
-// `create_sound_from_audio_buffer`.
+// Load an audio file from some pre-loaded memory (can be loaded using `#load("sound.wav")`).
+// Returns an `Audio_Clip` which can be played using `play_audio_clip`.
 //
-// Sounds created using this procedure owns their internal audio buffer: Calling `destroy_sound`
-// will also destroy the audio buffer.
+// Supports WAV and OGG format. Note that `bytes` need to contain the FULL FILE, including any
+// headers. If you rather load raw audio data directly som samples, then please use
+// `load_audio_clip_from_bytes_raw`.
 //
-// Currently only supports 16 bit WAV data. Note that the data should be the entire WAV file,
-// including the header. If your data does not include the header, then please use
-// `load_audio_buffer_from_bytes_raw` combined with `create_sound_from_audio_buffer`.
-load_sound_from_bytes :: proc(bytes: []byte) -> Sound {
-	audio_buffer := load_audio_buffer_from_bytes(bytes)
+// The second return value is `true` if the audio clip was loaded correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Audio_Clip` will
+// still be possible to use, but it won't play anything.
+load_audio_clip_from_bytes :: proc(bytes: []u8) -> (_clip: Audio_Clip, _ok: bool) #optional_ok {
+	audio_buffer_object: Audio_Buffer_Object
+	audio_buffer_object_ok: bool
 
-	if audio_buffer == AUDIO_BUFFER_NONE {
-		return SOUND_NONE
+	if len(bytes) >= 4 && string(bytes[:4]) == "OggS" {
+		audio_buffer_object, audio_buffer_object_ok = _load_audio_buffer_from_ogg(bytes)
+	} else {
+		audio_buffer_object, audio_buffer_object_ok = _load_audio_buffer_from_wav(bytes)
 	}
 
-	sound_object := Sound_Object {
-		playback_settings = DEFAULT_AUDIO_BUFFER_PLAYBACK_SETTINGS,
-		audio_buffer = audio_buffer,
-		owns_audio_buffer = true,
+	if !audio_buffer_object_ok {
+		return
 	}
 
-	sound, sound_add_error := hm.add(&s.sounds, sound_object)
+	sync.mutex_guard(&s.audio_mutex)
+	audio_buffer, audio_buffer_add_error := hm.add(&s.audio_buffers, audio_buffer_object)
 
-	if sound_add_error != nil {
-		log.errorf("Failed adding sound. Error: %v", sound_add_error)
-		return SOUND_NONE
+	if audio_buffer_add_error != nil {
+		log.errorf("Failed to load audio clip. Error: %v", audio_buffer_add_error)
+		delete(audio_buffer_object.samples, s.allocator)
+		return
 	}
 
-	return sound
+	return Audio_Clip(audio_buffer), true
 }
 
-// Load a sound from some raw audio data. You need to specify the data, format and sample rate of
-// the audio data yourself. This assumes that there is no header in the data. If your data has a
-// header (you read the data from a file on disk), then please use `load_sound_from_bytes` instead.
-//
-// The returned Sound owns its internal Audio_Buffer: Calling `destroy_sound` with it will destroy
-// the audio buffer.
-load_sound_from_bytes_raw :: proc(
+_load_audio_buffer_from_ogg :: proc(
 	bytes: []u8,
-	format: Raw_Sound_Format,
-	sample_rate: int,
-	channels: Audio_Channels,
-) -> Sound {
-	audio_buffer := load_audio_buffer_from_bytes_raw(bytes, format, sample_rate, channels)
-
-	if audio_buffer == AUDIO_BUFFER_NONE {
-		return SOUND_NONE
+) -> (
+	_audio_buffer_object: Audio_Buffer_Object,
+	_ok: bool,
+) {
+	vorbis_buffer := stbv.vorbis_alloc {
+		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, frame_allocator),
+		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
 	}
 
-	sound_object := Sound_Object {
-		playback_settings = DEFAULT_AUDIO_BUFFER_PLAYBACK_SETTINGS,
-		audio_buffer = audio_buffer,
-		owns_audio_buffer = true,
+	vorbis_err: stbv.Error
+	vorbis := stbv.open_memory(
+		raw_data(bytes),
+		i32(len(bytes)),
+		&vorbis_err,
+		&vorbis_buffer,
+	)
+
+	if vorbis_err != nil {
+		log.errorf("Failed loading audio clip from ogg data. Error: %v", vorbis_err)
+		return
 	}
 
-	sound, sound_add_error := hm.add(&s.sounds, sound_object)
+	info := stbv.get_info(vorbis)
 
-	if sound_add_error != nil {
-		log.errorf("Failed adding sound. Error: %v", sound_add_error)
-		return SOUND_NONE
+	if info.channels != 1 && info.channels != 2 {
+		log.errorf("Unsupported number of channels in ogg data: %v", info.channels)
+		stbv.close(vorbis)
+		return
 	}
 
-	return sound
+	num_samples := int(stbv.stream_length_in_samples(vorbis)) * int(info.channels)
+
+	if num_samples == 0 {
+		log.error("Failed loading audio clip from ogg data. It contains no samples.")
+		stbv.close(vorbis)
+		return
+	}
+
+	samples := make([]Audio_Sample, num_samples, s.allocator)
+
+	num_decoded := int(stbv.get_samples_float_interleaved(
+		vorbis,
+		info.channels,
+		raw_data(samples),
+		i32(num_samples),
+	)) * int(info.channels)
+
+	stbv.close(vorbis)
+
+	if num_decoded != num_samples {
+		log.warnf(
+			"Decoded %v of the %v samples the ogg data says it has. The end of the audio " +
+			"clip will be silent.",
+			num_decoded,
+			num_samples,
+		)
+	}
+
+	audio_buffer_object := Audio_Buffer_Object {
+		sample_rate = int(info.sample_rate),
+		samples = samples,
+		channels = int(info.channels),
+	}
+
+	return audio_buffer_object, true
 }
 
-// Load a WAV file from disk. Returns an `Audio_Buffer` which can be used with
-// `create_sound_from_audio_buffer` in order to play the audio buffer multiple times simultaneously.
-//
-// Currently only supports 16 bit WAV data.
-load_audio_buffer_from_file :: proc(filename: string) -> Audio_Buffer {
-	data, data_ok := read_entire_file(filename, frame_allocator)
-
-	if !data_ok {
-		log.errorf("Failed to load audio buffer from file '%v'", filename)
-		return AUDIO_BUFFER_NONE
+_load_audio_buffer_from_wav :: proc(
+	bytes: []u8,
+) -> (
+	_audio_buffer_object: Audio_Buffer_Object,
+	_ok: bool,
+) {
+	// A WAV file is a RIFF file: A 12 byte header followed by any number of chunks.
+	if len(bytes) < 12 {
+		log.error("Invalid audio file: Too small to contain a RIFF header")
+		return
 	}
 
-	return load_audio_buffer_from_bytes(data)
-}
-
-// Load a WAV file from some pre-loaded memory (can be loaded using `#load("sound.wav")`). Returns
-// an `Audio_Buffer` which can be used with `create_sound_from_audio_buffer` in order to play the
-// audio buffer multiple times simultaneously.
-//
-// Currently only supports 16 bit WAV data. Note that the data should be the entire WAV file,
-// including the header. If your data does not include the header, then please use
-// `load_audio_buffer_from_bytes_raw`.
-load_audio_buffer_from_bytes :: proc(bytes: []u8) -> Audio_Buffer {
-	d := bytes
-
-	if len(d) < 8 {
-		log.error("Invalid WAV")
-		return AUDIO_BUFFER_NONE
+	if string(bytes[:4]) != "RIFF" {
+		log.error("Unsupported audio file format. Only wav and ogg are supported.")
+		return
 	}
 
-	if string(d[:4]) != "RIFF" {
-		log.error("Invalid wav file: No RIFF identifier")
-		return AUDIO_BUFFER_NONE
-	}
+	riff_size, _ := endian.get_u32(bytes[4:8], .Little)
 
-	d = d[4:]
-
-	file_size, file_size_ok := endian.get_u32(d, .Little)
-
-	if !file_size_ok {
-		log.error("Invalid wav file: No size")
-		return AUDIO_BUFFER_NONE
-	}
-
-	if int(file_size) != len(bytes) - 8 {
-		log.error("File size mismiatch")
-		return AUDIO_BUFFER_NONE
-	}
-
-	d = d[4:]
-
-	if string(d[:4]) != "WAVE" {
+	if string(bytes[8:12]) != "WAVE" {
 		log.error("Invalid wav file: Not WAVE format")
-		return AUDIO_BUFFER_NONE
+		return
 	}
 
-	d = d[4:]
+	// `riff_size` counts everything after itself. Some programs write a size that doesn't match the
+	// file, so use it to cut away trailing junk but never trust it over the size of the buffer.
+	chunks_end := len(bytes)
 
-	sample_rate: u32
+	if riff_end := int(riff_size) + 8; riff_end >= 12 && riff_end < chunks_end {
+		chunks_end = riff_end
+	}
+
+	chunks := bytes[12:chunks_end]
+
+	sample_rate: int
 	samples: []u8
 	channels: Audio_Channels
+	format: Raw_Audio_Format
+	has_fmt: bool
+	has_data: bool
 
-	format: Raw_Sound_Format
+	// Each chunk contains:
+	// - A four character id
+	// - The size of its content
+	// - The content itself.
+	//
+	// We only look at "fmt " and "data". Chunks of other ID carry things such as metadata and loop
+	// points, which we don't use.
+	for len(chunks) >= 8 {
+		chunk_id := string(chunks[:4])
+		chunk_size, _ := endian.get_u32(chunks[4:8], .Little)
+		content := chunks[8:]
 
-	for len(d) > 3 {
-		blk_id := string(d[:4])
+		if u64(chunk_size) < u64(len(content)) {
+			content = content[:chunk_size]
+		}
 
-		d = d[4:]	
+		switch chunk_id {
+		case "fmt ":
+			// The values the `audio_format` field below can have. Extensible means that the real
+			// format is in a GUID at the end of the chunk. Recording programs tend to use it for
+			// anything with more than 16 bits per sample.
+			WAV_FORMAT_PCM :: 1
+			WAV_FORMAT_FLOAT :: 3
+			WAV_FORMAT_EXTENSIBLE :: 0xfffe
 
-		if blk_id == "fmt " {
-			blk_size, blk_size_ok := endian.get_u32(d, .Little)
-
-			if !blk_size_ok {
-				log.error("Invalid wav fmt block size")
-				continue
+			// The fmt chunk is at least 16 bytes:
+			//
+			//	audio_format:    u16
+			//	num_channels:    u16
+			//	sample_rate:     u32
+			//	byte_per_sec:    u32 // sample_rate * byte_per_bloc
+			//	byte_per_bloc:   u16 // (num_channels * bits_per_sample) / 8
+			//	bits_per_sample: u16
+			if len(content) < 16 {
+				log.errorf("Invalid wav fmt chunk: Size is %v, expected at least 16", len(content))
+				return
 			}
 
-			d = d[4:]
+			audio_format, _ := endian.get_u16(content[0:2], .Little)
+			num_channels, _ := endian.get_u16(content[2:4], .Little)
+			fmt_sample_rate, _ := endian.get_u32(content[4:8], .Little)
+			bits_per_sample, _ := endian.get_u16(content[14:16], .Little)
 
-			if int(blk_size) != 16 || len(d) < 16 {
-				log.error("Invalid wav fmt block size")
-				continue
-			}
-
-			sample_rate_ok: bool
-			sample_rate, sample_rate_ok = endian.get_u32(d[4:8], .Little)
-
-			if !sample_rate_ok {
-				log.error("Failed reading sample rate from wav fmt block")
-				sample_rate = 0
-				continue
-			}
-
-			num_channels, num_channels_ok := endian.get_u16(d[2:4], .Little)
-
-			if num_channels_ok {
-				if num_channels == 1 {
-					channels = .Mono
-				} else if num_channels == 2 {
-					channels = .Stereo
-				} else {
-					log.errorf("Unsupported number of channels in wav fmt block: %v", num_channels)
-					continue
-				}
-			} else {
-				log.error("Failed reading number of channels from wav fmt block")
-				continue
-			}
-
-			audio_format, audio_format_ok := endian.get_u16(d[0:2], .Little)
-
-			if !audio_format_ok {
-				log.error("Failed reading format from wav fmt block")
-				continue
-			}
-
-			if audio_format == 1 {
-				bits_per_sample, bits_per_sample_ok := endian.get_u16(d[14:16], .Little)
-
-				if !bits_per_sample_ok {
-					log.error("Failed reading bits per sample from wav fmt block")
-					continue
+			// Those 16 bytes can be followed by an extension: A u16 with the size of the
+			// extension, and for the extensible format also 6 bytes of extra channel information
+			// and a 16 byte sub format GUID. The first two bytes of that GUID are the real
+			// `audio_format`. We skip the rest: The channel mask in it only matters for more
+			// channels than we support.
+			if audio_format == WAV_FORMAT_EXTENSIBLE {
+				if len(content) < 26 {
+					log.errorf("Invalid wav fmt chunk: Size is %v, too small for an extensible " +
+						"sub format", len(content))
+					return
 				}
 
+				audio_format, _ = endian.get_u16(content[24:26], .Little)
+			}
+
+			if fmt_sample_rate == 0 {
+				log.error("Invalid wav fmt chunk: Sample rate is zero")
+				return
+			}
+
+			switch num_channels {
+			case 1:
+				channels = .Mono
+			case 2:
+				channels = .Stereo
+			case:
+				log.errorf("Unsupported number of channels in wav fmt chunk: %v", num_channels)
+				return
+			}
+
+			switch audio_format {
+			case WAV_FORMAT_PCM:
 				switch bits_per_sample {
 				case 8:
 					format = .Integer8
 				case 16:
 					format = .Integer16
+				case 24:
+					format = .Integer24
 				case 32:
 					format = .Integer32
 				case:
-					log.errorf("Unsupported bits per sample in wav fmt block: %v", bits_per_sample)
-					continue
+					log.errorf("Unsupported bits per sample in wav fmt chunk: %v", bits_per_sample)
+					return
 				}
-			} else if audio_format == 3 {
-				format = .Float
-			} else {
-				log.error("Invalid format in wav fmt block")
-				continue
+
+			case WAV_FORMAT_FLOAT:
+				switch bits_per_sample {
+				case 32:
+					format = .Float32
+				case 64:
+					format = .Float64
+				case:
+					log.errorf(
+						"Unsupported bits per sample in float wav fmt chunk: %v",
+						bits_per_sample,
+					)
+					return
+				}
+
+			case:
+				log.errorf("Unsupported format in wav fmt chunk: %v", audio_format)
+				return
 			}
 
+			sample_rate = int(fmt_sample_rate)
+			has_fmt = true
 
-			// Just need sample rate for now, so I disabled the rest...
-
-			/*
-			Wav_Fmt :: struct {
-				audio_format:    u16,
-				num_channels:    u16,
-				sample_rate:     u32,
-				byte_per_sec:    u32, // sample_rate * byte_per_bloc
-				byte_per_bloc:   u16, // (num_channels * bits_per_sample) / 8
-				bits_per_sample: u16,
-			}
-
-			audio_format, audio_format_ok := endian.get_u16(d[0:2], .Little)
-			num_channels, num_channels_ok := endian.get_u16(d[2:4], .Little)
-			sample_rate, sample_rate_ok := endian.get_u32(d[4:8], .Little)
-			byte_per_sec, byte_per_sec_ok := endian.get_u32(d[8:12], .Little)
-			byte_per_bloc, byte_per_bloc_ok := endian.get_u16(d[12:14], .Little)
-			bits_per_sample, bits_per_sample_ok := endian.get_u16(d[14:16], .Little)
-
-			if (
-				!audio_format_ok ||
-				!num_channels_ok ||
-				!sample_rate_ok ||
-				!byte_per_sec_ok ||
-				!byte_per_bloc_ok ||
-				!bits_per_sample_ok
-			) {
-				log.error("Failed reading wav fmt block")
-				continue
-			}
-
-			fmt := Wav_Fmt {
-				audio_format = audio_format,
-				num_channels = num_channels,
-				sample_rate = sample_rate,
-				byte_per_sec = byte_per_sec,
-				byte_per_bloc = byte_per_bloc,
-				bits_per_sample = bits_per_sample,
-			}
-
-			sample_rate = int(fmt.sample_rate)
-			*/
-		} else if blk_id == "data" {
-			data_size, data_size_ok := endian.get_u32(d, .Little)
-
-			if !data_size_ok {
-				log.error("Failed getting wav data size")
-				continue
-			}
-
-			d = d[4:]
-
-			if len(d) < int(data_size) {
-				log.error("Data size larger than remaining wave buffer")
-				continue
-			}
-
-			samples = d[:data_size]
+		case "data":
+			samples = content
+			has_data = true
 		}
+
+		// Content is padded to an even number of bytes. The pad byte isn't part of the size.
+		next := 8 + len(content) + (len(content) & 1)
+
+		if next >= len(chunks) {
+			break
+		}
+
+		chunks = chunks[next:]
 	}
-	
-	return load_audio_buffer_from_bytes_raw(samples, format, int(sample_rate), channels)
+
+	if !has_fmt {
+		log.error("Invalid wav file: No fmt chunk")
+		return
+	}
+
+	if !has_data {
+		log.error("Invalid wav file: No data chunk")
+		return
+	}
+
+	return _load_audio_buffer_from_raw_samples(samples, format, sample_rate, channels), true
 }
 
-// Load an audio buffer from some raw audio data. You need to specify the data, format and sample
+// Load an audio clip from some raw audio data. You need to specify the data, format and sample
 // rate of the sound yourself. This assumes that there is no header in the data. If your data has a
-// header (you read the data from a file on disk), then please use `load_audio_buffer_from_bytes`
-// instead.
-load_audio_buffer_from_bytes_raw :: proc(
+// header (for example, you read a whole WAV file from disk), then please use
+// `load_audio_clip_from_bytes` instead.
+//
+// The second return value is `true` if the audio clip was loaded correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Audio_Clip` will
+// still be possible to use, but it won't play anything.
+load_audio_clip_from_bytes_raw :: proc(
 	bytes: []u8,
-	format: Raw_Sound_Format,
+	format: Raw_Audio_Format,
 	sample_rate: int,
 	channels: Audio_Channels,
-) -> Audio_Buffer {
+) -> (Audio_Clip, bool) #optional_ok {
+	audio_buffer_object := _load_audio_buffer_from_raw_samples(bytes, format, sample_rate, channels)
+
+	sync.mutex_guard(&s.audio_mutex)
+	audio_buffer, audio_buffer_add_error := hm.add(&s.audio_buffers, audio_buffer_object)
+
+	if audio_buffer_add_error != nil {
+		log.errorf("Failed to load audio clip. Error: %v", audio_buffer_add_error)
+		delete(audio_buffer_object.samples, s.allocator)
+		return AUDIO_CLIP_NONE, false
+	}
+
+	return Audio_Clip(audio_buffer), true
+}
+
+_load_audio_buffer_from_raw_samples :: proc(
+	bytes: []u8,
+	format: Raw_Audio_Format,
+	sample_rate: int,
+	channels: Audio_Channels,
+) -> Audio_Buffer_Object {
 	samples: []Audio_Sample
 
 	switch format{
@@ -1845,6 +3117,18 @@ load_audio_buffer_from_bytes_raw :: proc(
 			samples[idx] = f32(samples_i16[idx]) / f32(max(i16))
 		}
 
+	case .Integer24:
+		// There is no 24 bit integer type, so shift each sample up into the top of an i32. That
+		// makes the same division as for 32 bit samples work.
+		num_samples := len(bytes)/3
+		samples = make([]Audio_Sample, num_samples, s.allocator)
+
+		for idx in 0..<num_samples {
+			b := bytes[idx*3:]
+			sample := i32(u32(b[0]) << 8 | u32(b[1]) << 16 | u32(b[2]) << 24)
+			samples[idx] = f32(sample) / f32(max(i32))
+		}
+
 	case .Integer32:
 		samples_i32 := slice.reinterpret([]i32, bytes)
 		samples = make([]Audio_Sample, len(samples_i32), s.allocator)
@@ -1853,111 +3137,78 @@ load_audio_buffer_from_bytes_raw :: proc(
 			samples[idx] = f32(samples_i32[idx]) / f32(max(i32))
 		}
 
-	case .Float:
+	case .Float32:
 		samples = slice.clone(slice.reinterpret([]Audio_Sample, bytes), s.allocator)
+
+	case .Float64:
+		samples_f64 := slice.reinterpret([]f64, bytes)
+		samples = make([]Audio_Sample, len(samples_f64), s.allocator)
+
+		for idx in 0..<len(samples) {
+			samples[idx] = Audio_Sample(samples_f64[idx])
+		}
 	}
 
-	buffer_object := Audio_Buffer_Object {
+	audio_buffer_object := Audio_Buffer_Object {
 		sample_rate = sample_rate,
 		samples = samples,
-		channels = channels,
+		channels = channels == .Stereo ? 2 : 1,
 	}
 
-	buffer, buffer_add_error := hm.add(&s.audio_buffers, buffer_object)
-
-	if buffer_add_error != nil {
-		log.errorf("Failed to load sound. Error: %v", buffer_add_error)
-		return AUDIO_BUFFER_NONE
-	}
-
-	return buffer
+	return audio_buffer_object
 }
 
-// Creates a sound that can be used to play the contents of an `Audio_Buffer`. This can be used to
-// load an audio buffer once and have multiple sounds playing the contents of it, simultaneously.
-// This makes all those sounds share the same audio data.
-//
-// Sounds created using this procedure do not own the buffer. This means that calling
-// `destroy_sound` on the Sound will only remove the Sound from Karl2D's internal state, but it
-// won't destroy the Audio_Buffer. Such auto-destroying of the `Audio_Buffer` only happen with
-// sounds created using `load_sound_from_file` and `load_sound_from_bytes`.
-create_sound_from_audio_buffer :: proc(buffer: Audio_Buffer) -> Sound {
-	buffer_object := hm.get(&s.audio_buffers, buffer)
-
-	if buffer_object == nil {
-		log.error("Trying to create sound from invalid audio buffer")
-		return SOUND_NONE
-	}
-
-	sound_object := Sound_Object {
-		playback_settings = DEFAULT_AUDIO_BUFFER_PLAYBACK_SETTINGS,
-		audio_buffer = buffer,
-		owns_audio_buffer = false,
-	}
-
-	sound, sound_add_error := hm.add(&s.sounds, sound_object)
-
-	if sound_add_error != nil {
-		log.errorf("Failed to create sound from audio buffer. Error: %v", sound_add_error)
-		return SOUND_NONE
-	}
-
-	return sound
-}
-
-// Destroy a sound, removing it from Karl2D's internal list of sounds.
-//
-// If the sound was created using `create_sound_from_audio_buffer`, then this procedure will not
-// destroy the audio buffer. If the sound was created using `load_sound_from_file` or
-// `load_sound_from_bytes`, then this procedure WILL destroy the audio buffer.
-destroy_sound :: proc(sound: Sound) {
-	sound_object := hm.get(&s.sounds, sound)
-
-	if sound_object == nil {
-		log.error("Trying to destroy invalid sound. It may already be destroyed, or the handle may be invalid.")
-		return
-	}
-
-	if playing := hm.get(&s.playing_audio_buffers, sound_object.playing_buffer_handle); playing != nil {
-		hm.remove(&s.playing_audio_buffers, sound_object.playing_buffer_handle)
-	}
-	
-	if sound_object.owns_audio_buffer {
-		destroy_audio_buffer(sound_object.audio_buffer)
-	}
-
-	hm.remove(&s.sounds, sound)
-}
-
-// Destroy an audio buffer previously loaded using `load_audio_buffer_from_xxx`. Before destroying
-// this audio buffer, make sure it is not in use by any playing sounds. Destroy the sounds that
-// reference it using `destroy_sound` first.
-destroy_audio_buffer :: proc(audio_buffer: Audio_Buffer)  {
-	audio_buffer_object := hm.get(&s.audio_buffers, audio_buffer)
+// Destroy an audio clip previously loaded using `load_audio_clip_from_xxx`. Stops any currently
+// playing instances of this clip. Destroys `Sound`s created using `create_sound` that use this clip
+destroy_audio_clip :: proc(clip: Audio_Clip)  {
+	sync.mutex_guard(&s.audio_mutex)
+	buffer := Audio_Buffer(clip)
+	audio_buffer_object := hm.get(&s.audio_buffers, buffer)
 
 	if audio_buffer_object == nil {
-		log.debug("Tried to destroy non-existing audio buffer")
+		log.debug("Tried to destroy non-existing audio clip")
 		return
+	}
+
+	for it := hm.dynamic_iterator_make(&s.audio_voices); vo, vo_handle in hm.dynamic_iterate(&it) {
+		if vo.buffer == buffer {
+			hm.remove(&s.audio_voices, vo_handle)
+		}
+	}
+
+	for it := hm.dynamic_iterator_make(&s.sounds); so, so_handle in hm.dynamic_iterate(&it) {
+		if so.clip == clip {
+			hm.remove(&s.sounds, so_handle)
+		}
 	}
 
 	delete(audio_buffer_object.samples, s.allocator)
-	hm.remove(&s.audio_buffers, audio_buffer)
+	hm.remove(&s.audio_buffers, buffer)
 }
 
 // Load an audio stream from a file on disk. This is often used for playing music. An audio stream
 // only loads a small part of the file at a time. As the file is played, new parts are streamed into
-// memory.
+// memory. Start playing the stream using `play_audio_stream`.
 //
 // Supported file formats: ogg
 //
 // Audio streams do not stream in data automatically from the disk. You need to call
 // `update_audio_stream` every frame to stream in the new data.
-load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
+//
+// The second return value is `true` if the audio stream was loaded correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Audio_Stream` will
+// still be possible to use, but it won't play anything.
+load_audio_stream_from_file :: proc(
+	filename: string,
+) -> (
+	_stream: Audio_Stream,
+	_ok: bool,
+) #optional_ok {
 	f, f_err := file_open(filename)
 
 	if f_err != nil {
 		log.errorf("Failed opening file %v. Error: %v", filename, f_err)
-		return AUDIO_STREAM_NONE
+		return
 	}
 
 	buf := make([dynamic]u8, frame_allocator)
@@ -1971,7 +3222,12 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 			log.errorf("Failed closing file. Error: %v", close_err)
 		}
 		
-		return AUDIO_STREAM_NONE
+		return
+	}
+
+	vorbis_buffer := stbv.vorbis_alloc {
+		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, s.allocator),
+		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
 	}
 
 	append(&buf, ..read_buf[:nbytes_read])
@@ -1988,7 +3244,7 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 			i32(len(buf)),
 			&consumed,
 			&vorbis_err,
-			&s.vorbis_alloc,
+			&vorbis_buffer,
 		)
 
 		if vorbis_err == nil {
@@ -1999,7 +3255,8 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 			if seek_err != nil {
 				log.errorf("Failed seeking in audio stream file %v. Error: %v", filename, seek_err)
 				file_close(f)
-				return AUDIO_STREAM_NONE
+				free(vorbis_buffer.alloc_buffer, s.allocator)
+				return
 			}
 
 			break
@@ -2011,70 +3268,72 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 			if read_err != nil {
 				log.errorf("Failed reading from audio stream file %v. Error: %v", filename, read_err)
 				file_close(f)
-				return AUDIO_STREAM_NONE
+				free(vorbis_buffer.alloc_buffer, s.allocator)
+				return
 			}
 
 			if nbytes_read == 0 {
 				log.errorf("Failed to load audio stream. Reached end of file before stream could be loaded.")
 				file_close(f)
-				return AUDIO_STREAM_NONE
+				free(vorbis_buffer.alloc_buffer, s.allocator)
+				return
 			}
 
 			append(&buf, ..read_buf[:nbytes_read])
 		} else {
 			log.errorf("Failed to load audio stream. Error: %v", vorbis_err)
 			file_close(f)
-			return AUDIO_STREAM_NONE
+			free(vorbis_buffer.alloc_buffer, s.allocator)
+			return
 		}
 	}
 
 	info := stbv.get_info(vorbis_res)
-	channels: Audio_Channels
 
-	if info.channels == 1 {
-		channels = Audio_Channels.Mono
-	} else if info.channels == 2 {
-		channels = Audio_Channels.Stereo
-	} else{
+	if info.channels != 1 && info.channels != 2 {
 		log.errorf("Unsupported number of channels: %v", info.channels)
 
 		if close_err := file_close(f); close_err != nil {
 			log.errorf("Failed closing file. Error: %v", close_err)
 		}
-		
-		return AUDIO_STREAM_NONE
+				
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
-	buffer := Audio_Buffer_Object {
+	audio_buffer := Audio_Buffer_Object {
 		sample_rate = int(info.sample_rate),
 		samples = make([]Audio_Sample, AUDIO_STREAM_BUFFER_SIZE, s.allocator),
-		channels = channels,
+		channels = int(info.channels),
 	}
 
-	buffer_handle, buffer_handle_add_err := hm.add(&s.audio_buffers, buffer)
+	total_samples := _ogg_file_total_frames(f) * int(info.channels)
+	sync.mutex_guard(&s.audio_mutex)
 
-	if buffer_handle_add_err != nil {
-		log.errorf("Failed to load audio stream. Error: %v", buffer_handle_add_err)
+	audio_buffer_handle, audio_buffer_handle_add_err := hm.add(&s.audio_buffers, audio_buffer)
+
+	if audio_buffer_handle_add_err != nil {
+		log.errorf("Failed to load audio stream. Error: %v", audio_buffer_handle_add_err)
 		
 		if close_err := file_close(f); close_err != nil {
 			log.errorf("Failed closing file. Error: %v", close_err)
 		}
 
-		delete(buffer.samples, s.allocator)
-		return AUDIO_STREAM_NONE
+		delete(audio_buffer.samples, s.allocator)
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
 	asd := Audio_Stream_Data {
 		mode = .From_File,
 		file = f,
 		vorbis = vorbis_res,
-		buffer = buffer_handle,
-		playback_settings = {
-			pan = 0,
-			volume = 1,
-			pitch = 1,
-		},
-		file_read_buf = make([dynamic]u8, s.allocator),
+		vorbis_buffer = vorbis_buffer,
+		buffer = audio_buffer_handle,
+		total_samples = total_samples,
+		file_read_buf = make([]u8, AUDIO_STREAM_READ_BUF_SIZE, s.allocator),
+		volume = 1,
+		pitch = 1,
 	}
 
 	stream, stream_add_err := hm.add(&s.audio_streams, asd)
@@ -2082,13 +3341,14 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 	if stream_add_err != nil {
 		log.errorf("Failed to create audio stream from file. Error: %v", stream_add_err)
 		file_close(asd.file)
-		delete(asd.file_read_buf)
-		delete(buffer.samples, s.allocator)
-		hm.remove(&s.audio_buffers, buffer_handle)
-		return AUDIO_STREAM_NONE
+		delete(asd.file_read_buf, s.allocator)
+		delete(audio_buffer.samples, s.allocator)
+		hm.remove(&s.audio_buffers, audio_buffer_handle)
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
-	return stream
+	return stream, true
 }
 
 // Load an audio stream from a byte slice that is completely in memory. This makes it possible to
@@ -2107,15 +3367,29 @@ load_audio_stream_from_file :: proc(filename: string) -> Audio_Stream {
 // `.wasm` file.
 //
 // Another use case is if you're making a desktop game and you want to embed all the assets in the
-// executable (so the game is a single file). In that case you'd could also use `#load` to fetch the
+// executable (so the game is a single file). In that case you could also use `#load` to fetch the
 // file and then send it into this procedure.
 //
 // Note that this procedure wants the encoded file, for example an ogg file just like it was on
-// disk. For normal sounds there is a `load_sound_from_bytes_raw` procedure where you just send in
-// the samples. There is no such procedure for audio streams since the whole idea is to stream an
-// encoded file into memory without having to decode the whole thing first.  
-load_audio_stream_from_bytes :: proc(bytes: []u8) -> Audio_Stream {
+// disk. For normal sounds there is a `load_audio_clip_from_bytes_raw` procedure where you just send
+// in the samples. There is no such procedure for audio streams since the whole idea is to stream an
+// encoded file into memory without having to decode the whole thing first.
+//
+// The second return value is `true` if the audio stream was loaded correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Audio_Stream` will
+// still be possible to use, but it won't play anything.
+load_audio_stream_from_bytes :: proc(
+	bytes: []u8,
+) -> (
+	_stream: Audio_Stream,
+	_ok: bool,
+) #optional_ok {
 	vorbis_err: stbv.Error
+
+	vorbis_buffer := stbv.vorbis_alloc {
+		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, s.allocator),
+		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
+	}
 
 	// This procedure is specifically made for our use case: Streaming from a file that is already
 	// completely in memory.
@@ -2123,62 +3397,62 @@ load_audio_stream_from_bytes :: proc(bytes: []u8) -> Audio_Stream {
 		raw_data(bytes),
 		i32(len(bytes)),
 		&vorbis_err,
-		&s.vorbis_alloc,
+		&vorbis_buffer,
 	)
 
 	if vorbis_err != nil {
 		log.errorf("Failed opening audio stream from bytes. Error: %v", vorbis_err)
-		return AUDIO_STREAM_NONE
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
 	info := stbv.get_info(vorbis_res)
-	channels: Audio_Channels
 
-	if info.channels == 1 {
-		channels = Audio_Channels.Mono
-	} else if info.channels == 2 {
-		channels = Audio_Channels.Stereo
-	} else{
+	if info.channels != 1 && info.channels != 2 {
 		log.errorf("Unsupported number of channels: %v", info.channels)
-		return AUDIO_STREAM_NONE
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
-	buffer := Audio_Buffer_Object {
+	audio_buffer := Audio_Buffer_Object {
 		sample_rate = int(info.sample_rate),
 		samples = make([]Audio_Sample, AUDIO_STREAM_BUFFER_SIZE, s.allocator),
-		channels = channels,
+		channels = int(info.channels),
 	}
 
-	buffer_handle, buffer_handle_add_err := hm.add(&s.audio_buffers, buffer)
+	sync.mutex_guard(&s.audio_mutex)
 
-	if buffer_handle_add_err != nil {
-		log.errorf("Failed to load audio stream. Error: %v", buffer_handle_add_err)
-		delete(buffer.samples, s.allocator)
-		return AUDIO_STREAM_NONE
+	audio_buffer_handle, audio_buffer_handle_add_err := hm.add(&s.audio_buffers, audio_buffer)
+
+	if audio_buffer_handle_add_err != nil {
+		log.errorf("Failed to load audio stream. Error: %v", audio_buffer_handle_add_err)
+		delete(audio_buffer.samples, s.allocator)
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
 	asd := Audio_Stream_Data {
 		mode = .From_Bytes,
 		bytes = bytes,
 		vorbis = vorbis_res,
-		buffer = buffer_handle,
-		playback_settings = {
-			pan = 0,
-			volume = 1,
-			pitch = 1,
-		},
+		buffer = audio_buffer_handle,
+		vorbis_buffer = vorbis_buffer,
+		total_samples = int(stbv.stream_length_in_samples(vorbis_res)) * int(info.channels),
+		volume = 1,
+		pitch = 1,
 	}
 
 	stream, stream_add_err := hm.add(&s.audio_streams, asd)
 
 	if stream_add_err != nil {
 		log.errorf("Failed to create audio stream from bytes. Error: %v", stream_add_err)
-		delete(buffer.samples, s.allocator)
-		hm.remove(&s.audio_buffers, buffer_handle)
-		return AUDIO_STREAM_NONE
+		delete(audio_buffer.samples, s.allocator)
+		hm.remove(&s.audio_buffers, audio_buffer_handle)
+		free(vorbis_buffer.alloc_buffer, s.allocator)
+		return
 	}
 
-	return stream
+	return stream, true
 }
 
 // Destroy an audio stream previously loaded using `load_audio_stream_from_file` or
@@ -2187,6 +3461,8 @@ load_audio_stream_from_bytes :: proc(bytes: []u8) -> Audio_Stream {
 // If you created the stream using `load_audio_stream_from_bytes`, then this procedure will NOT
 // deallocate the bytes that you sent into that procedure.
 destroy_audio_stream :: proc(stream: Audio_Stream) {
+	sync.mutex_guard(&s.audio_mutex)
+
 	sd := hm.get(&s.audio_streams, stream)
 
 	if sd == nil {
@@ -2194,9 +3470,9 @@ destroy_audio_stream :: proc(stream: Audio_Stream) {
 		return
 	}
 
-	if playing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); playing != nil {
-		hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
-	}
+	sync.mutex_lock(&sd.decode_mutex)
+
+	hm.remove(&s.audio_voices, sd.voice)
 
 	if ab := hm.get(&s.audio_buffers, sd.buffer); ab != nil {
 		delete(ab.samples, s.allocator)
@@ -2206,53 +3482,185 @@ destroy_audio_stream :: proc(stream: Audio_Stream) {
 	switch sd.mode {
 	case .From_File:
 		file_close(sd.file)
-		delete(sd.file_read_buf)
+		delete(sd.file_read_buf, s.allocator)
 	case .From_Bytes:
 		// don't free the bytes, they are owned by the game
 	}
 
+	free(sd.vorbis_buffer.alloc_buffer, s.allocator)
+	sync.mutex_unlock(&sd.decode_mutex)
 	hm.remove(&s.audio_streams, stream)
 }
 
-// Streams in new audio data from the audio stream. You need to call this once per frame in order
-// for the streaming to actually happen. 
+// Streams in new audio data from the audio stream. You need to call this regularly for the stream
+// to not run out of data.
+//
+// THREAD SAFE: One thread per stream may call this. That way you can create a "music thread" that
+// is immune to both in-game stalls and external stalls, such as the window being moved.
 update_audio_stream :: proc(stream: Audio_Stream) {
+	sync.mutex_lock(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
 
 	if sd == nil {
+		sync.mutex_unlock(&s.audio_mutex)
 		log.error("Trying to update destroyed audio stream")
 		return
 	}
 
-	pab := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle)
+	voice := sd.voice
+	vo := hm.get(&s.audio_voices, voice)
 
-	if pab == nil {
-		// Don't log an error here: Not playing the stream is a valid state. It just doesn't need
-		// any updating.
+	if vo == nil || vo.play_state == .Stopped {
+		sync.mutex_unlock(&s.audio_mutex)
 		return
 	}
 
-	ab := hm.get(&s.audio_buffers, pab.audio_buffer)
+	abo := hm.get(&s.audio_buffers, sd.buffer)
 
-	if ab == nil {
-		hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
+	if abo == nil {
+		hm.remove(&s.audio_voices, voice)
+		sync.mutex_unlock(&s.audio_mutex)
 		log.error("Trying to update audio stream with destroyed buffer")
 		return
 	}
 
-	audio_stream_remaining :: proc(as: ^Audio_Stream_Data, pab: ^Playing_Audio_Buffer, ab: ^Audio_Buffer_Object) -> int {
-		remaining := as.buffer_write_pos - pab.offset 
+	// We fetch this while guarded by audio_mutex, we'll use them during the seeking & decode.
+	play_offset := vo.offset % len(abo.samples)
+	loop := sd.loop
+	seeking := sd.seek_requested && vo.volume == 0
+	seek_seconds := sd.seek_seconds
+	cursor := sd.cursor
 
-		if remaining < 0 {
-			remaining = len(ab.samples) - pab.offset + as.buffer_write_pos 
+	if sd.end_reached && !seeking {
+		sync.mutex_unlock(&s.audio_mutex)
+		return
+	}
+
+	sync.mutex_lock(&sd.decode_mutex)
+	sync.mutex_unlock(&s.audio_mutex)
+
+	stream_ok := true
+
+	if seeking {
+
+		target_frame := int(seek_seconds * f32(abo.sample_rate))
+
+		switch sd.mode {
+		case .From_Bytes:
+			if stbv.seek_frame(sd.vorbis, u32(target_frame)) == 0 {
+				log.error("Failed seeking in audio stream. Stopping it.")
+				stream_ok = false
+				break
+			}
+
+			landed := int(stbv.get_sample_offset(sd.vorbis))
+			cursor.decode_cursor = landed * abo.channels
+			cursor.seek_discard = (target_frame - landed) * abo.channels
+
+		case .From_File:
+			target := target_frame * abo.channels
+
+			// A short step forwards is cheapest to do by decoding the samples in between and
+			// throwing them away, which is what `seek_discard` makes `_decode_audio_stream` do.
+			if target >= cursor.decode_cursor &&
+			   target - cursor.decode_cursor <= 2 * abo.sample_rate * abo.channels {
+				cursor.seek_discard = target - cursor.decode_cursor
+				break
+			}
+
+			// Anything longer is done by seeking the file itself.
+			if landed := _seek_file_stream(sd, abo^, target_frame); landed >= 0 {
+				cursor.decode_cursor = landed * abo.channels
+				cursor.seek_discard = target - cursor.decode_cursor
+				break
+			}
+
+			// The file could not be searched, so go back to the start and decode from there.
+			if _, seek_err := file_seek(sd.file, 0, .Start); seek_err != nil {
+				log.errorf("Failed seeking in audio stream file. Stopping it. Error: %v", seek_err)
+				stream_ok = false
+				break
+			}
+
+			sd.file_read_buf_len = 0
+			sd.file_read_buf_offset = 0
+			stbv.flush_pushdata(sd.vorbis)
+			cursor.decode_cursor = 0
+			cursor.seek_discard = target
 		}
 
-		return remaining
+		slice.zero(abo.samples)
+		cursor.buffer_write_pos = play_offset
 	}
+
+	post_decode_cursor: Audio_Stream_Cursor
+	end_reached: bool
+
+	if stream_ok {
+		post_decode_cursor, end_reached, stream_ok = _decode_audio_stream(
+			sd,
+			abo,
+			cursor,
+			play_offset,
+			loop,
+		)
+	}
+
+	sync.mutex_unlock(&sd.decode_mutex)
+	sync.mutex_lock(&s.audio_mutex)
+
+	if !stream_ok {
+		hm.remove(&s.audio_voices, voice)
+		sync.mutex_unlock(&s.audio_mutex)
+		return
+	}
+
+	// Refetch `sd` since it may have changed since last audio_mutex lock.
+	if sd = hm.get(&s.audio_streams, stream); sd != nil && sd.voice == voice {
+		sd.cursor = post_decode_cursor
+
+		if seeking {
+			sd.end_reached = false
+
+			if vo = hm.get(&s.audio_voices, voice); vo != nil {
+				vo.offset = play_offset
+				vo.offset_fraction = 0
+			}
+		}
+
+		if end_reached && !sd.loop {
+			sd.end_reached = true
+		}
+
+		// We check if the seek_seconds is still the same, in case someone has put in a new seek.
+		// Remember, this proc _can_ run on a thread.
+		if seeking && sd.seek_seconds == seek_seconds {
+			sd.seek_requested = false
+		}
+	}
+
+	sync.mutex_unlock(&s.audio_mutex)
+}
+
+_decode_audio_stream :: proc(
+	sd: ^Audio_Stream_Data,
+	ab: ^Audio_Buffer_Object,
+	cursor: Audio_Stream_Cursor,
+	play_offset: int,
+	loop: bool,
+) -> (
+	_post_decode_cursor: Audio_Stream_Cursor,
+	_end_reached: bool,
+	_ok: bool,
+) {
+	cursor := cursor
+	buffered := (cursor.buffer_write_pos - play_offset + len(ab.samples)) % len(ab.samples)
+	decoded := 0
+	decoded_at_last_rewind := -1
 
 	switch sd.mode {
 	case .From_File:
-		for audio_stream_remaining(sd, pab, ab) < AUDIO_STREAM_BUFFER_SIZE / 2 {
+		for buffered + decoded < AUDIO_STREAM_BUFFER_SIZE / 2 {
 			channels: i32
 			samples: i32
 			output: [^]^f32
@@ -2260,100 +3668,148 @@ update_audio_stream :: proc(stream: Audio_Stream) {
 			bytes_used := stbv.decode_frame_pushdata(
 				sd.vorbis,
 				raw_data(sd.file_read_buf[sd.file_read_buf_offset:]),
-				i32(len(sd.file_read_buf) - sd.file_read_buf_offset),
+				i32(sd.file_read_buf_len - sd.file_read_buf_offset),
 				&channels,
-				&output, 
+				&output,
 				&samples,
 			)
 
 			if bytes_used == 0 && samples == 0 {
-				read_buf_size := len(sd.file_read_buf)
-				non_zero_resize(&sd.file_read_buf, read_buf_size + 256)
-				read, read_err := file_read(sd.file, sd.file_read_buf[read_buf_size:read_buf_size+256])
+				// ^ 0 bytes used, 0 samples output (need more data)
 
-				if read > 0 {
-					shrink(&sd.file_read_buf, read_buf_size + read)
+				copy(
+					sd.file_read_buf[:],
+					sd.file_read_buf[sd.file_read_buf_offset:sd.file_read_buf_len],
+				)
+				sd.file_read_buf_len -= sd.file_read_buf_offset
+				sd.file_read_buf_offset = 0
+				space := len(sd.file_read_buf) - sd.file_read_buf_len
+
+				if space == 0 {
+					log.error("Cannot decode audio stream, an ogg page is too big. Stopping it.")
+					return
 				}
+
+				to_read := min(space, AUDIO_STREAM_READ_SIZE)
+				read, read_err := file_read(
+					sd.file,
+					sd.file_read_buf[sd.file_read_buf_len:sd.file_read_buf_len + to_read],
+				)
+				sd.file_read_buf_len += read
 
 				if read_err != nil {
 					if read_err == .EOF {
-						if sd.loop {
+						if loop {
+							if decoded == decoded_at_last_rewind {
+								log.error("Audio stream contains no audio samples. Stopping it.")
+								return
+							}
+
+							decoded_at_last_rewind = decoded
 							_, seek_err := file_seek(sd.file, 0, .Start)
 
 							if seek_err != nil {
 								log.errorf("Failed seeking in audio stream file. Stopping it. Error: %v", seek_err)
-								stop_audio_stream(stream)
-								break
+								return
 							}
 
+							sd.file_read_buf_len = 0
+							sd.file_read_buf_offset = 0
+
 							stbv.flush_pushdata(sd.vorbis)
+							cursor.decode_cursor = 0
+
+							// A discard larger than the file would otherwise spin forever.
+							cursor.seek_discard = 0
+
 							continue
 						} else {
-							stop_audio_stream(stream)
-							break
+							return cursor, true, true
 						}
 					} else {
-						hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
 						log.errorf("Failed reading from audio stream file. Error: %v", read_err)
-						break
+						return
 					}
 				}
 			} else if bytes_used > 0 && samples == 0 {
+				// ^ N bytes used, 0 samples output (resynching the stream, keep going)
 				sd.file_read_buf_offset += int(bytes_used)
 			} else if bytes_used > 0 && samples > 0 {
+				// ^ N bytes used, M samples output (one frame of data)
+
 				if channels == 1 {
 					mono: [^]f32 = output[0]
 
 					for samp_idx in 0..<samples {
-						ab.samples[sd.buffer_write_pos] = mono[samp_idx]
-						sd.buffer_write_pos = (sd.buffer_write_pos + 1) % len(ab.samples)
+						// A pending seek throws away decoded samples instead of writing them,
+						// until the decoder has caught up to the target position.
+						if cursor.seek_discard > 0 {
+							cursor.seek_discard -= 1
+						} else {
+							ab.samples[cursor.buffer_write_pos] = mono[samp_idx]
+							cursor.buffer_write_pos = (cursor.buffer_write_pos + 1) % len(ab.samples)
+							decoded += 1
+						}
+
+						cursor.decode_cursor += 1
 					}
 				} else if channels == 2 {
 					left: [^]f32 = output[0]
 					right: [^]f32 = output[1]
 
 					for samp_idx in 0..<samples {
-						ab.samples[sd.buffer_write_pos] = left[samp_idx]
-						ab.samples[sd.buffer_write_pos + 1] = right[samp_idx]
-						sd.buffer_write_pos = (sd.buffer_write_pos + 2) % len(ab.samples)
+						if cursor.seek_discard > 0 {
+							cursor.seek_discard -= 2
+						} else {
+							ab.samples[cursor.buffer_write_pos] = left[samp_idx]
+							ab.samples[cursor.buffer_write_pos + 1] = right[samp_idx]
+							cursor.buffer_write_pos = (cursor.buffer_write_pos + 2) % len(ab.samples)
+							decoded += 2
+						}
+
+						cursor.decode_cursor += 2
 					}
 				} else {
-					hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
 					log.error("Invalid num channels")
-					break
+					return
 				}
 				sd.file_read_buf_offset += int(bytes_used)
 			} else {
-				hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
 				log.error("Invalid vorbis")
-				break
+				return
 			}
-		}
-
-		if len(sd.file_read_buf) > 0 {
-			// We didn't consume all the data in the read buffer. Move the remaining data to the start
-			// of the buffer so that it can be consumed in the next update.
-			copy(sd.file_read_buf[:], sd.file_read_buf[sd.file_read_buf_offset:])
-			shrink(&sd.file_read_buf, len(sd.file_read_buf) - sd.file_read_buf_offset)
-			sd.file_read_buf_offset = 0
 		}
 	case .From_Bytes:
 		channels: i32
 		output: [^]^f32
 
-		for audio_stream_remaining(sd, pab, ab) < AUDIO_STREAM_BUFFER_SIZE / 2 {
+		for buffered + decoded < AUDIO_STREAM_BUFFER_SIZE / 2 {
 			samples := stbv.get_frame_float(sd.vorbis, &channels, &output)
 
 			if samples == 0 {
-				if sd.loop {
-					stbv.seek_start(sd.vorbis)
+				if loop {
+					if decoded == decoded_at_last_rewind {
+						log.error("Audio stream contains no audio samples. Stopping it.")
+						return
+					}
+
+					decoded_at_last_rewind = decoded
+
+					if stbv.seek_start(sd.vorbis) == 0 {
+						log.error("Failed seeking in audio stream. Stopping it.")
+						return
+					}
+
+					cursor.decode_cursor = 0
+
+					// A discard larger than the file would otherwise spin forever.
+					cursor.seek_discard = 0
+
 					continue
 				} else {
-					// TODO: Stopping here is bad as the samples haven't been mixed in yet. Remove the
-					// stream but push the final samples into the audio buffer and destroy that one
-					// when it finishes playing (in the mixer).
-					stop_audio_stream(stream)
-					break
+					// The second `true` means that the end of the stream was reached and that we are
+					// not going to loop again.
+					return cursor, true, true
 				}
 			}
 
@@ -2361,48 +3817,154 @@ update_audio_stream :: proc(stream: Audio_Stream) {
 				mono: [^]f32 = output[0]
 
 				for samp_idx in 0..<samples {
-					ab.samples[sd.buffer_write_pos] = mono[samp_idx]
-					sd.buffer_write_pos = (sd.buffer_write_pos + 1) % len(ab.samples)
+					if cursor.seek_discard > 0 {
+						cursor.seek_discard -= 1
+					} else {
+						ab.samples[cursor.buffer_write_pos] = mono[samp_idx]
+						cursor.buffer_write_pos = (cursor.buffer_write_pos + 1) % len(ab.samples)
+						decoded += 1
+					}
+
+					cursor.decode_cursor += 1
 				}
 			} else if channels == 2 {
 				left: [^]f32 = output[0]
 				right: [^]f32 = output[1]
 
 				for samp_idx in 0..<samples {
-					ab.samples[sd.buffer_write_pos] = left[samp_idx]
-					ab.samples[sd.buffer_write_pos + 1] = right[samp_idx]
-					sd.buffer_write_pos = (sd.buffer_write_pos + 2) % len(ab.samples)
+					if cursor.seek_discard > 0 {
+						cursor.seek_discard -= 2
+					} else {
+						ab.samples[cursor.buffer_write_pos] = left[samp_idx]
+						ab.samples[cursor.buffer_write_pos + 1] = right[samp_idx]
+						cursor.buffer_write_pos = (cursor.buffer_write_pos + 2) % len(ab.samples)
+						decoded += 2
+					}
+
+					cursor.decode_cursor += 2
 				}
 			} else {
-				hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
 				log.error("Invalid num channels")
-				break
+				return
 			}
 		}
 	}
+
+	return cursor, false, true
 }
 
-// Start playing an audio stream. Don't forget to call `update_audio_stream` every frame in order to
-// stream in new data.
+_audio_stream_buffered_samples :: proc(
+	sd: ^Audio_Stream_Data,
+	vo: ^Audio_Voice_Object,
+	buffer_len: int,
+) -> int {
+	return (sd.cursor.buffer_write_pos - vo.offset % buffer_len + buffer_len) % buffer_len
+}
+
+// Start playing an audio stream. If the stream is already playing, then it is restarted. If it is
+// paused, then it continues playing.
 //
-// Running this this while the stream is already playing will restart it from the beginning. Use
-// `pause_audio_stream` if you just want to pause it.
+// An audio stream can only be played once at a time, since the stream contains the decoder state.
+//
+// Don't forget to call `update_audio_stream` every frame in order to stream in new data.
 play_audio_stream :: proc(stream: Audio_Stream) {
+	sync.mutex_lock(&s.audio_mutex)
+
 	sd := hm.get(&s.audio_streams, stream)
 
 	if sd == nil {
+		sync.mutex_unlock(&s.audio_mutex)
 		log.error("Cannot play audio stream, stream does not exist.")
 		return
 	}
 
-	if existing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); existing != nil {
-		stop_audio_stream(stream)
+	vo := hm.get(&s.audio_voices, sd.voice)
+
+	if vo != nil && (vo.play_state == .Paused || vo.play_state == .Pausing) {
+		vo.play_state = .Playing
+		sync.mutex_unlock(&s.audio_mutex)
+		return
 	}
 
-	playing_audio_buffer := Playing_Audio_Buffer {
-		audio_buffer = sd.buffer,
-		target_settings = sd.playback_settings,
-		current_settings = sd.playback_settings,
+	if vo != nil && (vo.play_state == .Playing || vo.play_state == .Stopping) {
+		vo.play_state = .Playing
+
+		if !sd.seek_requested {
+			sd.seek_requested = true
+			sd.seek_seconds = 0
+		}
+
+		sync.mutex_unlock(&s.audio_mutex)
+		return
+	}
+
+	hm.remove(&s.audio_voices, sd.voice)
+	ab := hm.get(&s.audio_buffers, sd.buffer)
+
+	if ab == nil {
+		sync.mutex_unlock(&s.audio_mutex)
+		log.error("Cannot play audio stream, its buffer does not exist.")
+		return
+	}
+
+	loop := sd.loop
+	seeking := sd.seek_requested
+	sync.mutex_lock(&sd.decode_mutex)
+	sync.mutex_unlock(&s.audio_mutex)
+
+	stream_ok := true
+
+	switch sd.mode {
+	case .From_File:
+		if _, seek_err := file_seek(sd.file, 0, .Start); seek_err != nil {
+			log.errorf("Failed seeking in audio stream file. Cannot play it. Error: %v", seek_err)
+			stream_ok = false
+			break
+		}
+
+		sd.file_read_buf_len = 0
+		sd.file_read_buf_offset = 0
+		stbv.flush_pushdata(sd.vorbis)
+
+	case .From_Bytes:
+		if stbv.seek_start(sd.vorbis) == 0 {
+			log.error("Failed seeking in audio stream. Cannot play it.")
+			stream_ok = false
+		}
+	}
+
+	post_decode_cursor: Audio_Stream_Cursor
+	end_reached: bool
+
+	// Decode into the buffer before returning, so that there is something to play right away. Do
+	// not do this if we are seeking, as new stuff will be decoded when we've seeked anyways.
+	if stream_ok && !seeking {
+		post_decode_cursor, end_reached, stream_ok = _decode_audio_stream(sd, ab, {}, 0, loop)
+	}
+
+	sync.mutex_unlock(&sd.decode_mutex)
+
+	if !stream_ok {
+		return
+	}
+
+	sync.mutex_guard(&s.audio_mutex)
+	sd.cursor = post_decode_cursor
+	sd.end_reached = end_reached
+
+	audio_voice_object := Audio_Voice_Object {
+		buffer = sd.buffer,
+
+		// `0` volume because the seeking will ramp it up once it has found the correct spot during
+		// `update_audio_stream`.
+		volume = seeking ? 0 : sd.volume,
+
+		target_volume = sd.volume,
+		pan = sd.pan,
+		target_pan = sd.pan,
+		pitch = sd.pitch,
+		bus = sd.bus,
+		source = stream,
 
 		// This means that we are looping the buffer itself. We will use this buffer as a circular
 		// buffer, filling it with samples as we stream in more. Thus it needs to be looped to not
@@ -2411,179 +3973,481 @@ play_audio_stream :: proc(stream: Audio_Stream) {
 	}
 
 	add_err: runtime.Allocator_Error
-	sd.playing_buffer_handle, add_err = hm.add(&s.playing_audio_buffers, playing_audio_buffer)
+	sd.voice, add_err = hm.add(&s.audio_voices, audio_voice_object)
 
 	if add_err != nil {
-		log.errorf("Failed playing the audio stream because the audio buffer could not be set up for playing. Error: %v", add_err)
+		log.errorf("Failed playing audio stream. Error: %v", add_err)
 	}
 }
 
-// Pause an audio stream. Run `play_audio_stream` to unpause it.
+// Pause an audio stream previously started using `play_audio_stream`. Resume it using
+// `play_audio_stream`.
 pause_audio_stream :: proc(stream: Audio_Stream) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
 
 	if sd == nil {
-		log.error("Cannot pause audio stream, stream does not exist.")
 		return
 	}
 
-	if existing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); existing != nil {
-		hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil && vo.play_state == .Playing {
+		vo.play_state = .Pausing
 	}
-
-	sd.playing_buffer_handle = PLAYING_AUDIO_BUFFER_NONE
 }
 
-// Stop an audio stream. If `play_audio_stream` is called again, the stream will start over from the
-// beginning.
+// Stop an audio stream previously started using `play_audio_stream`. This will rewind the audio
+// stream to the start. Stopping a paused stream silently rewinds it to the start.
 stop_audio_stream :: proc(stream: Audio_Stream) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
 
 	if sd == nil {
-		log.error("Cannot stop audio stream, stream does not exist.")
 		return
 	}
 
-	if existing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); existing != nil {
-		hm.remove(&s.playing_audio_buffers, sd.playing_buffer_handle)
-	}
+	sd.seek_requested = false
 
-	sd.playing_buffer_handle = PLAYING_AUDIO_BUFFER_NONE
-	sd.buffer_write_pos = 0
-
-	switch sd.mode {
-	case .From_File:
-		file_seek(sd.file, 0, .Start)
-		runtime.clear(&sd.file_read_buf)
-		sd.file_read_buf_offset = 0
-		stbv.flush_pushdata(sd.vorbis)
-
-	case .From_Bytes:
-		stbv.seek_start(sd.vorbis)
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil {
+		if vo.play_state == .Paused {
+			vo.play_state = .Stopped
+		} else if vo.play_state != .Stopped {
+			vo.play_state = .Stopping
+		}
 	}
 }
 
-// Set the volume of the audio stream. Range: 0 to 1.
+// Returns true if the audio stream is currently playing. Returns false if it is paused.
+audio_stream_is_playing :: proc(stream: Audio_Stream) -> bool {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
+		return false
+	}
+
+	vo := hm.get(&s.audio_voices, sd.voice)
+	return vo != nil && vo.play_state == .Playing
+}
+
+// Returns true if the audio stream is paused. A stopped audio stream is not paused.
+audio_stream_is_paused :: proc(stream: Audio_Stream) -> bool {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
+		return false
+	}
+
+	vo := hm.get(&s.audio_voices, sd.voice)
+	return vo != nil && (vo.play_state == .Paused || vo.play_state == .Pausing)
+}
+
+// Set the volume of an audio stream. Range: [0, 1].
 //
-// You can use this both with a playing and non-playing stream. If its already playing, then this
-// will affect the playing stream.
+// Affects a playing stream and is remembered for future playback.
 set_audio_stream_volume :: proc(stream: Audio_Stream, volume: f32) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
-	
+
 	if sd == nil {
-		log.error("Cannot set audio stream volume, stream does not exist.")
 		return
 	}
 
-	clamped_volume := clamp(volume, 0, 1)
+	sd.volume = clamp(volume, 0, 1)
 
-	if playing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); playing != nil {
-		playing.target_settings.volume = clamped_volume
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil {
+		vo.target_volume = sd.volume
 	}
-	
-	sd.playback_settings.volume = clamped_volume
 }
 
-// Set the pan (balance between left and right) of the audio stream. Range: -1 to 1, where -1 is
-// full left, 0 is center and 1 is full right.
+// Set the pan of an audio stream. Range [-1, 1].
 //
-// You can use this both with a playing and non-playing stream. If its already playing, then this
-// will affect the playing stream.
+// Affects a playing stream and is remembered for future playback.
 set_audio_stream_pan :: proc(stream: Audio_Stream, pan: f32) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
-	
+
 	if sd == nil {
-		log.error("Cannot set audio stream pan, stream does not exist.")
 		return
 	}
 
-	clamped_pan := clamp(pan, -1, 1)
+	sd.pan = clamp(pan, -1, 1)
 
-	if playing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); playing != nil {
-		playing.target_settings.pan = clamped_pan
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil {
+		vo.target_pan = sd.pan
 	}
-
-	sd.playback_settings.pan = clamped_pan
 }
 
-// Set the pitch of the audio stream. Range: 0.01 to infinity. A higher value will make the audio
-// play faster.
+// Set the pitch of an audio stream. Range is `[0.01, inf)`.
 //
-// You can use this both with a playing and non-playing stream. If its already playing, then this
-// will affect the playing stream.
+// Affects a playing stream and is remembered for future playback.
 set_audio_stream_pitch :: proc(stream: Audio_Stream, pitch: f32) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
-	
+
 	if sd == nil {
-		log.error("Cannot set audio stream pitch, stream does not exist.")
 		return
 	}
 
-	capped_pitch := max(pitch, 0.01)
+	sd.pitch = max(pitch, 0.01)
 
-	if playing := hm.get(&s.playing_audio_buffers, sd.playing_buffer_handle); playing != nil {
-		playing.target_settings.pitch = capped_pitch
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil {
+		vo.pitch = sd.pitch
 	}
-	
-	sd.playback_settings.pitch = capped_pitch
 }
 
-// Set the audio stream to loop when it reaches the end of the stream. You can set this before
-// playing the stream. You can also modify the loop state of an already playing stream.
+// Sets a stream to loop back to the start when it finishes playing.
+//
+// Affects a playing stream and is remembered for future playback.
 set_audio_stream_loop :: proc(stream: Audio_Stream, loop: bool) {
+	sync.mutex_guard(&s.audio_mutex)
 	sd := hm.get(&s.audio_streams, stream)
-	
+
 	if sd == nil {
-		log.errorf("Cannot set audio stream loop = %v, stream does not exist.", loop)
 		return
 	}
 
-	// Note a difference from `set_sound_loop`: We don't set the looping state of the playing audio
-	// buffer. That one should always loop for an audio stream. The stream is continuously writing
-	// data into a small looping buffer. We just set the stream itself to not loop, so it will stop
-	// feeding in data when it reaches the end.
-	
 	sd.loop = loop
+
+	if loop {
+		sd.end_reached = false
+	}
 }
 
-// Update the audio mixer and feed more audio data into the audio backend. This is done
-// automatically when `update` runs, so you normally don't need to call this manually.
+// Move the stream to some other bus. The bus may have playback settings of its own that are then
+// applied to the stream.
 //
-// This procedure implements a custom software audio mixer. The audio backend is just fed the
-// resulting mix. Therefore, you can see everything regarding how audio is processed in this
-// procedure.
-//
-// Will only run if the audio backend is running low on audio data.
-update_audio_mixer :: proc() {
-	// If the sample rate of the backend is 44100 samples/second and AUDIO_MIX_CHUNK_SIZE is 1400
-	// samples, then this procedure will only run roughly 44100/1400 = 31 times per second. This
-	// gives a latency of up to (1.5 * (44100/1400)) = 47 milliseconds. Is it too big, or too small?
-	// Perhaps we can use more low latency backends to push it down. Perhaps the backend should
-	// control AUDIO_MIX_CHUNK_SIZE based on how low latency it can give us without stalling?
-	if ab.remaining_samples() > (3 * AUDIO_MIX_CHUNK_SIZE)/2 {
+// Affects a playing stream and is remembered for future playback.
+set_audio_stream_bus :: proc(stream: Audio_Stream, bus: Audio_Bus) {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
 		return
 	}
-	
-	// We are going to go past the end of the mix_buffer, so just hop to the start instead. It's
-	// 1 megabyte big, so hopping over a few bytes at the end is OK.
-	if (s.mix_buffer_offset + AUDIO_MIX_CHUNK_SIZE) > len(s.mix_buffer) {
-		s.mix_buffer_offset = 0
+
+	if bus != AUDIO_BUS_MASTER && hm.get(&s.audio_buses, bus) == nil {
+		log.error("Cannot set bus, audio bus does not exist.")
+		return
 	}
 
-	// A slice of the mixed samples we are going to output.
-	out := s.mix_buffer[s.mix_buffer_offset:s.mix_buffer_offset + AUDIO_MIX_CHUNK_SIZE]
-	
-	// Zero out old mixed data from buffer (the buffer is "circular", there may be old stuff in
-	// the `out` slice).
-	slice.zero(out)
+	sd.bus = bus
+
+	if vo := hm.get(&s.audio_voices, sd.voice); vo != nil {
+		vo.bus = bus
+	}
+}
+
+// Move the stream to another spot in its audio. `seconds` is measured from the start of the
+// streamed file. Use `get_audio_stream_duration` to find out how long the sound is.
+//
+// If you set the time while a stream is paused or stopped, then it will start from that time when
+// played.
+set_audio_stream_time :: proc(stream: Audio_Stream, seconds: f32) {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
+		return
+	}
+
+	ab := hm.get(&s.audio_buffers, sd.buffer)
+
+	if ab == nil {
+		return
+	}
+
+	wanted_seconds := max(seconds, 0)
+	duration := f32(sd.total_samples / ab.channels) / f32(ab.sample_rate)
+
+	if duration > 0 {
+		wanted_seconds = min(wanted_seconds, duration)
+	}
+
+	sd.seek_requested = true
+	sd.seek_seconds = wanted_seconds
+}
+
+// Get how far into the streamed file the stream currently is playing from, in seconds. A looping
+// stream goes back to 0 each time it starts over.
+//
+// If you use `set_audio_stream_time` but the audio streaming system hasn't had time to seek to that
+// time yet, then that time will still be reported as the "current" time.
+get_audio_stream_time :: proc(stream: Audio_Stream) -> f32 {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
+		return 0
+	}
+
+	ab := hm.get(&s.audio_buffers, sd.buffer)
+
+	if ab == nil {
+		return 0
+	}
+
+	// A seek is pending, just return where it is going.
+	if sd.seek_requested {
+		return sd.seek_seconds
+	}
+
+	vo := hm.get(&s.audio_voices, sd.voice)
+
+	if vo == nil {
+		return 0
+	}
+
+	// How many decoded samples are still sitting unplayed in the circular staging buffer.
+	position := sd.cursor.decode_cursor - _audio_stream_buffered_samples(sd, vo, len(ab.samples))
+
+	// A looping stream starts decoding the beginning of the file again before the listener has
+	// heard the end of it, since the end is still sitting in the buffer. Count back into the
+	// previous time round, so that the last bit of the audio is reported instead of jumping to
+	// the start early.
+	for position < 0 && sd.total_samples > 0 {
+		position += sd.total_samples
+	}
+
+	return f32(max(position, 0) / ab.channels) / f32(ab.sample_rate)
+}
+
+// Returns how many seconds long the streamed file is.
+get_audio_stream_duration :: proc(stream: Audio_Stream) -> f32 {
+	sync.mutex_guard(&s.audio_mutex)
+	sd := hm.get(&s.audio_streams, stream)
+
+	if sd == nil {
+		return 0
+	}
+
+	ab := hm.get(&s.audio_buffers, sd.buffer)
+
+	if ab == nil {
+		return 0
+	}
+
+	return f32(sd.total_samples / ab.channels) / f32(ab.sample_rate)
+}
+
+// Create an audio bus: A group of sounds that are mixed together before they reach the master bus.
+// Route sounds into it using `set_sound_bus`, or the `bus` parameter of `play_audio_clip` or
+// `set_audio_stream_bus`.
+//
+// A new bus has volume 1, pan 0 and no effect. That makes it a passthrough: Playing a sound on a
+// fresh bus sounds exactly like playing it on the master bus, until you change something.
+create_audio_bus :: proc() -> Audio_Bus {
+	assert(s.ab.mix_chunk_size > 0)
+
+	abo := Audio_Bus_Object {
+		volume = 1,
+		target_volume = 1,
+		chunk = make([][2]Audio_Sample, s.ab.mix_chunk_size, s.allocator),
+	}
+
+	sync.mutex_guard(&s.audio_mutex)
+	bus, add_err := hm.add(&s.audio_buses, abo)
+
+	if add_err != nil {
+		log.errorf("Failed creating audio bus. Error: %v", add_err)
+		delete(abo.chunk, s.allocator)
+
+		// The master bus always exists, so anything routed to this handle still plays.
+		return AUDIO_BUS_MASTER
+	}
+
+	return bus
+}
+
+// Destroy an audio bus. Everything playing on this bus will start playing on the master bus.
+destroy_audio_bus :: proc(bus: Audio_Bus) {
+	sync.mutex_guard(&s.audio_mutex)
+	if bus == AUDIO_BUS_MASTER {
+		log.error("Cannot destroy audio bus, the master bus cannot be destroyed.")
+		return
+	}
+
+	abo := hm.get(&s.audio_buses, bus)
+
+	if abo == nil {
+		log.error("Cannot destroy audio bus, audio bus does not exist.")
+		return
+	}
+
+	// Move everything that points at this bus over to the master bus. We do it here, and not by
+	// letting the mixer notice that the bus is gone, so that the mixer never has to deal with a bus
+	// handle that doesn't resolve.
+
+	for it := hm.dynamic_iterator_make(&s.audio_voices); audio_voice_object, _ in hm.dynamic_iterate(&it) {
+		if audio_voice_object.bus == bus {
+			audio_voice_object.bus = AUDIO_BUS_MASTER
+		}
+	}
+
+	for it := hm.dynamic_iterator_make(&s.audio_streams); sd, _ in hm.dynamic_iterate(&it) {
+		if sd.bus == bus {
+			sd.bus = AUDIO_BUS_MASTER
+		}
+	}
+
+	for it := hm.dynamic_iterator_make(&s.sounds); so, _ in hm.dynamic_iterate(&it) {
+		if so.bus == bus {
+			so.bus = AUDIO_BUS_MASTER
+		}
+	}
+
+	delete(abo.chunk, s.allocator)
+
+	hm.remove(&s.audio_buses, bus)
+}
+
+// Set the volume of an audio bus. Range: 0 to 1. Everything mixed into the bus is scaled by this.
+//
+// This works on `AUDIO_BUS_MASTER` as well, which is how you set the master volume of your game.
+set_audio_bus_volume :: proc(bus: Audio_Bus, volume: f32) {
+	sync.mutex_guard(&s.audio_mutex)
+	bus_object := bus == AUDIO_BUS_MASTER ? &s.master_bus : hm.get(&s.audio_buses, bus)
+
+	if bus_object == nil {
+		log.error("Cannot set audio bus volume, audio bus does not exist.")
+		return
+	}
+
+	bus_object.target_volume = clamp(volume, 0, 1)
+}
+
+// Set the pan of an audio bus. Range: -1 to 1, where -1 is full left, 0 is center and 1 is full
+// right.
+//
+// This is a balance control: It turns the opposite side down. The pan of a sound works
+// differently: It moves the sound between the left and right speakers while keeping the overall
+// loudness the same. A bus is already a finished stereo mix, and a bus at pan 0 has to leave it
+// exactly as it is.
+set_audio_bus_pan :: proc(bus: Audio_Bus, pan: f32) {
+	sync.mutex_guard(&s.audio_mutex)
+	bus_object := bus == AUDIO_BUS_MASTER ? &s.master_bus : hm.get(&s.audio_buses, bus)
+
+	if bus_object == nil {
+		log.error("Cannot set audio bus pan, audio bus does not exist.")
+		return
+	}
+
+	bus_object.target_pan = clamp(pan, -1, 1)
+}
+
+// Set an effect to run on everything that is mixed into the bus. This is how you apply your own
+// audio processing, such as a filter, to a whole group of sounds at once.
+//
+// `user_data` is handed to the effect when it runs. Put whatever state your effect needs there:
+// The effect is called once per mixed chunk, so anything it wants to remember between the chunks
+// has to live in `user_data`. Pass `nil` as `effect` to remove the effect.
+//
+// See `Audio_Effect_Proc` for what the effect is given and what it is allowed to do.
+set_audio_bus_effect :: proc(bus: Audio_Bus, effect: Audio_Effect_Proc, user_data: rawptr = nil) {
+	sync.mutex_guard(&s.audio_mutex)
+	bus_object := bus == AUDIO_BUS_MASTER ? &s.master_bus : hm.get(&s.audio_buses, bus)
+
+	if bus_object == nil {
+		log.error("Cannot set audio bus effect, audio bus does not exist.")
+		return
+	}
+
+	bus_object.effect = effect
+	bus_object.effect_user_data = user_data
+}
+
+@(deprecated="Use k2.update_audio() instead")
+update_audio_mixer :: proc() {
+	update_audio()
+}
+
+// This procedure runs the audio mixer and does some audio housekeeping. For platforms that have an
+// audio thread, the mixer does not run here, it is run from those threads instead.
+//
+// This procedure is run automatically by `update`. You normally don't have to call it.
+//
+// Note that you should always call this once a frame, be it through `update` or manually. It is
+// responsible for removing voices (the playback state of clips, sounds and streams) that have
+// finished playing.
+update_audio :: proc() {
+	if sync.mutex_guard(&s.audio_mutex) {
+		voices_iter := hm.dynamic_iterator_make(&s.audio_voices)
+		for vo, vo_handle in hm.dynamic_iterate(&voices_iter) {
+			if vo.play_state == .Stopped {
+				hm.remove(&s.audio_voices, vo_handle)
+			}
+		}
+	}
+
+	// If the platform has mixer thread then `_mix_audio_into_buffer` will be called from that
+	// thread instead.
+	if !s.ab.has_mixer_thread {
+		assert(
+			s.ab.push_samples != nil && s.ab.pushed_samples_remaining != nil,
+			"Audio backend that does not mix itself must accept samples through `push_samples` and also implement `pushed_samples_remaining`",
+		)
+
+		// Sometimes the mixing will fall behind due to a big stall. It will therefore try to mix up
+		// to 8 chunks in one go. This is more of a fail-safe than normal operation.
+		MAX_CHUNKS_PER_UPDATE :: 8
+
+		master_bus_chunk := s.master_bus.chunk[:]
+
+		for _ in 0..<MAX_CHUNKS_PER_UPDATE {
+			// If the sample rate of the backend is 44100 samples/second and s.ab.mix_chunk_size is
+			// 1400 samples, then this procedure will only run roughly 44100/1400 = 31 times per
+			// second. This gives a latency of up to (1.5 * (44100/1400)) = 47 milliseconds.
+			//
+			// Note that s.ab.mix_chunk_size varies from audio backend to audio backend.
+			if s.ab.pushed_samples_remaining(s.ab_state) > (3 * s.ab.mix_chunk_size)/2 {
+				break
+			}
+
+			_mix_audio_into_buffer(master_bus_chunk[:])
+			s.ab.push_samples(s.ab_state, master_bus_chunk[:])
+		}
+	}
+}
+
+// This procedure implements a custom software audio mixer. It will write the mixed samples into
+// `buffer`. You can see everything regarding how audio is mixed in this procedure.
+//
+// This procedure gets called in two different ways:
+// 1. If the platform has an audio thread, then the audio thread calls this procedure (see the
+//    `audio_backend_` files).
+// 2. If the platform has no audio thread, then this is called by `update_audio`. An example of such
+//    a platform is Web.
+//
+// This procedure never allocates using `context.allocator` and only uses `context.temp_allocator`
+// for non-crucial logging formatting. If called from an audio thread, then that thread must use
+// `context = _audio_thread_context()`.
+_mix_audio_into_buffer :: proc(buffer: [][2]Audio_Sample) {
+	if s.ab.has_mixer_thread {
+		assert(context.user_index == _AUDIO_THREAD_CONTEXT_MARKER)
+	}
+
+	assert(len(buffer) == s.ab.mix_chunk_size)
+	sync.mutex_guard(&s.audio_mutex)
+
+	// `buffer` is where the final mix should go. The final mix is the master bus.
+	master_bus_chunk := buffer
+
+	// The chunk may contain old mixed data, so clear it.
+	slice.zero(master_bus_chunk)
+
+	// The buses have a chunk each, which the voices routed to that bus are mixed into. Those hold
+	// the previous chunk's mix, so they need zeroing too.
+	for it := hm.dynamic_iterator_make(&s.audio_buses); bus, _ in hm.dynamic_iterate(&it) {
+		slice.zero(bus.chunk[:])
+	}
 
 	audio_mix :: proc(
 		dest: [][2]Audio_Sample,
 		source: []Audio_Sample,
-		source_channels: Audio_Channels,
+		source_channels: int,
 		interpolate: bool,
 		dest_source_ratio: f32,
-		dest_to_write: int,
+		dest_num_to_write: int,
 		source_fractional_offset: f32,
 		volume_start: f32,
 		volume_end: f32,
@@ -2599,13 +4463,13 @@ update_audio_mixer :: proc() {
 
 		kind: Audio_Mix_Kind
 
-		if source_channels == .Mono && !interpolate {
+		if source_channels == 1 && !interpolate {
 			kind = .Mono
-		} else if source_channels == .Stereo && !interpolate {
+		} else if source_channels == 2 && !interpolate {
 			kind = .Stereo
-		} else if source_channels == .Mono && interpolate {
+		} else if source_channels == 1 && interpolate {
 			kind = .Mono_Interpolate
-		} else if source_channels == .Stereo && interpolate {
+		} else if source_channels == 2 && interpolate {
 			kind = .Stereo_Interpolate
 		} else {
 			log.error("Invalid combination of source channels and interpolate in add procedure")
@@ -2614,14 +4478,17 @@ update_audio_mixer :: proc() {
 
 		switch kind {
 		case .Mono:
-			n := dest_to_write
+			n := dest_num_to_write
 
 			if n > len(source) {
 				n = len(source)
 			}
 
 			for samp_idx in 0..<n {
-				t := f32(samp_idx) / f32(n)
+				// Note that this uses `dest_num_to_write` and not `n`: The ramps run across the whole
+				// chunk. If we run out of samples early then only part of the ramp is used here,
+				// and the caller carries it on from there.
+				t := f32(samp_idx) / f32(dest_num_to_write)
 				volume := math.lerp(volume_start, volume_end, t)
 				pan := linalg.lerp(pan_start, pan_end, t)
 
@@ -2632,14 +4499,17 @@ update_audio_mixer :: proc() {
 			return n
 		case .Stereo:
 			source_stereo := slice.reinterpret([][2]Audio_Sample, source)
-			n := dest_to_write
+			n := dest_num_to_write
 
 			if n > len(source_stereo) {
 				n = len(source_stereo)
 			}
 
 			for samp_idx in 0..<n {
-				t := f32(samp_idx) / f32(n)
+				// Note that this uses `dest_num_to_write` and not `n`: The ramps run across the whole
+				// chunk. If we run out of samples early then only part of the ramp is used here,
+				// and the caller carries it on from there.
+				t := f32(samp_idx) / f32(dest_num_to_write)
 				volume := math.lerp(volume_start, volume_end, t)
 				pan := linalg.lerp(pan_start, pan_end, t)
 
@@ -2651,7 +4521,7 @@ update_audio_mixer :: proc() {
 		case .Mono_Interpolate:
 			dest_idx: int
 
-			for ; dest_idx < dest_to_write; dest_idx += 1 {
+			for ; dest_idx < dest_num_to_write; dest_idx += 1 {
 				src_pos := source_fractional_offset + f32(dest_idx) * dest_source_ratio
 				src_idx := int(src_pos)
 				
@@ -2665,7 +4535,7 @@ update_audio_mixer :: proc() {
 				prev_val := source[src_idx]
 				cur_val := source[src_next]
 
-				t := f32(dest_idx) / f32(dest_to_write)
+				t := f32(dest_idx) / f32(dest_num_to_write)
 				volume := math.lerp(volume_start, volume_end, t)
 				pan := linalg.lerp(pan_start, pan_end, t)
 
@@ -2679,7 +4549,7 @@ update_audio_mixer :: proc() {
 			source_stereo := slice.reinterpret([][2]Audio_Sample, source)
 			dest_idx: int
 
-			for ; dest_idx < dest_to_write; dest_idx += 1 {
+			for ; dest_idx < dest_num_to_write; dest_idx += 1 {
 				src_pos := source_fractional_offset + f32(dest_idx) * dest_source_ratio
 				src_idx := int(src_pos)
 				
@@ -2693,7 +4563,7 @@ update_audio_mixer :: proc() {
 				prev_val := source_stereo[src_idx]
 				cur_val := source_stereo[src_next]
 
-				t := f32(dest_idx) / f32(dest_to_write)
+				t := f32(dest_idx) / f32(dest_num_to_write)
 				volume := math.lerp(volume_start, volume_end, t)
 				pan := linalg.lerp(pan_start, pan_end, t)
 
@@ -2706,66 +4576,131 @@ update_audio_mixer :: proc() {
 		return 0
 	}
 
+	// Used for the smooth adjustment of volume and pan, both for the playing voices below and for
+	// the buses further down.
 
-	for ps_iter := hm.dynamic_iterator_make(&s.playing_audio_buffers); ps, ps_handle in hm.dynamic_iterate(&ps_iter) {
-		data := hm.get(&s.audio_buffers, ps.audio_buffer)
+	move_towards :: proc(current: f32, target: f32, delta: f32) -> f32 {
+		if abs(target - current) < delta {
+			return target
+		}
+
+		dir := math.sign(target - current)
+		return current + dir * delta
+	}
+
+	mix_chunk_size := s.ab.mix_chunk_size
+
+	RAMP_TIME :: 0.03
+	adjust_parameter_delta := f32(mix_chunk_size) / (RAMP_TIME * AUDIO_MIX_SAMPLE_RATE)
+
+	for voices_iter := hm.iterator_make(&s.audio_voices); vo, _ in hm.iterate(&voices_iter) {
+		if vo.play_state == .Stopped || vo.play_state == .Paused {
+			continue
+		}
+
+		data := hm.get(&s.audio_buffers, vo.buffer)
 
 		if data == nil {
-			log.error("Trying to play sound with destroyed data")
-			hm.remove(&s.playing_audio_buffers, ps_handle)
+			vo.play_state = .Stopped
 			continue
 		}
 
-		// Before we get to the mixing we smoothly adjust pitch, volume and pan. We do this to avoid
-		// clicks in the audio. The clicks happen because abrupt changes cause discontinuities in
-		// the audio waveform. Understand: Sound does not happen because the waveform has a high
-		// value, it happens because there is a sudden change in the waveform. Bigger change, bigger
-		// sound.
-
-		calc_adjust_parameter_delta :: proc(sample_rate: int, pitch: f32) -> f32 {
-			RAMP_TIME :: 0.03
-			ramp_samples := RAMP_TIME * f32(sample_rate) * pitch
-			return AUDIO_MIX_CHUNK_SIZE / ramp_samples
-		}
-
-		move_towards :: proc(current: f32, target: f32, delta: f32) -> f32 {
-			if abs(target - current) < delta {
-				return target
+		if vo.volume == 0 {
+			if vo.play_state == .Pausing {
+				vo.play_state = .Paused
+				continue
 			}
 
-			dir := math.sign(target - current)
-			return current + dir * delta
+			if vo.play_state == .Stopping {
+				vo.play_state = .Stopped
+				continue
+			}
 		}
 
-		settings := &ps.current_settings
-		target_settings := &ps.target_settings
+		volume_target := vo.play_state == .Playing ? vo.target_volume : 0
+		seek_pending: bool
+		sd: ^Audio_Stream_Data
+		stream_buffered: int
 
-		// We get the delta twice because we first need to move the pitch towards its target.
-		adjust_parameter_delta := calc_adjust_parameter_delta(data.sample_rate, max(settings.pitch, 0.01))
-		settings.pitch = max(move_towards(settings.pitch, target_settings.pitch, adjust_parameter_delta), 0.01)
-		pitch := settings.pitch
-		adjust_parameter_delta = calc_adjust_parameter_delta(data.sample_rate, pitch)
+		switch src in vo.source {
+		case Audio_Clip:
 
+		case Sound:
+			so := hm.get(&s.sounds, src)
+
+			if so != nil && so.voice == vo.handle && so.seek_requested {
+				if vo.volume == 0 {
+					vo.offset = so.seek_offset
+					vo.offset_fraction = 0
+					so.seek_requested = false
+				} else {
+					seek_pending = true
+					volume_target = 0
+				}
+			}
+
+		case Audio_Stream:
+			sd = hm.get(&s.audio_streams, src)
+
+			if sd == nil {
+				vo.play_state = .Stopped
+				continue
+			}
+
+			if sd.seek_requested {
+				volume_target = 0
+			}
+
+			stream_buffered = _audio_stream_buffered_samples(sd, vo, len(data.samples))
+
+			// For streams that do not loop, this is how they are stopped. We are waiting until
+			// there is nothing left to play on them.
+			if stream_buffered == 0 {
+				if sd.end_reached && !sd.seek_requested {
+					vo.play_state = .Stopped
+				}
+
+				continue
+			}
+		}
+
+		// The slice of samples to write into. `buffer` is used for the master bus.
+		dest := master_bus_chunk
+
+		if vo.bus != AUDIO_BUS_MASTER {
+			if bus := hm.get(&s.audio_buses, vo.bus); bus != nil {
+				dest = bus.chunk[:]
+			}
+		}
+
+		pitch := max(vo.pitch, 0.01)
+
+		// Before we get to the mixing we smoothly adjust volume and pan. We do this to avoid clicks
+		// in the audio. The clicks happen because abrupt changes cause discontinuities in the audio
+		// waveform. Understand: Sound does not happen because the waveform has a high value, it
+		// happens because there is a sudden change in the waveform. Bigger change, bigger sound.
+
+		volume_start := clamp(vo.volume, 0, 1)
+		
 		// We can't just use the `volume_end` value for the volume. We are going to mix in
-		// `AUDIO_MIX_CHUNK_SIZE` number of samples. We'd still get clicks in the sound if we hopped
+		// `mix_chunk_size` number of samples. We'd still get clicks in the audio if we hopped
 		// to the ending volume. Instead, we calculate what the first sample should use and what
-		// the last one should use. Then we feed those into the `add`/`add_interpolate` procedures.
-		// It will lerp across the range as it is mixing in the samples.
+		// the last one should use. Then we feed those into the `audio_mix` procedure. It will lerp
+		// across the range as it is mixing in the samples.
 
-		volume_start := clamp(settings.volume, 0, 1)
-		volume_end := clamp(move_towards(settings.volume, target_settings.volume, adjust_parameter_delta), 0, 1)
-		settings.volume = volume_end
+		volume_end := clamp(
+			move_towards(vo.volume, volume_target, adjust_parameter_delta),
+			0,
+			1,
+		)
 
-		if volume_start == volume_end && volume_end == 0 {
-			continue
-		}
+		vo.volume = volume_end
 		
-		pan_start := clamp(settings.pan, -1, 1)
-		pan_end := clamp(move_towards(settings.pan, target_settings.pan, adjust_parameter_delta), -1, 1)
-		settings.pan = pan_end
+		pan_start := clamp(vo.pan, -1, 1)
+		pan_end := clamp(move_towards(vo.pan, vo.target_pan, adjust_parameter_delta), -1, 1)
+		vo.pan = pan_end
 		
-		// Use cos/sine to get a constant-power audio curve. This means that the sound won't get
-		// quieter in the middle, but will instead just pan.
+		// Use cos/sine to get a constant-power audio curve.
 		pan_stereo_start := [2]f32 {
 			math.cos((pan_start + 1) * math.PI / 4),
 			math.sin((pan_start + 1) * math.PI / 4),
@@ -2783,19 +4718,24 @@ update_audio_mixer :: proc() {
 			source_dest_ratio = (pitch * f32(data.sample_rate)) / f32(AUDIO_MIX_SAMPLE_RATE)
 		}
 
-		source_channels := 1
-		if data.channels == .Stereo {
-			source_channels = 2
+		// Tells us how many samples we can maximally mix in. This will be modified several times
+		// below.
+		source_end := len(data.samples)
+
+		if sd != nil {
+			source_end = min(source_end, vo.offset + stream_buffered)
 		}
 
+		offset_before_mix := vo.offset
+
 		num_mixed := audio_mix(
-			s.mix_buffer[s.mix_buffer_offset:],
-			data.samples[ps.offset:],
+			dest,
+			data.samples[vo.offset:source_end],
 			data.channels,
 			interpolate,
 			source_dest_ratio,
-			AUDIO_MIX_CHUNK_SIZE,
-			ps.offset_fraction,
+			s.ab.mix_chunk_size,
+			vo.offset_fraction,
 			volume_start,
 			volume_end,
 			pan_stereo_start,
@@ -2804,64 +4744,186 @@ update_audio_mixer :: proc() {
 		
 		if interpolate {
 			num_mixed_f32 := f32(num_mixed) * source_dest_ratio
-			fraction_advance := ps.offset_fraction + num_mixed_f32
+			fraction_advance := vo.offset_fraction + num_mixed_f32
 
 			// The fraction advance may become larger than 1, in which case the offset needs to eat
 			// the integer part.
-			ps.offset += int(fraction_advance) * source_channels
-			
-			ps.offset_fraction = linalg.fract(fraction_advance)
+			vo.offset += int(fraction_advance) * data.channels
+			vo.offset = min(vo.offset, len(data.samples))
+			vo.offset_fraction = linalg.fract(fraction_advance)
 		} else {
-			ps.offset += num_mixed * source_channels
-			ps.offset_fraction = 0
+			vo.offset += num_mixed * data.channels
+			vo.offset_fraction = 0
 		}
 
-		// We didn't mix all the samples! This means that we reached the end of the sound.
-		if num_mixed < AUDIO_MIX_CHUNK_SIZE {
-			if ps.loop {
-				ps.offset = 0
-				ps.offset_fraction = 0
+		vo.offset = min(vo.offset, source_end)
+		consumed := vo.offset - offset_before_mix
 
-				// The sound looped. Make sure to mix in the remaining samples from the start of the
-				// sound!
-				overflow := AUDIO_MIX_CHUNK_SIZE - num_mixed
+		// We didn't mix all the samples! This means that we reached the end of the buffer. For
+		// audio streams it can mean that we've caught up with the decoded data, in that case
+		// `update_audio_stream` will refill it.
+		if num_mixed < mix_chunk_size {
+			if source_end < len(data.samples) {
+				continue
+			}
+
+			if vo.loop {
+				vo.offset = 0
+				vo.offset_fraction = 0
+
+				// The voice looped. Make sure to mix in the remaining samples from the start of the
+				// voice!
+				mixed_before_loop := num_mixed
+				overflow := mix_chunk_size - mixed_before_loop
+
+				// Carry the volume and pan ramps on from where the first part of the chunk got to.
+				// Starting them over would jump the volume back up in the middle of the chunk,
+				// which is heard as a click.
+				split := f32(mixed_before_loop) / f32(mix_chunk_size)
+				volume_split := math.lerp(volume_start, volume_end, split)
+				pan_stereo_split := linalg.lerp(pan_stereo_start, pan_stereo_end, split)
+
+				source_end = len(data.samples)
+
+				if sd != nil {
+					source_end = min(source_end, stream_buffered - consumed)
+				}
 
 				num_mixed = audio_mix(
-					s.mix_buffer[s.mix_buffer_offset + num_mixed:],
-					data.samples[ps.offset:],
+					dest[mixed_before_loop:],
+					data.samples[vo.offset:source_end],
 					data.channels,
 					interpolate,
 					source_dest_ratio,
 					overflow,
-					ps.offset_fraction,
-					volume_start,
+					vo.offset_fraction,
+					volume_split,
 					volume_end,
-					pan_stereo_start,
+					pan_stereo_split,
 					pan_stereo_end,
 				)
 				
 				if interpolate {
 					num_mixed_f32 := f32(num_mixed) * source_dest_ratio
-					fraction_advance := ps.offset_fraction + num_mixed_f32
+					fraction_advance := vo.offset_fraction + num_mixed_f32
 
 					// The fraction advance may become larger than 1, in which case the offset needs to eat
 					// the integer part.
-					ps.offset += int(fraction_advance) * source_channels
-					
-					ps.offset_fraction = linalg.fract(fraction_advance)
+					vo.offset += int(fraction_advance) * data.channels
+					vo.offset = min(vo.offset, len(data.samples))
+					vo.offset_fraction = linalg.fract(fraction_advance)
 				} else {
-					ps.offset += num_mixed * source_channels
-					ps.offset_fraction = 0
+					vo.offset += num_mixed * data.channels
+					vo.offset_fraction = 0
 				}
-			} else {
-				hm.remove(&s.playing_audio_buffers, ps_handle)
-				continue
+
+				vo.offset = min(vo.offset, source_end)
+			} else if !seek_pending {
+				vo.play_state = .Stopped
 			}
 		}
 	}
 
-	ab.feed(out)
-	s.mix_buffer_offset += AUDIO_MIX_CHUNK_SIZE
+	// BUSES
+	//
+	// The voices routed to a bus have been mixed into that bus's chunk. Now run the effect of each
+	// bus on its chunk and mix the chunk into the master bus, which is the `out` slice.
+
+	for it := hm.dynamic_iterator_make(&s.audio_buses); bus, _ in hm.dynamic_iterate(&it) {
+		// The effect runs even when the bus is silent. Effects tend to keep state, such as a filter
+		// or an echo. Skipping them while silent would leave that state behind, and it would jump
+		// once the bus is turned back up.
+		if bus.effect != nil {
+			bus.effect(bus.chunk[:], bus.effect_user_data)
+		}
+
+		volume_start := bus.volume
+		volume_end := move_towards(volume_start, bus.target_volume, adjust_parameter_delta)
+		bus.volume = volume_end
+
+		pan_start := bus.pan
+		pan_end := move_towards(pan_start, bus.target_pan, adjust_parameter_delta)
+		bus.pan = pan_end
+
+		if volume_start == 0 && volume_end == 0 {
+			continue
+		}
+
+		// The pan of a bus is a balance: It turns the opposite side down. The playing voices use a
+		// constant-power curve instead, but that curve scales both channels by 0.707 in the middle.
+		// A bus that has not been touched has to leave the mix exactly as it is.
+		gain_start := [2]f32 {
+			volume_start * min(1, 1 - pan_start),
+			volume_start * min(1, 1 + pan_start),
+		}
+
+		gain_end := [2]f32 {
+			volume_end * min(1, 1 - pan_end),
+			volume_end * min(1, 1 + pan_end),
+		}
+
+		for samp_idx in 0..<mix_chunk_size {
+			t := f32(samp_idx) / f32(mix_chunk_size)
+			master_bus_chunk[samp_idx] += bus.chunk[samp_idx] * linalg.lerp(gain_start, gain_end, t)
+		}
+	}
+
+	// MASTER BUS
+	//
+	// Everything is in `master_bus_chunk` now. Apply any effects, volume and panning to the master.
+
+	master := &s.master_bus
+
+	if master.effect != nil {
+		master.effect(buffer, master.effect_user_data)
+	}
+
+	volume_start := master.volume
+	volume_end := move_towards(volume_start, master.target_volume, adjust_parameter_delta)
+	master.volume = volume_end
+
+	pan_start := master.pan
+	pan_end := move_towards(pan_start, master.target_pan, adjust_parameter_delta)
+	master.pan = pan_end
+
+	// A game that never touches the master bus shouldn't pay for it.
+	if volume_start != 1 || volume_end != 1 || pan_start != 0 || pan_end != 0 {
+		gain_start := [2]f32 {
+			volume_start * min(1, 1 - pan_start),
+			volume_start * min(1, 1 + pan_start),
+		}
+
+		gain_end := [2]f32 {
+			volume_end * min(1, 1 - pan_end),
+			volume_end * min(1, 1 + pan_end),
+		}
+
+		for samp_idx in 0..<mix_chunk_size {
+			t := f32(samp_idx) / f32(mix_chunk_size)
+			buffer[samp_idx] *= linalg.lerp(gain_start, gain_end, t)
+		}
+	}
+}
+
+_AUDIO_THREAD_CONTEXT_MARKER :: 421337
+
+// Any audio thread must use this context. Audio threads are not allowed to allocate memory. They
+// can use temp allocator, but only for non-crucial error message formatting. The temp allocator
+// uses a 4096 byte arena.
+//
+// The audio thread context should be assigned at the start of the audio thread proc. That proc
+// should `free_all(context.temp_allocator)` at the end of each "audio frame".
+//
+// Do not use `thread.init_context` to set this. That field has strange side-effects. Instead, just
+// do `context = _audio_thread_context()` as first line in the thread proc.
+@(private="package")
+_audio_thread_context :: proc() -> runtime.Context {
+	return {
+		allocator = mem.panic_allocator(),
+		temp_allocator = mem.arena_allocator(&s.audio_thread_temp_allocator_arena),
+		logger = s.audio_thread_logger,
+		user_index = _AUDIO_THREAD_CONTEXT_MARKER,
+	}
 }
 
 //-----------------//
@@ -2870,8 +4932,21 @@ update_audio_mixer :: proc() {
 
 // Create a texture that you can render into. Meaning that you can draw into it instead of drawing
 // onto the screen. Use `set_render_texture` to enable this Render Texture for drawing.
-create_render_texture :: proc(width: int, height: int) -> Render_Texture {
-	texture, render_target := rb.create_render_texture(width, height)
+//
+// The second return value is `true` if the render texture was created correctly. It's optional to
+// handle this error, it will also be logged. In case of failure, the returned `Render_Texture`
+// will still be possible to use, but setting it does nothing, so drawing stays where it was.
+create_render_texture :: proc(width: int, height: int) -> (Render_Texture, bool) #optional_ok {
+	texture, render_target, render_texture_ok := s.rb.create_render_texture(
+		s.rb_state,
+		width,
+		height,
+	)
+
+	if !render_texture_ok {
+		log.errorf("Failed creating render texture with dimensions %v x %v", width, height)
+		return {}, false
+	}
 
 	return {
 		texture = { 
@@ -2880,13 +4955,24 @@ create_render_texture :: proc(width: int, height: int) -> Render_Texture {
 			height = height,
 		},
 		render_target = render_target,
-	}
+	}, true
 }
 
 // Destroy a Render_Texture previously created using `create_render_texture`.
 destroy_render_texture :: proc(render_texture: Render_Texture) {
-	rb.destroy_texture(render_texture.texture.handle)
-	rb.destroy_render_target(render_texture.render_target)
+	if s.current_draw_call.render_target == render_texture.render_target {
+		draw_current_batch()
+	} else {
+		for dc in s.batch_draw_calls {
+			if dc.render_target == render_texture.render_target {
+				draw_current_batch()
+			}
+		}
+	}
+
+	_flush_if_batch_uses_texture(render_texture.texture.handle)
+	s.rb.destroy_texture(s.rb_state, render_texture.texture.handle)
+	s.rb.destroy_render_target(s.rb_state, render_texture.render_target)
 }
 
 // Make all rendering go into a texture instead of onto the screen. Create the render texture using
@@ -2898,22 +4984,25 @@ set_render_texture :: proc(render_texture: Maybe(Render_Texture)) {
 			return
 		}
 
-		if s.batch_render_target == rt.render_target {
+		if s.current_render_target == rt.render_target {
 			return
 		}
 
-		draw_current_batch()
-		s.batch_render_target = rt.render_target
-		s.proj_matrix = make_default_projection(rt.texture.width, rt.texture.height)
+		s.current_render_target = rt.render_target
+		s.current_render_target_width = rt.texture.width
+		s.current_render_target_height = rt.texture.height
 	} else {
-		if s.batch_render_target == RENDER_TARGET_NONE {
+		if s.current_render_target == RENDER_TARGET_NONE {
 			return
 		}
 
-		draw_current_batch()
-		s.batch_render_target = RENDER_TARGET_NONE
-		s.proj_matrix = make_default_projection(pf.get_screen_width(), pf.get_screen_height())
+		s.current_render_target = RENDER_TARGET_NONE
+		s.current_render_target_width = 0
+		s.current_render_target_height = 0
 	}
+
+	s.draw_call_changes += { .Render_Target, .Scissor }
+	_update_projection_matrix()
 }
 
 //-------------//
@@ -3071,6 +5160,79 @@ rect_cut_right :: proc(r: ^Rect, w: f32, m: f32) -> Rect {
 	return res
 }
 
+// Split `r` in half horizontally. Split at position `x`, offset by margin `m`. Returns the left and
+// right result of the split.
+rect_split_left :: proc(
+	r: Rect,
+	x: f32,
+	m: f32,
+) -> (
+	left: Rect,
+	right: Rect,
+) {
+	left = r
+	right = r
+	left.w = x
+	right.x += x + m
+	right.w -= x + m
+	return left, right
+}
+
+// Split `r` in half vertically. Split at position `y`, offset by margin `m`. Returns the top and
+// bottom result of the split.
+rect_split_top :: proc(
+	r: Rect,
+	y: f32,
+	m: f32,
+) -> (
+	top: Rect,
+	bottom: Rect,
+) {
+	top = r
+	bottom = r
+	top.h = y
+	bottom.y += y + m
+	bottom.h -= y + m
+	return top, bottom
+}
+
+// Split `r` in half horizontally. Split at position `x`, offset by margin `m`. Returns the left and
+// right result of the split.
+rect_split_right :: proc(
+	r: Rect,
+	x: f32,
+	m: f32,
+) -> (
+	left: Rect,
+	right: Rect,
+) {
+	left = r
+	right = r
+	right.w = x
+	right.x = (r.x + r.w) - x
+	left.w -= x + m
+	return left, right
+}
+
+// Split `r` in half vertically. Split at position `y`, offset by margin `m`. Returns the top and
+// bottom result of the split.
+rect_split_bottom :: proc(
+	r: Rect,
+	y: f32,
+	m: f32,
+) -> (
+	top: Rect,
+	bottom: Rect,
+) {
+	top = r
+	bottom = r
+	bottom.h = y
+	bottom.y = (r.y + r.h) - y
+	top.h -= y + m
+	return top, bottom
+}
+
+
 // Rotate 2D vector `v` by `angle_radians` radians around the origin (0, 0).
 //
 // If you need to rotate around a point that is not the origin, then you can first subtract the
@@ -3089,56 +5251,464 @@ rotate :: proc(v: Vec2, angle_radians: f32) -> Vec2 {
 // FONTS //
 //-------//
 
-// Loads a font from disk and returns a handle that represents it.
-load_font_from_file :: proc(filename: string, options: Font_Options = {}) -> Font {
+// Like `load_static_font_from_bytes` but reads a file from disk using a specified name.
+//
+// The second return value is `true` if the font was loaded correctly. It's optional to handle this
+// error, it will also be logged. In case of failure, the returned `Font` will still be possible to
+// use, but text drawn with it uses the default font.
+load_static_font_from_file :: proc(
+	filename: string,
+	font_size: f32,
+	codepoints: []rune = {},
+	options: Font_Options = {},
+) -> (Font, bool) #optional_ok {
 	data, data_ok := read_entire_file(filename, s.frame_allocator)
 
 	if !data_ok {
 		log.errorf("Failed loading font %s", filename)
-		return FONT_NONE
+		return FONT_DEFAULT, false
 	}
 
-	return load_font_from_bytes(data, options)
+	return load_static_font_from_bytes(data, font_size, codepoints, options)
 }
 
-// Loads a font from a block of memory and returns a handle that represents it.
-load_font_from_bytes :: proc(data: []u8, options: Font_Options = {}) -> Font {
-	font := fs.AddFontMem(&s.fs, "", slice.clone(data, s.allocator), false)
-	h := Font(len(s.fonts))
+// Load the TTF font contained in `data` and bake it into a texture. The characters in the texture
+// will be of of the specified `font_size`. If you do not specify a list of `codepoints`, then this
+// procedure defaults to using all codepoints between 32 to 127 (ASCII).
+//
+// The second return value is `true` if the font was loaded correctly. It's optional to handle this
+// error, it will also be logged. In case of failure, the returned `Font` will still be possible to
+// use, but text drawn with it uses the default font.
+load_static_font_from_bytes :: proc(
+	data: []byte,
+	font_size: f32,
+	codepoints: []rune = {},
+	options: Font_Options = {},
+) -> (_font: Font, _ok: bool) #optional_ok {
+	codepoints := codepoints
+	num_fonts := int(stbtt.GetNumberOfFonts(raw_data(data)))
 
-	data := Font_Data {
-		fontstash_handle = font,
-		atlas = {
-			handle = rb.create_texture(FONT_DEFAULT_ATLAS_SIZE, FONT_DEFAULT_ATLAS_SIZE, .RGBA_8_Norm),
-			width = FONT_DEFAULT_ATLAS_SIZE,
-			height = FONT_DEFAULT_ATLAS_SIZE,
-		},
-		options = options,
+	if num_fonts > 0 && (options.font_index < 0 || options.font_index >= num_fonts) {
+		log.errorf(
+			"Cannot load font index %v, the font data contains %v fonts",
+			options.font_index,
+			num_fonts,
+		)
+		return
 	}
 
-	set_texture_filter(data.atlas, options.filter)
-	append(&s.fonts, data)
-	return h
+	font_info: stbtt.fontinfo
+	font_offset := stbtt.GetFontOffsetForIndex(raw_data(data), i32(options.font_index))
+	init_ok := stbtt.InitFont(&font_info, raw_data(data), font_offset)
+
+	if !init_ok {
+		log.error("Failed loading TTF/TTC font")
+		return
+	}
+
+	scale_factor := stbtt.ScaleForPixelHeight(&font_info, font_size)
+
+	ascent, descent, line_gap: i32
+	stbtt.GetFontVMetrics(&font_info, &ascent, &descent, &line_gap)
+
+	default_codepoints: [95]rune
+
+	if len(codepoints) == 0 {
+		for &d, idx in default_codepoints {
+			d = rune(idx + 32)
+		}
+
+		codepoints = default_codepoints[:]
+	}
+
+	glyph_ranges := make([dynamic]Font_Baked_Glyph_Range, s.frame_allocator)
+	glyphs := make([dynamic]Font_Baked_Glyph, s.frame_allocator)
+
+	for c in codepoints {
+		idx := stbtt.FindGlyphIndex(&font_info, c)
+		
+		if idx > 0 {
+			advance: i32
+			stbtt.GetGlyphHMetrics(&font_info, idx, &advance, nil)
+
+			append(&glyphs, Font_Baked_Glyph {
+				value = c,
+				index = int(idx),
+				advance = f32(advance) * scale_factor,
+			})
+		}
+	}
+
+	slice.sort_by(
+		glyphs[:],
+		proc(i, j: Font_Baked_Glyph) -> bool {
+			return i.value < j.value
+		},
+	)
+
+	cur_glyph_range: Font_Baked_Glyph_Range
+
+	for g, g_idx in glyphs {
+		if g_idx == 0 {
+			cur_glyph_range = {
+				start = g.value,
+				start_idx = g_idx,
+			}
+		} else if g.value != cur_glyph_range.end {
+			append(&glyph_ranges, cur_glyph_range)
+			cur_glyph_range = {
+				start = g.value,
+				start_idx = g_idx,
+			}
+		}
+
+		cur_glyph_range.end = g.value + 1
+	}
+
+	append(&glyph_ranges, cur_glyph_range)
+
+	Glyph_Image_Data :: struct {
+		pixels: [^]byte,
+		width: i32,
+		height: i32,
+	}
+
+	glyphs_img_data := make([]Glyph_Image_Data, len(glyphs), s.frame_allocator)
+	glyphs_pack_rects := make([]stbrp.Rect, len(glyphs), s.frame_allocator)
+
+	for &g, g_idx in glyphs {
+		x_off, y_off: i32
+		w, h: i32
+
+		pixels := stbtt.GetGlyphBitmap(
+			&font_info,
+			scale_factor,
+			scale_factor,
+			i32(g.index),
+			&w,
+			&h,
+			&x_off,
+			&y_off,
+		)
+
+		glyphs_img_data[g_idx] = {
+			pixels = pixels,
+			width = w,
+			height = h,
+		}
+
+		g.offset = {
+			f32(x_off),
+			f32(y_off) + f32(ascent) * scale_factor,
+		}
+
+		glyphs_pack_rects[g_idx] = {
+			// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
+			w = stbrp.Coord(w) + 1,
+			h = stbrp.Coord(h) + 1,
+		}
+	}
+
+	atlas_size := 128
+	MAX_ATLAS_SIZE :: 4096
+	atlas_packed := false
+
+	for atlas_size <= MAX_ATLAS_SIZE {
+		rp_ctx: stbrp.Context
+		rp_nodes := make([]stbrp.Node, i32(atlas_size), s.frame_allocator)
+		
+		stbrp.init_target(
+			&rp_ctx,
+			i32(atlas_size),
+			i32(atlas_size),
+			raw_data(rp_nodes),
+			i32(len(rp_nodes)),
+		)
+		
+		rect_pack_res := stbrp.pack_rects(
+			&rp_ctx,
+			raw_data(glyphs_pack_rects),
+			i32(len(glyphs_pack_rects)),
+		)
+
+		if rect_pack_res == 1 {
+			atlas_packed = true
+			break
+		}
+
+		atlas_size *= 2
+	}
+
+	if !atlas_packed {
+		log.error("Failed packing font atlas")
+		return
+	}
+
+	atlas := make([]Color, atlas_size*atlas_size, s.frame_allocator)
+
+	if options.premultiply_alpha {
+		for pr, pr_idx in glyphs_pack_rects {
+			g := &glyphs[pr_idx]
+
+			g.rect = {
+				f32(pr.x),
+				f32(pr.y),
+				// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
+				f32(pr.w) - 1,
+				f32(pr.h) - 1,
+			}
+
+			gimg := glyphs_img_data[pr_idx]
+
+			for sx in 0..<gimg.width {
+				for sy in 0..<gimg.height {
+					dx := int(pr.x) + int(sx)
+					dy := int(pr.y) + int(sy)
+
+					assert(dx >= 0 && dx < atlas_size)
+					assert(dy >= 0 && dy < atlas_size)
+
+					alpha := gimg.pixels[sy * gimg.width + sx]
+					alpha_norm := f32(alpha)/255
+
+					atlas[dy * atlas_size + dx] = {
+						u8(255 * alpha_norm),
+						u8(255 * alpha_norm),
+						u8(255 * alpha_norm),
+						alpha,
+					}
+				}
+			}
+		}
+	} else {
+		for pr, pr_idx in glyphs_pack_rects {
+			g := &glyphs[pr_idx]
+
+			g.rect = {
+				f32(pr.x),
+				f32(pr.y),
+				// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
+				f32(pr.w) - 1,
+				f32(pr.h) - 1,
+			}
+
+			gimg := glyphs_img_data[pr_idx]
+
+			for sx in 0..<gimg.width {
+				for sy in 0..<gimg.height {
+					dx := int(pr.x) + int(sx)
+					dy := int(pr.y) + int(sy)
+
+					assert(dx >= 0 && dx < atlas_size)
+					assert(dy >= 0 && dy < atlas_size)
+
+					alpha := gimg.pixels[sy * gimg.width + sx]
+
+					atlas[dy * atlas_size + dx] = {
+						255,
+						255,
+						255,
+						alpha,
+					}
+				}
+			}
+		}
+	}
+
+	for gimg in glyphs_img_data {
+		if gimg.pixels != nil {
+			stbtt.FreeBitmap(gimg.pixels, nil)
+		}
+	}
+
+	img := Image {
+		pixels = atlas,
+		width = atlas_size,
+		height = atlas_size,
+	}
+
+	tex := load_texture_from_image(img)
+	set_texture_filter(tex, options.filter)
+
+	font := Font_Data {
+		type = .Static,
+		options = options,
+		static_atlas = tex,
+		static_glyphs = slice.clone(glyphs[:], s.allocator),
+		static_glyph_ranges = slice.clone(glyph_ranges[:], s.allocator),
+		static_font_size = font_size,
+
+		// Fomula from stbtt.GetFontVMetrics docs 
+		static_line_spacing = f32(ascent - descent + line_gap) * scale_factor,
+	}
+
+	font_handle := Font(len(s.fonts))
+	append(&s.fonts, font)
+	return font_handle, true
+}
+
+// Like `load_dynamic_font_from_bytes`, but reads a file from disk using a filename.
+//
+// The second return value is `true` if the font was loaded correctly. It's optional to handle this
+// error, it will also be logged. In case of failure, the returned `Font` will still be possible to
+// use, but text drawn with it uses the default font.
+load_dynamic_font_from_file :: proc(
+	filename: string,
+	options: Font_Options = {},
+) -> (Font, bool) #optional_ok {
+	data, data_ok := read_entire_file(filename, s.frame_allocator)
+
+	if !data_ok {
+		log.errorf("Failed loading font %s", filename)
+		return FONT_DEFAULT, false
+	}
+
+	return load_dynamic_font_from_bytes(data, options)
+}
+
+// Load a TTF font stored in `data` as a dynamic font. This means that an atlas will be dynamically
+// built as you draw characters using this font.
+//
+// The second return value is `true` if the font was loaded correctly. It's optional to handle this
+// error, it will also be logged. In case of failure, the returned `Font` will still be possible to
+// use, but text drawn with it uses the default font.
+load_dynamic_font_from_bytes :: proc(
+	data: []u8,
+	options: Font_Options = {},
+) -> (Font, bool) #optional_ok {
+	h := Font(len(s.fonts))
+	dynamic_font: fc.Font
+	init_err := fc.init_font(
+		&dynamic_font,
+		data,
+		options.font_index,
+		u32(h),
+		options.premultiply_alpha,
+		s.allocator,
+	)
+
+	switch init_err {
+	case .None:
+	case .Font_Index_Out_Of_Range:
+		log.errorf(
+			"Cannot load font index %v, the font data contains %v fonts",
+			options.font_index,
+			stbtt.GetNumberOfFonts(raw_data(data)),
+		)
+		return FONT_DEFAULT, false
+	case .Invalid_Font_Data:
+		log.error("Failed loading TTF/TTC font")
+		return FONT_DEFAULT, false
+	}
+
+	append(&s.fonts, Font_Data {
+		type = .Dynamic,
+		options = options,
+		dynamic_font = dynamic_font,
+	})
+
+	return h, true
+}
+
+@(deprecated="Use load_dynamic_font_from_file or load_static_font_from_file.")
+load_font_from_file :: proc(
+	filename: string,
+	options: Font_Options = {},
+) -> (Font, bool) #optional_ok {
+	return load_dynamic_font_from_file(filename, options)
+}
+
+@(deprecated="Use load_dynamic_font_from_bytes or load_static_font_from_bytes")
+load_font_from_bytes :: proc(data: []u8, options: Font_Options = {}) -> (Font, bool) #optional_ok {
+	return load_dynamic_font_from_bytes(data, options)
 }
 
 // Destroy a font previously loaded using `load_font_from_file` or `load_font_from_bytes`.
 destroy_font :: proc(font: Font) {
-	if int(font) >= len(s.fonts) {
+	if font <= FONT_DEFAULT || int(font) >= len(s.fonts) {
 		return
 	}
 
 	f := &s.fonts[font]
-	rb.destroy_texture(f.atlas.handle)	
 
-	// TODO fontstash has no "destroy font" proc... I should make my own version of fontstash
-	delete(s.fs.fonts[f.fontstash_handle].glyphs)
-	delete(s.fs.fonts[f.fontstash_handle].loadedData, s.allocator)
-	s.fs.fonts[f.fontstash_handle].glyphs = {}
+	switch f.type {
+	case .Static:
+		// Recorded draw calls may still be waiting to sample this font's atlas.
+		_flush_if_batch_uses_texture(f.static_atlas.handle)
+		s.rb.destroy_texture(s.rb_state, f.static_atlas.handle)
+		f.static_atlas = {}
+		delete(f.static_glyphs, s.allocator)
+		delete(f.static_glyph_ranges, s.allocator)
+	case .Dynamic:
+		fc.remove_font_glyphs(&s.font_cache, f.dynamic_font.id)
+		fc.destroy_font(&f.dynamic_font)
+	}
 }
 
 @(deprecated="Use FONT_DEFAULT constant instead")
 get_default_font :: proc() -> Font {
 	return FONT_DEFAULT
+}
+
+//---------//
+// CURSORS //
+//---------//
+
+// Sets the cursor, either to one the operating system provides or to one made with
+// `create_custom_cursor`. `set_cursor(.Default)` goes back to the normal OS cursor.
+set_cursor :: proc(cursor: Cursor) {
+	pf.set_cursor(s.pf_state, cursor)
+}
+
+// Create a cursor from an image. `hotspot` is the position within the image that points at things,
+// in physical pixels.
+//
+// The cursor does not need `image` after it is created. You may destroy it.
+//
+// The second return value is `true` if the cursor was created correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Custom_Cursor` will still
+// be possible to use, but setting it leaves the cursor as it is.
+create_custom_cursor :: proc(image: Image, hotspot: [2]int) -> (Custom_Cursor, bool) #optional_ok {
+	if image.width == 0 || image.height == 0 {
+		log.error("Invalid cursor image: height or width is zero")
+		return CUSTOM_CURSOR_NONE, false
+	}
+
+	if len(image.pixels) != image.width*image.height {
+		log.error("Invalid cursor image: the pixels array is not of size image.width*image.height")
+		return CUSTOM_CURSOR_NONE, false
+	}
+
+	cursor, cursor_ok := pf.create_custom_cursor(s.pf_state, image, hotspot)
+
+	if !cursor_ok {
+		return CUSTOM_CURSOR_NONE, false
+	}
+
+	return cursor, true
+}
+
+// Destroy a cursor previously created using `create_custom_cursor`. If it is the cursor currently
+// on screen then Karl2D will restore the default OS cursor.
+destroy_custom_cursor :: proc(custom_cursor: Custom_Cursor) {
+	pf.destroy_custom_cursor(s.pf_state, custom_cursor)
+}
+
+// Hide or show the mouse cursor. The cursor may get shown again if the window loses focus.
+// Therefore, it's often best to use `is_cursor_hidden` to check the current status and use this
+// procedure to hide the cursor as needed.
+//
+// This call does not lock the mouse within the window, do that using a separate call to
+// `set_mouse_locked`.
+set_cursor_hidden :: proc(hidden: bool) {
+	pf.set_cursor_hidden(s.pf_state, hidden)
+}
+
+// Returns true if the cursor is hidden. The cursor may get re-shown by the OS, for example when the
+// window loses focus. Therefore, this procedure may return false even though you've hidden the
+// cursor previously. It should always reflect the true hide-state of the cursor.
+is_cursor_hidden :: proc() -> bool {
+	return pf.is_cursor_hidden(s.pf_state)
 }
 
 //---------//
@@ -3150,16 +5720,20 @@ get_default_font :: proc() -> Font {
 //
 // `layout_formats` can in many cases be left default initialized. It is used to specify the format
 // of the vertex shader inputs. By formats this means the format that you pass on the CPU side.
+//
+// The second return value is `true` if the shader was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Shader` will still be
+// possible to use, but setting it does nothing: drawing carries on with the shader already set.
 load_shader_from_file :: proc(
 	vertex_filename: string,
 	fragment_filename: string,
-	layout_formats: []Pixel_Format = {}
-) -> Shader {
+	layout_formats: []Pixel_Format = {},
+) -> (Shader, bool) #optional_ok {
 	vertex_source, vertex_source_ok := read_entire_file(vertex_filename, frame_allocator)
 
 	if !vertex_source_ok {
 		log.errorf("Failed loading shader %s", vertex_filename)
-		return {}
+		return {}, false
 	}
 
 	fragment_source: []byte
@@ -3172,7 +5746,7 @@ load_shader_from_file :: proc(
 
 		if !fragment_source_ok {
 			log.errorf("Failed loading shader %s", fragment_filename)
-			return {}
+			return {}, false
 		}
 	}
 
@@ -3181,21 +5755,25 @@ load_shader_from_file :: proc(
 
 // Load a vertex and fragment shader from a block of memory. See `load_shader_from_file` for what
 // `layout_formats` means.
+//
+// The second return value is `true` if the shader was loaded correctly. It's optional to handle
+// this error, it will also be logged. In case of failure, the returned `Shader` will still be
+// possible to use, but setting it does nothing: drawing carries on with the shader already set.
 load_shader_from_bytes :: proc(
 	vertex_shader_bytes: []byte,
 	fragment_shader_bytes: []byte,
 	layout_formats: []Pixel_Format = {},
-) -> Shader {
-	handle, desc := rb.load_shader(
+) -> (Shader, bool) #optional_ok {
+	handle, desc, shader_ok := s.rb.load_shader(
+		s.rb_state,
 		vertex_shader_bytes,
 		fragment_shader_bytes,
 		s.frame_allocator,
 		layout_formats,
 	)
 
-	if handle == SHADER_NONE {
-		log.error("Failed loading shader")
-		return {}
+	if !shader_ok {
+		return {}, false
 	}
 
 	constants_size: int
@@ -3229,8 +5807,12 @@ load_shader_from_bytes :: proc(
 			size = constant_desc.size,
 		}
 
-		shd.constants[cidx] = loc 
+		shd.constants[cidx] = loc
 		constant_offset += constant_desc.size
+
+		if len(constant_desc.default_value) == constant_desc.size {
+			copy(shd.constants_data[loc.offset:], constant_desc.default_value)
+		}
 
 		if constant_desc.name != "" {
 			shd.constant_lookup[strings.clone(constant_desc.name, s.allocator)] = loc
@@ -3262,17 +5844,27 @@ load_shader_from_bytes :: proc(
 		if default_format != .Unknown {
 			shd.default_input_offsets[default_format] = input_offset
 		}
-		
+
 		input_offset += pixel_format_size(input.format)
 	}
 
 	shd.vertex_size = input_offset
-	return shd
+	return shd, true
 }
 
 // Destroy a shader previously loaded using `load_shader_from_file` or `load_shader_from_bytes`
 destroy_shader :: proc(shader: Shader) {
-	rb.destroy_shader(shader.handle)
+	if s.current_draw_call.shader == shader.handle {
+		draw_current_batch()
+	} else {
+		for dc in s.batch_draw_calls {
+			if dc.shader == shader.handle {
+				draw_current_batch()
+			}
+		}
+	}
+
+	s.rb.destroy_shader(s.rb_state, shader.handle)
 
 	a := s.allocator
 
@@ -3307,17 +5899,22 @@ get_default_shader :: proc() -> Shader {
 // `set_shader(nil)`.
 set_shader :: proc(shader: Maybe(Shader)) {
 	if shd, shd_ok := shader.?; shd_ok {
-		if shd.handle == s.batch_shader.handle {
+		if shd.handle == SHADER_NONE {
+			log.error("Cannot set shader, shader does not exist.")
+			return
+		}
+
+		if shd.handle == s.current_shader.handle {
 			return
 		}
 	} else {
-		if s.batch_shader.handle == s.default_shader.handle {
+		if s.current_shader.handle == s.default_shader.handle {
 			return
 		}
 	}
 
-	draw_current_batch()
-	s.batch_shader = shader.? or_else s.default_shader
+	s.current_shader = shader.? or_else s.default_shader
+	s.draw_call_changes += { .Shader, .Constants, .Textures }
 }
 
 // Set the value of a constant (also known as uniform in OpenGL). Look up shader constant locations
@@ -3333,8 +5930,6 @@ set_shader_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 		return
 	}
 
-	draw_current_batch()
-
 	if loc.offset + loc.size > len(shd.constants_data) {
 		log.errorf("Constant with offset %v and size %v is out of bounds. Buffer ends at %v", loc.offset, loc.size, len(shd.constants_data))
 		return
@@ -3348,6 +5943,33 @@ set_shader_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 	}
 
 	mem.copy(&shd.constants_data[loc.offset], val.data, sz)
+
+	// Draw calls recorded before this point keep the old value. The next one takes a fresh copy.
+	s.draw_call_changes += { .Constants }
+}
+
+// Set a shader to use a specific texture. Look up the bindpoint using the `texture_lookup` field
+// inside the `Shader` object.
+//
+// You don't need to call this when drawing normal textures, it's for advanced usage where you have
+// multiple textures as inputs to a shader.
+set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture) {
+	if shd.handle == SHADER_NONE {
+		log.error("Invalid shader")
+		return
+	}
+
+	if bindpoint < 0 || bindpoint >= len(shd.texture_bindpoints) {
+		log.errorf(
+			"Texture bindpoint %v is out of range. Shader has %v texture bindpoints",
+			bindpoint,
+			len(shd.texture_bindpoints),
+		)
+		return
+	}
+
+	shd.texture_bindpoints[bindpoint] = texture.handle
+	s.draw_call_changes += { .Textures }
 }
 
 // Sets the value of a shader input (also known as a shader attribute). There are three default
@@ -3405,34 +6027,72 @@ pixel_format_size :: proc(f: Pixel_Format) -> int {
 // Make Karl2D use a camera. Return to the "default camera" by passing `nil`. All drawing operations
 // will use this camera until you again change it.
 set_camera :: proc(camera: Maybe(Camera)) {
-	if camera == s.batch_camera {
+	if camera == s.current_camera {
 		return
 	}
 
-	draw_current_batch()
-	s.batch_camera = camera
-	s.proj_matrix = make_default_projection(pf.get_screen_width(), pf.get_screen_height())
+	s.current_camera = camera
 
 	if c, c_ok := camera.?; c_ok {
 		s.view_matrix = camera_view_matrix(c)
 	} else {
 		s.view_matrix = 1
 	}
+
+	_update_projection_matrix()
 }
 
-// Transform a point `pos` that lives on the screen to a point in the world. This can be useful for
-// bringing (for example) mouse positions (k2.get_mouse_position()) into world-space.
+// Transform a point `pos` that lives on the screen into the camera's coordinates.
+//
+// Example: Bringing the mouse position into the coordinate space of a camera:
+//
+//// world_mouse_pos := k2.screen_to_camera(k2.get_mouse_position(), world_camera)
+screen_to_camera :: proc(pos: Vec2, camera: Camera) -> Vec2 {
+	pos := pos
+
+	// Screen Y counts down from the top. A flipped camera counts it from the bottom of the surface.
+	if camera.flip_y {
+		surface_height := s.current_render_target_height
+
+		if s.current_render_target == RENDER_TARGET_NONE {
+			surface_height = pf.get_screen_height(s.pf_state)
+		}
+
+		pos.y = f32(surface_height) - pos.y
+	}
+
+	return (camera_inverse_view_matrix(camera) * Vec4 { pos.x, pos.y, 0, 1 }).xy
+}
+
+// Transform a point `pos` that lives in the camera's coordinates to a point on the screen. This can
+// be useful when you need to compare such a position to a screen-space point.
+camera_to_screen :: proc(pos: Vec2, camera: Camera) -> Vec2 {
+	res := (camera_view_matrix(camera) * Vec4 { pos.x, pos.y, 0, 1 }).xy
+
+	if camera.flip_y {
+		surface_height := s.current_render_target_height
+
+		if s.current_render_target == RENDER_TARGET_NONE {
+			surface_height = pf.get_screen_height(s.pf_state)
+		}
+
+		res.y = f32(surface_height) - res.y
+	}
+
+	return res
+}
+
+@(deprecated="Use screen_to_camera instead")
 screen_to_world :: proc(pos: Vec2, camera: Camera) -> Vec2 {
-	return (camera_world_matrix(camera) * Vec4 { pos.x, pos.y, 0, 1 }).xy
+	return screen_to_camera(pos, camera)
 }
 
-// Transform a point `pos` that lives in the world to a point on the screen. This can be useful when
-// you need to take a position in the world and compare it to a screen-space point.
+@(deprecated="Use camera_to_screen instead")
 world_to_screen :: proc(pos: Vec2, camera: Camera) -> Vec2 {
-	return (camera_view_matrix(camera) * Vec4 { pos.x, pos.y, 0, 1 }).xy
+	return camera_to_screen(pos, camera)
 }
 
-// Calculate the matrix that `screen_to_world` and `world_to_screen` uses to do transformations.
+// Calculate the matrix that `screen_to_camera` and `camera_to_screen` uses to do transformations.
 //
 // A view matrix is essentially the world transform matrix of the camera, but inverted. In other
 // words, instead of bringing the camera in front of things in the world, we bring everything in the
@@ -3452,44 +6112,157 @@ world_to_screen :: proc(pos: Vec2, camera: Camera) -> Vec2 {
 // The view matrix is a Mat4 because its easier to upload a Mat4 to the GPU. But only the upper-left
 // 3x3 matrix is actually used.
 camera_view_matrix :: proc(c: Camera) -> Mat4 {
+	// A zoom of 0 is what a zero-initialized camera has. Treat it as 1 so such a camera draws at
+	// normal scale instead of collapsing everything to nothing.
+	zoom := c.zoom == 0 ? 1 : c.zoom
+
 	inv_target_translate := linalg.matrix4_translate(vec3_from_vec2(-c.target))
 	inv_rot := linalg.matrix4_rotate_f32(c.rotation, {0, 0, 1})
-	inv_scale := linalg.matrix4_scale(Vec3{c.zoom, c.zoom, 1})
+	inv_scale := linalg.matrix4_scale(Vec3{zoom, zoom, 1})
 	inv_offset_translate := linalg.matrix4_translate(vec3_from_vec2(c.offset))
 
 	return inv_offset_translate * inv_scale * inv_rot * inv_target_translate
 }
 
-// Calculate the matrix that brings something in front of the camera.
-camera_world_matrix :: proc(c: Camera) -> Mat4 {
+// The inverse of `camera_view_matrix`. It undoes the camera instead of applying it.
+camera_inverse_view_matrix :: proc(c: Camera) -> Mat4 {
+	// As in `camera_view_matrix`: a zoom of 0 is treated as 1. It also makes the division safe.
+	zoom := c.zoom == 0 ? 1 : c.zoom
+
 	offset_translate := linalg.matrix4_translate(vec3_from_vec2(-c.offset))
 	rot := linalg.matrix4_rotate_f32(-c.rotation, {0, 0, 1})
-	scale := linalg.matrix4_scale(Vec3{1/c.zoom, 1/c.zoom, 1})
+	scale := linalg.matrix4_scale(Vec3{1/zoom, 1/zoom, 1})
 	target_translate := linalg.matrix4_translate(vec3_from_vec2(c.target))
 
 	return target_translate * rot * scale * offset_translate
+}
+
+@(deprecated="Use camera_inverse_view_matrix instead")
+camera_world_matrix :: proc(c: Camera) -> Mat4 {
+	return camera_inverse_view_matrix(c)
 }
 
 //------//
 // MISC //
 //------//
 
-// Choose how the alpha channel is used when mixing half-transparent color with what is already
-// drawn. The default is the .Alpha mode, but you also have the option of using .Premultiply_Alpha.
+// Makes a Karl2D icon with K and the 2 from the logo. It will be `size*size` pixels. It's created
+// from pixel art that is 16x16, scaled up with nearest neighbor. So a size divisible by 16 is
+// recommended.
+//
+// `init` uses this procedure for the default window icon.
+//
+// Use `destroy_image` when you no longer need the image.
+make_karl2d_icon :: proc(size: int) -> Image {
+	art := [16][16]u8 {
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 2, 2, 0, 0, 0, 0},
+		{0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 1, 1, 2, 0, 0, 0},
+		{0, 0, 0, 1, 0, 2, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0},
+		{0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0},
+		{0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 1, 0, 0, 0},
+		{0, 0, 0, 1, 0, 1, 2, 0, 0, 2, 1, 1, 0, 0, 0, 0},
+		{0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 2, 2, 2, 0, 0, 0},
+		{0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	}
+
+	colors := [3]Color {
+		{33, 11, 11, 255},  // background
+		{255, 209, 0, 255}, // yellow
+		{127, 6, 34, 255},  // dark red
+	}
+
+	pixels := make([]Color, size*size, s.allocator)
+
+	for y in 0..<size {
+		for x in 0..<size {
+			pixels[y*size + x] = colors[art[y*16/size][x*16/size]]
+		}
+	}
+
+	return {
+		pixels = pixels,
+		width = size,
+		height = size,
+	}
+}
+
+// Makes a Karl2D logo that says KARL2D. It will be `width*width/3` pixels. It is created from pixel
+// art that is 30x10 pixels large. So a width that is divisible by 30 is recommended.
+//
+// Use `destroy_image` when you no longer need the image.
+make_karl2d_logo :: proc(width: int) -> Image {
+	art := [10][30]u8 {
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 2, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 2, 2, 0, 0, 2, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 2, 0, 0},
+		{0, 1, 0, 0, 1, 0, 2, 1, 1, 2, 0, 1, 1, 1, 2, 0, 1, 0, 0, 0, 2, 1, 1, 2, 0, 1, 1, 1, 2, 0},
+		{0, 1, 0, 2, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0},
+		{0, 1, 2, 1, 0, 0, 1, 2, 2, 1, 0, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0},
+		{0, 1, 1, 2, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 2, 0, 1, 0, 0, 0, 0, 2, 2, 1, 0, 1, 0, 0, 1, 0},
+		{0, 1, 0, 1, 2, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 2, 1, 1, 0, 0, 1, 0, 0, 1, 0},
+		{0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 2, 2, 0, 1, 2, 2, 2, 0, 1, 2, 2, 1, 0},
+		{0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	}
+
+	height := width/3
+
+	colors := [3]Color {
+		{33, 11, 11, 255},  // background
+		{255, 209, 0, 255}, // yellow
+		{127, 6, 34, 255},  // dark red
+	}
+
+	pixels := make([]Color, width*height, s.allocator)
+
+	for y in 0..<height {
+		for x in 0..<width {
+			pixels[y*width + x] = colors[art[y*10/height][x*30/width]]
+		}
+	}
+
+	return {
+		pixels = pixels,
+		width = width,
+		height = height,
+	}
+}
+
+// Choose how drawn colors are mixed with what is already drawn. The default is .Alpha.
 set_blend_mode :: proc(mode: Blend_Mode) {
-	if s.batch_blend_mode == mode {
+	if s.current_blend_mode == mode {
 		return
 	}
 
-	draw_current_batch()
-	s.batch_blend_mode = mode
+	s.current_blend_mode = mode
+	s.draw_call_changes += { .Blend_Mode }
 }
 
 // Make everything outside of the screen-space rectangle `scissor_rect` not render. Disable the
 // scissor rectangle by running `set_scissor_rect(nil)`.
 set_scissor_rect :: proc(scissor_rect: Maybe(Rect)) {
-	draw_current_batch()
-	s.batch_scissor = scissor_rect
+	s.current_scissor = scissor_rect
+	s.draw_call_changes += { .Scissor }
+}
+
+// Set the z used by draws that happen after this call. Only has an effect when `depth_test` was
+// enabled in `Init_Options`. Higher z ends up in front. Unlike `set_blend_mode` and
+// `set_scissor_rect`, this never starts a new draw call: the z is stored in each vertex rather
+// than being part of a draw call's settings, so it's fine to call this before every draw.
+set_z :: proc(z: f32) {
+	s.z = z
+}
+
+// Get the z previously set with `set_z`. Defaults to 0.
+get_z :: proc() -> f32 {
+	return s.z
 }
 
 // Restore the internal state using the pointer returned by `init`. Useful after reloading the
@@ -3497,12 +6270,6 @@ set_scissor_rect :: proc(scissor_rect: Maybe(Rect)) {
 set_internal_state :: proc(state: ^State) {
 	s = state
 	frame_allocator = s.frame_allocator
-	pf = s.platform
-	rb = s.render_backend
-	ab = s.audio_backend
-	pf.set_internal_state(s.platform_state)
-	rb.set_internal_state(s.render_backend_state)
-	ab.set_internal_state(s.audio_backend_state)
 }
 
 Open_URL_Error :: enum {
@@ -3536,7 +6303,7 @@ open_url :: proc(url: string) -> Open_URL_Error {
 		return .Invalid_URL
 	}
 
-	platform_call_ok := pf.open_url(url)
+	platform_call_ok := pf.open_url(s.pf_state, url)
 
 	if !platform_call_ok {
 		return .Failed_To_Open
@@ -3556,27 +6323,55 @@ ui_button_width :: proc(text: string, button_height: f32) -> f32 {
 	return measure_text(text, button_height).x
 }
 
-// Experimental UI button. Returns true if the button was pressed. Currently only works properly
-// when no camera is set.
+// Experimental UI button. Returns true if the button was pressed. `r` is in the space of whatever
+// camera is currently set (see `set_camera`), same as any other drawing call.
 //
-// Mainly used by the samples in order to create the "Source" button.
+// A left click presses it, and so does a tap, so it works on a touch screen with no mouse at all.
 //
-// Note that this does not support zoomed cameras right now, since it uses unscaled mouse positions.
-// As this is experimental, you are probably better off copying this procedure to your own code and
-// modifying it, rather than using it as-is.
+// Mainly used by the samples in order to create the "Source" button. As this is experimental, you
+// are probably better off copying this procedure to your own code and modifying it, rather than
+// using it as-is.
 ui_button :: proc(r: Rect, text: string) -> bool {
-	in_rect := point_in_rect(get_mouse_position(), r)
+	// Hit-testing runs in the space of the current camera, same as the drawing below.
+	cam, cam_ok := s.current_camera.?
+	use_cam := cam_ok && cam.zoom > 0.001
+
+	mouse_pos := get_mouse_position()
+
+	if use_cam {
+		mouse_pos = screen_to_camera(mouse_pos, cam)
+	}
+
+	in_rect := point_in_rect(mouse_pos, r)
+	res := in_rect && mouse_button_went_down(.Left)
+
+	for t in s.touches {
+		touch_pos := t.position
+
+		if use_cam {
+			touch_pos = screen_to_camera(touch_pos, cam)
+		}
+
+		if !point_in_rect(touch_pos, r) {
+			continue
+		}
+
+		in_rect = true
+
+		if t.went_down {
+			res = true
+		}
+	}
+
 	bg_color := DARK_GRAY
 	border_color := WHITE
 	text_color := WHITE
-	res := false
 
 	if in_rect {
 		bg_color = GRAY
 		text_color = WHITE
 
-		if mouse_button_went_down(.Left) {
-			res = true
+		if res {
 			bg_color = BLACK
 		}
 	}
@@ -3694,6 +6489,9 @@ Blend_Mode :: enum {
 	// Requires the alpha-channel to be multiplied into texture RGB channels. You can automatically
 	// do this using the `Premultiply_Alpha` option when loading a texture.
 	Premultiplied_Alpha,
+
+	// Adds the source color, multiplied by its alpha, to the color already drawn.
+	Additive,
 }
 
 // A render texture is a texture that you can draw into, instead of drawing to the screen. Create
@@ -3713,6 +6511,14 @@ Texture_Filter :: enum {
 	Linear, // Smoothed texture scaling.
 }
 
+// An image kept in RAM, you can fill this out and pass it to `load_texture_from_image` in order
+// to transport it to the GPU.
+Image :: struct {
+	pixels: []Color,
+	width: int,
+	height: int,
+}
+
 Camera :: struct {
 	// Where the camera looks.
 	target: Vec2,
@@ -3725,12 +6531,31 @@ Camera :: struct {
 	// Rotate the camera (unit: radians)
 	rotation: f32,
 
-	// Zoom the camera. A bigger value means "more zoom".
+	// Zoom the camera. A bigger value means "more zoom". A zoom of 0 is treated as 1, so a camera
+	// without a zoom set draws at normal scale.
 	//
 	// To make a certain amount of pixels always occupy the height of the camera, set the zoom to:
 	//
 	//     k2.get_screen_height()/wanted_pixel_height
 	zoom: f32,
+
+	// Flips the Y axis. The origin becomes the bottom-left of the screen, Y grows upwards and the
+	// direction of rotation is reversed. This is useful as a "world camera" when using libraries
+	// such as Box2D. That way, you don't have to make any extra conversions between you gameplay /
+	// physics code and Karl2D.
+	//
+	// When `flip_y` is true:
+	// - A `Rect` will have its `(x, y)` in the bottom-left corner, rather than top-left.
+	// - Textures will be drawn with their bottom-left corner as position, rather than top-left.
+	// - Blocks of text will have their origin in the bottom-left corner of the block, rather than
+	//   top-left.
+	//
+	// Caveats:
+	// - The `rect_top_*`, `rect_bottom*` and `cut_rect_*` procs still assume that (x, y) is the
+	//   top-left corner. But those procs are often use for UIs and screen-space things. An idea is
+	//   to only use `flip_y` for the world camera. Let the UI use either no camera or a non-flipped
+	//   camera.
+	flip_y: bool,
 }
 
 Window_Mode :: enum {
@@ -3739,8 +6564,38 @@ Window_Mode :: enum {
 	Borderless_Fullscreen,
 }
 
+Monitor_Id :: distinct u64
+
+MONITOR_NONE :: Monitor_Id(0)
+
+Monitor_Info :: struct {
+	id: Monitor_Id,
+
+	// Allocated by `get_monitors`.
+	name: string,
+
+	// The window position. Uses the same coordinate space as `get_window_position`. On most
+	// platforms this means top-left corner is {0, 0} and Y grows downwards. But on mac the window
+	// has its position it the bottom-left corner and Y grows upwards.
+	position: [2]int,
+
+	// Pixel resolution.
+	size: [2]int,
+
+	// Measured in millimeters.
+	physical_size: [2]int,
+
+	scale: f32,
+	primary: bool,
+}
+
 Init_Options :: struct {
 	window_mode: Window_Mode,
+
+	// The game will start on this monitor. If `window_mode` is non-fullscreen, then the center of
+	// the provided monitor will be used. If left zero-initialized, then the default monitor will be
+	// used, with the default positioning.
+	monitor: Monitor_Id,
 
 	// Enable to request anti-alias. On most systems this means 4x Multi Sample Anti Alias
 	anti_alias: bool,
@@ -3753,7 +6608,27 @@ Init_Options :: struct {
 	// platforms, such as Linux+Wayland, it does not work, because Wayland always auto scales all
 	// windows.
 	disable_auto_scale_hint: bool,
+
+	// Disables vertical sync, see `set_vsync` for more information.
+	disable_vsync: bool,
+
+	// Limits the Frames Per Second (FPS). `0` means no limit. See `set_fps_limit` for more
+	// information.
+	fps_limit: int,
+
+	// Enable depth testing. Draws are then sorted by the z value set with `set_z`: higher z ends up
+	// in front. Things drawn at the same z use the drawing order, like when depth testing is off.
+	depth_test: bool,
+
+	// The range of z values you can use with `set_z`. Leave both at zero to get the default range
+	// of -1 to 1. Set them to something like 0 and 1000 if you'd rather feed `set_z` world
+	// coordinates. Only used when `depth_test` is on.
+	depth_range_min: f32,
+	depth_range_max: f32,
 }
+
+DEPTH_RANGE_DEFAULT_MIN :: -1
+DEPTH_RANGE_DEFAULT_MAX :: 1
 
 Shader_Handle :: distinct Handle
 
@@ -3784,8 +6659,8 @@ Shader :: struct {
 
 	texture_bindpoints: []Texture_Handle,
 
-	// Used to lookup bindpoints of textures. You can then set the texture by overriding
-	// `shader.texture_bindpoints[shader.texture_lookup["some_tex"]] = some_texture.handle`
+	// Used to lookup bindpoints of textures. You can then set the texture by calling
+	// `set_shader_texture and supplying it with the bindpoint you looked up.
 	texture_lookup: map[string]int,
 	default_texture_index: Maybe(int),
 
@@ -3853,16 +6728,44 @@ Font_Options :: struct {
 	// This is useful if you want to use `set_blend_mode(.Premultiplied_Alpha)` when drawing text.
 	premultiply_alpha: bool,
 
-	// Passed on to font atlas creation.
+	// The texture filter to use when drawing text using this font.
 	filter: Texture_Filter,
+
+	// Font formats like .ttc can contain multiple fonts. Use this parameter to pick one. For fonts
+	// that only contain a single font, leave this at zero.
+	font_index: int,
+}
+
+// Supported font types:
+// - Static: A pre-baked font where you specify a range of characters that are baked into a texture.
+// - Dynamic: A font that is continuously updated as you need new characters. All fonts share an
+//            atlas that can grow to a maximum size of 4096x4096. If it hits the maximum size, then
+//            it is compacted, at which point 50% of the glyphs are thrown out. The thrown out ones
+//            are the least recently used ones.
+//
+// Future types (TODO):
+// - Slug: Upload the character bezier curves to the GPU and render the text on the GPU without the
+//         need for any atlas texture. This will be based on the "slug font algorithm" that was
+//         recently put into public domain.
+Font_Type :: enum {
+	Static,
+	Dynamic,
 }
 
 Font_Data :: struct {
-	atlas: Texture,
 	options: Font_Options,
 
-	// internal
-	fontstash_handle: int,
+	type: Font_Type,
+
+	// type == .Static
+	static_atlas: Texture,
+	static_glyphs: []Font_Baked_Glyph,
+	static_glyph_ranges: []Font_Baked_Glyph_Range,
+	static_font_size: f32,
+	static_line_spacing: f32,
+
+	// type == .Dynamic
+	dynamic_font: fc.Font,
 }
 
 Handle :: hm.Handle64
@@ -3871,64 +6774,105 @@ Render_Target_Handle :: distinct Handle
 Font :: distinct int
 DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
 
-FONT_NONE :: Font(0)
+// The cursors an operating system provides out of the box. Use with `set_cursor`.
+//
+// Not every platform has every one of them. Where one is missing, the closest thing is used
+// instead:
+// - macOS has no public busy cursor, so `Wait` and `Progress` show the default arrow, and no
+//   public diagonal resize cursors, so `Resize_NESW` and `Resize_NWSE` do too.
+// - On Linux these come from the user's cursor theme. A theme missing one of them falls back to
+//   whatever the window would otherwise inherit, usually the default arrow.
+Standard_Cursor :: enum {
+	Default,
+	Text,
+	Hand,
+	Crosshair,
+	Wait,
+	Progress,
+	Resize_EW,
+	Resize_NS,
+	Resize_NESW,
+	Resize_NWSE,
+	Move,
+	Not_Allowed,
+}
+
+// A cursor made from your own image, created with `create_custom_cursor`.
+Custom_Cursor :: distinct Handle
+
+CUSTOM_CURSOR_NONE :: Custom_Cursor{}
+
+// The cursor to show: either one the OS provides or one you made. Never both, which is why this
+// is a union. The zero value is `Standard_Cursor.Default`.
+Cursor :: union #no_nil {
+	Standard_Cursor,
+	Custom_Cursor,
+}
+
+Font_Baked_Glyph_Range :: struct {
+	start_idx: int,
+	start: rune,
+	end: rune,
+}
+
+Font_Baked_Glyph :: struct {
+	value: rune,
+	// stbtt index, for faster lookup
+	index: int,
+	rect: Rect,
+	offset: Vec2,
+	advance: f32,
+}
 
 // The default font. It's a font called "roboto". It is loaded from `DEFAULT_FONT_DATA` on Karl2D is
-// initialized.
-FONT_DEFAULT :: Font(1) 
+// initialized. It is the zero value, which means that any zero-initialized `Font` variable will be
+// the default font.
+FONT_DEFAULT :: Font(0)
 
 TEXTURE_NONE :: Texture_Handle {}
 RENDER_TARGET_NONE :: Render_Target_Handle {}
 
 AUDIO_MIX_SAMPLE_RATE :: 44100
-AUDIO_MIX_CHUNK_SIZE :: 1400
 
 // Single channel audio sample. Can have a value between -1 and 1. For stereo sound every other
 // sample in an array of samples will be interpreted as left and right respectively.
 Audio_Sample :: f32
 
-// Represents a sound you can play using the `play_sound` procedure. Loaded using
-// `load_sound_from_file` or `load_sound_from_bytes`. Create instances of an already loaded sound
-// using `create_sound_instance`.
+Audio_Voice :: distinct Handle
+
+// Created using `create_sound` from an Audio_Clip. Keeps track of an Audio_Clips playback state and
+// lets you control its playback settings.
 Sound :: distinct Handle
 
 SOUND_NONE :: Sound {}
 
-// A sound instance is what `Sound` handles are mapped to. They contain a handle to a an audio
-// buffer, and the settings for use when playing that buffer. The audio buffer may be shared between
-// multiple sound instances, which allows you to play the same sound multiple times at the same time
-// without having to clone the data.
 Sound_Object :: struct {
 	handle: Sound,
-
-	// The audio buffer may be used by multiple sound instances. This is the key idea of sound
-	// instances: That you can use `create_sound_instance` to make it possible to play a sound
-	// multiple times at the same time, without having to clone the data.
-	audio_buffer: Audio_Buffer,
-
-	// If true, then the audio buffer will be destroyed when this sound is destroyed. This is true
-	// when the sound was loaded using the `load_sound_xxx` procedures. It's false when the sound
-	// is created from `create_sound_from_audio_buffer`.
-	owns_audio_buffer: bool,
-
-	// If this sound is currently playing, then this identifies the state of the playing sound. It
-	// is PLAYING_AUDIO_BUFFER_NONE (zero) when it is not playing.
-	playing_buffer_handle: Playing_Audio_Buffer_Handle,
-
-	// This exists both here and in the `Playing_Audio_Buffer`. That way we can store settings
-	// even when the sound isn't playing. Set using `set_sound_volume/pan/pitch`.
-	playback_settings: Audio_Buffer_Playback_Settings,
-
-	// If true, then the playing sound will be set up as "looping" when `play_sound` is called. Set
-	// using `set_sound_loop`.
+	clip: Audio_Clip,
+	voice: Audio_Voice,
+	volume: f32,
+	pan: f32,
+	pitch: f32,
+	bus: Audio_Bus,
 	loop: bool,
+	seek_requested: bool,
+	seek_offset: int,
 }
 
+// Plays an ogg file by decoding it a little bit at a time, instead of loading all of the audio
+// data up front like an `Audio_Clip` does. Good for music, which would otherwise use a lot of
+// memory. Start it using `play_audio_stream`.
 Audio_Stream :: distinct Handle
 
 AUDIO_STREAM_NONE :: Audio_Stream {}
 
 AUDIO_STREAM_BUFFER_SIZE :: 3 * AUDIO_MIX_SAMPLE_RATE
+
+MAX_OGG_PAGE_SIZE :: 65307
+
+AUDIO_STREAM_READ_BUF_SIZE :: 2 * MAX_OGG_PAGE_SIZE
+
+AUDIO_STREAM_READ_SIZE :: 4096
 
 Audio_Channels :: enum {
 	Mono,
@@ -3940,96 +6884,205 @@ Audio_Stream_Mode :: enum {
 	From_Bytes,
 }
 
+// From stb_vorbis.odin "In my test files the maximal-size usage is ~150KB.)"
+VORBIS_STATE_SIZE :: 300 * mem.Kilobyte
+
+Audio_Stream_Cursor :: struct {
+	// Where in `Audio_Stream_Data.buffer` we have most recently written samples. Together with
+	// `Audio_Voice_Object.offset`, this forms a circular buffer. This field is the 'head' and the
+	// offset is the 'tail'.
+	buffer_write_pos: int,
+
+	// Where in the streamed source we most recently fetched samples from. For stereo, left and
+	// right count as one sample each.
+	decode_cursor: int,
+
+	// Used for discarding unwanted samples at the decode cursor. This exists because vorbis can't
+	// position the decoding exactly. When seeking, we land the decoder at or before the wanted spot
+	// and store how many samples to skip from there.
+	//
+	// Also used for short forward seeks, which don't move the file at all and just decode past the
+	// samples in between.
+	seek_discard: int,
+}
+
 Audio_Stream_Data :: struct {
 	handle: Audio_Stream,
 	
 	vorbis: ^stbv.vorbis,
-	playing_buffer_handle: Playing_Audio_Buffer_Handle,
+	vorbis_buffer: stbv.vorbis_alloc,
+	voice: Audio_Voice,
+	bus: Audio_Bus,
+	volume: f32,
+	pan: f32,
+	pitch: f32,
 	buffer: Audio_Buffer,
-	
-	// Where in the audio buffer referred to by `buffer_handle` that we have most recently written
-	// samples. Together with the `offset` of the Playing_Audio_Buffer, this forms a circular
-	// buffer.
-	buffer_write_pos: int,
 
-	playback_settings: Audio_Buffer_Playback_Settings,
+	cursor: Audio_Stream_Cursor,
 
-	// Different from `loop` in `Playing_Audio_Buffer`. This says if the whole stream should loop
-	// when it reaches end-of-file. The `loop` in `Playing_Audio_Buffer` just says to loop the
+	decode_mutex: sync.Mutex,
+
+	// How many samples the whole file has, counted the same way as `decode_cursor`. Worked out
+	// when the stream is loaded. Zero if it could not be worked out.
+	total_samples: int,
+
+	// Different from `loop` in `Audio_Voice_Object`. This says if the whole stream should loop
+	// when it reaches end-of-file. The `loop` in `Audio_Voice_Object` just says to loop the
 	// buffer itself. That's something you always want for a stream: We are continously writing
 	// data from a file into a small buffer that is a few seconds long.
 	loop: bool,
+
+	// Used by mixer and `update_audio_stream`. The mixer fades the stream down to zero very
+	// quickly when a seek is requested. Then `update_audio_stream` seeks.
+	seek_requested: bool,
+	seek_seconds: f32,
+
+	end_reached: bool,
 
 	mode: Audio_Stream_Mode,
 
 	// use if mode = .From_File
 	file: ^File,
-	file_read_buf: [dynamic]u8,
+	file_read_buf: []u8,
+
+	file_read_buf_len: int,
 	file_read_buf_offset: int,
 
 	// use if mode == .From_Bytes
 	bytes: []u8,
 }
 
-// The format used to describe that data passed to `load_sound_from_bytes_raw`.
-Raw_Sound_Format :: enum {
-	Integer8,
+// The format used to describe that data passed to `load_audio_clip_from_bytes_raw`.
+Raw_Audio_Format :: enum {
+	Integer8, // unsigned, like in 8 bit WAV files. The other integer formats are signed.
 	Integer16,
+	Integer24, // three bytes per sample, little endian
 	Integer32,
-	Float,
+	Float32,
+	Float64,
 }
 
+// An Audio_Buffer is the internal type used for any kind of audio data that is loaded into memory.
+// Both Audio_Clips and Audio_Streams use this to store the samples to be played.
 Audio_Buffer :: distinct Handle
 
-AUDIO_BUFFER_NONE :: Audio_Buffer{}
+AUDIO_BUFFER_NONE :: Audio_Buffer {}
+
+// A piece of audio that has been completely loaded into memory. Play it using `play_audio_clip`.
+// This is actually just an `Audio_Buffer`, but under a distinct name that is given special
+// treatment.
+Audio_Clip :: distinct Audio_Buffer
+
+AUDIO_CLIP_NONE :: Audio_Clip{}
 
 Audio_Buffer_Object :: struct {
 	handle: Audio_Buffer,
 
-	// All the samples of the audio buffer. In the case of stereo, the left and right samples are
+	// The audio samples the buffer contains. In the case of stereo, the left and right samples are
 	// interleaved.
 	samples: []Audio_Sample,
 
 	// The number of samples per second. Note that the mixer uses 44100 samples per second (as
-	// defined by AUDIO_MIX_SAMPLE_RATE). When the sample rate of the buffer and the mixer do no
-	// match, then interpolation will happen during mixing.
+	// defined by AUDIO_MIX_SAMPLE_RATE). When the sample rate of the buffer and the mixer mismatch,
+	// interpolation will happen during mixing.
 	sample_rate: int,
 
-	// If this is Stereo, then the left and right samples are interleaved in `samples`.
-	channels: Audio_Channels,
+	// `1` means mono, `2` means stereo. For stereo, the left and right samples are interleaved in 
+	// `samples`.
+	channels: int,
 }
 
-Audio_Buffer_Playback_Settings :: struct {
+// An `Audio_Voice_Object` is what `Audio_Voice` handles map to. It represents something currently
+// playing in the mixer. It holds a `buffer` which is where the mixer reads audio samples from.
+//
+// The `buffer` will get filled in a few different ways. When playing audio using `play_audio_clip`
+// or `play_sound` then the buffer is the whole clip. When playing audio using `play_audio_stream`
+// the `update_audio_stream` will fill `buffer` with more data. In the stream case the buffer is
+// just a short buffer that is continuously looped and refilled.
+Audio_Voice_Object :: struct {
+	handle: Audio_Voice,
+	buffer: Audio_Buffer,
 	volume: f32,
+	target_volume: f32,
 	pan: f32,
+	target_pan: f32,
 	pitch: f32,
-}
 
-DEFAULT_AUDIO_BUFFER_PLAYBACK_SETTINGS :: Audio_Buffer_Playback_Settings {
-	volume = 1,
-	pan = 0,
-	pitch = 1,
-}
-
-PLAYING_AUDIO_BUFFER_NONE :: Playing_Audio_Buffer_Handle {}
-
-Playing_Audio_Buffer_Handle :: distinct Handle
-
-Playing_Audio_Buffer :: struct {
-	handle: Playing_Audio_Buffer_Handle,
-	audio_buffer: Audio_Buffer,
-	target_settings: Audio_Buffer_Playback_Settings,
-	current_settings: Audio_Buffer_Playback_Settings,
-
-	// How many samples have played?
+	// Where in `buffer` should we play samples from next?
 	offset: int,
 
-	// Only used when playing sounds that have pitch != 1 or when the sound has a sample rate that
+	// Only used when playing voices that have pitch != 1 or when the voice has a sample rate that
 	// does not match the mixer's sample rate. In those cases we may get "fractional samples"
-	// because we may be in samples that are inbetween two samples in the original sound.
+	// because we may be in samples that are in-between two samples in the original sound.
 	offset_fraction: f32,
 
+	// If true, then this voice will loop when the end of the buffer is reached.
+	//
+	// Behaves differently depending on how the voice was created.
+	// - Using `play_audio_clip`: Always `false`.
+	// - Using `play_sound`: Controlled by `set_sound_loop`.
+	// - Using `play_audio_stream`: Always `true`. Streams use a short buffer that data is streamed
+	//   into. That buffer is always looping. `set_audio_stream_loop` does not touch this flag, the
+	//   stream has its own `loop` flag that is used while decoding the stream and adding new
+	//   samples into the buffer.
 	loop: bool,
+
+	play_state: Audio_Voice_Play_State,
+
+	// The bus this is mixed into. The zero value is the master bus.
+	bus: Audio_Bus,
+
+	source: union {
+		Audio_Clip,
+		Sound,
+		Audio_Stream,
+	},
+}
+
+Audio_Voice_Play_State :: enum {
+	Playing,
+	Pausing,
+	Paused,
+	Stopping,
+	Stopped,
+}
+
+// A bus is a group of sounds that are mixed together before they reach the master bus. You can set
+// the volume and the pan of the whole group, and you can run an effect on it. Create one using
+// `create_audio_bus` and route audio into it using `set_sound_bus` and `set_audio_stream_bus`.
+Audio_Bus :: distinct Handle
+
+// All other buses are mixed into the master bus, as well as sounds that play directly on the master
+// bus. This is the default bus of all sounds.
+//
+// You can use this with `set_audio_bus_volume`, `set_audio_bus_pan` and `set_audio_bus_effect`.
+// That's how you set the master volume of your game.
+AUDIO_BUS_MASTER :: Audio_Bus {}
+
+// The type of procedure to pass to `set_audio_bus_effect`. For the bus where the effect is applied,
+// `samples` is the finished mix. You may modify these samples in order to create your effect.
+// `user_data` is the user data you passed to `set_audio_bus_effect`.
+Audio_Effect_Proc :: proc(samples: [][2]Audio_Sample, user_data: rawptr)
+
+Audio_Bus_Object :: struct {
+	handle: Audio_Bus,
+
+	// Same idea as in `Audio_Voice_Object`: The current settings move towards the target
+	// settings a bit at a time, so that changing the volume of a bus doesn't click.
+	volume: f32,
+	target_volume: f32,
+	pan: f32,
+	target_pan: f32,
+
+	effect: Audio_Effect_Proc,
+	effect_user_data: rawptr,
+
+	// The voices routed to this bus are mixed in here. The bus effect runs on this. Then this is
+	// mixed into the master bus. Unused for the master bus itself: That one is mixed straight into
+	// `mix_buffer`.
+	//
+	// Will be `s.ab.mix_chunk_size` long.
+	chunk: [][2]Audio_Sample,
 }
 
 // This keeps track of the internal state of the library. Usually, you do not need to poke at it.
@@ -4039,55 +7092,101 @@ State :: struct {
 	allocator: runtime.Allocator,
 	frame_arena: runtime.Arena,
 	frame_allocator: runtime.Allocator,
-	platform: Platform_Interface,
-	platform_state: rawptr,
-	render_backend: Render_Backend_Interface,
-	render_backend_state: rawptr,
+	pf_state: ^Platform_State,
 
-	fs: fs.FontContext,
-	
+	// rb == Render Backend
+	rb: Render_Backend_Interface,
+	rb_state: ^Render_Backend_State,
+
 	close_window_requested: bool,
 
 	// All events for this frame. Cleared when `process_events` run
 	events: [dynamic]Event,
 
+	typed_runes: [dynamic]rune,
+
 	mouse_position: Vec2,
 	mouse_delta: Vec2,
 	mouse_wheel_delta: f32,
+	mouse_wheel_delta_horizontal: f32,
 
 	key_went_down: #sparse [Keyboard_Key]bool,
 	key_went_up: #sparse [Keyboard_Key]bool,
 	key_is_held: #sparse [Keyboard_Key]bool,
+	key_repeat: #sparse [Keyboard_Key]bool,
 
 	mouse_button_went_down: #sparse [Mouse_Button]bool,
 	mouse_button_went_up: #sparse [Mouse_Button]bool,
 	mouse_button_is_held: #sparse [Mouse_Button]bool,
 
+	touches: [dynamic; MAX_TOUCHES]Touch,
+
+	// See `set_mouse_touch_emulation`.
+	mouse_touch_emulation: Mouse_Touch_Emulation,
+
+	touch_to_mouse_id: Touch_Id,
+
 	gamepad_button_went_down: [MAX_GAMEPADS]#sparse [Gamepad_Button]bool,
 	gamepad_button_went_up: [MAX_GAMEPADS]#sparse [Gamepad_Button]bool,
 	gamepad_button_is_held: [MAX_GAMEPADS]#sparse [Gamepad_Button]bool,
 
-	// Also see FONT_NONE and FONT_DEFAULT
+	// Also see FONT_DEFAULT
 	fonts: [dynamic]Font_Data,
+	font_cache: fc.Cache,
+	font_atlas_texture: Texture,
+	font_atlas_filter: Texture_Filter,
 	shape_drawing_texture: Texture_Handle,
-	batch_font: Font,
-	batch_camera: Maybe(Camera),
-	batch_shader: Shader,
-	batch_scissor: Maybe(Rect),
-	batch_texture: Texture_Handle,
-	batch_render_target: Render_Target_Handle,
-	batch_blend_mode: Blend_Mode,
+
+	// These `current_` are set when procs like `set_shader` etc run. When you draw more stuff, then
+	// they are compared against what `current_draw_call` says. If there is a difference, then a new
+	// draw call is set up.
+	current_camera: Maybe(Camera),
+	current_shader: Shader,
+	current_scissor: Maybe(Rect),
+	current_texture: Texture_Handle,
+	current_render_target: Render_Target_Handle,
+
+	// Size of `current_render_target`, or 0 when drawing to the window. Needed to build the
+	// projection, and to measure Y up from the bottom of it, without asking the backend.
+	current_render_target_width: int,
+	current_render_target_height: int,
+	current_blend_mode: Blend_Mode,
+
+	// Recorded but not drawn yet. They all point into `vertex_buffer_cpu`.
+	batch_draw_calls: [dynamic]Draw_Call,
+
+	// The one vertices go into right now. A zeroed one means there is none.
+	current_draw_call: Draw_Call,
+
+	// Holds the constant values and textures that the draw calls point at.
+	batch_arena: runtime.Arena,
+	batch_allocator: runtime.Allocator,
+
+	// Tells you which things that have changed since the current draw call was created. For example
+	// if you use `set_shader` then the `.Shader` bit will be set. This information will be provided
+	// to the rendering backend, so it knows what state to update.
+	draw_call_changes: bit_set[Draw_Call_Change],
 
 	view_matrix: Mat4,
 	proj_matrix: Mat4,
+
+	// `proj_matrix * view_matrix`. Set when `_update_projection_matrix` runs.
+	view_projection: Mat4,
+
+	z: f32,
+	depth_test: bool,
+	depth_range_min: f32,
+	depth_range_max: f32,
 
 	vertex_buffer_cpu: []u8,
 	vertex_buffer_cpu_used: int,
 	default_shader: Shader,
 
 	// Time when the first call to `new_frame` happened
-	start_time: time.Time,
-	prev_frame_time: time.Time,
+	start_time: time.Tick,
+	prev_frame_tick: time.Tick,
+	last_present_tick: time.Tick,
+	fps_limit_frame_duration: time.Duration,
 
 	// "dt"
 	frame_time: f32,
@@ -4096,33 +7195,88 @@ State :: struct {
 
 	// -----
 	// Audio
-	audio_backend: Audio_Backend_Interface,
-	audio_backend_state: rawptr,
+
+	// ab == Audio Backend
+	ab: Audio_Backend_Interface,
+	ab_state: ^Audio_Backend_State,
 
 	audio_buffers: hm.Dynamic_Handle_Map(Audio_Buffer_Object, Audio_Buffer),
+	audio_voices: hm.Dynamic_Handle_Map(Audio_Voice_Object, Audio_Voice),
 	sounds: hm.Dynamic_Handle_Map(Sound_Object, Sound),
 
-	playing_audio_buffers: hm.Dynamic_Handle_Map(Playing_Audio_Buffer, Playing_Audio_Buffer_Handle),
-
 	audio_streams: hm.Dynamic_Handle_Map(Audio_Stream_Data, Audio_Stream),
-	vorbis_alloc: stbv.vorbis_alloc,
 
-	// Mixer will never mix in more than 1.5 * AUDIO_MIX_CHUNK_SIZE. So 10 times the chunk size is
-	// ample.
-	mix_buffer: [AUDIO_MIX_CHUNK_SIZE*10][2]Audio_Sample,
+	audio_buses: hm.Dynamic_Handle_Map(Audio_Bus_Object, Audio_Bus),
 
-	// Where the mixer currently is in the mix buffer.
-	mix_buffer_offset: int,
+	// Identified by AUDIO_BUS_MASTER. Does not live in `audio_buses` because it is associated with
+	// the zero handle, which cannot be fetched from the handle map.
+	//
+	// We only use the `chunk` field of this bus when `update_audio` runs the mixer, which happens
+	// in case there is no audio thread. 
+	master_bus: Audio_Bus_Object,
+
+	audio_mutex: sync.Mutex,
+
+	audio_thread_temp_allocator_buffer: [4096]byte,
+	audio_thread_temp_allocator_arena: mem.Arena,
+	audio_thread_logger: runtime.Logger,
 }
 
 
-// Support for up to 255 mouse buttons. Cast an int to type `Mouse_Button` to use things outside the
-// options presented here.
+// Karl2D currently reports left, right, and middle mouse buttons.
+// `Max` defines the upper bound of the `Mouse_Button` enum.
 Mouse_Button :: enum {
 	Left,
 	Right,
 	Middle,
 	Max = 255,
+}
+
+// The maximum number of touches Karl2D tracks at once. Ten fingers, plus the one
+// `set_mouse_touch_emulation` makes from the mouse.
+MAX_TOUCHES :: 11
+
+// Identifies one finger for as long as it stays on the screen. Stable from the moment the touch
+// goes down until it goes up. Ids may be reused after that.
+Touch_Id :: distinct u64
+
+// Touch ID when the mouse is being used to emulate touch.
+EMULATED_TOUCH_ID :: max(Touch_Id)
+
+// When emulating mouse events using Mouse_Touch_Emulation.Touch_To_Mouse, then this signifies that
+// a touch event is not associated with the mouse.
+TOUCH_TO_MOUSE_ID_NONE :: max(Touch_Id) - 1
+
+Touch :: struct {
+	id: Touch_Id,
+
+	// Measured from the top-left corner of the window, like `get_mouse_position`.
+	position: Vec2,
+
+	// How many pixels the touch moved between the previous and the current frame.
+	delta: Vec2,
+
+	// The touch started this frame.
+	went_down: bool,
+
+	// The touch ended this frame. It stays in the list for this one frame, so you can react to it.
+	went_up: bool,
+
+	// The OS threw the touch away, for example due to palm rejection or the window losing focus.
+	// `went_up` is set as well, so code that doesn't care about the difference still works.
+	cancelled: bool,
+}
+
+Mouse_Touch_Emulation :: enum {
+	// No automatic conversion between touch and mouse events.
+	None,
+
+	// Touch events become left mouse button events. Useful for making a mouse-only game work on
+	// web. This is set by default.
+	Touch_To_Mouse,
+
+	// Mouse events become touch events. Useful for testing basic touch controls on desktop.
+	Mouse_To_Touch,
 }
 
 // Based on Raylib / GLFW
@@ -4303,16 +7457,24 @@ Event :: union {
 	Event_Close_Window_Requested,
 	Event_Key_Went_Down,
 	Event_Key_Went_Up,
+	Event_Key_Repeat,
+	Event_Typed_Rune,
 	Event_Mouse_Move,
 	Event_Mouse_Wheel,
+	Event_Mouse_Wheel_Horizontal,
 	Event_Mouse_Button_Went_Down,
 	Event_Mouse_Button_Went_Up,
+	Event_Mouse_Teleported,
 	Event_Gamepad_Button_Went_Down,
 	Event_Gamepad_Button_Went_Up,
 	Event_Screen_Resize,
 	Event_Window_Focused,
 	Event_Window_Unfocused,
 	Event_Window_Scale_Changed,
+	Event_Touch_Went_Down,
+	Event_Touch_Moved,
+	Event_Touch_Went_Up,
+	Event_Touch_Cancelled,
 }
 
 Event_Key_Went_Down :: struct {
@@ -4321,6 +7483,18 @@ Event_Key_Went_Down :: struct {
 
 Event_Key_Went_Up :: struct {
 	key: Keyboard_Key,
+}
+
+// A key is being held down and the OS is auto-repeating it. Sent in addition to (not instead of)
+// the initial `Event_Key_Went_Down`.
+Event_Key_Repeat :: struct {
+	key: Keyboard_Key,
+}
+
+// A Unicode code point was typed, taking the current keyboard layout into account. Use this for
+// text input. See `get_typed_runes`.
+Event_Typed_Rune :: struct {
+	typed: rune,
 }
 
 Event_Mouse_Button_Went_Down :: struct {
@@ -4343,11 +7517,24 @@ Event_Gamepad_Button_Went_Up :: struct {
 
 Event_Close_Window_Requested :: struct {}
 
+// Used by mouse capturing to inform us that the cursor was teleported. This is like a mouse move,
+// but will not be used for calculating mouse delta movement.
+Event_Mouse_Teleported :: struct {
+	position: Vec2,
+}
+
 Event_Mouse_Move :: struct {
 	position: Vec2,
 }
 
+// The vertical mouse wheel scrolled. `delta` is positive when scrolling up.
 Event_Mouse_Wheel :: struct {
+	delta: f32,
+}
+
+// The horizontal mouse wheel scrolled. `delta` is positive when scrolling right. A tilt wheel or a
+// two-finger sideways swipe on a trackpad drives this one.
+Event_Mouse_Wheel_Horizontal :: struct {
 	delta: f32,
 }
 
@@ -4367,18 +7554,408 @@ Event_Window_Focused :: struct {}
 
 Event_Window_Unfocused :: struct {}
 
+Event_Touch_Went_Down :: struct { id: Touch_Id, position: Vec2 }
+Event_Touch_Moved     :: struct { id: Touch_Id, position: Vec2 }
+Event_Touch_Went_Up   :: struct { id: Touch_Id, position: Vec2 }
+
+// No position: not every platform knows where a cancelled touch was. The touch keeps the last
+// position it was seen at.
+Event_Touch_Cancelled :: struct { id: Touch_Id }
+
 
 // Used by API builder. Everything after this constant will not be in karl2d.doc.odin
 API_END :: true
 
-batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
-	v := v
+// Returns true if `r` should be treated as a typed character for text input purposes. Filters out
+// control characters such as Backspace, Enter, Tab, Escape and Delete. Used by the platform
+// backends when producing `Event_Typed_Rune` events.
+@(private="package")
+is_typable_rune :: proc(r: rune) -> bool {
+	return r >= 32 && r != 0x7f
+}
 
-	if s.vertex_buffer_cpu_used == len(s.vertex_buffer_cpu) {
+// The number of lines `text` occupies. Used to size the text block without having to measure the
+// whole thing: only the height matters for placing the block.
+@(private="file", require_results)
+count_text_lines :: proc "contextless" (text: string) -> int {
+	lines := 1
+
+	for c in text {
+		if c == '\n' {
+			lines += 1
+		}
+	}
+
+	return lines
+}
+
+assert_initialized :: proc(loc := #caller_location) {
+	assert(s != nil, "Call k2.init before using this Karl2D procedure", loc)
+}
+
+// Finds a currently tracked touch by id. Returns nil if the touch isn't tracked, which happens for
+// example if an up/move event arrives for a touch that started before the window got focus.
+@(private="package")
+_find_touch :: proc(id: Touch_Id) -> ^Touch {
+	for &t in s.touches {
+		if t.id == id {
+			return &t
+		}
+	}
+	return nil
+}
+
+// Moves the decoder of a stream that reads from a file to `target_frame`, or to a little before
+// it. Returns the frame it landed on, or -1 if it could not get there. Uses two points to zero-in
+// on the correct spot in the stream, narrowing the location down.
+_seek_file_stream :: proc(
+	sd: ^Audio_Stream_Data,
+	ab: Audio_Buffer_Object,
+	target_frame: int,
+) -> int {
+	if sd.total_samples <= 0 {
+		return -1
+	}
+
+	total_frames := sd.total_samples / ab.channels
+
+	if total_frames <= 0 {
+		return -1
+	}
+
+	file_size, file_size_err := file_seek(sd.file, 0, .End)
+
+	if file_size_err != nil || file_size <= 0 {
+		return -1
+	}
+
+	// Seeks the file to `offset` and lets the decoder find a page from there. Returns the frame the
+	// decoder ends up at, or -1 if no page turned up.
+	resync_at :: proc(sd: ^Audio_Stream_Data, offset: i64) -> int {
+		// Ogg pages are usually 4 to 8 kilobytes, so reading this much normally turns up a page
+		// right away.
+		READ_SIZE :: 8192
+
+		// A page should turn up long before this many reads. This is here so that a file that is
+		// not what we think it is cannot spin forever.
+		MAX_READS :: 64
+
+		if _, seek_err := file_seek(sd.file, offset, .Start); seek_err != nil {
+			return -1
+		}
+
+		sd.file_read_buf_len = 0
+		sd.file_read_buf_offset = 0
+		stbv.flush_pushdata(sd.vorbis)
+
+		for _ in 0..<MAX_READS {
+			decoded_channels: i32
+			samples: i32
+			output: [^]^f32
+
+			bytes_used := stbv.decode_frame_pushdata(
+				sd.vorbis,
+				raw_data(sd.file_read_buf[sd.file_read_buf_offset:]),
+				i32(sd.file_read_buf_len - sd.file_read_buf_offset),
+				&decoded_channels,
+				&output,
+				&samples,
+			)
+
+			sd.file_read_buf_offset += int(bytes_used)
+
+			if samples > 0 {
+				// The decoder has found a page and decoded a frame from it, so it can now say
+				// where in the audio the next frame starts.
+				return int(stbv.get_sample_offset(sd.vorbis))
+			}
+
+			if bytes_used == 0 {
+				copy(
+					sd.file_read_buf[:],
+					sd.file_read_buf[sd.file_read_buf_offset:sd.file_read_buf_len],
+				)
+				sd.file_read_buf_len -= sd.file_read_buf_offset
+				sd.file_read_buf_offset = 0
+				space := len(sd.file_read_buf) - sd.file_read_buf_len
+
+				if space == 0 {
+					return -1
+				}
+
+				to_read := min(space, AUDIO_STREAM_READ_SIZE)
+				read, read_err := file_read(
+					sd.file,
+					sd.file_read_buf[sd.file_read_buf_len:sd.file_read_buf_len + to_read],
+				)
+
+				if read <= 0 || read_err != nil {
+					return -1
+				}
+
+				sd.file_read_buf_len += read
+			}
+		}
+
+		return -1
+	}
+
+	// Landing this far before the wanted spot is close enough to stop looking.
+	close_enough := 2 * ab.sample_rate
+
+	// Once the two known points are this close together there is nothing to gain by narrowing
+	// further: What is left decodes in well under a millisecond.
+	SMALL_RANGE :: 64 * 1024
+
+	// Cutting the range in half each time gets anywhere in a file of any size we might see well
+	// inside this many tries.
+	MAX_TRIES :: 40
+
+	// The two points we know: The audio at `lo_byte` starts at `lo_frame`, and the same for `hi`.
+	lo_byte, hi_byte := i64(0), file_size
+	lo_frame, hi_frame := 0, total_frames
+
+	// The best spot found so far, and where in the file it was.
+	best_frame := -1
+	best_byte := i64(0)
+
+	// Where in the file the decoder was left by the most recent try.
+	decoder_byte := i64(-1)
+
+	for try in 0..<MAX_TRIES {
+		if hi_byte - lo_byte <= SMALL_RANGE {
+			break
+		}
+
+		guess: i64
+
+		if try < 2 && hi_frame > lo_frame {
+			// Assume the bytes are spread evenly over the audio between the two known points.
+			aim := clamp(target_frame - close_enough/2, lo_frame, hi_frame)
+			span := f64(hi_byte - lo_byte)
+			part := f64(aim - lo_frame) / f64(hi_frame - lo_frame)
+			guess = lo_byte + i64(span * part)
+		} else {
+			guess = lo_byte + (hi_byte - lo_byte)/2
+		}
+
+		guess = clamp(guess, lo_byte, hi_byte)
+		landed := resync_at(sd, guess)
+		decoder_byte = guess
+
+		if landed < 0 {
+			// No page turned up here, so there is nothing usable this far in. Look earlier.
+			hi_byte = guess
+			continue
+		}
+
+		if landed > target_frame {
+			hi_byte = guess
+			hi_frame = landed
+			continue
+		}
+
+		lo_byte = guess
+		lo_frame = landed
+
+		if landed > best_frame {
+			best_frame = landed
+			best_byte = guess
+		}
+
+		if target_frame - landed <= close_enough {
+			break
+		}
+	}
+
+	if best_frame < 0 {
+		return -1
+	}
+
+	// The last try usually is the best spot, since that is when we stop looking. If it isn't then
+	// the decoder is somewhere else and has to be put back.
+	if decoder_byte != best_byte && best_frame != resync_at(sd, best_byte) {
+		return -1
+	}
+
+	return best_frame
+}
+
+// Works out how many audio frames an ogg file holds by looking at the last page in it.
+_ogg_file_total_frames :: proc(f: ^File) -> int {
+	// The biggest an ogg page can be. Reading this many bytes from the end of the file means we
+	// are certain to see the start of the last page.
+	MAX_OGG_PAGE_SIZE :: 65307
+
+	// The smallest an ogg page header can be. Reading fewer bytes than this means there is no
+	// page to find.
+	MIN_OGG_PAGE_SIZE :: 27
+
+	restore_pos, restore_pos_err := file_seek(f, 0, .Current)
+
+	if restore_pos_err != nil {
+		return 0
+	}
+
+	file_size, file_size_err := file_seek(f, 0, .End)
+
+	if file_size_err != nil {
+		return 0
+	}
+
+	read_size := min(int(file_size), MAX_OGG_PAGE_SIZE)
+
+	if read_size < MIN_OGG_PAGE_SIZE {
+		file_seek(f, restore_pos, .Start)
+		return 0
+	}
+
+	if _, seek_err := file_seek(f, file_size - i64(read_size), .Start); seek_err != nil {
+		file_seek(f, restore_pos, .Start)
+		return 0
+	}
+
+	buf := make([]u8, read_size, frame_allocator)
+	filled: int
+
+	// A single read may hand back less than we asked for, so keep going until the buffer is full.
+	for filled < read_size {
+		read, read_err := file_read(f, buf[filled:])
+
+		if read <= 0 || read_err != nil {
+			break
+		}
+
+		filled += read
+	}
+
+	file_seek(f, restore_pos, .Start)
+
+	if filled < MIN_OGG_PAGE_SIZE {
+		return 0
+	}
+
+	buf = buf[:filled]
+
+	// Walk backwards until we find a page that tells us where it ends.
+	for idx := len(buf) - MIN_OGG_PAGE_SIZE; idx >= 0; idx -= 1 {
+		if string(buf[idx:idx + 4]) != "OggS" {
+			continue
+		}
+
+		granule, granule_ok := endian.get_u64(buf[idx + 6:idx + 14], .Little)
+
+		if !granule_ok {
+			continue
+		}
+
+		// All ones means that no packet finishes on this page, so it says nothing about the
+		// length. Keep looking at earlier pages.
+		if granule == max(u64) {
+			continue
+		}
+
+		return int(granule)
+	}
+
+	return 0
+}
+
+// Run by the drawing procedures before they add any vertices. Draws the batch if `vertices_needed`
+// more vertices will not fit in the vertex buffer, which leaves an empty one to put them in. Then
+// starts a new draw call if the settings changed.
+_prepare_draw :: proc(texture: Texture_Handle, vertices_needed: int) {
+	if vertices_needed == 0 {
+		return
+	}
+
+	shader := s.current_shader
+
+	// Starting a draw call can pad the write position by up to one vertex, so ask for one extra.
+	bytes_needed := shader.vertex_size*(vertices_needed + 1)
+
+	if s.vertex_buffer_cpu_used + bytes_needed > len(s.vertex_buffer_cpu) {
 		draw_current_batch()
 	}
 
-	shd := s.batch_shader
+	changed := s.draw_call_changes
+
+	if texture != s.current_texture {
+		changed += { .Textures }
+	}
+
+	if changed == {} {
+		s.current_draw_call.vertex_count += vertices_needed
+		return
+	}
+
+	cur := s.current_draw_call
+
+	if cur.vertex_count > 0 {
+		append(&s.batch_draw_calls, cur)
+	}
+
+	// Vertices for different shaders can share the buffer. Each draw call therefore starts at a
+	// multiple of its own vertex size. That lets the backends address it as a plain vertex index.
+	if remainder := s.vertex_buffer_cpu_used % shader.vertex_size; remainder != 0 {
+		s.vertex_buffer_cpu_used += shader.vertex_size - remainder
+	}
+
+	constants_data := cur.constants_data
+
+	if .Constants in changed {
+		constants_data = slice.clone(shader.constants_data, s.batch_allocator)
+
+		for mloc, builtin in shader.constant_builtin_locations {
+			constant, constant_ok := mloc.?
+
+			if !constant_ok {
+				continue
+			}
+
+			switch builtin {
+			case .View_Projection_Matrix:
+				if constant.size == size_of(Mat4) {
+					(^Mat4)(&constants_data[constant.offset])^ = s.view_projection
+				}
+			}
+		}
+	}
+
+	textures := cur.textures
+
+	if .Textures in changed {
+		textures = slice.clone(shader.texture_bindpoints, s.batch_allocator)
+
+		// The texture being drawn is ours rather than the shader's. It goes into the copy.
+		if def_tex_idx, has_def_tex_idx := shader.default_texture_index.?; has_def_tex_idx {
+			textures[def_tex_idx] = texture
+		}
+	}
+
+	s.current_draw_call = {
+		vertex_offset = s.vertex_buffer_cpu_used,
+		vertex_count = vertices_needed,
+		shader = shader.handle,
+		vertex_size = shader.vertex_size,
+		constants = shader.constants,
+		constants_data = constants_data,
+		textures = textures,
+		render_target = s.current_render_target,
+		scissor = s.current_scissor,
+		blend_mode = s.current_blend_mode,
+		changed = changed,
+	}
+
+	s.current_texture = texture
+	s.draw_call_changes = {}
+}
+
+// Callers must run `_prepare_draw` first. That leaves room in the buffer and a draw call to put
+// the vertex in.
+batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
+	v := v
+	shd := s.current_shader
 
 	base_offset := s.vertex_buffer_cpu_used
 	pos_offset := shd.default_input_offsets[.Position]
@@ -4389,6 +7966,10 @@ batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
 
 	if pos_offset != -1 {
 		(^Vec2)(&s.vertex_buffer_cpu[base_offset + pos_offset])^ = v
+
+		if s.depth_test {
+			(^f32)(&s.vertex_buffer_cpu[base_offset + pos_offset + size_of(Vec2)])^ = s.z
+		}
 	}
 
 	if uv_offset != -1 {
@@ -4414,26 +7995,72 @@ batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
 	s.vertex_buffer_cpu_used += shd.vertex_size
 }
 
+// Draws the batch if any recorded draw call still samples `texture`. Those draw calls have to
+// happen before the texture changes or goes away. Nothing has usually been drawn with it yet, in
+// which case there is nothing to wait for.
+_flush_if_batch_uses_texture :: proc(texture: Texture_Handle) {
+	if texture == TEXTURE_NONE {
+		return
+	}
+
+	uses_texture :: proc(dc: Draw_Call, texture: Texture_Handle) -> bool {
+		for t in dc.textures {
+			if t == texture {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	if uses_texture(s.current_draw_call, texture) {
+		draw_current_batch()
+		return
+	}
+
+	for dc in s.batch_draw_calls {
+		if uses_texture(dc, texture) {
+			draw_current_batch()
+			return
+		}
+	}
+}
+
 VERTEX_BUFFER_MAX :: 1000000
+
+// How much room the batch arena starts with. A draw call needs a handful of bytes for its
+// textures. It only copies the constants when they actually changed. This therefore covers a frame
+// with thousands of draw calls in it. The arena grows if a frame needs more.
+BATCH_ARENA_BLOCK_SIZE :: 64*1024
 
 @(private="file")
 s: ^State
 
-@(private="file")
-pf: Platform_Interface
+when ODIN_OS == .Windows {
+	PLATFORM :: PLATFORM_WINDOWS
+	Platform_State_Type :: Windows_State
+} else when ODIN_OS == .JS {
+	PLATFORM :: PLATFORM_WEB
+	Platform_State_Type :: Web_State
+} else when ODIN_OS == .Linux {
+	PLATFORM :: PLATFORM_LINUX
+	Platform_State_Type :: Linux_State
+} else when ODIN_OS == .Darwin {
+	PLATFORM :: PLATFORM_MAC
+	Platform_State_Type :: Mac_State
+} else {
+	#panic("Unsupported platform")
+}
 
 @(private="file")
-rb: Render_Backend_Interface
-
-@(private="file")
-ab: Audio_Backend_Interface
+pf :: PLATFORM
 
 // This is here so it can be used from other files in this directory (`s.frame_allocator` can't be
 // reached outside this file).
 frame_allocator: runtime.Allocator
 
 get_shader_input_default_type :: proc(name: string, type: Shader_Input_Type) -> Shader_Default_Inputs {
-	if name == "position" && type == .Vec2 {
+	if name == "position" && (type == .Vec2 || type == .Vec3) {
 		return .Position
 	} else if name == "texcoord" && type == .Vec2 {
 		return .UV
@@ -4444,28 +8071,14 @@ get_shader_input_default_type :: proc(name: string, type: Shader_Input_Type) -> 
 	return .Unknown
 }
 
-get_shader_format_num_components :: proc(format: Pixel_Format) -> int {
-	switch format {
-	case .Unknown: return 0 
-	case .RGBA_32_Float: return 4
-	case .RGB_32_Float: return 3
-	case .RG_32_Float: return 2
-	case .R_32_Float: return 1
-	case .RGBA_8_Norm: return 4
-	case .RG_8_Norm: return 2
-	case .R_8_Norm: return 1
-	case .R_8_UInt: return 1
-	}
-
-	return 0
-}
-
 get_shader_input_format :: proc(name: string, type: Shader_Input_Type) -> Pixel_Format {
 	default_type := get_shader_input_default_type(name, type)
 
 	if default_type != .Unknown {
 		switch default_type {
-		case .Position: return .RG_32_Float
+		// The shaders take a vec3 position, but with depth testing off we only feed it xy and let
+		// the shader default z to 0. That keeps the 2D vertex at 20 bytes.
+		case .Position: return s.depth_test ? .RGB_32_Float : .RG_32_Float
 		case .UV: return .RG_32_Float
 		case .Color: return .RGBA_8_Norm
 		case .Unknown: unreachable()
@@ -4492,100 +8105,144 @@ frame_cstring :: proc(str: string, loc := #caller_location) -> cstring {
 	return strings.clone_to_cstring(str, s.frame_allocator, loc)
 }
 
-
 @(require_results)
-matrix_ortho3d_f32 :: proc "contextless" (left, right, bottom, top, near, far: f32) -> Mat4 #no_bounds_check {
+matrix_ortho3d_f32 :: proc "contextless" (
+	left, right, bottom, top: f32,
+	z_min, z_max: f32,
+	clip_z_min, clip_z_max: f32,
+) -> Mat4 #no_bounds_check {
 	m: Mat4
+
+	// Maps the user-facing z range onto the render backend's clip space z range. GL and D3D11
+	// disagree on that range (-w..w vs 0..w), which is why this can't just be a fixed +1 like a
+	// pure 2D ortho matrix would use.
+	z_scale := (clip_z_max - clip_z_min) / (z_max - z_min)
 
 	m[0, 0] = +2 / (right - left)
 	m[1, 1] = +2 / (top - bottom)
-	m[2, 2] = +1
+	m[2, 2] = z_scale
 	m[0, 3] = -(right + left)   / (right - left)
 	m[1, 3] = -(top   + bottom) / (top - bottom)
-	m[2, 3] = 0
+	m[2, 3] = clip_z_min - z_min * z_scale
 	m[3, 3] = 1
 
 	return m
 }
 
-make_default_projection :: proc(w, h: int) -> matrix[4,4]f32 {
-	return matrix_ortho3d_f32(0, f32(w), f32(h), 0, 0.001, 2)
-}
+_update_projection_matrix :: proc() {
+	w, h: int
 
-FONT_DEFAULT_ATLAS_SIZE :: 2048
-
-_update_font :: proc(fh: Font) {
-	font := &s.fonts[fh]
-	font_dirty_rect: [4]f32
-
-	tw := FONT_DEFAULT_ATLAS_SIZE
-
-	if fs.ValidateTexture(&s.fs, &font_dirty_rect) {
-		fdr := font_dirty_rect
-
-		r := Rect {
-			fdr[0],
-			fdr[1],
-			fdr[2] - fdr[0],
-			fdr[3] - fdr[1],
-		}
-
-		x := int(r.x)
-		y := int(r.y)
-		w := int(fdr[2]) - int(fdr[0])
-		h := int(fdr[3]) - int(fdr[1])
-
-		expanded_pixels := make([]Color, w * h, frame_allocator)
-		start := x + tw * y
-
-		for i in 0..<w*h {
-			px := i%w
-			py := i/w
-
-			dst_pixel_idx := (px) + (py * w)
-			src_pixel_idx := start + (px) + (py * tw)
-
-			src := s.fs.textureData[src_pixel_idx]
-
-			if font.options.premultiply_alpha {
-				a := f32(src) / 255
-				expanded_pixels[dst_pixel_idx] = {
-					u8(f32(src) * a),
-					u8(f32(src) * a),
-					u8(f32(src) * a),
-					src,
-				}
-			} else {
-				expanded_pixels[dst_pixel_idx] = {255,255,255, src}
-			}
-		}
-
-		rb.update_texture(font.atlas.handle, slice.reinterpret([]u8, expanded_pixels), r)
+	if s.current_render_target == RENDER_TARGET_NONE {
+		w = pf.get_screen_width(s.pf_state)
+		h = pf.get_screen_height(s.pf_state)
+	} else {
+		w = s.current_render_target_width
+		h = s.current_render_target_height
 	}
+
+	clip_z_min, clip_z_max := s.rb.get_depth_clip_range()
+	
+	if _camera_flip_y() {
+		s.proj_matrix = matrix_ortho3d_f32(
+			0, f32(w), 0, f32(h),
+			s.depth_range_min, s.depth_range_max,
+			clip_z_min, clip_z_max,
+		)
+	} else {
+		s.proj_matrix = matrix_ortho3d_f32(
+			0, f32(w), f32(h), 0,
+			s.depth_range_min, s.depth_range_max,
+			clip_z_min, clip_z_max,
+		)
+	}
+
+	s.view_projection = s.proj_matrix * s.view_matrix
+	s.draw_call_changes += { .Constants }
 }
 
-// Not for direct use. Specify font to `draw_text_ex`
-_set_font :: proc(fh: Font) {
-	fh := fh
+// Returns true if the currently used camera wants the Y axis to be flipped.
+_camera_flip_y :: proc() -> bool {
+	if cam, cam_ok := s.current_camera.?; cam_ok {
+		return cam.flip_y
+	}
 
-	if s.batch_font == fh {
+	return false
+}
+
+_font_render_size :: proc(font_size: f32) -> int {
+	camera_zoom: f32 = 1
+
+	if cam, cam_ok := s.current_camera.?; cam_ok && cam.zoom > 0.001 {
+		camera_zoom = cam.zoom
+	}
+
+	return max(1, int(math.round(font_size * camera_zoom)))
+}
+
+_sync_font_atlas_texture :: proc() {
+	cache := &s.font_cache
+	texture := &s.font_atlas_texture
+
+	if texture.width == cache.width && texture.height == cache.height {
 		return
 	}
 
-	draw_current_batch()
-
-	s.batch_font = fh
-
-	if s.batch_font != FONT_NONE {
-		_update_font(s.batch_font)
+	if texture.handle != TEXTURE_NONE {
+		_flush_if_batch_uses_texture(texture.handle)
+		s.rb.destroy_texture(s.rb_state, texture.handle)
 	}
 
-	if fh == 0 {
-		fh = FONT_DEFAULT
+	texture^ = create_texture(cache.width, cache.height, .RGBA_8_Norm)
+	set_texture_filter(texture^, s.font_atlas_filter)
+}
+
+// Updates GPU-side font atlas with CPU-side changes. The font cache reports the rect that has been
+// modified inside its atlas, so that the GPU-side atlas can update it.
+//
+// This proc is run before any draw call that depends on these glyphs is submitted.
+_update_font_atlas :: proc() {
+	cache := &s.font_cache
+	texture := s.font_atlas_texture
+
+	if cache.dirty_max.x <= cache.dirty_min.x || cache.dirty_max.y <= cache.dirty_min.y {
+		return
 	}
 
-	font := &s.fonts[fh]
-	fs.SetFont(&s.fs, font.fontstash_handle)
+	if (
+		texture.handle == TEXTURE_NONE ||
+		texture.width != cache.width ||
+		texture.height != cache.height
+	) {
+		return
+	}
+
+	x := cache.dirty_min.x
+	y := cache.dirty_min.y
+	w := cache.dirty_max.x - x
+	h := cache.dirty_max.y - y
+
+	// We'll take the block of pixels straight from the atlas, and include the rest of each row. We
+	// skip that extra data using the `pitch` parameter of `update_texture`.
+	start := x + y * cache.width
+	pixels := cache.pixels[start:start + (h - 1) * cache.width + w]
+
+	r := Rect {
+		f32(x),
+		f32(y),
+		f32(w),
+		f32(h),
+	}
+
+	pitch := cache.width * size_of([4]u8)
+	s.rb.update_texture(
+		s.rb_state,
+		texture.handle,
+		slice.reinterpret([]u8, pixels),
+		r,
+		pitch,
+	)
+	cache.dirty_min = { cache.width, cache.height }
+	cache.dirty_max = {}
 }
 
 _ :: jpeg
@@ -4596,10 +8253,13 @@ _ :: tga
 Color_F32 :: [4]f32
 
 f32_color_from_color :: proc(color: Color) -> Color_F32 {
-	return {
-		f32(color.r) / 255,
-		f32(color.g) / 255,
-		f32(color.b) / 255,
-		f32(color.a) / 255,
-	}
+	return (Color_F32)(color)/255
 }
+
+color_from_f32_color :: proc(color: Color_F32) -> Color {
+	return (Color)(color*255)
+}
+
+Allocator :: runtime.Allocator
+
+FPS_LIMIT_SUPPORTED :: ODIN_OS != .JS

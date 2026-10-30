@@ -271,11 +271,11 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 }
 
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
-	return k2.world_to_screen(world_pos, _camera_as_k2(camera))
+	return k2.camera_to_screen(world_pos, _camera_as_k2(camera))
 }
 
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
-	return k2.screen_to_world(screen_pos, _camera_as_k2(camera))
+	return k2.screen_to_camera(screen_pos, _camera_as_k2(camera))
 }
 
 camera_follow :: proc(
