@@ -159,6 +159,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	)
 }
 
+@(private)
 _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_State) {
 	ctx := &ui.ctx
 
@@ -361,14 +362,17 @@ _ui_text_height :: proc(font: UI_Font) -> i32 {
 	return i32(measurement.y)
 }
 
+@(private)
 _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 	return Color{color.r, color.g, color.b, color.a}
 }
 
+@(private)
 _ui_rect_to_engine :: proc(rect: UI_Rect, scale: f32) -> Rect {
 	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
 }
 
+@(private)
 _ui_icon_lines :: proc(id: UI_Icon, rect: Rect) -> (line_points: [8]Vec2, line_count: int) {
 	w := rect.w
 	h := rect.h
@@ -428,6 +432,7 @@ _ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
 	}
 }
 
+@(private)
 _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	#partial switch key {
 	case .Backspace:
@@ -462,6 +467,7 @@ _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 	return nil
 }
 
+@(private)
 _ui_mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	#partial switch button {
 	case .Left:
@@ -474,6 +480,7 @@ _ui_mouse_button_to_ui :: proc(button: Mouse_Button) -> Maybe(UI_Mouse) {
 	return nil
 }
 
+@(private)
 _ui_keyboard_key_to_char :: proc(key: Keyboard_Key, shift: bool) -> string {
 	#partial switch key {
 	case .Space:

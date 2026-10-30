@@ -35,33 +35,33 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
 
 	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
-	if !found do tile = placeholder_tile
+	if !found {tile = placeholder_tile}
 	bullet_tile = tile
 
 	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak")
-	if !found do tile = placeholder_tile
+	if !found {tile = placeholder_tile}
 	tree_tile = tile
 
 	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "door_blue")
-	if !found do tile = placeholder_tile
+	if !found {tile = placeholder_tile}
 	door_tile = tile
 
 	animation: engine.Texture_Atlas_Animation
 	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "imp_blue_walk")
-	if !found do animation = placeholder_animation
+	if !found {animation = placeholder_animation}
 	imp_animation = animation
 
 	spinner_animation = nil
 	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "spinner")
-	if found do spinner_animation = animation
+	if found {spinner_animation = animation}
 
 	flag_animation = nil
 	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "flag_red")
-	if found do flag_animation = animation
+	if found {flag_animation = animation}
 
 	drop_animation = nil
 	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "water_drop")
-	if found do drop_animation = animation
+	if found {drop_animation = animation}
 
 	bullet_pool_spawn_to_direction(
 		&test_scene_data.bullet_pool,

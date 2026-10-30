@@ -25,6 +25,7 @@ DUAL_GRID_DEFAULT_MASK_TO_TXTY :: [16][2]int {
 	{2, 1}, // 1111
 }
 
+@(private)
 _dual_grid_draw_cell :: proc(
 	texture: Texture,
 	tile_size: int,

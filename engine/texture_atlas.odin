@@ -27,17 +27,20 @@ Texture_Atlas_Animation :: struct {
 	animation_speed: f32,
 }
 
+@(private)
 _Texture_Atlas_File :: struct {
 	tiles:      []_Texture_Atlas_File_Tile,
 	animations: []_Texture_Atlas_File_Animation,
 }
 
+@(private)
 _Texture_Atlas_File_Tile :: struct {
 	name:   string,
 	source: [4]f32,
 	origin: Vec2,
 }
 
+@(private)
 _Texture_Atlas_File_Animation :: struct {
 	name:    string,
 	sources: [][4]f32,
@@ -63,16 +66,19 @@ Texture_Atlas :: struct {
 	allocator:         runtime.Allocator,
 }
 
+@(private)
 _texture_atlas_tile_entry_order :: proc(left, right: Texture_Atlas_Tile_Entry) -> slice.Ordering {
 	return slice.cmp(left.name, right.name)
 }
 
+@(private)
 _texture_atlas_animation_entry_order :: proc(
 	left, right: Texture_Atlas_Animation_Entry,
 ) -> slice.Ordering {
 	return slice.cmp(left.name, right.name)
 }
 
+@(private)
 _texture_atlas_tile_entry_search_order :: proc(
 	entry: Texture_Atlas_Tile_Entry,
 	name: string,
@@ -80,6 +86,7 @@ _texture_atlas_tile_entry_search_order :: proc(
 	return slice.cmp(entry.name, name)
 }
 
+@(private)
 _texture_atlas_animation_entry_search_order :: proc(
 	entry: Texture_Atlas_Animation_Entry,
 	name: string,
@@ -121,6 +128,7 @@ texture_atlas_init_with_descriptor :: proc(
 	return true
 }
 
+@(private)
 _texture_atlas_build_tile_entries :: proc(
 	file: ^_Texture_Atlas_File,
 	allocator: runtime.Allocator,
@@ -146,6 +154,7 @@ _texture_atlas_build_tile_entries :: proc(
 	return tile_entries
 }
 
+@(private)
 _texture_atlas_build_animation_entries :: proc(
 	file: ^_Texture_Atlas_File,
 	allocator: runtime.Allocator,
@@ -173,7 +182,9 @@ _texture_atlas_build_animation_entries :: proc(
 			continue
 		}
 		animation_speed := file_animation.fps
-		if animation_speed <= 0 do animation_speed = TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED
+		if animation_speed <= 0 {
+			animation_speed = TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED
+		}
 
 		if len(file_animation.sources) == 0 {
 			logger_warnf("texture atlas: animation '%s' has no frames", file_animation.name)
@@ -213,6 +224,7 @@ _texture_atlas_build_animation_entries :: proc(
 	return animation_entries[:]
 }
 
+@(private)
 _texture_atlas_make_origins :: proc(
 	sources: []Rect,
 	file_origins: []Vec2,
@@ -234,6 +246,7 @@ _texture_atlas_make_origins :: proc(
 	return nil
 }
 
+@(private)
 _texture_atlas_parse_descriptor :: proc(
 	descriptor_bytes: []u8,
 	allocator: runtime.Allocator = context.allocator,
@@ -248,6 +261,7 @@ _texture_atlas_parse_descriptor :: proc(
 	return file, true
 }
 
+@(private)
 _texture_atlas_animation_type_from_string :: proc(
 	value: string,
 ) -> (
@@ -317,11 +331,14 @@ texture_atlas_destroy :: proc(texture_atlas: ^Texture_Atlas) {
 	texture_atlas.allocator = {}
 }
 
+@(private)
 _texture_atlas_tile_entries_destroy :: proc(
 	tile_entries: ^[]Texture_Atlas_Tile_Entry,
 	allocator: runtime.Allocator,
 ) {
-	if tile_entries^ == nil do return
+	if tile_entries^ == nil {
+		return
+	}
 	for tile_entry in tile_entries^ {
 		delete(tile_entry.name, allocator)
 	}
@@ -329,11 +346,14 @@ _texture_atlas_tile_entries_destroy :: proc(
 	tile_entries^ = nil
 }
 
+@(private)
 _texture_atlas_animation_entries_destroy :: proc(
 	animation_entries: ^[]Texture_Atlas_Animation_Entry,
 	allocator: runtime.Allocator,
 ) {
-	if animation_entries^ == nil do return
+	if animation_entries^ == nil {
+		return
+	}
 	for animation_entry in animation_entries^ {
 		delete(animation_entry.animation.sources, allocator)
 		delete(animation_entry.animation.origins, allocator)
@@ -406,7 +426,9 @@ texture_atlas_get_animation_index :: proc(
 	elapsed_time: f64,
 ) -> int {
 	frame_count := len(animation.sources)
-	if frame_count == 0 do return 0
+	if frame_count == 0 {
+		return 0
+	}
 	elapsed_frames := elapsed_time * f64(animation.animation_speed)
 	current_frame_index := int(elapsed_frames) % frame_count
 

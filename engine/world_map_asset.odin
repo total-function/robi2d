@@ -16,17 +16,19 @@ World_Map_Asset_Layer_Name :: struct {
 World_Map_Asset_Config :: struct($Tile: typeid) {
 	// Translates the JSON `tile` names into the map's tile type. Empty means every tile name is
 	// unknown, so no tile is painted.
-	tile_names: []World_Map_Asset_Tile_Name(Tile),
+	tile_names:  []World_Map_Asset_Tile_Name(Tile),
 	// Translates the JSON `layer` names into layer indices. Empty means every layer name is
 	// unknown, so no tile is painted.
 	layer_names: []World_Map_Asset_Layer_Name,
 	allocator:   runtime.Allocator, // zero value means context.allocator
 }
 
+@(private)
 _World_Map_Asset_File :: struct {
 	tiles: []_World_Map_Asset_File_Group,
 }
 
+@(private)
 _World_Map_Asset_File_Group :: struct {
 	layer:     string,
 	tile:      string,
@@ -45,7 +47,9 @@ world_map_asset_load :: proc(
 	config: World_Map_Asset_Config(Tile),
 ) -> bool {
 	allocator := config.allocator
-	if allocator.procedure == nil do allocator = context.allocator
+	if allocator.procedure == nil {
+		allocator = context.allocator
+	}
 
 	file: _World_Map_Asset_File
 	if unmarshal_error := json.unmarshal(bytes, &file, allocator = allocator);
@@ -85,6 +89,7 @@ world_map_asset_load :: proc(
 	return true
 }
 
+@(private)
 _world_map_asset_tile_from_name :: proc(
 	tile_names: []World_Map_Asset_Tile_Name($Tile),
 	name: string,
@@ -100,6 +105,7 @@ _world_map_asset_tile_from_name :: proc(
 	return {}, false
 }
 
+@(private)
 _world_map_asset_layer_from_name :: proc(
 	layer_names: []World_Map_Asset_Layer_Name,
 	name: string,

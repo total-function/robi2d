@@ -20,7 +20,7 @@ Animated_Draw_Options :: struct($Tile: typeid) {
 	animations: []Texture_Atlas_Animation,
 }
 
-world_map_draw_dual_grid :: proc(
+world_map_render_draw_dual_grid :: proc(
 	world_map: ^World_Map($Tile),
 	options: Dual_Grid_Draw_Options(Tile),
 	camera: Camera,
@@ -34,7 +34,7 @@ world_map_draw_dual_grid :: proc(
 	for tile_y in tile_min.y ..= tile_max.y {
 		for tile_x in tile_min.x ..= tile_max.x {
 			position := Tile_Position{tile_x, tile_y}
-			mask := _world_map_dual_grid_compute_mask(
+			mask := _world_map_render_dual_grid_compute_mask(
 				world_map,
 				position,
 				options.layer,
@@ -52,7 +52,7 @@ world_map_draw_dual_grid :: proc(
 	}
 }
 
-world_map_draw_plain :: proc(
+world_map_render_draw_plain :: proc(
 	world_map: ^World_Map($Tile),
 	options: Plain_Draw_Options(Tile),
 	camera: Camera,
@@ -66,11 +66,17 @@ world_map_draw_plain :: proc(
 		for tile_x in tile_min.x ..= tile_max.x {
 			position := Tile_Position{tile_x, tile_y}
 			tile, found := world_map_get(world_map, position, options.layer)
-			if !found do continue
+			if !found {
+				continue
+			}
 			tile_index := int(tile)
-			if tile_index < 0 || tile_index >= len(options.tiles) do continue
+			if tile_index < 0 || tile_index >= len(options.tiles) {
+				continue
+			}
 			atlas_tile := options.tiles[tile_index]
-			if atlas_tile.source.w <= 0 || atlas_tile.source.h <= 0 do continue
+			if atlas_tile.source.w <= 0 || atlas_tile.source.h <= 0 {
+				continue
+			}
 			texture_atlas_draw_tile(
 				options.atlas,
 				atlas_tile,
@@ -80,7 +86,7 @@ world_map_draw_plain :: proc(
 	}
 }
 
-world_map_draw_animated :: proc(
+world_map_render_draw_animated :: proc(
 	world_map: ^World_Map($Tile),
 	options: Animated_Draw_Options(Tile),
 	camera: Camera,
@@ -95,11 +101,17 @@ world_map_draw_animated :: proc(
 		for tile_x in tile_min.x ..= tile_max.x {
 			position := Tile_Position{tile_x, tile_y}
 			tile, found := world_map_get(world_map, position, options.layer)
-			if !found do continue
+			if !found {
+				continue
+			}
 			tile_index := int(tile)
-			if tile_index < 0 || tile_index >= len(options.animations) do continue
+			if tile_index < 0 || tile_index >= len(options.animations) {
+				continue
+			}
 			animation := options.animations[tile_index]
-			if len(animation.sources) == 0 do continue
+			if len(animation.sources) == 0 {
+				continue
+			}
 			texture_atlas_draw_animation(
 				options.atlas,
 				animation,
@@ -110,6 +122,7 @@ world_map_draw_animated :: proc(
 	}
 }
 
+@(private)
 _World_Map_Dual_Grid_Cache :: struct($Tile: typeid) {
 	world_map:     ^World_Map(Tile),
 	layer:         int,
@@ -119,7 +132,8 @@ _World_Map_Dual_Grid_Cache :: struct($Tile: typeid) {
 	replace_index: int,
 }
 
-_world_map_dual_grid_cache_get :: proc(
+@(private)
+_world_map_render_dual_grid_cache_get :: proc(
 	world_map: ^World_Map($Tile),
 	layer: int,
 	cache: ^_World_Map_Dual_Grid_Cache(Tile),
@@ -140,7 +154,9 @@ _world_map_dual_grid_cache_get :: proc(
 		}
 	}
 	chunk, chunk_found := _world_map_get_chunk(world_map, chunk_position)
-	if !chunk_found do return nil, false
+	if !chunk_found {
+		return nil, false
+	}
 	chunk_layer = &chunk.layers[layer]
 	if cache.count < 4 {
 		cache.positions[cache.count] = chunk_position
@@ -154,7 +170,8 @@ _world_map_dual_grid_cache_get :: proc(
 	return chunk_layer, true
 }
 
-_world_map_dual_grid_compute_mask :: proc(
+@(private)
+_world_map_render_dual_grid_compute_mask :: proc(
 	world_map: ^World_Map($Tile),
 	position: Tile_Position,
 	layer: int,
@@ -172,14 +189,16 @@ _world_map_dual_grid_compute_mask :: proc(
 		sample_position := corner_samples[corner_index]
 		chunk_position := world_map_tile_to_chunk(world_map^, sample_position)
 		local_position := _world_map_tile_to_local(world_map^, sample_position)
-		chunk_layer, layer_found := _world_map_dual_grid_cache_get(
+		chunk_layer, layer_found := _world_map_render_dual_grid_cache_get(
 			world_map,
 			layer,
 			cache,
 			chunk_position,
 		)
-		if !layer_found do continue
-		if _tile_layer_get(chunk_layer^, local_position) == active_type {
+		if !layer_found {
+			continue
+		}
+		if _world_map_tile_layer_get(chunk_layer^, local_position) == active_type {
 			mask |= (1 << uint(corner_index))
 		}
 	}

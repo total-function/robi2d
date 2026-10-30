@@ -313,12 +313,14 @@ UI_Stack :: struct($Type: typeid, $Count: int) {
 	items: [Count]Type,
 }
 
+@(private)
 _ui_push :: #force_inline proc(stack: ^$Type/UI_Stack($Value, $Count), value: Value) {
 	assert(stack.idx < len(stack.items))
 	stack.items[stack.idx] = value
 	stack.idx += 1
 }
 
+@(private)
 _ui_pop :: #force_inline proc(stack: ^$Type/UI_Stack($Value, $Count)) {
 	assert(stack.idx > 0)
 	stack.idx -= 1

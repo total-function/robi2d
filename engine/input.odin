@@ -27,6 +27,7 @@ input_begin :: proc(input_manager: ^Input_Manager) {
 	_input_begin(input_manager, event_get_events())
 }
 
+@(private)
 _input_begin :: proc(input_manager: ^Input_Manager, events: []Event) {
 	input_manager.events = events
 	input_manager.peripheral_events_to_process = {}
@@ -193,7 +194,9 @@ input_unbind :: proc(
 	binding: Input_Binding,
 ) -> bool {
 	entry := _input_action_find(input_action_map, action)
-	if entry == nil do return false
+	if entry == nil {
+		return false
+	}
 
 	for existing, index in entry.bindings {
 		if existing == binding {
@@ -229,10 +232,14 @@ input_action_is_held :: proc(
 	input_layer: Input_Layer,
 	action: Action,
 ) -> bool {
-	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_is_layer_active(input_manager^, input_layer) {
+		return false
+	}
 
 	for entry in input_action_map.actions {
-		if entry.action != action do continue
+		if entry.action != action {
+			continue
+		}
 
 		for binding in entry.bindings {
 			#partial switch source in binding {
@@ -284,15 +291,21 @@ input_action_went_down :: proc(
 	input_layer: Input_Layer,
 	action: Action,
 ) -> bool {
-	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_is_layer_active(input_manager^, input_layer) {
+		return false
+	}
 
 	for entry in input_action_map.actions {
-		if entry.action != action do continue
+		if entry.action != action {
+			continue
+		}
 
 		for binding in entry.bindings {
 			#partial switch source in binding {
 			case Input_Keyboard_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
+					continue
+				}
 				if _input_modifiers_satisfied(
 					   keyboard_get_held_modifiers(),
 					   source.required_modifiers,
@@ -301,7 +314,9 @@ input_action_went_down :: proc(
 					return true
 				}
 			case Input_Mouse_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) {
+					continue
+				}
 				if _input_modifiers_satisfied(
 					   keyboard_get_held_modifiers(),
 					   source.required_modifiers,
@@ -310,7 +325,9 @@ input_action_went_down :: proc(
 					return true
 				}
 			case Input_Gamepad_Button_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) {
+					continue
+				}
 				if gamepad_button_went_down(
 					input_manager,
 					input_layer,
@@ -332,15 +349,21 @@ input_action_went_up :: proc(
 	input_layer: Input_Layer,
 	action: Action,
 ) -> bool {
-	if !input_is_layer_active(input_manager^, input_layer) do return false
+	if !input_is_layer_active(input_manager^, input_layer) {
+		return false
+	}
 
 	for entry in input_action_map.actions {
-		if entry.action != action do continue
+		if entry.action != action {
+			continue
+		}
 
 		for binding in entry.bindings {
 			#partial switch source in binding {
 			case Input_Keyboard_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
+					continue
+				}
 				if _input_modifiers_satisfied(
 					   keyboard_get_held_modifiers(),
 					   source.required_modifiers,
@@ -349,7 +372,9 @@ input_action_went_up :: proc(
 					return true
 				}
 			case Input_Mouse_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) {
+					continue
+				}
 				if _input_modifiers_satisfied(
 					   keyboard_get_held_modifiers(),
 					   source.required_modifiers,
@@ -358,7 +383,9 @@ input_action_went_up :: proc(
 					return true
 				}
 			case Input_Gamepad_Button_Binding:
-				if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) do continue
+				if !input_has_peripheral_event_to_process(input_manager^, .Gamepad) {
+					continue
+				}
 				if gamepad_button_went_up(
 					input_manager,
 					input_layer,
@@ -380,11 +407,15 @@ input_action_axis :: proc(
 	input_layer: Input_Layer,
 	action: Action,
 ) -> f32 {
-	if !input_is_layer_active(input_manager^, input_layer) do return 0
+	if !input_is_layer_active(input_manager^, input_layer) {
+		return 0
+	}
 
 	axis_value: f32 = 0
 	for entry in input_action_map.actions {
-		if entry.action != action do continue
+		if entry.action != action {
+			continue
+		}
 
 		for binding in entry.bindings {
 			#partial switch source in binding {
@@ -545,6 +576,8 @@ _input_modifiers_satisfied :: proc(
 
 @(private)
 _input_max_magnitude :: proc(a: f32, b: f32) -> f32 {
-	if math.abs(a) >= math.abs(b) do return a
+	if math.abs(a) >= math.abs(b) {
+		return a
+	}
 	return b
 }

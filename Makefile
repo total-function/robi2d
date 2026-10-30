@@ -89,17 +89,21 @@ else
 	./$(GAME_BIN)
 endif
 
+# -disallow-do is left out because vendor/karl2d still uses `do`. The engine
+# and game sources do not.
 check: odin
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
-		-no-threaded-checker -vet -strict-style -vet-tabs $(ODIN_FLAGS)
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 test: test-unit test-integration
 
 test-unit: odin
 	mkdir -p bin
-	$(ODIN) test tests/unit -out:bin/test_unit $(ODIN_FLAGS)
+	$(ODIN) test engine -out:bin/test_unit $(ODIN_FLAGS)
 
 # Integration shares the k2_fake global state across tests, so it is pinned to a
 # single test thread. Unit stays parallel.

@@ -13,7 +13,9 @@ debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Alloca
 }
 
 debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator) {
-	if tracker == nil do return
+	if tracker == nil {
+		return
+	}
 
 	if len(tracker.allocation_map) > 0 {
 		fmt.eprintf("=== %v allocations not freed: ===\n", len(tracker.allocation_map))
@@ -33,7 +35,9 @@ debug_install_tracking_allocator :: proc() -> runtime.Allocator {
 
 debug_report_tracking_allocator :: proc() {
 	tracker := _debug_tracking_allocator
-	if tracker == nil do return
+	if tracker == nil {
+		return
+	}
 
 	debug_tracker_destroy(tracker)
 	_debug_tracking_allocator = nil

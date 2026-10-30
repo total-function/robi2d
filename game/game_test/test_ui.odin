@@ -206,7 +206,8 @@ dropdown_resolution_items := []string{"800x600", "1024x768", "1280x720", "1920x1
 @(private)
 _dropdown_default_resolution_index :: proc() -> int {
 	for resolution, i in dropdown_resolutions {
-		if resolution.w == GAME_DEFAULT_SCREEN_WIDTH && resolution.h == GAME_DEFAULT_SCREEN_HEIGHT do return i
+		if resolution.w == GAME_DEFAULT_SCREEN_WIDTH &&
+		   resolution.h == GAME_DEFAULT_SCREEN_HEIGHT {return i}
 	}
 	return 0
 }

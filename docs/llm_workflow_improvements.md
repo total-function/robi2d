@@ -44,7 +44,7 @@ Single source-of-truth loaded into every agent. No duplication across prompts.
   - Engine architecture: import patterns, frame lifecycle, scene system, input layer model
   - Known bugs: `grid_map.odin` Type param bug, `world_map.odin` undefined type
   - Build commands: `make run`, `make check`, `make test`, `make fmt`, `make debug`, `make release`
-  - Testing conventions: unit tests live in `tests/unit/`; k2_fake-backed integration tests live in `tests/integration/` (single-threaded, `make test-integration`)
+  - Testing conventions: unit tests live beside the source in `engine/*_test.odin`; k2_fake-backed integration tests live in `tests/integration/` (single-threaded, `make test-integration`)
   - Game naming: `game/<name>/` with `game.odin` as entry point
 - [ ] Committed to Git
 

@@ -139,7 +139,7 @@ world_tile_position_is_solid :: proc(
 	solid_layers := [?]int{int(World_Layer.Decoration), int(World_Layer.Overlay)}
 	for layer in solid_layers {
 		tile, found := engine.world_map_get(world_map, tile_position, layer)
-		if found && world_tile_is_solid(tile) do return true
+		if found && world_tile_is_solid(tile) {return true}
 	}
 	return false
 }
@@ -160,7 +160,7 @@ world_position_is_solid :: proc(
 			world_map^,
 			{int(math.floor_f32(corner.x)), int(math.floor_f32(corner.y))},
 		)
-		if world_tile_position_is_solid(world_map, tile_position) do return true
+		if world_tile_position_is_solid(world_map, tile_position) {return true}
 	}
 	return false
 }
@@ -201,14 +201,14 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 	}
 
 	bullet_tile, bullet_found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
-	if !bullet_found do bullet_tile = placeholder_tile
+	if !bullet_found {bullet_tile = placeholder_tile}
 	world_scene_data.bullet_tile = bullet_tile
 
 	player_animation, player_found := engine.texture_atlas_get_animation(
 		game_texture_atlas,
 		"imp_blue_walk",
 	)
-	if !player_found do player_animation = placeholder_animation
+	if !player_found {player_animation = placeholder_animation}
 	world_scene_data.player = World_Player {
 		position  = {WORLD_TILE_SIZE / 2, WORLD_TILE_SIZE / 2},
 		animation = player_animation,
@@ -286,8 +286,8 @@ world_scene_player_move :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 		),
 	}
 	move_length := math.sqrt_f32(move.x * move.x + move.y * move.y)
-	if move_length <= 0 do return
-	if move_length > 1 do move /= move_length
+	if move_length <= 0 {return}
+	if move_length > 1 {move /= move_length}
 
 	delta := move * WORLD_PLAYER_SPEED * game_state.delta_time
 
@@ -367,7 +367,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 
 	engine.camera_begin(game_state.camera)
 
-	engine.world_map_draw_dual_grid(
+	engine.world_map_render_draw_dual_grid(
 		&world_scene_data.world_map,
 		engine.Dual_Grid_Draw_Options(World_Tile) {
 			layer = int(World_Layer.Terrain),
@@ -377,7 +377,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 		game_state.camera,
 		screen_size,
 	)
-	engine.world_map_draw_plain(
+	engine.world_map_render_draw_plain(
 		&world_scene_data.world_map,
 		engine.Plain_Draw_Options(World_Tile) {
 			layer = int(World_Layer.Decoration),
@@ -387,7 +387,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 		game_state.camera,
 		screen_size,
 	)
-	engine.world_map_draw_animated(
+	engine.world_map_render_draw_animated(
 		&world_scene_data.world_map,
 		engine.Animated_Draw_Options(World_Tile) {
 			layer = int(World_Layer.Overlay),

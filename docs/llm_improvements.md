@@ -109,8 +109,8 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc** — `tests/unit/` has 7 files (`test_camera`, `test_debug`, `test_input`, `test_object_pool`, `test_scene_manager`, `test_texture_atlas`, `test_ui_engine`) using `@(test)` + `core:testing` with Given/When/Then style (`import under_test "../../engine"`); integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends
-- [~] **Test naming convention** — Test procs follow `test_<subsystem>_<feature>_when_<cond>`; file names are still single-segment `test_<subsystem>.odin`
+- [x] **Engine tests as doc**: `engine/` has 10 `*_test.odin` files (`camera_test`, `debug_test`, `input_test`, `object_pool_test`, `scene_manager_test`, `texture_atlas_test`, `ui_engine_test`, `world_map_test`, `world_map_asset_test`, `world_map_render_test`) using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends
+- [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 
 ### Naming consistency

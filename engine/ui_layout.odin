@@ -163,7 +163,7 @@ _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 		layout.next_type = .NONE
 		result = layout.next
 		if saved_type == .ABSOLUTE {
-			return
+			return result
 		}
 	} else {
 		if layout.item_index == layout.items {
@@ -191,5 +191,5 @@ _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 
 	layout.max.x = max(layout.max.x, result.x + result.w)
 	layout.max.y = max(layout.max.y, result.y + result.h)
-	return
+	return result
 }

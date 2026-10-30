@@ -116,7 +116,7 @@ step :: proc() -> bool {
 		) ||
 		game_quit_requested
 	game_quit_requested = false
-	if quit do return false
+	if quit {return false}
 
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)
@@ -143,11 +143,11 @@ shutdown :: proc() {
 }
 
 main :: proc() {
-	when ODIN_DEBUG do context.allocator = engine.debug_install_tracking_allocator()
+	when ODIN_DEBUG {context.allocator = engine.debug_install_tracking_allocator()}
 
 	init()
 	for step() {}
 	shutdown()
 
-	when ODIN_DEBUG do engine.debug_report_tracking_allocator()
+	when ODIN_DEBUG {engine.debug_report_tracking_allocator()}
 }

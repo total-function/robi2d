@@ -23,7 +23,7 @@ Animation :: struct($T: typeid) {
 	ease:     Tween_Ease,
 }
 
-tween_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
+animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
 	result := progress
 	switch ease {
 	case .Linear:
@@ -63,7 +63,7 @@ animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32
 	case .GoTo:
 		animation.elapsed += delta_time
 		progress := min(animation.elapsed / animation.duration, 1)
-		progress = tween_apply_ease(animation.ease, progress)
+		progress = animation_apply_ease(animation.ease, progress)
 		current^ = linalg.lerp(animation.start, animation.end, progress)
 	}
 }

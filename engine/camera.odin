@@ -71,6 +71,7 @@ camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	_camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
 }
 
+@(private)
 _camera_apply_target_movement :: proc(camera: ^Camera, world_delta: Vec2) {
 	camera_rotation_matrix := linalg.matrix2_rotate(-camera.rotation)
 	camera.target += camera_rotation_matrix * world_delta
@@ -81,6 +82,7 @@ _camera_apply_target_movement :: proc(camera: ^Camera, world_delta: Vec2) {
 	}
 }
 
+@(private)
 _camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 	physical_zoom := camera.zoom * camera.camera_scale
 	world_delta: Vec2
@@ -91,6 +93,7 @@ _camera_handle_movement :: proc(camera: ^Camera, game_state: ^Game_State) {
 	_camera_apply_target_movement(camera, world_delta)
 }
 
+@(private)
 _camera_apply_reset :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
 	camera.target = {}
 	camera.rotation = camera.default_rotation
@@ -99,21 +102,25 @@ _camera_apply_reset :: proc(camera: ^Camera, scale: f32, screen_physical_size: V
 	camera.offset = screen_physical_size / 2
 }
 
+@(private)
 _camera_apply_zoom :: proc(camera: ^Camera, zoom_step: f32) {
 	camera.zoom += zoom_step
 	camera.zoom = clamp(camera.zoom, camera.min_zoom, camera.max_zoom)
 }
 
+@(private)
 _camera_handle_zoom :: proc(camera: ^Camera, game_state: ^Game_State) {
 	mouse_wheel_delta := mouse_get_wheel_delta(&game_state.input_manager, .Gameplay)
 	if mouse_wheel_delta > 0 {_camera_apply_zoom(camera, camera.zoom_delta)}
 	if mouse_wheel_delta < 0 {_camera_apply_zoom(camera, -camera.zoom_delta)}
 }
 
+@(private)
 _camera_apply_rotation :: proc(camera: ^Camera, rotation_step: f32) {
 	camera.rotation += rotation_step
 }
 
+@(private)
 _camera_handle_actions :: proc(camera: ^Camera, game_state: ^Game_State) {
 	camera_action_map := &game_state.camera_action_map
 	input_manager := &game_state.input_manager
@@ -166,11 +173,13 @@ _camera_handle_actions :: proc(camera: ^Camera, game_state: ^Game_State) {
 	}
 }
 
+@(private)
 _camera_apply_resize :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
 	camera.camera_scale = scale
 	camera.offset = screen_physical_size / 2
 }
 
+@(private)
 _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
@@ -204,7 +213,9 @@ camera_end :: proc() {
 }
 
 camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32) {
-	if move_x == 0 && move_y == 0 do return
+	if move_x == 0 && move_y == 0 {
+		return
+	}
 
 	physical_zoom := camera.zoom * camera.camera_scale
 	move_delta := camera.move_speed * delta_time / physical_zoom
@@ -212,7 +223,9 @@ camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32) 
 }
 
 camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32) {
-	if direction == 0 do return
+	if direction == 0 {
+		return
+	}
 	_camera_apply_rotation(camera, camera.rotation_speed * delta_time * direction)
 }
 

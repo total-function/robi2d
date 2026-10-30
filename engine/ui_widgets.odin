@@ -195,7 +195,7 @@ ui_button :: proc(
 	if icon != .NONE {
 		_ui_draw_icon(ctx, icon, base_rect, ctx.style.roles[.ON_ACCENT])
 	}
-	return
+	return result
 }
 
 ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: UI_Result_Set) {
@@ -218,7 +218,7 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 		base_rect.h,
 	}
 	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
-	return
+	return result
 }
 
 @(private)
@@ -378,7 +378,7 @@ _ui_textbox_raw :: proc(
 		_ui_draw_control_text(ctx, text_string, base_rect, .ON_SURFACE, options)
 	}
 
-	return
+	return result
 }
 
 @(private)
@@ -446,7 +446,7 @@ ui_slider :: proc(
 	base_rect := _ui_layout_next(ctx)
 
 	if _ui_number_textbox(ctx, &current_value, base_rect, id, fmt_string) {
-		return
+		return result
 	}
 
 	_ui_update_control(ctx, id, base_rect, options)
@@ -477,7 +477,7 @@ ui_slider :: proc(
 		options,
 	)
 
-	return
+	return result
 }
 
 ui_number :: proc(
@@ -494,7 +494,7 @@ ui_number :: proc(
 	last_value := value^
 
 	if _ui_number_textbox(ctx, value, base_rect, id, fmt_string) {
-		return
+		return result
 	}
 
 	_ui_update_control(ctx, id, base_rect, options)
@@ -516,7 +516,7 @@ ui_number :: proc(
 		options,
 	)
 
-	return
+	return result
 }
 
 //==============================================================================
@@ -548,7 +548,7 @@ ui_toggle :: proc(
 		_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
 		_ui_draw_control_text(ctx, label, base_rect, .ON_SURFACE, options)
 	}
-	return
+	return result
 }
 
 //==============================================================================
@@ -599,7 +599,7 @@ ui_radio :: proc(
 		base_rect.h,
 	}
 	_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
-	return
+	return result
 }
 
 //==============================================================================

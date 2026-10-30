@@ -1,7 +1,7 @@
 # Odin coding guide
 
-Rules for the Odin implementation: `compiler/`, `runtime/`, `cli/`, and the
-build scripts. Follow them when you write code and when you review it.
+Rules for the Odin implementation: `engine/`, `game/`, `tests/`, and the build
+scripts. Follow them when you write code and when you review it.
 
 ## 1. Scope
 
@@ -9,11 +9,13 @@ This guide covers **Odin only**. It does not cover `.gla` source.
 
 | Source | Rules |
 |---|---|
-| `compiler/`, `runtime/`, `cli/`, `scripts/` | this guide |
-| `stdlib/core/*.gla`, test fixtures | the language spec, and `glad fmt` once it exists ([GLA-128]) |
+| `engine/`, `game/`, `tests/`, `tools/*.sh` | this guide, with the engine exception in section 2 |
+| `.gla` source, test fixtures | the language spec, and `glad fmt` once it exists ([GLA-128]) |
 
 Do not apply these rules to `.gla` files. A reviewer who flags an Odin rule in
 a `.gla` file is wrong.
+
+Sections 5 and 6 describe the Gladiator VM. They do not apply to `engine/`.
 
 ## 2. Naming
 
@@ -91,6 +93,20 @@ Words that are not abbreviations are never restricted: `ok`, `value`, `count`,
 wrong:  tok, ptr, elem, arg, res, cfg, spec, impl
 right:  token, pointer, element, argument, result, config, specification
 ```
+
+### Engine exception
+
+`engine/` uses a small set of subsystem and graphics terms that predate this
+guide. They are allowed in `engine/` only.
+
+- The `ui_*.odin` files share one `ui_` subsystem prefix: public names use
+  `ui_`, private names use `_ui_`, and types use `UI_`. Treating each file as
+  its own prefix would rename 107 procedures and break the public API.
+- `Vec2`, `Vec3`, `Vec4`, `Rect`, `ctx`, `id`, and the `k2` import alias are
+  the engine's graphics vocabulary. Spell them out only when a name would
+  otherwise be ambiguous.
+
+Do not use these short forms in new code outside `engine/`.
 
 ## 3. Visibility
 
@@ -251,25 +267,29 @@ Adopted from the Odin naming and style convention, without change.
 The flags do most of the work here. They catch unused variables, shadowing,
 and tab misuse as build failures.
 
+`make check` runs the full set except `-disallow-do`. `vendor/karl2d` still
+uses `do`, so the flag fails on the dependency. The engine and game sources
+have no `do`.
+
 ## 9. Formatting
 
 `odinfmt` formats the code. It ships with `ols`
-(<https://github.com/DanielGavin/ols>) and lands in `tools/ols/` when you run
-`make tools`. Its configuration is `odinfmt.json`, pinned at the repo root.
+(<https://github.com/DanielGavin/ols>) and lands in `.tools/ols/` when you run
+`make ols`. Its configuration is `odinfmt.json`, pinned at the repo root.
 
 `odinfmt` has no check mode. It takes one path per call. The check is:
 
 ```sh
-for dir in compiler runtime cli stdlib tests; do odinfmt -w "$dir"; done
+for dir in engine game tests; do odinfmt -path:"$dir/" -w; done
 git diff --quiet
 ```
 
-A non-zero exit means a file was not formatted. The command names the engine
-source dirs on purpose. `tools/` holds the downloaded Odin and ols trees, and
-the build must not rewrite them.
+A non-zero exit means a file was not formatted. The command names the source
+dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build
+must not rewrite them.
 
-The shell in `scripts/` has both: `shfmt` formats it and `shellcheck` checks
-it. `make fmt` and the gate run both.
+`make fmt` runs `odinfmt` on `engine/` and `game/`. The shell scripts in
+`tools/` follow `shfmt` and `shellcheck`.
 
 `odinfmt.json` holds the defaults except for two deliberate choices:
 `newline_style` is `LF`, because the repo uses Unix line endings, and
@@ -279,12 +299,11 @@ it. `make fmt` and the gate run both.
 
 > Unit tests live beside the source, in the same package.
 
-`compiler/arena.odin` gets `compiler/arena_test.odin`, both
-`package compiler`. Tests reach every name in the package, including
-`@(private)` names. They do not reach `@(private="file")` names declared in
-another file.
+`engine/camera.odin` gets `engine/camera_test.odin`, both `package engine`.
+Tests reach every name in the package, including `@(private)` names. They do
+not reach `@(private="file")` names declared in another file.
 
-`tests/` holds only `.gla` fixture projects and end-to-end runs.
+`tests/` holds end-to-end and integration runs that need their own package.
 
 A test is an `@(test)` procedure taking `^testing.T`, named
 `<subject>_<behavior>`, with Given-When-Then comments.
@@ -297,6 +316,10 @@ arena_block_is_reclaimed_at_owner_exit :: proc(t: ^testing.T) {
 	// Then the arena's block is reclaimed
 }
 ```
+
+Test procedures use the subject as their prefix, not the test file's prefix.
+Helpers and types in a test file may do the same, so the test reads as one
+story.
 
 Use `testing.expect`, `expect_value`, and `expectf` for the checks. Prefer
 `expect_value` when comparing one value to another, because it builds the
