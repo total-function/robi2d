@@ -371,6 +371,51 @@ xpbd_overlapping_blobs_do_not_explode :: proc(t: ^testing.T) {
 }
 
 @(test)
+xpbd_particles_use_their_own_radii_for_contacts :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1, radius = 2)
+	_xpbd_solver_add_body(&solver, first_particle, 0)
+	second_particle := _xpbd_solver_add_particle(&solver, {4, 0}, 1, radius = 3)
+	_xpbd_solver_add_body(&solver, second_particle, 0)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 3)
+
+	// Then
+	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
+	testing.expectf(t, _xpbd_test_close(distance, 5, 0.001), "distance was %v", distance)
+}
+
+@(test)
+xpbd_body_translate_moves_every_particle :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	solver.particles[0].velocity = {10, 0}
+
+	// When
+	translated := xpbd_body_translate(&solver, rope, {5, 5})
+
+	// Then
+	first, first_found := xpbd_body_particle_position(&solver, rope, 0)
+	second, second_found := xpbd_body_particle_position(&solver, rope, 1)
+	testing.expect_value(t, translated, true)
+	testing.expect_value(t, first_found, true)
+	testing.expect_value(t, second_found, true)
+	testing.expect_value(t, first, Vec2{5, 5})
+	testing.expect_value(t, second, Vec2{15, 5})
+	testing.expect_value(t, solver.particles[0].velocity, Vec2{})
+}
+
+@(test)
 xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 	// Given
 	solver: XPBD_Solver

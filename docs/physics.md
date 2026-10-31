@@ -54,17 +54,23 @@ handle, not one particle. Read vertices through `xpbd_body_vertex_count` and
 `xpbd_body_particle_position`.
 
 Use `xpbd_body_add_point` for a single free particle, such as a projectile.
-It takes an inverse mass and a gravity scale. A low inverse mass makes a heavy
-body. A gravity scale of 0 makes a projectile fly straight.
+It takes an inverse mass, a gravity scale, and a contact radius. A low inverse
+mass makes a heavy body. A gravity scale of 0 makes a projectile fly straight.
 `xpbd_body_set_velocity` sets the velocity of every particle in a body.
 `xpbd_body_set_particle_position` moves one particle and clears its velocity.
+`xpbd_body_translate` moves every particle by the same delta and clears their
+velocities. Use it to drag a whole soft body without making it spin.
+
+Each particle has its own contact radius. Cloth uses half the grid spacing,
+rope uses half the segment length, blobs use a small 2 px radius, and point
+bodies default to 2 px.
 
 ## Demo controls
 
 The Physics demo has three controls:
 
-- **Left drag**: pull the nearest particle toward the mouse. Blobs are dragged
-  by their center, so the whole wheel moves.
+- **Left drag**: pull the nearest particle toward the mouse. Blobs are
+  translated as a whole body, so the wheel does not spin.
 - **Right click or Space**: fire a point body from the cannon.
 - **Reset**: rebuild the solver in a dedicated arena.
 
@@ -84,9 +90,11 @@ engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 4)
 ```
 
 - `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
-  `friction` to stop sliding and rolling.
-- `xpbd_solver_collide_particles` pushes particles from different bodies apart.
-  It also resolves normal velocity. Pass `restitution` to add bounce and
+  `friction` to stop sliding and rolling. Pass 0 as the radius to use each
+  particle's own radius.
+- `xpbd_solver_collide_particles` uses each pair's summed particle radii. The
+  radius argument is the largest particle radius, used only for the broad-phase
+  query. It also resolves normal velocity. Pass `restitution` to add bounce and
   `correction_factor` to soften positional separation.
 - A low `correction_factor` reduces the pop when bodies overlap. The demo uses
   `0.2`.

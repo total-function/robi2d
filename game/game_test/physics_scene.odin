@@ -18,8 +18,8 @@ PHYSICS_BULLET_GRAVITY_SCALE :: 0
 PHYSICS_GRAB_RADIUS :: 24
 PHYSICS_BLOB_GRAB_RADIUS :: 32
 PHYSICS_DRAG_SPEED :: 1000
-PHYSICS_BODY_RADIUS :: 8
-PHYSICS_TILE_RADIUS :: 4
+PHYSICS_MAX_PARTICLE_RADIUS :: 7
+PHYSICS_BULLET_RADIUS :: 6
 PHYSICS_RESTITUTION :: 0.3
 PHYSICS_FRICTION :: 1.0
 PHYSICS_CANNON_POSITION :: engine.Vec2{-450, 150}
@@ -49,6 +49,7 @@ Physics_Scene_Data :: struct {
 	bullet_count:       int,
 	drag_body:          engine.XPBD_Body_Handle,
 	drag_particle:      int,
+	drag_whole_body:    bool,
 	dragging:           bool,
 	show_solver:        bool,
 	camera_initialized: bool,
@@ -94,6 +95,8 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		PHYSICS_CLOTH_ROWS,
 		14,
 		true,
+		compliance = 0.002,
+		bending_compliance = 0.02,
 	)
 	data.rope = engine.xpbd_body_add_rope(
 		&data.solver,
@@ -123,6 +126,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	)
 	data.bullet_count = 0
 	data.drag_particle = -1
+	data.drag_whole_body = false
 	data.dragging = false
 }
 
@@ -139,7 +143,7 @@ physics_scene_fixed_update :: proc(
 	engine.xpbd_solver_collide_particles(
 		&data.solver,
 		&data.spatial_hash,
-		PHYSICS_BODY_RADIUS,
+		PHYSICS_MAX_PARTICLE_RADIUS,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
@@ -147,7 +151,7 @@ physics_scene_fixed_update :: proc(
 		&data.solver,
 		&data.world_map,
 		physics_tile_is_solid,
-		PHYSICS_TILE_RADIUS,
+		0,
 		PHYSICS_FRICTION,
 	)
 }
@@ -164,16 +168,19 @@ physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^eng
 	if data.dragging && !engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
 		data.drag_particle = -1
+		data.drag_whole_body = false
 	}
 	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Left) {
 		body, particle, found := physics_scene_find_particle(data, game_state.mouse_world_position)
 		data.drag_body = body
 		data.drag_particle = particle
+		data.drag_whole_body = found && physics_scene_is_blob(data, body)
 		data.dragging = found
 	}
 	if engine.mouse_button_went_up(&game_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
 		data.drag_particle = -1
+		data.drag_whole_body = false
 	}
 	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Right) ||
 	   engine.keyboard_key_went_down(&game_state.input_manager, .Gameplay, .Space) {
@@ -351,6 +358,10 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 	if distance > max_step {
 		delta = delta / distance * max_step
 	}
+	if data.drag_whole_body {
+		engine.xpbd_body_translate(&data.solver, data.drag_body, delta)
+		return
+	}
 	engine.xpbd_body_set_particle_position(
 		&data.solver,
 		data.drag_body,
@@ -375,6 +386,7 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 		PHYSICS_CANNON_POSITION,
 		PHYSICS_BULLET_INVERSE_MASS,
 		PHYSICS_BULLET_GRAVITY_SCALE,
+		PHYSICS_BULLET_RADIUS,
 	)
 	engine.xpbd_body_set_velocity(&data.solver, bullet, velocity)
 	data.bullets[data.bullet_count] = bullet
