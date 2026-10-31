@@ -1,7 +1,8 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phases 0, 1, 2, and 3 are done. Phase 4 is planned.
+> Phases 0, 1, 2, and 3 are done. Phase 4 tracks 4.1 to 4.7 are done.
+> ECS (4.8) is not scheduled.
 
 ## Ground rules
 
@@ -461,15 +462,17 @@ layer. Tests are in `engine/raycast_test.odin` and
 manual demo check covered the cloth, rope, blobs, idle/walk/attack, burst
 effect, input rebinding, and restart persistence.
 
-## Phase 4: Engine surface (P3)
+## Phase 4: Engine surface (P3) (done)
 
-**Window:** planned 2026-10-31. All tracks except ECS start now. ECS waits for a
+**Window:** done 2026-10-31. All tracks except ECS are done. ECS waits for a
 game need.
 
-Phase 4 is a set of tracks. Each track states an entry criterion. The committed
-tracks start now. ECS starts only when its criterion is met.
+Phase 4 is a set of tracks. Each track states an entry criterion. Tracks 4.1 to
+4.7 are committed. ECS starts only when its criterion is met.
 
-### 4.1 Doc comments on core exports
+### 4.1 Doc comments on core exports (done)
+
+**Commit:** `a75303c`.
 
 **Entry criterion:** none. Start now.
 
@@ -497,7 +500,13 @@ Every game and every LLM must read source to learn intent.
 `odin doc engine` shows the comments. `make check`, `make test`, and `make fmt`
 pass.
 
-### 4.2 Math, rect, color, and easing
+**Done:** every exported top-level name in the listed files has a `//` doc
+comment, and non-obvious struct fields are documented. `docs/engine_architecture.md`
+covers the frame order, module graph, arena rules, input layers, and fixed step.
+
+### 4.2 Math, rect, color, and easing (done)
+
+**Commit:** `948c904`.
 
 **Entry criterion:** none. Start now.
 
@@ -525,7 +534,14 @@ Games reach into karl2d or write their own helpers.
 **Done when:** each helper has a test for a normal case and an edge case. The
 edge cases include a zero vector, a negative rect, and alpha.
 
-### 4.3 Shape drawing
+**Done:** the vector, rect, and color helpers and their tests live beside their
+source files. The easing procs live in `engine/ease.odin` so the `ease_` names
+keep the file-prefix rule. Tests cover zero vectors, reversed and negative
+rects, alpha, hex parsing, and HSL round trips.
+
+### 4.3 Shape drawing (done)
+
+**Commit:** `284946e`.
 
 **Entry criterion:** 4.2 is done.
 
@@ -546,7 +562,13 @@ need rounded panels, ellipses, arcs, and polygons.
 
 **Done when:** the tests pass and the demo uses one new shape.
 
-### 4.4 Audio coverage
+**Done:** the geometry helpers return points from a caller allocator, and the
+draw procs consume them. Tests cover point counts, arc endpoints, and a zero
+radius. The Physics demo draws its floor tiles with rounded corners.
+
+### 4.4 Audio coverage (done)
+
+**Commit:** `e2a1cce`.
 
 **Entry criterion:** none. Start now. karl2d beta-4 already has the API.
 
@@ -589,13 +611,22 @@ new `engine/audio_test.odin`, `game/game_test/test_ui.odin`,
 A sound fades out. A loaded sound destroys its clip. The demo changes bus
 volume.
 
+**Done:** `Audio_Bus` tracks volume and pan. `Audio_Sound` and `Audio_Stream`
+are structs with tracked settings and getters. The loaders set `owns_clip`, and
+`audio_sound_destroy` frees the clip. `Audio_Fade` and the missing karl2d
+wrappers exist. The Settings window has Music and SFX bus sliders. Headless
+tests cover fades and the tracked getters; a real device is still needed for
+playback.
+
 **Breaking change:** `Audio_Sound` and `Audio_Stream` stop being karl2d
 aliases. Update every call site. The engine is pre-1.0, so this is allowed.
 
 **Bus copy:** the `bus` field in a sound or stream is a routing target. Read
 bus volume from the bus the game owns, not from the copy inside the sound.
 
-### 4.5 Shader helpers
+### 4.5 Shader helpers (done)
+
+**Commit:** `b9e1a78`.
 
 **Entry criterion:** none. Start now. 4.6 uses this track.
 
@@ -616,7 +647,14 @@ a typed constant. Post-processing needs both.
 **Done when:** a shader can bind an input texture and set a uniform with a
 typed helper.
 
-### 4.6 Post-processing
+**Done:** constants and texture inputs have lookup and bind helpers. Typed
+setters cover float, vec2, vec3, vec4, int, and color. Unit tests cover the
+lookups and color conversion. Integration tests use the fake karl2d state for
+the setters that need the renderer global.
+
+### 4.6 Post-processing (done)
+
+**Commit:** `a7a2477`.
 
 **Entry criterion:** none. Start now.
 
@@ -647,10 +685,18 @@ new shader sources under `engine/shaders/`, `game/game_test/game.odin`,
 **Done when:** the demo toggles a vignette, a window resize keeps it correct,
 and the off path renders unchanged. This needs a manual GPU check.
 
+**Done:** `Post_Process` owns two render textures and a pass list. The built-in
+vignette and color grade shaders ship for GLSL, WebGL, and HLSL. The debug
+overlay has a Post FX toggle, and the demo resizes the targets when the window
+changes. Tests cover the pass list, the off path, and a failed init on the
+integration fake. The demo ran on the GL backend with no shader errors.
+
 **Limit:** karl2d logs shader compile errors but does not return them. The
 engine reports `Invalid_Data` and cannot show the log text.
 
-### 4.7 SDL3 input backend
+### 4.7 SDL3 input backend (done)
+
+**Commit:** `00caeb4`.
 
 **Entry criterion:** none. Start now. This track is desktop-only. The web build
 stays on karl2d.
@@ -686,6 +732,14 @@ windowing, and sound code. This plan uses the same split.
 with SDL3. A text field pastes from the OS clipboard. A hotplugged gamepad
 appears. `make check` and `make test` still pass without SDL3.
 
+**Done:** `Gamepad_Backend` and `Game_Platform` connect the optional
+`engine_sdl3` package without importing it from the common game.
+`input_gamepad_connected` and `input_gamepad_count` exist, and the SDL3
+backend supplies buttons, axes, hotplug, vibration, and clipboard callbacks.
+`make SDL3=1 check`, `make SDL3=1 test`, and `make SDL3=1 build` pass with SDL3
+3.4.18 from pkg-config. The default build and tests stay SDL3-free. Clipboard
+and hotplug need a real device check.
+
 **Dependency:** SDL3 must be installed for the SDL3 build. The default build
 does not need it.
 
@@ -697,7 +751,7 @@ game needs parent-child transforms or data-driven prefabs.
 **Status:** not scheduled. Start with prefab data and serialization on top of
 `Object_Pool`. A full ECS is a later spike.
 
-### 4.9 Verification
+### 4.9 Verification (done)
 
 - Run `make check`.
 - Run `make test`.
@@ -706,6 +760,14 @@ game needs parent-child transforms or data-driven prefabs.
   post-process toggle, and a window resize.
 - On a machine with SDL3, run `make SDL3=1 check` and `make SDL3=1 test`.
 - Check the post-process effect on a real GPU.
+
+**Done:** `make check`, `make test`, and `make fmt` pass on 2026-10-31.
+`make SDL3=1 check`, `make SDL3=1 test`, and `make SDL3=1 build` pass with SDL3
+3.4.18. The default and desktop demos ran for several seconds without errors.
+The automatic checks cover shapes, audio fades and bus settings, shader
+helpers, post-process pass handling, and the gamepad backend. Clipboard
+pasting, gamepad hotplug, and the post-process image still need a human check
+on real hardware.
 
 ## Order and dependencies
 
@@ -742,15 +804,15 @@ game needs parent-child transforms or data-driven prefabs.
 
 | Order | Work | Depends on | Status |
 |---|---|---|---|
-| 1 | Doc comments, core files | none | planned |
-| 2 | Math, rect, color, and easing | none | planned |
-| 3 | Shape drawing | Math and rect | planned |
-| 4 | Audio coverage | none | planned |
-| 5 | Shader helpers | none | planned |
-| 6 | Post-processing | Shader helpers | planned |
-| 7 | SDL3 input backend | Gamepad backend hook | planned |
+| 1 | Doc comments, core files | none | done |
+| 2 | Math, rect, color, and easing | none | done |
+| 3 | Shape drawing | Math and rect | done |
+| 4 | Audio coverage | none | done |
+| 5 | Shader helpers | none | done |
+| 6 | Post-processing | Shader helpers | done |
+| 7 | SDL3 input backend | Gamepad backend hook | done |
 | 8 | ECS, prefab, and scene graph | `Object_Pool` is not enough | on demand |
-| 9 | Phase 4 verification | all started tracks | planned |
+| 9 | Phase 4 verification | all started tracks | done |
 
 ## Out of scope
 
@@ -821,3 +883,20 @@ game needs parent-child transforms or data-driven prefabs.
   stays on karl2d. This follows Godot 4.5's gamepad-only SDL3 split.
 - 2026-10-31: `make check` and `make test` stay SDL3-free. The SDL3 build uses
   `make SDL3=1 check` and `make SDL3=1 test`.
+- 2026-10-31: Phase 4 done. Tracks 4.1 to 4.7 landed as separate commits. ECS
+  stays on demand.
+- 2026-10-31: Core exports carry doc comments, and
+  `docs/engine_architecture.md` records the frame order and module graph.
+- 2026-10-31: Easing procs live in `engine/ease.odin`. This keeps the
+  file-prefix rule and the planned `ease_` names.
+- 2026-10-31: `Audio_Sound` owns the clip loaded by an audio loader.
+  `audio_sound_create_from_audio_clip` takes a clip the caller owns. The bus
+  field is a routing copy, so read volume from the bus the game owns.
+- 2026-10-31: Shader setters are thin wrappers over karl2d. Tests that touch
+  the renderer global run in `tests/integration` with the fake state.
+- 2026-10-31: Post-processing uses two render textures and a pass list. The
+  engine binds the source to the shader's `tex` input and calls the pass
+  uniform callback. Built-in effects ship GLSL, WebGL, and HLSL sources.
+- 2026-10-31: SDL3 is desktop-only. `Gamepad_Backend` and `Game_Platform` keep
+  the common game free of the SDL3 import. The Makefile gets SDL3 link flags
+  from `pkg-config`.

@@ -19,11 +19,14 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
 6. `camera_update` applies camera input, animation, and the screen size.
 7. `scene_manager_update_scene` runs pending scene switches, the fixed-step
    hook, and `scene_update`.
-8. `screen_clear` clears the back buffer.
+8. `post_process_begin` selects the first render texture and clears it, or
+    `screen_clear` clears the screen when post-processing is off.
 9. `scene_manager_draw_scene` draws the current scene.
-10. `ui_end` lays out the frame and `ui_render` draws the UI.
-11. `screen_present` shows the frame.
-12. `free_all(context.temp_allocator)` releases frame data.
+10. `post_process_end` and `post_process_draw` run the passes and draw the
+    final texture to the screen.
+11. `ui_end` lays out the frame and `ui_render` draws the UI.
+12. `screen_present` shows the frame.
+13. `free_all(context.temp_allocator)` releases frame data.
 
 A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw.
@@ -37,16 +40,19 @@ before the scene update and UI drawing after the scene draw.
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
 | Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
 | Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
-| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, `text.odin` | camera, textures, atlases, render targets, shaders, fonts |
-| Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin` | value helpers and drawing primitives |
+| Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
+| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, render targets, shaders, passes, fonts |
+| Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
 | Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
 | Gameplay | `xpbd.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `dual_grid.odin` | physics, collision, particles, animation, tile maps |
 | Objects | `object_pool.odin` | handle-based object storage |
 
-The package does not import another engine package. Files share the `engine`
-namespace, so a name only needs its file prefix. karl2d is the only external
-engine dependency.
+The `engine` package does not import another engine package. Files share the
+`engine` namespace, so a name only needs its file prefix. karl2d is the only
+required engine dependency. `engine_sdl3` is optional and drives the gamepad
+and clipboard hooks on desktop. A game opts in through `Game_Platform`; the
+common game does not import it.
 
 ## Arena rules
 
@@ -80,6 +86,10 @@ owns. The layers are `Cinematic`, `UI`, `Dialog`, `Gameplay`, and `Global`.
 UI code blocks the layers below the active UI. Game code reads `Gameplay` for
 world actions and `Global` for actions such as quitting. Do not read input
 outside `scene_update` unless the callback documents it.
+
+A `Gamepad_Backend` can replace the karl2d gamepad queries. The SDL3 backend
+reports its button edges to `input_begin`, so layers and capture work without
+adding gamepad events to `Event`.
 
 ## Fixed step
 
