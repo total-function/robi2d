@@ -78,10 +78,7 @@ _init_fake_k2_interfaces :: proc() {
 			k2.Render_Target_Handle,
 			bool,
 		) {return {}, {}, false},
-		destroy_render_target = proc(
-			_: ^k2.Render_Backend_State,
-			_: k2.Render_Target_Handle,
-		) {},
+		destroy_render_target = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle) {},
 		set_texture_filter = proc(
 			_: ^k2.Render_Backend_State,
 			_: k2.Texture_Handle,
