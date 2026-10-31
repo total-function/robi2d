@@ -38,6 +38,8 @@ game_state: engine.Game_State
 game_action_map: engine.Input_Action_Map(Game_Action)
 world_action_map: engine.Input_Action_Map(World_Action)
 game_quit_requested: bool
+game_music_bus: engine.Audio_Bus
+game_sfx_bus: engine.Audio_Bus
 
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
@@ -84,6 +86,8 @@ init :: proc() {
 		{window_mode = GAME_DEFAULT_WINDOW_MODE},
 	)
 	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
+	game_music_bus = engine.audio_bus_create()
+	game_sfx_bus = engine.audio_bus_create()
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
@@ -153,6 +157,8 @@ shutdown :: proc() {
 	engine.ui_destroy(&game_state.ui)
 	engine.arena_destroy(&game_state.scene_arena)
 	engine.arena_destroy(&game_state.gameplay_arena)
+	engine.audio_bus_destroy(&game_sfx_bus)
+	engine.audio_bus_destroy(&game_music_bus)
 	engine.engine_shutdown()
 }
 

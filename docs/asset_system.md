@@ -72,6 +72,23 @@ the same handle. The last release frees the resource.
 
 The cache is not thread safe. The engine loads on one thread.
 
+## Audio ownership
+
+`audio_sound_load_from_file`, `audio_sound_load_from_bytes`, and
+`audio_sound_load_from_bytes_raw` load a clip and create a sound that owns the
+clip. `audio_sound_destroy` frees the sound and then the clip. A cached sound
+follows the same rule, so the last release frees both.
+
+`audio_sound_create_from_audio_clip` is different. The caller owns the clip, so
+destroying that sound frees only the sound.
+
+`Audio_Sound` and `Audio_Stream` are structs, not karl2d aliases. They store
+volume, pan, pitch, loop, and bus, because karl2d has no getters for those
+values. Setters take a pointer and update the stored value after calling karl2d.
+
+The `bus` field is a routing target, not the owner of the bus. Read the volume
+from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
+
 ## Test limits
 
 Loader tests run without a window or GPU. They cover a missing file and invalid

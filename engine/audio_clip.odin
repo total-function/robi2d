@@ -45,3 +45,27 @@ audio_clip_load_from_bytes_raw :: proc(
 audio_clip_destroy :: proc(clip: Audio_Clip) {
 	k2.destroy_audio_clip(clip)
 }
+
+// audio_clip_play plays a clip once with no persistent playback state. Use a
+// sound when you need to pause, seek, or loop.
+audio_clip_play :: proc(
+	clip: Audio_Clip,
+	volume: f32 = 1,
+	pan: f32 = 0,
+	pitch: f32 = 1,
+	bus: Audio_Bus = AUDIO_BUS_MASTER,
+) {
+	k2.play_audio_clip(clip, volume, pan, pitch, bus.handle)
+}
+
+// audio_clip_get_duration returns the clip length in seconds, or 0 when the
+// clip is destroyed.
+audio_clip_get_duration :: proc(clip: Audio_Clip) -> f32 {
+	return k2.get_audio_clip_duration(clip)
+}
+
+// audio_clip_count_instances returns how many voices play this clip, including
+// paused voices.
+audio_clip_count_instances :: proc(clip: Audio_Clip) -> int {
+	return k2.count_audio_clip_instances(clip)
+}

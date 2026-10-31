@@ -176,6 +176,18 @@ test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_slider(ctx, &volume, 0, 1)
 		engine.ui_end_disabled(ctx)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Music bus")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_slider(ctx, &game_music_bus.volume, 0, 1)
+		engine.audio_bus_set_volume(&game_music_bus, game_music_bus.volume)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "SFX bus")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_slider(ctx, &game_sfx_bus.volume, 0, 1)
+		engine.audio_bus_set_volume(&game_sfx_bus, game_sfx_bus.volume)
 		engine.ui_end_groupbox(ctx)
 
 		engine.ui_layout_row(ctx, {-1})
