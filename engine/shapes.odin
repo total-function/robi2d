@@ -3,6 +3,10 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math"
 
+shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color) {
+	k2.draw_triangle([3]Vec2{a, b, c}, color)
+}
+
 shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, color: Color) {
 	vertices: [3]Vec2
 	for i in 0 ..< 3 {

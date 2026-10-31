@@ -63,9 +63,13 @@ body. A gravity scale of 0 makes a projectile fly straight.
 
 The Physics demo has three controls:
 
-- **Left drag**: pull the nearest particle toward the mouse.
+- **Left drag**: pull the nearest particle toward the mouse. Blobs are dragged
+  by their center, so the whole wheel moves.
 - **Right click or Space**: fire a point body from the cannon.
 - **Reset**: rebuild the solver in a dedicated arena.
+
+Set `Show solver` to see the particle and constraint view. The default view
+draws filled cloth, rope, and blobs.
 
 The cannon is at the left side of the floor. A gray line shows its aim.
 
@@ -79,9 +83,13 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 2)
 engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 4)
 ```
 
-- `xpbd_solver_collide_tiles` takes a game callback for solid tiles.
+- `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
+  `friction` to stop sliding and rolling.
 - `xpbd_solver_collide_particles` pushes particles from different bodies apart.
-  It also resolves normal velocity. Pass `restitution` to add bounce.
+  It also resolves normal velocity. Pass `restitution` to add bounce and
+  `correction_factor` to soften positional separation.
+- A low `correction_factor` reduces the pop when bodies overlap. The demo uses
+  `0.2`.
 - Contacts with pinned particles push the free particle.
 - Run particle contacts before tile contacts, so a body push cannot leave a
   particle inside a wall.

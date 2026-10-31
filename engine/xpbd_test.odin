@@ -308,6 +308,69 @@ xpbd_tile_collision_pushes_a_particle_out_of_a_solid_tile :: proc(t: ^testing.T)
 }
 
 @(test)
+xpbd_tile_collision_applies_friction :: proc(t: ^testing.T) {
+	// Given
+	world_map: World_Map(Physics_Test_Tile)
+	world_map_init(
+		&world_map,
+		World_Map_Config(Physics_Test_Tile) {
+			tile_size = 16,
+			layer_count = 1,
+			chunk_width = 16,
+			chunk_height = 16,
+		},
+	)
+	defer world_map_destroy(&world_map)
+	world_map_set(&world_map, {0, 0}, .Solid)
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	particle_index := _xpbd_solver_add_particle(&solver, {8, 1}, 1)
+	solver.particles[particle_index].velocity = {10, 0}
+
+	// When
+	xpbd_solver_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2, 0.5)
+
+	// Then
+	testing.expect(t, _xpbd_test_close(solver.particles[particle_index].velocity.x, 5, 0.001))
+}
+
+@(test)
+xpbd_overlapping_blobs_do_not_explode :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
+	xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 32, len(solver.particles))
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	for _ in 0 ..< 30 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		xpbd_solver_collide_particles(
+			&solver,
+			&spatial_hash,
+			8,
+			restitution = 0.3,
+			correction_factor = 0.2,
+		)
+	}
+
+	// Then
+	max_speed: f32 = 0
+	for particle in solver.particles {
+		speed := math.sqrt_f32(
+			particle.velocity.x * particle.velocity.x + particle.velocity.y * particle.velocity.y,
+		)
+		max_speed = max(max_speed, speed)
+	}
+	testing.expectf(t, max_speed < 250, "overlapping blobs gained speed %v", max_speed)
+}
+
+@(test)
 xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 	// Given
 	solver: XPBD_Solver

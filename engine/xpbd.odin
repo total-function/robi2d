@@ -366,6 +366,7 @@ xpbd_solver_collide_tiles :: proc(
 	world_map: ^World_Map($Tile),
 	is_solid: proc(tile: Tile) -> bool,
 	particle_radius: f32 = 0.5,
+	friction: f32 = 0,
 ) {
 	tile_size := f32(world_map.tile_size)
 	for &particle in solver.particles {
@@ -400,6 +401,12 @@ xpbd_solver_collide_tiles :: proc(
 				if normal_velocity < 0 {
 					particle.velocity -= contact.normal * normal_velocity
 				}
+				if friction > 0 {
+					tangential_velocity :=
+						particle.velocity -
+						contact.normal * _collision_dot(particle.velocity, contact.normal)
+					particle.velocity -= tangential_velocity * clamp(friction, 0, 1)
+				}
 			}
 		}
 	}
@@ -413,6 +420,7 @@ xpbd_solver_collide_particles :: proc(
 	particle_radius: f32 = 0.5,
 	self_collision := false,
 	restitution: f32 = 0,
+	correction_factor: f32 = 1,
 ) {
 	spatial_hash_clear(spatial_hash)
 	for particle, index in solver.particles {
@@ -422,6 +430,7 @@ xpbd_solver_collide_particles :: proc(
 	}
 
 	contact_distance := particle_radius * 2
+	correction := clamp(correction_factor, 0, 1)
 	for &particle_a, index_a in solver.particles {
 		if particle_a.inverse_mass <= 0 {
 			continue
@@ -451,6 +460,7 @@ xpbd_solver_collide_particles :: proc(
 				index_b,
 				contact_distance,
 				restitution,
+				correction,
 			)
 		}
 	}
@@ -481,6 +491,7 @@ xpbd_solver_collide_particles :: proc(
 				index_b,
 				contact_distance,
 				restitution,
+				correction,
 			)
 		}
 	}
@@ -493,6 +504,7 @@ _xpbd_solver_resolve_particle_contact :: proc(
 	index_b: int,
 	contact_distance: f32,
 	restitution: f32,
+	correction: f32,
 ) {
 	particle_a := &solver.particles[index_a]
 	particle_b := &solver.particles[index_b]
@@ -515,7 +527,7 @@ _xpbd_solver_resolve_particle_contact :: proc(
 		distance = math.sqrt_f32(distance_squared)
 		normal = delta / distance
 	}
-	overlap := contact_distance - distance
+	overlap := (contact_distance - distance) * correction
 	particle_a.position -= normal * (overlap * particle_a.inverse_mass / weight_sum)
 	particle_b.position += normal * (overlap * particle_b.inverse_mass / weight_sum)
 
