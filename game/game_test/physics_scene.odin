@@ -35,17 +35,33 @@ Physics_Tile :: enum {
 	Solid,
 }
 
+Physics_Body_Kind :: enum {
+	Cloth,
+	Rope,
+	Blob,
+	Bullet,
+}
+
+Physics_Body_Object :: struct {
+	handle: engine.Object_Handle,
+	body:   engine.XPBD_Body_Handle,
+	kind:   Physics_Body_Kind,
+}
+
+Physics_Body_Pool :: engine.Object_Pool(Physics_Body_Object, engine.Object_Handle)
+
 Physics_Scene_Data :: struct {
 	world_map:          engine.World_Map(Physics_Tile),
 	physics_arena:      engine.Arena,
+	body_pool:          Physics_Body_Pool,
 	solver:             engine.XPBD_Solver,
 	spatial_hash:       engine.Spatial_Hash(int),
-	cloth:              engine.XPBD_Body_Handle,
-	rope:               engine.XPBD_Body_Handle,
-	blob:               engine.XPBD_Body_Handle,
-	blob_other:         engine.XPBD_Body_Handle,
-	blob_drop:          engine.XPBD_Body_Handle,
-	bullets:            [PHYSICS_MAX_BULLETS]engine.XPBD_Body_Handle,
+	cloth:              engine.Object_Handle,
+	rope:               engine.Object_Handle,
+	blob:               engine.Object_Handle,
+	blob_other:         engine.Object_Handle,
+	blob_drop:          engine.Object_Handle,
+	bullets:            [PHYSICS_MAX_BULLETS]engine.Object_Handle,
 	bullet_count:       int,
 	drag_body:          engine.XPBD_Body_Handle,
 	drag_particle:      int,
@@ -81,14 +97,47 @@ physics_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime
 }
 
 @(private)
+physics_scene_add_body :: proc(
+	data: ^Physics_Scene_Data,
+	body: engine.XPBD_Body_Handle,
+	kind: Physics_Body_Kind,
+) -> engine.Object_Handle {
+	object, err := engine.object_pool_add(
+		&data.body_pool,
+		Physics_Body_Object{body = body, kind = kind},
+	)
+	if err != .None {
+		engine.logger_errorf("physics scene: failed to add body object: %v", err)
+	}
+	return object
+}
+
+@(private)
+physics_scene_body :: proc(
+	data: ^Physics_Scene_Data,
+	object: engine.Object_Handle,
+) -> (
+	body: engine.XPBD_Body_Handle,
+	found: bool,
+) {
+	body_object, object_found := engine.object_pool_get(&data.body_pool, object)
+	if !object_found {
+		return {}, false
+	}
+	return body_object.body, true
+}
+
+@(private)
 physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	engine.arena_reset(&data.physics_arena)
 	physics_allocator := engine.arena_allocator(&data.physics_arena)
+	engine.object_pool_init(&data.body_pool, physics_allocator)
 	engine.xpbd_solver_init(&data.solver, physics_allocator)
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.998
 	data.solver.iterations = 3
-	data.cloth = engine.xpbd_body_add_cloth(
+
+	cloth_body := engine.xpbd_body_add_cloth(
 		&data.solver,
 		{-80, -180},
 		PHYSICS_CLOTH_COLUMNS,
@@ -98,26 +147,36 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		compliance = 0.002,
 		bending_compliance = 0.02,
 	)
-	data.rope = engine.xpbd_body_add_rope(
+	data.cloth = physics_scene_add_body(data, cloth_body, .Cloth)
+
+	rope_body := engine.xpbd_body_add_rope(
 		&data.solver,
 		{-300, -180},
 		{-300, -20},
 		PHYSICS_ROPE_SEGMENTS,
 		true,
 	)
-	data.blob = engine.xpbd_body_add_blob(&data.solver, {100, -140}, 26, PHYSICS_BLOB_SEGMENTS)
-	data.blob_other = engine.xpbd_body_add_blob(
+	data.rope = physics_scene_add_body(data, rope_body, .Rope)
+
+	blob_body := engine.xpbd_body_add_blob(&data.solver, {100, -140}, 26, PHYSICS_BLOB_SEGMENTS)
+	data.blob = physics_scene_add_body(data, blob_body, .Blob)
+
+	blob_other_body := engine.xpbd_body_add_blob(
 		&data.solver,
 		{180, -140},
 		26,
 		PHYSICS_BLOB_OTHER_SEGMENTS,
 	)
-	data.blob_drop = engine.xpbd_body_add_blob(
+	data.blob_other = physics_scene_add_body(data, blob_other_body, .Blob)
+
+	blob_drop_body := engine.xpbd_body_add_blob(
 		&data.solver,
 		{-40, -330},
 		22,
 		PHYSICS_BLOB_DROP_SEGMENTS,
 	)
+	data.blob_drop = physics_scene_add_body(data, blob_drop_body, .Blob)
+
 	engine.spatial_hash_init(
 		&data.spatial_hash,
 		32,
@@ -184,7 +243,13 @@ physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^eng
 		body, particle, found := physics_scene_find_particle(data, game_state.mouse_world_position)
 		data.drag_body = body
 		data.drag_particle = particle
-		data.drag_whole_body = found && physics_scene_is_blob(data, body)
+		data.drag_whole_body = false
+		if found {
+			if drag_body_value, body_found := engine.xpbd_solver_get_body(&data.solver, body);
+			   body_found {
+				data.drag_whole_body = drag_body_value.collision_radius > 0
+			}
+		}
 		data.dragging = found
 	}
 	if engine.mouse_button_went_up(&game_state.input_manager, .Gameplay, .Left) {
@@ -251,7 +316,11 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 	engine.shapes_draw_circle_outline(PHYSICS_CANNON_POSITION, 8, 2, engine.COLOR_LIGHT_GRAY)
 
 	for index in 0 ..< data.bullet_count {
-		body, found := engine.xpbd_solver_get_body(&data.solver, data.bullets[index])
+		handle, object_found := physics_scene_body(data, data.bullets[index])
+		if !object_found {
+			continue
+		}
+		body, found := engine.xpbd_solver_get_body(&data.solver, handle)
 		if !found {
 			continue
 		}
@@ -281,7 +350,14 @@ physics_scene_draw_ui :: proc(game_state: ^engine.Game_State, data: ^Physics_Sce
 	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", {10, 10, 320, 200}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 		engine.ui_label(ctx, fmt.tprintf("particles: %d", len(data.solver.particles)))
-		engine.ui_label(ctx, fmt.tprintf("bodies: %d", len(data.solver.bodies)))
+		engine.ui_label(
+			ctx,
+			fmt.tprintf(
+				"bodies: %d / pool %d",
+				len(data.solver.bodies),
+				engine.object_pool_len(data.body_pool),
+			),
+		)
 		engine.ui_label(
 			ctx,
 			fmt.tprintf("bullets: %d / %d", data.bullet_count, PHYSICS_MAX_BULLETS),
@@ -298,11 +374,6 @@ physics_scene_draw_ui :: proc(game_state: ^engine.Game_State, data: ^Physics_Sce
 }
 
 @(private)
-physics_scene_is_blob :: proc(data: ^Physics_Scene_Data, handle: engine.XPBD_Body_Handle) -> bool {
-	return handle == data.blob || handle == data.blob_other || handle == data.blob_drop
-}
-
-@(private)
 physics_scene_find_particle :: proc(
 	data: ^Physics_Scene_Data,
 	position: engine.Vec2,
@@ -314,7 +385,7 @@ physics_scene_find_particle :: proc(
 	best_distance_squared: f32 = 1e30
 	for body_value, body_index in data.solver.bodies {
 		handle := engine.XPBD_Body_Handle(body_index)
-		if physics_scene_is_blob(data, handle) {
+		if body_value.collision_radius > 0 {
 			center := data.solver.particles[body_value.particle_start].position
 			delta := center - position
 			distance_squared := delta.x * delta.x + delta.y * delta.y
@@ -391,24 +462,28 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 		return
 	}
 	velocity := direction / distance * PHYSICS_BULLET_SPEED
-	bullet := engine.xpbd_body_add_point(
+	bullet_body := engine.xpbd_body_add_point(
 		&data.solver,
 		PHYSICS_CANNON_POSITION,
 		PHYSICS_BULLET_INVERSE_MASS,
 		PHYSICS_BULLET_GRAVITY_SCALE,
 		PHYSICS_BULLET_RADIUS,
 	)
-	engine.xpbd_body_set_velocity(&data.solver, bullet, velocity)
-	data.bullets[data.bullet_count] = bullet
+	engine.xpbd_body_set_velocity(&data.solver, bullet_body, velocity)
+	data.bullets[data.bullet_count] = physics_scene_add_body(data, bullet_body, .Bullet)
 	data.bullet_count += 1
 }
 
 @(private)
 physics_scene_draw_cloth :: proc(
 	data: ^Physics_Scene_Data,
-	handle: engine.XPBD_Body_Handle,
+	object: engine.Object_Handle,
 	color: engine.Color,
 ) {
+	handle, object_found := physics_scene_body(data, object)
+	if !object_found {
+		return
+	}
 	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
 	if !found {
 		return
@@ -431,9 +506,13 @@ physics_scene_draw_cloth :: proc(
 @(private)
 physics_scene_draw_rope :: proc(
 	data: ^Physics_Scene_Data,
-	handle: engine.XPBD_Body_Handle,
+	object: engine.Object_Handle,
 	color: engine.Color,
 ) {
+	handle, object_found := physics_scene_body(data, object)
+	if !object_found {
+		return
+	}
 	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
 	if !found {
 		return
@@ -448,11 +527,15 @@ physics_scene_draw_rope :: proc(
 @(private)
 physics_scene_draw_blob :: proc(
 	data: ^Physics_Scene_Data,
-	handle: engine.XPBD_Body_Handle,
+	object: engine.Object_Handle,
 	segment_count: int,
 	fill: engine.Color,
 	outline: engine.Color,
 ) {
+	handle, object_found := physics_scene_body(data, object)
+	if !object_found {
+		return
+	}
 	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
 	if !found || body.particle_count < 4 {
 		return
@@ -471,6 +554,7 @@ physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.spatial_hash_destroy(&data.spatial_hash)
 	engine.xpbd_solver_destroy(&data.solver)
+	engine.object_pool_destroy(&data.body_pool)
 	engine.arena_destroy(&data.physics_arena)
 	engine.world_map_destroy(&data.world_map)
 }
