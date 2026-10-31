@@ -53,6 +53,10 @@ debug_overlay_inspected_id: engine.UI_Id
 debug_overlay_inspected_kind: engine.UI_Widget_Kind
 @(private)
 debug_overlay_inspected_rect: engine.UI_Rect
+@(private)
+debug_overlay_tab: int
+@(private)
+debug_overlay_tab_items := []string{"Stats", "Events", "Inspector"}
 
 // F12 toggles the overlay. It runs in the game loop, so it works in every
 // scene, even when a scene has no UI of its own.
@@ -85,9 +89,16 @@ debug_overlay_draw :: proc(game_state: ^engine.Game_State) {
 	// A title bar makes the panel draggable, so it can move off the window that
 	// holds the widget being inspected.
 	if engine.ui_window(ctx, "Debug", DEBUG_OVERLAY_RECT, {.NO_CLOSE, .NO_RESIZE, .AUTO_SIZE}) {
-		debug_overlay_draw_stats(game_state)
-		debug_overlay_draw_events(game_state)
-		debug_overlay_draw_inspector(ctx)
+		engine.ui_tab_bar(ctx, debug_overlay_tab_items, &debug_overlay_tab)
+
+		switch debug_overlay_tab {
+		case 0:
+			debug_overlay_draw_stats(game_state)
+		case 1:
+			debug_overlay_draw_events(game_state)
+		case 2:
+			debug_overlay_draw_inspector(ctx)
+		}
 	}
 }
 

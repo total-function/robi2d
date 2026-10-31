@@ -122,7 +122,7 @@ Right-click popup with menu items. Can be built from existing `ui_popup` + right
 
 Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and focus state.
 
-- [x] Toggle with F12. Lives in `game/game_test/debug_overlay.odin` until a second game needs it.
+- [x] Toggle with F12. Lives in `game/game_test/debug_overlay.odin` until a second game needs it. `Stats`, `Events`, and `Inspector` tabs keep the panel short.
 - [x] Engine side: `UI_Widget_Kind` plus `UI_Context.inspect_id`, `inspect_kind`, and `inspect_rect`. `_ui_update_control` records the hovered widget, and `_ui_begin` clears the record each frame.
 - [x] Hover selects the widget. The panel keeps the last widget seen, so moving onto the panel keeps the details. No click, so inspecting does not activate the widget.
 - [x] A draggable title bar lets the panel move off the window being inspected.

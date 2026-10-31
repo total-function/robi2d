@@ -33,6 +33,8 @@
 - [x] Uniform, toggleable overlay consolidating the Stats HUD: FPS, frame time,
   camera (zoom/rotation/target), mouse world/screen pos, screen size, and the
   UI command drop count. Lives in `game/game_test/debug_overlay.odin`.
+- [x] `Stats`, `Events`, and `Inspector` tabs, so only one section is drawn at a
+  time and the panel stays short. The title bar drags it anywhere.
 - [x] Rolling event log with a two second minimum visible time. Consecutive
   events of one kind collapse into a row with a count, so a held key or a wheel
   spin stays readable. Mouse and touch moves are skipped; the stats block shows
