@@ -1,0 +1,262 @@
+package engine
+
+import "core:testing"
+
+Test_Bind_Action :: enum {
+	Jump,
+	Fire,
+	Move,
+}
+
+@(private)
+_input_binding_test_capture_options :: proc() -> Input_Capture_Options {
+	return {deadzone = GAMEPAD_DEFAULT_DEADZONE, capture_gamepad_axes = false}
+}
+
+@(test)
+input_bindings_conflict_detects_a_compatible_key :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_keyboard_binding(.Space)
+	binding_b := input_keyboard_binding(.Space, {.Control})
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, true)
+}
+
+@(test)
+input_bindings_conflict_allows_different_modifiers :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_keyboard_binding(.Space, {.Control})
+	binding_b := input_keyboard_binding(.Space, {.Shift})
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_bindings_conflict_allows_different_keys :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_keyboard_binding(.Space)
+	binding_b := input_keyboard_binding(.Enter)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_bindings_conflict_detects_a_mouse_button :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_mouse_binding(.Left)
+	binding_b := input_mouse_binding(.Left)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, true)
+}
+
+@(test)
+input_bindings_conflict_allows_different_kinds :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_keyboard_binding(.Space)
+	binding_b := input_mouse_binding(.Left)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_bindings_conflict_detects_a_gamepad_button :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_gamepad_button_binding(0, .Right_Face_Down)
+	binding_b := input_gamepad_button_binding(0, .Right_Face_Down)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, true)
+}
+
+@(test)
+input_bindings_conflict_checks_the_gamepad_index :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_gamepad_button_binding(0, .Right_Face_Down)
+	binding_b := input_gamepad_button_binding(1, .Right_Face_Down)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_bindings_conflict_checks_the_axis_direction :: proc(t: ^testing.T) {
+	// Given
+	binding_a := input_gamepad_axis_binding(0, .Left_Stick_X, -1)
+	binding_b := input_gamepad_axis_binding(0, .Left_Stick_X, 1)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_action_has_conflict_finds_another_action :: proc(t: ^testing.T) {
+	// Given
+	input_action_map: Input_Action_Map(Test_Bind_Action)
+	input_map_init(&input_action_map)
+	defer input_map_destroy(&input_action_map)
+	input_bind(&input_action_map, .Jump, input_keyboard_binding(.Space))
+
+	// When
+	other_action, found := input_action_has_conflict(
+		&input_action_map,
+		.Fire,
+		input_keyboard_binding(.Space),
+	)
+
+	// Then
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, other_action, Test_Bind_Action.Jump)
+}
+
+@(test)
+input_action_has_conflict_ignores_the_same_action :: proc(t: ^testing.T) {
+	// Given
+	input_action_map: Input_Action_Map(Test_Bind_Action)
+	input_map_init(&input_action_map)
+	defer input_map_destroy(&input_action_map)
+	input_bind(&input_action_map, .Jump, input_keyboard_binding(.Space))
+
+	// When
+	_, found := input_action_has_conflict(&input_action_map, .Jump, input_keyboard_binding(.Space))
+
+	// Then
+	testing.expect_value(t, found, false)
+}
+
+@(test)
+input_capture_binding_takes_a_key_down :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{Event_Key_Went_Down{key = .Space}})
+
+	// When
+	binding, captured := input_capture_binding(
+		&input_manager,
+		_input_binding_test_capture_options(),
+	)
+
+	// Then
+	testing.expect_value(t, captured, true)
+	keyboard_binding, ok := binding.(Input_Keyboard_Binding)
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, keyboard_binding.key, Keyboard_Key.Space)
+	testing.expect_value(t, input_has_peripheral_event_to_process(input_manager, .Keyboard), false)
+}
+
+@(test)
+input_capture_binding_skips_a_modifier_key :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{Event_Key_Went_Down{key = .Left_Control}})
+
+	// When
+	_, captured := input_capture_binding(&input_manager, _input_binding_test_capture_options())
+
+	// Then
+	testing.expect_value(t, captured, false)
+}
+
+@(test)
+input_capture_binding_takes_a_key_after_a_modifier :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(
+		&input_manager,
+		[]Event{Event_Key_Went_Down{key = .Left_Control}, Event_Key_Went_Down{key = .Space}},
+	)
+
+	// When
+	binding, captured := input_capture_binding(
+		&input_manager,
+		_input_binding_test_capture_options(),
+	)
+
+	// Then
+	testing.expect_value(t, captured, true)
+	keyboard_binding, ok := binding.(Input_Keyboard_Binding)
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, keyboard_binding.key, Keyboard_Key.Space)
+}
+
+@(test)
+input_capture_binding_takes_a_mouse_button :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{Event_Mouse_Button_Went_Down{button = .Left}})
+
+	// When
+	binding, captured := input_capture_binding(
+		&input_manager,
+		_input_binding_test_capture_options(),
+	)
+
+	// Then
+	testing.expect_value(t, captured, true)
+	mouse_binding, ok := binding.(Input_Mouse_Binding)
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, mouse_binding.button, Mouse_Button.Left)
+}
+
+@(test)
+input_capture_binding_takes_a_gamepad_button :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(
+		&input_manager,
+		[]Event{Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Right_Face_Down}},
+	)
+
+	// When
+	binding, captured := input_capture_binding(
+		&input_manager,
+		_input_binding_test_capture_options(),
+	)
+
+	// Then
+	testing.expect_value(t, captured, true)
+	gamepad_binding, ok := binding.(Input_Gamepad_Button_Binding)
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, gamepad_binding.button, Gamepad_Button.Right_Face_Down)
+}
+
+@(test)
+input_capture_binding_returns_empty_without_events :: proc(t: ^testing.T) {
+	// Given
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{})
+
+	// When
+	_, captured := input_capture_binding(&input_manager, _input_binding_test_capture_options())
+
+	// Then
+	testing.expect_value(t, captured, false)
+}

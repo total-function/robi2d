@@ -7,6 +7,7 @@ Gamepad_Axis :: k2.Gamepad_Axis
 Gamepad_Button :: k2.Gamepad_Button
 
 GAMEPAD_DEFAULT_DEADZONE :: 0.2
+GAMEPAD_MAX_COUNT :: k2.MAX_GAMEPADS
 
 gamepad_is_active :: proc(gamepad: Gamepad_Index) -> bool {
 	return k2.is_gamepad_active(gamepad)
