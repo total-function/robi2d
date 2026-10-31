@@ -105,6 +105,35 @@ sprite_animation_state_machine_keeps_the_current_state_without_an_event :: proc(
 }
 
 @(test)
+sprite_animation_state_machine_follows_a_transition_sequence :: proc(t: ^testing.T) {
+	// Given
+	machine: Sprite_Animation_State_Machine(Sprite_Animation_Test_State)
+	states: [3]Sprite_Animation_State(Sprite_Animation_Test_State)
+	transitions: [5]Sprite_Animation_Transition(Sprite_Animation_Test_State)
+	_sprite_animation_state_test_init(&machine, &states, &transitions)
+
+	// When
+	walk_taken := sprite_animation_state_machine_transition(&machine, .Walk)
+	attack_taken := sprite_animation_state_machine_transition(&machine, .Attack)
+	sprite_animation_state_machine_clear_events(&machine)
+	sprite_animation_state_machine_update(&machine, 0.25)
+	finished := false
+	for event in sprite_animation_state_machine_events(&machine) {
+		if event.kind == .Finished {
+			finished = true
+		}
+	}
+	idle_taken := sprite_animation_state_machine_transition(&machine, .Idle)
+
+	// Then
+	testing.expect_value(t, walk_taken, true)
+	testing.expect_value(t, attack_taken, true)
+	testing.expect_value(t, finished, true)
+	testing.expect_value(t, idle_taken, true)
+	testing.expect_value(t, machine.current, Sprite_Animation_Test_State.Idle)
+}
+
+@(test)
 sprite_animation_state_machine_reports_frame_changes :: proc(t: ^testing.T) {
 	// Given
 	machine: Sprite_Animation_State_Machine(Sprite_Animation_Test_State)
