@@ -15,6 +15,7 @@ UI_ID_STACK_SIZE :: #config(UI_ID_STACK_SIZE, 32)
 UI_LAYOUT_STACK_SIZE :: #config(UI_LAYOUT_STACK_SIZE, 16)
 UI_CONTAINER_POOL_SIZE :: #config(UI_CONTAINER_POOL_SIZE, 48)
 UI_TREENODE_POOL_SIZE :: #config(UI_TREENODE_POOL_SIZE, 48)
+UI_GROUPBOX_STACK_SIZE :: #config(UI_GROUPBOX_STACK_SIZE, 8)
 UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
 UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
 UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
@@ -228,6 +229,7 @@ UI_Layout :: struct {
 	position, size, max:         UI_Vec2,
 	widths:                      [UI_MAX_WIDTHS]i32,
 	items, item_index, next_row: i32,
+	row_y:                       i32,
 	next_type:                   UI_Layout_Type,
 	indent:                      i32,
 }
@@ -243,6 +245,15 @@ UI_Container :: struct {
 	scroll:       UI_Vec2,
 	zindex:       i32,
 	open:         b32,
+}
+
+// A groupbox in progress. The begin call records the parent layout so the end
+// call can restore it and draw the frame around the content.
+UI_Groupbox :: struct {
+	outer:       UI_Rect,
+	title_width: i32,
+	body:        UI_Rect,
+	indent:      i32,
 }
 
 //==============================================================================
@@ -290,6 +301,8 @@ UI_Context :: struct {
 	clip_stack:                      UI_Stack(UI_Rect, UI_CLIP_STACK_SIZE),
 	id_stack:                        UI_Stack(UI_Id, UI_ID_STACK_SIZE),
 	layout_stack:                    UI_Stack(UI_Layout, UI_LAYOUT_STACK_SIZE),
+	groupbox_stack:                  UI_Stack(UI_Groupbox, UI_GROUPBOX_STACK_SIZE),
+	disabled_depth:                  i32,
 	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
 	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
 	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,

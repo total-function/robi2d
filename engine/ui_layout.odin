@@ -113,6 +113,7 @@ ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
 	}
 	layout.items = i32(items_count)
 	layout.position = UI_Vec2{layout.indent, layout.next_row}
+	layout.row_y = layout.next_row
 	layout.size.y = height
 	layout.item_index = 0
 }
@@ -122,6 +123,7 @@ _ui_layout_row_items :: proc(ctx: ^UI_Context, items_count: i32, height: i32 = 0
 	layout := _ui_get_layout(ctx)
 	layout.items = items_count
 	layout.position = UI_Vec2{layout.indent, layout.next_row}
+	layout.row_y = layout.next_row
 	layout.size.y = height
 	layout.item_index = 0
 }
@@ -150,6 +152,38 @@ ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: 
 		widths[i] = item_size
 	}
 	ui_layout_row(ctx, widths[:columns], item_size)
+}
+
+// Places the next widget on the current row instead of starting a new one.
+// `spacing` overrides the gap after the previous widget; a negative value keeps
+// the style spacing. `y_offset` shifts the widget down.
+ui_same_line :: proc(ctx: ^UI_Context, spacing: i32 = -1, y_offset: i32 = 0) {
+	layout := _ui_get_layout(ctx)
+	if layout.item_index > 0 {
+		layout.items = layout.item_index + 1
+	}
+	if spacing >= 0 {
+		layout.position.x += spacing - ctx.style.spacing
+	}
+	layout.position.y = layout.row_y + y_offset
+}
+
+// Consumes one layout slot and draws nothing. Use it as a spacer, or to reserve
+// a fixed width inside a row. A width of 0 keeps the slot width from the row,
+// and a height of 0 keeps the row height.
+ui_dummy :: proc(ctx: ^UI_Context, width: i32 = 0, height: i32 = 0) {
+	layout := _ui_get_layout(ctx)
+	if layout.item_index == layout.items {
+		_ui_layout_row_items(ctx, max(layout.items, 1), layout.size.y)
+	}
+	if height > 0 {
+		layout.size.y = height
+	}
+	if width > 0 {
+		slot := min(layout.item_index, i32(UI_MAX_WIDTHS - 1))
+		layout.widths[slot] = width
+	}
+	_ui_layout_next(ctx)
 }
 
 @(private)

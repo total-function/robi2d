@@ -19,6 +19,8 @@ toggle_fullscreen: bool
 @(private)
 toggle_mute: bool
 @(private)
+volume: engine.UI_Real = 0.5
+@(private)
 toggle_hitboxes: bool = true
 
 @(private)
@@ -152,11 +154,20 @@ test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 			}
 		}
 
+		engine.ui_separator_text(ctx, "Audio")
+		engine.ui_begin_groupbox(ctx, "Sound")
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Mute", &toggle_mute)
+		engine.ui_begin_disabled(ctx)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_slider(ctx, &volume, 0, 1)
+		engine.ui_end_disabled(ctx)
+		engine.ui_end_groupbox(ctx)
+
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Show Hitboxes", &toggle_hitboxes)
 
+		engine.ui_separator_text(ctx, "Difficulty")
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_radio(ctx, "Easy", &difficulty, Difficulty.Easy)
 		engine.ui_layout_row(ctx, {-1})
@@ -164,6 +175,8 @@ test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_radio(ctx, "Hard", &difficulty, Difficulty.Hard)
 
+		engine.ui_separator(ctx)
+		engine.ui_begin_groupbox(ctx, "Window")
 		if dropdown_selected_resolution_index < 0 {
 			dropdown_selected_resolution_index = _dropdown_default_resolution_index()
 			dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
@@ -180,11 +193,15 @@ test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 			engine.screen_set_size(resolution.w, resolution.h)
 			game_state.camera.offset = engine.screen_get_physical_size() / 2
 		}
-
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_textbox(ctx, textbox_buf[:], &textbox_len)
-		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Send Toast") {
+		engine.ui_end_groupbox(ctx)
+
+		engine.ui_dummy(ctx, 0, 4)
+		engine.ui_layout_row(ctx, {120})
+		engine.ui_label(ctx, "Notifications")
+		engine.ui_same_line(ctx)
+		if .SUBMIT in engine.ui_button(ctx, "Toast") {
 			engine.ui_toast(ctx, "Achievement Unlocked!", .CHECK, 240)
 		}
 	}

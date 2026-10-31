@@ -237,6 +237,9 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	assert(ctx.clip_stack.idx == 0)
 	assert(ctx.id_stack.idx == 0)
 	assert(ctx.layout_stack.idx == 0)
+	assert(ctx.groupbox_stack.idx == 0)
+	assert(ctx.disabled_depth == 0)
+	ctx.disabled_depth = 0
 
 	if ctx.scroll_target != nil {
 		ctx.scroll_target.scroll.x += ctx.scroll_delta.x

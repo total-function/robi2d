@@ -6,6 +6,9 @@ import "core:strings"
 _ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
 
 @(private)
+_UI_DISABLED_ALPHA :: 128
+
+@(private)
 _ui_expand_rect :: proc(rect: UI_Rect, offset: i32) -> UI_Rect {
 	return UI_Rect{rect.x - offset, rect.y - offset, rect.w + offset * 2, rect.h + offset * 2}
 }
@@ -29,6 +32,16 @@ _ui_rect_overlaps_vec2 :: proc(rect: UI_Rect, point: UI_Vec2) -> bool {
 		point.y >= rect.y &&
 		point.y < rect.y + rect.h \
 	)
+}
+
+// Halves the alpha of a color while a disabled block is open, so the whole
+// block fades without every widget checking the disabled state itself.
+@(private)
+_ui_disabled_color :: proc(ctx: ^UI_Context, color: UI_Color) -> UI_Color {
+	if ctx.disabled_depth == 0 {
+		return color
+	}
+	return UI_Color{color.r, color.g, color.b, u8(u32(color.a) * _UI_DISABLED_ALPHA / 255)}
 }
 
 @(private)
@@ -356,7 +369,7 @@ _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 			return
 		}
 		command.rect = clipped_rect
-		command.color = color
+		command.color = _ui_disabled_color(ctx, color)
 	}
 }
 
@@ -393,7 +406,7 @@ _ui_draw_text :: proc(
 		return
 	}
 	text_command.pos = pos
-	text_command.color = color
+	text_command.color = _ui_disabled_color(ctx, color)
 	text_command.font = font
 	dest_str := ([^]byte)(text_command)[size_of(UI_Command_Text):][:len(str)]
 	copy(dest_str, str)
@@ -422,7 +435,7 @@ _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Co
 	}
 	command.id = id
 	command.rect = rect
-	command.color = color
+	command.color = _ui_disabled_color(ctx, color)
 	if clip_state != .NONE {
 		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}

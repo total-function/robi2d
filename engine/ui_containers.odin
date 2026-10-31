@@ -355,6 +355,92 @@ _ui_scoped_end_popup :: proc(ctx: ^UI_Context, _: string, ok: bool) {
 }
 
 //==============================================================================
+// GROUP BOX
+//==============================================================================
+
+// Frames the widgets that follow in a titled box and insets their layout. The
+// title is the widget id scope, so it must be unique among sibling groupboxes.
+ui_begin_groupbox :: proc(ctx: ^UI_Context, title: string) {
+	assert(title != "", "missing ui_begin_groupbox title")
+	layout := _ui_get_layout(ctx)
+	padding := ctx.style.padding
+	text_height := ctx.text_height(ctx.font)
+
+	parent_body := layout.body
+	parent_indent := layout.indent
+	title_width := ctx.text_width(ctx.font, title)
+	outer := UI_Rect {
+		x = parent_body.x + parent_indent,
+		y = parent_body.y + layout.next_row + text_height / 2,
+		w = parent_body.w - parent_indent,
+		h = 0,
+	}
+	_ui_push(
+		&ctx.groupbox_stack,
+		UI_Groupbox {
+			outer = outer,
+			title_width = title_width,
+			body = parent_body,
+			indent = parent_indent,
+		},
+	)
+	_ui_push_id(ctx, title)
+
+	// Draw the top border in two parts and put the title in the gap, so the
+	// text sits on the line.
+	line_color := ctx.style.roles[.OUTLINE]
+	gap_x := outer.x + padding
+	gap_width := title_width + padding * 2
+	_ui_draw_rect(ctx, UI_Rect{outer.x, outer.y, padding, 1}, line_color)
+	_ui_draw_rect(
+		ctx,
+		UI_Rect{gap_x + gap_width, outer.y, max(outer.w - padding - gap_width, 0), 1},
+		line_color,
+	)
+	_ui_draw_text(
+		ctx,
+		ctx.font,
+		title,
+		UI_Vec2{gap_x + padding, outer.y - text_height / 2},
+		ctx.style.roles[.ON_SURFACE],
+	)
+
+	// Move the content below the border and inset it on both sides.
+	layout.next_row += text_height + padding
+	layout.body = UI_Rect {
+		x = parent_body.x + padding,
+		y = parent_body.y,
+		w = parent_body.w - padding * 2,
+		h = parent_body.h,
+	}
+}
+
+ui_end_groupbox :: proc(ctx: ^UI_Context) {
+	assert(ctx.groupbox_stack.idx > 0, "ui_end_groupbox without ui_begin_groupbox")
+	group := ctx.groupbox_stack.items[ctx.groupbox_stack.idx - 1]
+	_ui_pop(&ctx.groupbox_stack)
+	layout := _ui_get_layout(ctx)
+
+	layout.body = group.body
+	layout.indent = group.indent
+
+	title_band := ctx.text_height(ctx.font) / 2 + ctx.style.padding
+	bottom := max(layout.max.y, group.outer.y + title_band)
+	outer := group.outer
+	outer.h = bottom + ctx.style.padding - outer.y
+
+	line_color := ctx.style.roles[.OUTLINE]
+	_ui_draw_rect(ctx, UI_Rect{outer.x, outer.y + outer.h - 1, outer.w, 1}, line_color)
+	_ui_draw_rect(ctx, UI_Rect{outer.x, outer.y, 1, outer.h}, line_color)
+	_ui_draw_rect(ctx, UI_Rect{outer.x + outer.w - 1, outer.y, 1, outer.h}, line_color)
+
+	layout.next_row = max(layout.next_row, outer.y + outer.h + ctx.style.spacing - layout.body.y)
+	layout.max.x = max(layout.max.x, outer.x + outer.w)
+	layout.max.y = max(layout.max.y, outer.y + outer.h)
+	_ui_pop_id(ctx)
+}
+
+//==============================================================================
 // PANEL
 //==============================================================================
 

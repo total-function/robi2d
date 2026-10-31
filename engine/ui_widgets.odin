@@ -95,6 +95,9 @@ _ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
 
 @(private)
 _ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options := UI_Options{}) {
+	if ctx.disabled_depth > 0 {
+		return
+	}
 	mouse_over := _ui_mouse_over(ctx, rect)
 
 	if ctx.focus_id == id {
@@ -236,7 +239,7 @@ _ui_textbox_raw :: proc(
 
 	font := ctx.font
 
-	if ctx.focus_id == id {
+	if ctx.focus_id == id && ctx.disabled_depth == 0 {
 		builder := strings.builder_from_bytes(textbuf)
 		non_zero_resize(&builder.buf, textlen^)
 		ctx.textbox_state.builder = &builder
@@ -451,7 +454,7 @@ ui_slider :: proc(
 
 	_ui_update_control(ctx, id, base_rect, options)
 
-	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
+	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		current_value =
 			low + UI_Real(ctx.mouse_pos.x - base_rect.x) * (high - low) / UI_Real(base_rect.w)
 		if step != 0.0 {
@@ -499,7 +502,7 @@ ui_number :: proc(
 
 	_ui_update_control(ctx, id, base_rect, options)
 
-	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} {
+	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		value^ += UI_Real(ctx.mouse_delta.x) * step
 	}
 	if value^ != last_value {
@@ -633,6 +636,52 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 }
 
 //==============================================================================
+// SEPARATOR
+//==============================================================================
+
+// Draws a full-width horizontal line between sections.
+ui_separator :: proc(ctx: ^UI_Context) {
+	ui_layout_row(ctx, {-1}, 1)
+	rect := _ui_layout_next(ctx)
+	_ui_draw_rect(ctx, rect, ctx.style.roles[.OUTLINE])
+}
+
+// Draws a horizontal line with a centered label, such as `--- Audio ---`.
+ui_separator_text :: proc(ctx: ^UI_Context, text: string) {
+	font := ctx.font
+	padding := ctx.style.padding
+	text_width := ctx.text_width(font, text)
+	ui_layout_row(ctx, {-1}, ctx.text_height(font))
+	rect := _ui_layout_next(ctx)
+
+	line_y := rect.y + rect.h / 2
+	text_x := rect.x + (rect.w - text_width) / 2
+	left_width := max(text_x - rect.x - padding, 0)
+	right_x := text_x + text_width + padding
+	right_width := max(rect.x + rect.w - right_x, 0)
+	line_color := ctx.style.roles[.OUTLINE]
+
+	_ui_draw_rect(ctx, UI_Rect{rect.x, line_y, left_width, 1}, line_color)
+	_ui_draw_rect(ctx, UI_Rect{right_x, line_y, right_width, 1}, line_color)
+	_ui_draw_control_text(ctx, text, rect, .ON_SURFACE, {.ALIGN_CENTER})
+}
+
+//==============================================================================
+// DISABLED BLOCK
+//==============================================================================
+
+// Greys out and blocks interaction for the widgets that follow, until the
+// matching `ui_end_disabled`. Blocks may nest.
+ui_begin_disabled :: proc(ctx: ^UI_Context) {
+	ctx.disabled_depth += 1
+}
+
+ui_end_disabled :: proc(ctx: ^UI_Context) {
+	assert(ctx.disabled_depth > 0, "ui_end_disabled without ui_begin_disabled")
+	ctx.disabled_depth -= 1
+}
+
+//==============================================================================
 // TOAST / NOTIFICATION
 //==============================================================================
 
@@ -732,7 +781,7 @@ ui_image :: proc(
 	cmd.rect = rect
 	cmd.texture = texture
 	cmd.source = source
-	cmd.tint = tint
+	cmd.tint = _ui_disabled_color(ctx, tint)
 	if clip_state != .NONE {
 		_ui_set_clip(ctx, _ui_unclipped_rect)
 	}
