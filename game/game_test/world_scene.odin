@@ -178,9 +178,17 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 		},
 	)
 
-	world_scene_data.path_texture = engine.texture_load_from_bytes(
+	path_texture, path_texture_err := engine.texture_load_from_bytes(
 		#load("assets/tileset_path.png"),
 	)
+	if !engine.asset_error_ok(path_texture_err) {
+		message_buf: [256]u8
+		engine.logger_errorf(
+			"world scene: %s",
+			engine.asset_error_format(path_texture_err, message_buf[:]),
+		)
+	}
+	world_scene_data.path_texture = path_texture
 
 	world_scene_data.plain_tiles = make([]engine.Texture_Atlas_Tile, world_tile_count(), allocator)
 	if tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak"); found {

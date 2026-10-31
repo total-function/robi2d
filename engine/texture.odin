@@ -9,25 +9,66 @@ Texture_Load_Option :: k2.Load_Texture_Option
 
 TEXTURE_NONE :: k2.TEXTURE_NONE
 
-texture_create :: proc(width: int, height: int, format: Pixel_Format) -> Texture {
-	return k2.create_texture(width, height, format)
+texture_create :: proc(
+	width: int,
+	height: int,
+	format: Pixel_Format,
+) -> (
+	texture: Texture,
+	err: Asset_Error,
+) {
+	created, ok := k2.create_texture(width, height, format)
+	if !ok {
+		return {}, Asset_Error{kind = .Create_Failed}
+	}
+	return created, {}
 }
 
-texture_load_from_file :: proc(filename: string, options: Texture_Load_Options = {}) -> Texture {
-	return k2.load_texture_from_file(filename, options)
+texture_load_from_file :: proc(
+	filename: string,
+	options: Texture_Load_Options = {},
+) -> (
+	texture: Texture,
+	err: Asset_Error,
+) {
+	data, read_err := _asset_read_file(filename)
+	if !asset_error_ok(read_err) {
+		return {}, read_err
+	}
+	defer delete(data, context.temp_allocator)
+	return texture_load_from_bytes(data, options)
 }
 
-texture_load_from_bytes :: proc(bytes: []u8, options: Texture_Load_Options = {}) -> Texture {
-	return k2.load_texture_from_bytes(bytes, options)
+texture_load_from_bytes :: proc(
+	bytes: []u8,
+	options: Texture_Load_Options = {},
+) -> (
+	texture: Texture,
+	err: Asset_Error,
+) {
+	loaded, ok := k2.load_texture_from_bytes(bytes, options)
+	if !ok {
+		return {}, Asset_Error{kind = .Invalid_Data}
+	}
+	return loaded, {}
 }
 
+// Raw bytes skip decoding, so a failure here means the render backend rejected
+// the upload.
 texture_load_from_bytes_raw :: proc(
 	bytes: []u8,
 	width: int,
 	height: int,
 	format: k2.Pixel_Format,
-) -> Texture {
-	return k2.load_texture_from_bytes_raw(bytes, width, height, format)
+) -> (
+	texture: Texture,
+	err: Asset_Error,
+) {
+	loaded, ok := k2.load_texture_from_bytes_raw(bytes, width, height, format)
+	if !ok {
+		return {}, Asset_Error{kind = .Create_Failed}
+	}
+	return loaded, {}
 }
 
 texture_get_rect :: proc(texture: Texture) -> Rect {

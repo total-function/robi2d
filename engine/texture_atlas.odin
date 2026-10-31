@@ -99,7 +99,12 @@ texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 		texture_atlas.texture = {}
 		return
 	}
-	texture_atlas.texture = texture_load_from_bytes(image_bytes)
+	texture, texture_err := texture_load_from_bytes(image_bytes)
+	if !asset_error_ok(texture_err) {
+		message_buf: [256]u8
+		logger_warnf("texture atlas: %s", asset_error_format(texture_err, message_buf[:]))
+	}
+	texture_atlas.texture = texture
 }
 
 texture_atlas_init_with_descriptor :: proc(

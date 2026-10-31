@@ -1,16 +1,34 @@
 package engine
 
+import "core:os"
+
 import k2 "../vendor/karl2d"
 
 Audio_Stream :: k2.Audio_Stream
 Audio_Stream_None :: k2.AUDIO_STREAM_NONE
 
-audio_stream_load_from_file :: proc(filename: string) -> Audio_Stream {
-	return k2.load_audio_stream_from_file(filename)
+// A stream reads from disk while it plays, so it cannot be pre-read like a
+// clip. Open the file first to report a missing file separately from bad data.
+audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, err: Asset_Error) {
+	file, open_err := os.open(filename)
+	if open_err != nil {
+		return Audio_Stream_None, _asset_error_from_os(filename, open_err)
+	}
+	os.close(file)
+
+	loaded, ok := k2.load_audio_stream_from_file(filename)
+	if !ok {
+		return Audio_Stream_None, Asset_Error{kind = .Invalid_Data, path = filename}
+	}
+	return loaded, {}
 }
 
-audio_stream_load_from_bytes :: proc(bytes: []u8) -> Audio_Stream {
-	return k2.load_audio_stream_from_bytes(bytes)
+audio_stream_load_from_bytes :: proc(bytes: []u8) -> (stream: Audio_Stream, err: Asset_Error) {
+	loaded, ok := k2.load_audio_stream_from_bytes(bytes)
+	if !ok {
+		return Audio_Stream_None, Asset_Error{kind = .Invalid_Data}
+	}
+	return loaded, {}
 }
 
 audio_stream_destroy :: proc(stream: Audio_Stream) {
