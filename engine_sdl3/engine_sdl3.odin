@@ -1,11 +1,16 @@
 package engine_sdl3
 
 import "core:c"
+import "core:os"
 import "core:strings"
 
 import sdl3 "vendor:sdl3"
 
 import engine "../engine"
+
+// `os` is only read in the Linux branch below. Keep the import used on every
+// target so the cross-platform check stays clean.
+_ :: os
 
 @(private)
 _GAMEPAD_BUTTON_COUNT :: int(engine.Gamepad_Button.Middle_Face_Right) + 1
@@ -23,16 +28,51 @@ _button_up: [engine.GAMEPAD_MAX_COUNT][_GAMEPAD_BUTTON_COUNT]bool
 @(private)
 _initialized: bool
 
+// _sdl3_prefer_x11 reports whether SDL should use X11 for clipboard support.
+// An explicit SDL_VIDEODRIVER wins, and X11 is only possible when DISPLAY is
+// set.
+@(private)
+_sdl3_prefer_x11 :: proc(display, requested_driver: string) -> bool {
+	return display != "" && requested_driver == ""
+}
+
 // sdl3_init starts the SDL event, gamepad, and video subsystems. SDL3 needs
-// video for clipboard access. It then opens the gamepads that are already
-// connected and installs the engine gamepad backend.
+// video for clipboard access. On Linux it prefers the X11 driver when DISPLAY
+// is set, because the Wayland clipboard needs a focused SDL window. It then
+// opens the gamepads that are already connected and installs the gamepad
+// backend.
 sdl3_init :: proc() -> bool {
 	if _initialized {
 		return true
 	}
-	if !sdl3.Init(sdl3.INIT_EVENTS + sdl3.INIT_GAMEPAD + sdl3.INIT_VIDEO) {
+
+	prefer_x11 := false
+	when ODIN_OS == .Linux {
+		display := os.get_env("DISPLAY", context.temp_allocator)
+		requested_driver := os.get_env("SDL_VIDEODRIVER", context.temp_allocator)
+		if _sdl3_prefer_x11(display, requested_driver) {
+			prefer_x11 = sdl3.SetHint(sdl3.HINT_VIDEO_DRIVER, "x11")
+		}
+	}
+
+	initialized := sdl3.Init(sdl3.INIT_EVENTS + sdl3.INIT_GAMEPAD + sdl3.INIT_VIDEO)
+	if !initialized && prefer_x11 {
+		engine.logger_warnf(
+			"SDL3 X11 video init failed, retrying the default driver: %s",
+			string(sdl3.GetError()),
+		)
+		sdl3.Quit()
+		sdl3.ResetHint(sdl3.HINT_VIDEO_DRIVER)
+		initialized = sdl3.Init(sdl3.INIT_EVENTS + sdl3.INIT_GAMEPAD + sdl3.INIT_VIDEO)
+	}
+	if !initialized {
 		engine.logger_errorf("SDL3 init failed: %s", string(sdl3.GetError()))
 		return false
+	}
+
+	driver := sdl3.GetCurrentVideoDriver()
+	if driver != nil {
+		engine.logger_infof("SDL3 video driver: %s", string(driver))
 	}
 
 	_initialized = true

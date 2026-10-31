@@ -91,6 +91,11 @@ A `Gamepad_Backend` can replace the karl2d gamepad queries. The SDL3 backend
 reports its button edges to `input_begin`, so layers and capture work without
 adding gamepad events to `Event`.
 
+The SDL3 backend prefers X11 on Linux when `DISPLAY` is set. SDL's Wayland
+clipboard needs a focused SDL window, and this integration never creates one.
+An explicit `SDL_VIDEODRIVER` wins. If X11 init fails, the backend retries with
+the default driver and keeps the in-process clipboard fallback.
+
 ## Fixed step
 
 `Scene_Manager` runs `Scene.scene_fixed_update` on a fixed clock.

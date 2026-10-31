@@ -32,8 +32,10 @@ If a new local change becomes necessary, keep it small and record it here.
 - **Clipboard.** There is no clipboard API, so `ui_set_clipboard` takes
   callbacks. The SDL3 desktop wrapper supplies them through `engine_sdl3`. The
   UI also keeps an in-process copy, so text copy and paste work when the
-  platform clipboard is missing or rejects a write. The web build stays on
-  karl2d and has no native clipboard yet.
+  platform clipboard is missing or rejects a write. On Linux, `engine_sdl3`
+  prefers SDL's X11 driver when `DISPLAY` is set, because the Wayland clipboard
+  needs a focused SDL window. The web build stays on karl2d and has no native
+  clipboard yet.
 - **Gamepad hotplug.** karl2d polls a fixed gamepad list and does not report a
   gamepad that appears after startup. The SDL3 desktop wrapper replaces the
   gamepad queries through `Gamepad_Backend`, which adds hotplug and vibration.

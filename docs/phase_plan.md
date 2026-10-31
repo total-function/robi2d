@@ -906,3 +906,7 @@ on real hardware.
   its clipboard needs it. The UI keeps an in-process clipboard fallback, so
   copy and paste work when the platform clipboard is missing or rejects a
   write.
+- 2026-10-31: On Linux, `engine_sdl3` prefers SDL's X11 video driver when
+  `DISPLAY` is set. SDL's Wayland clipboard needs a focused SDL window, which
+  this integration does not have. An explicit `SDL_VIDEODRIVER` wins, and a
+  failed X11 init falls back to the default driver.

@@ -111,8 +111,13 @@ check: odin
 
 test: test-unit test-integration
 ifeq ($(SDL3),1)
-test: check
+test: check test-sdl3
 endif
+
+test-sdl3: odin
+	mkdir -p bin
+	$(ODIN) test engine_sdl3 -out:bin/test_sdl3 $(ODIN_FLAGS) \
+		$(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)")
 
 test-unit: odin
 	mkdir -p bin
