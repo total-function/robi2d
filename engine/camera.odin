@@ -4,35 +4,61 @@ import k2 "../vendor/karl2d"
 import "core:math"
 import "core:math/linalg"
 
+// Camera_Mode selects how camera_update drives the camera.
 Camera_Mode :: enum {
+	// Interactive: mouse drag and wheel zoom, plus actions from the camera action map.
 	Interactive,
+	// Static: no input and no animation. Screen resizes still apply.
 	Static,
+	// Follow: ease toward target, zoom, and rotation set by camera_follow.
 	Follow,
+	// GoTo: tween target, zoom, and rotation set by camera_go_to.
 	GoTo,
 }
 
+// Camera is a 2D view with a target point, rotation, and zoom.
 Camera :: struct {
+	// target is the world point the camera looks at.
 	target:             Vec2,
+	// offset places target on the screen. camera_init centers it.
 	offset:             Vec2,
+	// rotation is the view angle in radians.
 	rotation:           f32,
+	// zoom scales world units to screen pixels. It is clamped by min_zoom and max_zoom.
 	zoom:               f32,
+	// move_speed is the target speed in world units per second at zoom 1.
 	move_speed:         f32,
+	// rotation_speed is the turn rate in radians per second.
 	rotation_speed:     f32,
+	// zoom_delta is the zoom change per wheel notch or zoom step.
 	zoom_delta:         f32,
+	// default_zoom is the zoom set by camera_init and camera_reset.
 	default_zoom:       f32,
+	// min_zoom and max_zoom clamp zoom.
 	min_zoom:           f32,
 	max_zoom:           f32,
+	// camera_scale is the window scale factor, set from window_get_scale.
 	camera_scale:       f32,
+	// visibility_padding adds world units to each side of the visible area for culling.
 	visibility_padding: f32,
+	// off_target_padding limits target.x and target.y to plus or minus this value.
 	off_target_padding: f32,
+	// follow_speed is the smoothing rate used in Follow mode.
 	follow_speed:       f32,
+	// default_rotation is the rotation set by camera_reset.
 	default_rotation:   f32,
+	// mode selects the update behavior in camera_update.
 	mode:               Camera_Mode,
+	// animation_target drives target in Follow and GoTo modes.
 	animation_target:   Animation(Vec2),
+	// animation_zoom drives zoom in Follow and GoTo modes.
 	animation_zoom:     Animation(f32),
+	// animation_rotation drives rotation in Follow and GoTo modes.
 	animation_rotation: Animation(f32),
 }
 
+// DEFAULT_CAMERA is the starting camera. It is interactive, unrotated, and zoomed to 1.
+// Zoom is clamped between 1 and 4, and target movement is limited to plus or minus 1000 world units.
 DEFAULT_CAMERA :: Camera {
 	target             = {},
 	offset             = {},
@@ -65,6 +91,9 @@ _camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
 	}
 }
 
+// camera_init resets the camera to DEFAULT_CAMERA and applies default_zoom.
+// It then reads the current window scale and physical screen size.
+// The initial_screen_size argument is not used.
 camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.zoom = camera.default_zoom
@@ -189,6 +218,9 @@ _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	}
 }
 
+// camera_update applies screen resizes, then updates the camera for its mode.
+// Interactive mode handles mouse drag, wheel zoom, and camera actions.
+// Follow and GoTo modes advance their animations. Static mode changes nothing else.
 camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
 	_camera_handle_screen_resize(camera, game_state.input_manager.events)
 	switch camera.mode {
@@ -204,14 +236,19 @@ camera_update :: proc(camera: ^Camera, game_state: ^Game_State) {
 	}
 }
 
+// camera_begin applies the camera transform to later draws until camera_end.
 camera_begin :: proc(camera: Camera) {
 	k2.set_camera(_camera_as_k2(camera))
 }
 
+// camera_end clears the camera transform. Later draws use screen space.
 camera_end :: proc() {
 	k2.set_camera(nil)
 }
 
+// camera_move moves the target by move_x and move_y world units per second.
+// It scales the step by delta_time and zoom, and rotates it with the camera.
+// It returns early when both axes are zero.
 camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32) {
 	if move_x == 0 && move_y == 0 {
 		return
@@ -222,6 +259,8 @@ camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32) 
 	_camera_apply_target_movement(camera, {move_x * move_delta, move_y * move_delta})
 }
 
+// camera_rotate turns the camera by rotation_speed * delta_time * direction radians.
+// It returns early when direction is zero.
 camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32) {
 	if direction == 0 {
 		return
@@ -229,14 +268,20 @@ camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32) {
 	_camera_apply_rotation(camera, camera.rotation_speed * delta_time * direction)
 }
 
+// camera_zoom_step changes zoom by zoom_delta * direction.
+// The result is clamped to min_zoom and max_zoom.
 camera_zoom_step :: proc(camera: ^Camera, direction: f32) {
 	_camera_apply_zoom(camera, camera.zoom_delta * direction)
 }
 
+// camera_reset restores target, rotation, and zoom to their defaults.
+// It also applies the current window scale and centers offset on the physical screen.
 camera_reset :: proc(camera: ^Camera) {
 	_camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
 }
 
+// camera_visible_half_extents returns half the width and height of the visible world area.
+// It divides screen_size by zoom, adds visibility_padding, and expands the box to cover rotation.
 camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	visible_size := screen_size / camera.zoom
 	half_width := visible_size.x / 2 + camera.visibility_padding
@@ -250,6 +295,8 @@ camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	}
 }
 
+// camera_visible_tile_range returns the inclusive tile range that covers the padded visible area.
+// Both ends are rounded down to whole tiles. The range includes tile_max.
 camera_visible_tile_range :: proc(
 	camera: Camera,
 	screen_size: Vec2,
@@ -272,6 +319,8 @@ camera_visible_tile_range :: proc(
 	return tile_min, tile_max
 }
 
+// camera_is_target_visible reports whether target lies inside the padded visible area.
+// Rotation is taken into account.
 camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool {
 	half_extents := camera_visible_half_extents(camera, screen_size)
 
@@ -283,14 +332,21 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 	)
 }
 
+// camera_world_to_screen converts a world point to screen coordinates.
+// It applies target, offset, rotation, zoom, and camera_scale.
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
 	return k2.camera_to_screen(world_pos, _camera_as_k2(camera))
 }
 
+// camera_screen_to_world converts a screen point to world coordinates.
+// It is the inverse of camera_world_to_screen.
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 	return k2.screen_to_camera(screen_pos, _camera_as_k2(camera))
 }
 
+// camera_follow makes the camera ease toward target, zoom, and rotation at camera.follow_speed.
+// It switches the camera to Follow mode. The default arguments use DEFAULT_CAMERA.default_zoom and
+// DEFAULT_CAMERA.default_rotation, not the camera's own default fields.
 camera_follow :: proc(
 	camera: ^Camera,
 	target: Vec2,
@@ -303,6 +359,10 @@ camera_follow :: proc(
 	camera.mode = .Follow
 }
 
+// camera_go_to animates target, zoom, and rotation to new values over duration seconds.
+// It switches the camera to GoTo mode. ease selects the interpolation curve.
+// The default arguments use DEFAULT_CAMERA.default_zoom and DEFAULT_CAMERA.default_rotation.
+// After the animation ends, the camera stays in GoTo mode at the end values.
 camera_go_to :: proc(
 	camera: ^Camera,
 	target: Vec2,

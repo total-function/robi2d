@@ -7,31 +7,47 @@ import textedit "core:text/edit"
 // CONFIGURATION CONSTANTS
 //==============================================================================
 
+// Capacity of the per-frame command list, in bytes.
 UI_COMMAND_LIST_SIZE :: #config(UI_COMMAND_LIST_SIZE, 256 * 1024)
+// Capacity of the stack that holds open root containers.
 UI_ROOT_LIST_SIZE :: #config(UI_ROOT_LIST_SIZE, 32)
+// Depth of the container stack.
 UI_CONTAINER_STACK_SIZE :: #config(UI_CONTAINER_STACK_SIZE, 32)
+// Depth of the clip rect stack.
 UI_CLIP_STACK_SIZE :: #config(UI_CLIP_STACK_SIZE, 32)
+// Depth of the widget id stack.
 UI_ID_STACK_SIZE :: #config(UI_ID_STACK_SIZE, 32)
+// Depth of the layout stack, one entry per nested layout.
 UI_LAYOUT_STACK_SIZE :: #config(UI_LAYOUT_STACK_SIZE, 16)
+// Number of pooled containers. Each window, panel, popup, and listbox uses one.
 UI_CONTAINER_POOL_SIZE :: #config(UI_CONTAINER_POOL_SIZE, 48)
+// Number of pooled headers and treenodes that track open state.
 UI_TREENODE_POOL_SIZE :: #config(UI_TREENODE_POOL_SIZE, 48)
+// Depth of the groupbox stack.
 UI_GROUPBOX_STACK_SIZE :: #config(UI_GROUPBOX_STACK_SIZE, 8)
+// Maximum widths in one layout row.
 UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
+// Default format string for slider and number text.
 UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
+// Size of the buffer used to format inline edit values.
 UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
+// Size of the byte store that backs the text input builder.
 UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
+// Maximum live toasts. A new toast past this drops the oldest.
 UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
 
 //==============================================================================
 // ENUMS
 //==============================================================================
 
+// How much of a rect lies inside the current clip rect.
 UI_Clip :: enum u32 {
 	NONE,
 	PART,
 	ALL,
 }
 
+// Names a color slot in `UI_Style.roles`.
 UI_Color_Role :: enum u32 {
 	ACCENT,
 	ACCENT_HOVER,
@@ -78,6 +94,7 @@ UI_Widget_Kind :: enum u8 {
 	Treenode,
 }
 
+// Built-in vector icons drawn by the engine.
 UI_Icon :: enum u32 {
 	NONE,
 	CLOSE,
@@ -87,13 +104,16 @@ UI_Icon :: enum u32 {
 	RESIZE,
 }
 
+// Outcome flags a widget reports for the current frame.
 UI_Result :: enum u32 {
 	ACTIVE,
 	SUBMIT,
 	CHANGE,
 }
+// Set of `UI_Result` flags.
 UI_Result_Set :: bit_set[UI_Result;u32]
 
+// Options that change widget or window behavior.
 UI_Opt :: enum u32 {
 	ALIGN_CENTER,
 	ALIGN_RIGHT,
@@ -109,20 +129,25 @@ UI_Opt :: enum u32 {
 	CLOSED,
 	EXPANDED,
 }
+// Set of `UI_Opt` flags.
 UI_Options :: distinct bit_set[UI_Opt;u32]
 
+// Mouse event that fires a button.
 UI_Button_Trigger :: enum {
 	PRESS,
 	RELEASE,
 }
 
+// Mouse buttons tracked by the UI.
 UI_Mouse :: enum u32 {
 	LEFT,
 	RIGHT,
 	MIDDLE,
 }
+// Set of `UI_Mouse` buttons.
 UI_Mouse_Set :: distinct bit_set[UI_Mouse;u32]
 
+// Keys the UI tracks for text editing and shortcuts.
 UI_Key :: enum u32 {
 	SHIFT,
 	CTRL,
@@ -139,27 +164,36 @@ UI_Key :: enum u32 {
 	C,
 	V,
 }
+// Set of `UI_Key` keys.
 UI_Key_Set :: distinct bit_set[UI_Key;u32]
 
 //==============================================================================
 // BASIC TYPES
 //==============================================================================
 
+// Hashed widget id. The value `0` means no id.
 UI_Id :: distinct u32
+// Float type used by slider and number widgets.
 UI_Real :: f32
+// Opaque handle to a `Text_Font`.
 UI_Font :: distinct rawptr
+// Integer 2D vector for positions and sizes.
 UI_Vec2 :: distinct [2]i32
 
+// Rectangle with an origin and size, in pixels.
 UI_Rect :: struct {
 	x, y, w, h: i32,
 }
 
+// RGBA color with 8 bits per channel.
 UI_Color :: struct {
 	r, g, b, a: u8,
 }
 
+// Frame counter used to age pooled items.
 UI_Frame_Index :: distinct i32
 
+// Pool entry: the owner id and the last frame it was used.
 UI_Pool_Item :: struct {
 	id:          UI_Id,
 	last_update: UI_Frame_Index,
@@ -169,10 +203,13 @@ UI_Pool_Item :: struct {
 // TOAST
 //==============================================================================
 
+// One notification in `UI_Context.toasts`.
 UI_Toast :: struct {
 	text:     string,
 	icon:     UI_Icon,
+	// Frames the toast stays visible.
 	duration: i32,
+	// Frames left before the toast is removed.
 	lifetime: i32,
 	rect:     UI_Rect,
 	spacing:  i32,
@@ -182,6 +219,7 @@ UI_Toast :: struct {
 // COMMAND STRUCTURES
 //==============================================================================
 
+// Tagged pointer to one command payload type.
 UI_Command_Variant :: union {
 	^UI_Command_Jump,
 	^UI_Command_Clip,
@@ -191,27 +229,32 @@ UI_Command_Variant :: union {
 	^UI_Command_Image,
 }
 
+// Header shared by every command. `size` is the full size in bytes.
 UI_Command :: struct {
 	variant: UI_Command_Variant,
 	size:    i32,
 }
 
+// Skips to `dst` and continues reading there.
 UI_Command_Jump :: struct {
 	using command: UI_Command,
 	dst:           rawptr,
 }
 
+// Sets the scissor rect for the commands that follow.
 UI_Command_Clip :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
 }
 
+// Filled rectangle.
 UI_Command_Rect :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
 	color:         UI_Color,
 }
 
+// Text run. `str` points into the bytes after the command.
 UI_Command_Text :: struct {
 	using command: UI_Command,
 	font:          UI_Font,
@@ -220,6 +263,7 @@ UI_Command_Text :: struct {
 	str:           string,
 }
 
+// Built-in icon.
 UI_Command_Icon :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
@@ -227,6 +271,7 @@ UI_Command_Icon :: struct {
 	color:         UI_Color,
 }
 
+// Texture image, cropped to `source` and tinted.
 UI_Command_Image :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
@@ -239,19 +284,28 @@ UI_Command_Image :: struct {
 // LAYOUT
 //==============================================================================
 
+// How the next widget gets its rect.
 UI_Layout_Type :: enum {
 	NONE     = 0,
 	RELATIVE = 1,
 	ABSOLUTE = 2,
 }
 
+// Cursor and row state for one layout level.
 UI_Layout :: struct {
+	// `body` is the content rect. `next` holds a rect set for the next widget.
 	body, next:                  UI_Rect,
+	// Cursor position, current item size, and the farthest extent drawn so far.
 	position, size, max:         UI_Vec2,
+	// Column widths for the current row.
 	widths:                      [UI_MAX_WIDTHS]i32,
+	// Item count, current item index, and the y of the next row.
 	items, item_index, next_row: i32,
+	// y position of the current row.
 	row_y:                       i32,
+	// Set by `_ui_layout_set_next` and consumed by `_ui_layout_next`.
 	next_type:                   UI_Layout_Type,
+	// Left indent added to each row.
 	indent:                      i32,
 }
 
@@ -259,12 +313,19 @@ UI_Layout :: struct {
 // CONTAINER
 //==============================================================================
 
+// A window, panel, popup, or listbox with its own scroll and draw order.
 UI_Container :: struct {
+	// Command range for root containers. `head` and `tail` are jump commands.
 	head, tail:   ^UI_Command,
+	// Outer rect and content body rect.
 	rect, body:   UI_Rect,
+	// Size the content needs. Used for scrollbars and auto size.
 	content_size: UI_Vec2,
+	// Current scroll offset.
 	scroll:       UI_Vec2,
+	// Draw order. A higher value draws later.
 	zindex:       i32,
+	// Whether the container is open.
 	open:         b32,
 }
 
@@ -281,16 +342,27 @@ UI_Groupbox :: struct {
 // STYLE
 //==============================================================================
 
+// Sizes and colors used to draw widgets.
 UI_Style :: struct {
+	// Default widget size.
 	size:           UI_Vec2,
+	// Space between the widget edge and its content.
 	padding:        i32,
+	// Space between widgets.
 	spacing:        i32,
+	// Left indent for nested rows.
 	indent:         i32,
+	// Height of a window title bar.
 	title_height:   i32,
+	// Height of the window resize footer.
 	footer_height:  i32,
+	// Width of a scrollbar.
 	scrollbar_size: i32,
+	// Minimum thumb size for scrollbars and sliders.
 	thumb_size:     i32,
+	// Width of the outline drawn around frames.
 	border_width:   i32,
+	// Colors by role. An outline alpha of `0` disables outlines.
 	roles:          [UI_Color_Role]UI_Color,
 }
 
@@ -298,34 +370,54 @@ UI_Style :: struct {
 // CONTEXT
 //==============================================================================
 
+// Per-frame UI state: input, layout stacks, pools, and the command list.
 UI_Context :: struct {
+	// Measures a string and returns its width in pixels.
 	text_width:                      proc(font: UI_Font, str: string) -> i32,
+	// Returns the line height in pixels.
 	text_height:                     proc(font: UI_Font) -> i32,
+	// Draws a frame for a role. Defaults to `_ui_default_draw_frame`.
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
 	font:                            UI_Font,
 	style:                           UI_Style,
+	// `hover_id` is the widget under the mouse. `focus_id` holds focus.
+	// `last_id` is the last id returned by `_ui_get_id`.
 	hover_id, focus_id, last_id:     UI_Id,
+	// Rect of the last layout slot.
 	last_rect:                       UI_Rect,
+	// Widget under the mouse, recorded for the debug inspector.
 	inspect_id:                      UI_Id,
 	inspect_kind:                    UI_Widget_Kind,
 	inspect_rect:                    UI_Rect,
+	// Highest z index handed out so far.
 	last_zindex:                     i32,
+	// Set when focus changes this frame. Focus clears without it.
 	updated_focus:                   b32,
+	// Frame counter, increased at the start of each frame.
 	frame:                           UI_Frame_Index,
+	// Commands dropped this frame because the command list was full.
 	dropped_commands:                i32,
+	// Dropped count from the previous frame.
 	last_dropped_commands:           i32,
+	// `hover_root` is the root container under the mouse. `next_hover_root` is
+	// the one found while building this frame.
 	hover_root, next_hover_root:     ^UI_Container,
+	// Container that receives scroll input this frame.
 	scroll_target:                   ^UI_Container,
+	// Buffer for inline editing of slider and number values.
 	number_edit_buf:                 [UI_MAX_FMT]u8,
 	number_edit_len:                 int,
 	number_edit_id:                  UI_Id,
+	// Byte buffer of render commands.
 	command_list:                    UI_Stack(u8, UI_COMMAND_LIST_SIZE),
+	// Open root containers. Sorted by z index at the end of the frame.
 	root_list:                       UI_Stack(^UI_Container, UI_ROOT_LIST_SIZE),
 	container_stack:                 UI_Stack(^UI_Container, UI_CONTAINER_STACK_SIZE),
 	clip_stack:                      UI_Stack(UI_Rect, UI_CLIP_STACK_SIZE),
 	id_stack:                        UI_Stack(UI_Id, UI_ID_STACK_SIZE),
 	layout_stack:                    UI_Stack(UI_Layout, UI_LAYOUT_STACK_SIZE),
 	groupbox_stack:                  UI_Stack(UI_Groupbox, UI_GROUPBOX_STACK_SIZE),
+	// Nesting depth of `ui_begin_disabled`.
 	disabled_depth:                  i32,
 	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
 	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
@@ -336,10 +428,14 @@ UI_Context :: struct {
 	mouse_pressed_bits:              UI_Mouse_Set,
 	mouse_released_bits:             UI_Mouse_Set,
 	key_down_bits, key_pressed_bits: UI_Key_Set,
+	// Backing store for `text_input`.
 	_text_store:                     [UI_MAX_TEXT_STORE]u8,
+	// Typed text for the current frame.
 	text_input:                      strings.Builder,
+	// Text edit state and horizontal scroll of the focused textbox.
 	textbox_state:                   textedit.State,
 	textbox_offset:                  i32,
+	// Live notifications.
 	toasts:                          [dynamic]UI_Toast,
 }
 
@@ -347,6 +443,7 @@ UI_Context :: struct {
 // STACK TEMPLATE
 //==============================================================================
 
+// Fixed-capacity stack. `idx` is the count of live items.
 UI_Stack :: struct($Type: typeid, $Count: int) {
 	idx:   i32,
 	items: [Count]Type,

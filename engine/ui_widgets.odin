@@ -143,6 +143,8 @@ _ui_update_control :: proc(
 // WIDGET FUNCTIONS
 //==============================================================================
 
+// Draws word-wrapped text in the current layout slot. Starts and ends a column
+// layout. Does not interact with the mouse.
 ui_text :: proc(ctx: ^UI_Context, text: string) {
 	text := text
 	font := ctx.font
@@ -176,10 +178,13 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 	_ui_layout_end_column(ctx)
 }
 
+// Draws text on one line in the next layout slot. Does not interact.
 ui_label :: proc(ctx: ^UI_Context, text: string) {
 	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .ON_SURFACE)
 }
 
+// Draws a button. Returns `.SUBMIT` when the trigger event fires. Uses the label
+// as id, or the icon id when the label is empty. Updates hover and focus.
 ui_button :: proc(
 	ctx: ^UI_Context,
 	label: string,
@@ -212,6 +217,9 @@ ui_button :: proc(
 	return result
 }
 
+// Draws a checkbox and label. Toggles `state` and returns `.CHANGE` when the
+// left button is released over it. Uses the address of `state` as id. Updates
+// hover and focus.
 ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: UI_Result_Set) {
 	id := _ui_get_id(ctx, uintptr(state))
 	base_rect := _ui_layout_next(ctx)
@@ -433,6 +441,9 @@ _ui_number_textbox :: proc(
 	return false
 }
 
+// Draws a text box over `buf` and updates `textlen`. Handles typing, selection,
+// and clipboard shortcuts while focused. Returns `.CHANGE` when the text changes
+// and `.SUBMIT` on Enter. Uses the buffer address as id.
 ui_textbox :: proc(
 	ctx: ^UI_Context,
 	buf: []u8,
@@ -444,6 +455,9 @@ ui_textbox :: proc(
 	return _ui_textbox_raw(ctx, buf, textlen, id, base_rect, options)
 }
 
+// Draws a slider for `value` between `low` and `high`, with an optional `step`.
+// Shift click opens an inline edit. Returns `.CHANGE` when the value changes.
+// Clamps `value` in place and updates hover and focus.
 ui_slider :: proc(
 	ctx: ^UI_Context,
 	value: ^UI_Real,
@@ -494,6 +508,9 @@ ui_slider :: proc(
 	return result
 }
 
+// Draws a drag number field. Dragging left and right changes `value` by `step`.
+// Shift click opens an inline edit. Returns `.CHANGE` when the value changes.
+// Updates hover and focus.
 ui_number :: proc(
 	ctx: ^UI_Context,
 	value: ^UI_Real,
@@ -537,6 +554,8 @@ ui_number :: proc(
 // TOGGLE BUTTON
 //==============================================================================
 
+// Draws a toggle button. Flips `state` and returns `.CHANGE` when the left
+// button is released over it. Uses the address of `state` as id.
 ui_toggle :: proc(
 	ctx: ^UI_Context,
 	label: string,
@@ -569,6 +588,9 @@ ui_toggle :: proc(
 // RADIO BUTTON
 //==============================================================================
 
+// Draws a radio button for `current_radio_option`. Sets `selected_radio_option`
+// and returns `.CHANGE` when another option is clicked. The id combines the
+// target pointer and the option value.
 ui_radio :: proc(
 	ctx: ^UI_Context,
 	label: string,
@@ -620,6 +642,9 @@ ui_radio :: proc(
 // PROGRESS BAR
 //==============================================================================
 
+// Draws a progress bar filled by `current_value / max_value` and clamps the fill
+// to the range 0 to 1. Draws `overlay` centered when it is not empty. Does not
+// interact with the mouse.
 ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay: string = "") {
 	progressbar_rect := _ui_layout_next(ctx)
 
@@ -687,6 +712,7 @@ ui_begin_disabled :: proc(ctx: ^UI_Context) {
 	ctx.disabled_depth += 1
 }
 
+// Ends a disabled block and restores interaction. Asserts that a block is open.
 ui_end_disabled :: proc(ctx: ^UI_Context) {
 	assert(ctx.disabled_depth > 0, "ui_end_disabled without ui_begin_disabled")
 	ctx.disabled_depth -= 1
@@ -696,6 +722,8 @@ ui_end_disabled :: proc(ctx: ^UI_Context) {
 // TOAST / NOTIFICATION
 //==============================================================================
 
+// Adds a toast that lasts `duration_frames`. Copies the text. When the list is
+// full, removes the oldest toast first.
 ui_toast :: proc(
 	ctx: ^UI_Context,
 	text: string,
@@ -770,6 +798,8 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 // IMAGE RENDERING
 //==============================================================================
 
+// Draws `texture`, cropped to `source`, in the next layout slot. Applies the
+// disabled alpha to `tint` and clips the image to the current clip rect.
 ui_image :: proc(
 	ctx: ^UI_Context,
 	texture: Texture,
@@ -802,6 +832,8 @@ ui_image :: proc(
 // LISTBOX
 //==============================================================================
 
+// Draws a scrolling list in a panel. Sets `selected` and returns `.CHANGE` when
+// another item is clicked. Uses the address of `selected` in the panel id.
 ui_listbox :: proc(
 	ctx: ^UI_Context,
 	items: []string,
@@ -841,6 +873,9 @@ ui_listbox :: proc(
 // DROPDOWN / COMBOBOX
 //==============================================================================
 
+// Draws a button that shows `label` and the selected item. Opens a popup list and
+// sets `selected` when an item is clicked. The popup name comes from `label`, so
+// labels must be unique.
 ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: string) {
 	ui_layout_row(ctx, {-1})
 
@@ -882,6 +917,8 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 // TAB BAR
 //==============================================================================
 
+// Draws `tabs` as equal-width buttons and sets `active` when a tab is clicked.
+// Starts a full-width row for the content that follows.
 ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
 	if len(tabs) == 0 {return}
 	layout := _ui_get_layout(ctx)
@@ -928,6 +965,8 @@ _UI_TOOLTIP_EXTRA_HEIGHT :: 2
 @(private)
 _UI_TOOLTIP_CURSOR_OFFSET :: 12
 
+// Draws `text` near the mouse when `hover_id` is the hovered widget. Draws
+// nothing otherwise. Does not consume a layout slot.
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
 	tooltip_width :=
@@ -998,6 +1037,9 @@ _ui_header_internal :: proc(
 	return expanded ? {.ACTIVE} : {}
 }
 
+// Draws a collapsible header with an arrow icon. Returns `.ACTIVE` while it is
+// expanded. A click toggles the open state, which is stored in the treenode pool.
+// Uses the label as id.
 ui_header :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
 	return _ui_header_internal(ctx, label, false, options)
 }
@@ -1034,6 +1076,9 @@ _ui_scoped_end_treenode :: proc(
 	}
 }
 
+// Starts a treenode. While expanded it indents the content and pushes an id
+// scope. Returns `.ACTIVE` while expanded. The deferred end call restores the
+// indent and pops the id scope.
 @(deferred_in_out = _ui_scoped_end_treenode)
 ui_treenode :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set {
 	return _ui_begin_treenode(ctx, label, options)

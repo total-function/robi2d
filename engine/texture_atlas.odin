@@ -6,24 +6,39 @@ import "core:mem"
 import "core:slice"
 import "core:strings"
 
+// TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED is the fallback frame rate in frames per second.
+// The atlas descriptor uses it when fps is zero or negative.
 TEXTURE_ATLAS_DEFAULT_ANIMATION_SPEED :: 8.0
 
+// Texture_Atlas_Animation_Type selects the frame order for texture_atlas_draw_animation.
 Texture_Atlas_Animation_Type :: enum {
+	// Forward: play frame 0 to the last frame, then repeat.
 	Forward,
+	// Backward: play the last frame to frame 0, then repeat.
 	Backward,
+	// Ping_Pong_Forward: start forward, then reverse at each end.
 	Ping_Pong_Forward,
+	// Ping_Pong_Backward: start backward, then reverse at each end.
 	Ping_Pong_Backward,
 }
 
+// Texture_Atlas_Tile is one named region of an atlas texture.
 Texture_Atlas_Tile :: struct {
+	// source is the tile rectangle in atlas texture pixels.
 	source: Rect,
+	// origin is the draw offset and rotation point used by texture_atlas_draw_tile.
 	origin: Vec2,
 }
 
+// Texture_Atlas_Animation is a sequence of frames from one atlas texture.
 Texture_Atlas_Animation :: struct {
+	// sources holds one atlas rectangle per frame.
 	sources:         []Rect,
+	// origins holds the draw origin for each frame. It has the same length as sources.
 	origins:         []Vec2,
+	// animation_type selects the frame order.
 	animation_type:  Texture_Atlas_Animation_Type,
+	// animation_speed is the playback rate in frames per second.
 	animation_speed: f32,
 }
 
@@ -49,20 +64,29 @@ _Texture_Atlas_File_Animation :: struct {
 	fps:     f32,
 }
 
+// Texture_Atlas_Tile_Entry pairs a tile with its lookup name.
+// Texture_Atlas keeps tile entries sorted by name.
 Texture_Atlas_Tile_Entry :: struct {
 	name: string,
 	tile: Texture_Atlas_Tile,
 }
 
+// Texture_Atlas_Animation_Entry pairs an animation with its lookup name.
+// Texture_Atlas keeps animation entries sorted by name.
 Texture_Atlas_Animation_Entry :: struct {
 	name:      string,
 	animation: Texture_Atlas_Animation,
 }
 
+// Texture_Atlas holds one texture plus named tiles and animations, usually from a JSON descriptor.
 Texture_Atlas :: struct {
+	// texture is the atlas image.
 	texture:           Texture,
+	// tile_entries is sorted by name for texture_atlas_get_tile.
 	tile_entries:      []Texture_Atlas_Tile_Entry,
+	// animation_entries is sorted by name for texture_atlas_get_animation.
 	animation_entries: []Texture_Atlas_Animation_Entry,
+	// allocator owns the entry names, frame arrays, and origins. texture_atlas_destroy frees them.
 	allocator:         runtime.Allocator,
 }
 
@@ -94,6 +118,9 @@ _texture_atlas_animation_entry_search_order :: proc(
 	return slice.cmp(entry.name, name)
 }
 
+// texture_atlas_init loads only the atlas image. It does not read a descriptor, so tile_entries and
+// animation_entries stay as they are. If image_bytes is empty, it sets texture to zero.
+// A load failure logs a warning and leaves a zero texture.
 texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 	if len(image_bytes) == 0 {
 		texture_atlas.texture = {}
@@ -107,6 +134,12 @@ texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 	texture_atlas.texture = texture
 }
 
+// texture_atlas_init_with_descriptor loads an atlas image and its JSON descriptor.
+// The descriptor has a tiles array and an animations array. Each tile has name, source [x, y, w, h],
+// and origin. Each animation has name, sources, origins, mode, and fps.
+// It returns false when the descriptor cannot be parsed. An image load failure still returns true
+// and leaves a zero texture. Invalid animations are skipped with a warning.
+// Call it on a zero Texture_Atlas: it does not free entries from a previous load.
 texture_atlas_init_with_descriptor :: proc(
 	texture_atlas: ^Texture_Atlas,
 	image_bytes: []u8,
@@ -286,6 +319,8 @@ _texture_atlas_animation_type_from_string :: proc(
 	return .Forward, false
 }
 
+// texture_atlas_get_tile looks up a tile by name. It returns a zero tile and false when the name is
+// missing, and logs a warning.
 texture_atlas_get_tile :: proc(
 	texture_atlas: Texture_Atlas,
 	name: string,
@@ -305,6 +340,8 @@ texture_atlas_get_tile :: proc(
 	return {}, false
 }
 
+// texture_atlas_get_animation looks up an animation by name. It returns a zero animation and false
+// when the name is missing, and logs a warning.
 texture_atlas_get_animation :: proc(
 	texture_atlas: Texture_Atlas,
 	name: string,
@@ -324,6 +361,9 @@ texture_atlas_get_animation :: proc(
 	return {}, false
 }
 
+// texture_atlas_destroy frees the GPU texture, entry names, and frame arrays.
+// It clears the entry slices and allocator, but leaves the texture field unchanged.
+// Do not destroy the same atlas twice.
 texture_atlas_destroy :: proc(texture_atlas: ^Texture_Atlas) {
 	if texture_atlas.texture != {} {
 		texture_destroy(texture_atlas.texture)
@@ -368,6 +408,8 @@ _texture_atlas_animation_entries_destroy :: proc(
 	animation_entries^ = nil
 }
 
+// texture_atlas_draw_tile draws one tile at position. tile.origin is the draw offset and rotation
+// point. rotation is in radians, and tint multiplies the colors.
 texture_atlas_draw_tile :: proc(
 	texture_atlas: Texture_Atlas,
 	tile: Texture_Atlas_Tile,
@@ -378,6 +420,8 @@ texture_atlas_draw_tile :: proc(
 	texture_draw_rect(texture_atlas.texture, tile.source, position, tile.origin, rotation, tint)
 }
 
+// texture_atlas_draw_tile_fit draws one tile stretched into destination. tile.origin is the draw
+// offset and rotation point. rotation is in radians, and tint multiplies the colors.
 texture_atlas_draw_tile_fit :: proc(
 	texture_atlas: Texture_Atlas,
 	tile: Texture_Atlas_Tile,
@@ -388,6 +432,9 @@ texture_atlas_draw_tile_fit :: proc(
 	texture_draw_fit(texture_atlas.texture, tile.source, destination, tile.origin, rotation, tint)
 }
 
+// texture_atlas_draw_animation draws the frame for elapsed_time at position.
+// elapsed_time is in seconds. The animation must have at least one frame.
+// rotation is in radians, and tint multiplies the colors.
 texture_atlas_draw_animation :: proc(
 	texture_atlas: Texture_Atlas,
 	animation: Texture_Atlas_Animation,
@@ -407,6 +454,9 @@ texture_atlas_draw_animation :: proc(
 	)
 }
 
+// texture_atlas_draw_animation_fit draws the frame for elapsed_time stretched into destination.
+// elapsed_time is in seconds. The animation must have at least one frame.
+// rotation is in radians, and tint multiplies the colors.
 texture_atlas_draw_animation_fit :: proc(
 	texture_atlas: Texture_Atlas,
 	animation: Texture_Atlas_Animation,
@@ -426,6 +476,9 @@ texture_atlas_draw_animation_fit :: proc(
 	)
 }
 
+// texture_atlas_get_animation_index returns the frame index for elapsed_time in seconds.
+// It multiplies elapsed_time by animation_speed and wraps the frame count. It returns 0 when there
+// are no frames. The animation type sets the frame order.
 texture_atlas_get_animation_index :: proc(
 	animation: Texture_Atlas_Animation,
 	elapsed_time: f64,

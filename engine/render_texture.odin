@@ -2,8 +2,12 @@ package engine
 
 import k2 "../vendor/karl2d"
 
+// Render_Texture is a texture you can draw into instead of the screen.
+// Its texture field can be drawn like any other texture.
 Render_Texture :: k2.Render_Texture
 
+// render_texture_create allocates a render texture with the given size.
+// On failure it returns a zero Render_Texture and .Create_Failed.
 render_texture_create :: proc(
 	width: int,
 	height: int,
@@ -18,10 +22,14 @@ render_texture_create :: proc(
 	return created, {}
 }
 
+// render_texture_destroy frees the GPU texture and render target.
+// Pending draws that use the render texture are flushed first.
 render_texture_destroy :: proc(render_texture: Render_Texture) {
 	k2.destroy_render_texture(render_texture)
 }
 
+// render_texture_set directs later draws into render_texture. Pass nil to draw to the screen again.
+// An invalid render texture is ignored and the current target stays active.
 render_texture_set :: proc(render_texture: Maybe(Render_Texture)) {
 	k2.set_render_texture(render_texture)
 }

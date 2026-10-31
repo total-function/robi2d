@@ -1,20 +1,32 @@
 package engine
 
+// SCENE_MANAGER_FIXED_DELTA_TIME is the default length of one fixed update step in seconds (1/60).
 SCENE_MANAGER_FIXED_DELTA_TIME :: 1.0 / 60.0
+// SCENE_MANAGER_MAX_FIXED_STEPS caps fixed update steps per frame. Extra time is dropped.
 SCENE_MANAGER_MAX_FIXED_STEPS :: 5
+// SCENE_MANAGER_MAX_FRAME_TIME caps the frame time fed to fixed updates in seconds (0.25).
 SCENE_MANAGER_MAX_FRAME_TIME :: 0.25
 
+// Scene_Manager stores scenes by id and runs the current scene.
+// Scene_Id is the type used as the scene key. Scene_Data is shared by all scenes.
 Scene_Manager :: struct($Scene_Id, $Scene_Data: typeid) {
+	// current_scene points to the running scene in scene_map. It is nil before the first switch.
 	current_scene:     ^Scene(Scene_Data),
+	// scene_map holds registered scenes. scene_manager_add_scene overwrites an existing id.
 	scene_map:         map[Scene_Id]Scene(Scene_Data),
+	// pending_scene is a queued switch. nil means no switch is queued.
 	pending_scene:     Maybe(Scene_Id),
+	// fixed_delta_time is the length of one fixed update step in seconds.
 	fixed_delta_time:  f32,
+	// max_fixed_steps caps fixed update steps per frame.
 	max_fixed_steps:   int,
+	// fixed_accumulator holds unprocessed frame time in seconds.
 	fixed_accumulator: f32,
 }
 
 // `allocator` must outlive the scene manager. Use the heap or a never-reset
 // arena. Do not use `game_state.scene_arena`: a scene switch resets it.
+// It creates an empty scene map and uses the default fixed-step settings.
 scene_manager_init :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	allocator := context.allocator,
@@ -24,6 +36,8 @@ scene_manager_init :: proc(
 	scene_manager.max_fixed_steps = SCENE_MANAGER_MAX_FIXED_STEPS
 }
 
+// scene_manager_destroy destroys the current scene when one is set, then frees the scene map.
+// It does not reset the scene arena.
 scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
@@ -31,6 +45,8 @@ scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Da
 	delete(scene_manager.scene_map)
 }
 
+// scene_manager_add_scene registers scene under scene_id and replaces any scene with that id.
+// The scene is not initialized until you switch to it.
 scene_manager_add_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,
@@ -39,6 +55,8 @@ scene_manager_add_scene :: proc(
 	scene_manager.scene_map[scene_id] = scene
 }
 
+// scene_manager_update_scene applies a pending switch, runs fixed updates, then runs scene_update.
+// The manager must have a current scene.
 scene_manager_update_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: ^Game_State,
@@ -88,6 +106,8 @@ _scene_manager_run_fixed_updates :: proc(
 	game_state.fixed_alpha = scene_manager.fixed_accumulator / scene_manager.fixed_delta_time
 }
 
+// scene_manager_draw_scene runs scene_draw on the current scene.
+// It ignores pending switches.
 scene_manager_draw_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: ^Game_State,
@@ -95,6 +115,9 @@ scene_manager_draw_scene :: proc(
 	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, game_state)
 }
 
+// scene_manager_switch_scene_instant destroys the current scene, resets game_state.scene_arena,
+// and switches to scene_id now. It asserts when scene_id is not registered.
+// The new scene's scene_init runs with the scene arena.
 scene_manager_switch_scene_instant :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,
@@ -118,6 +141,8 @@ scene_manager_switch_scene_instant :: proc(
 	)
 }
 
+// scene_manager_switch_scene_delayed queues a switch to scene_id for the next
+// scene_manager_update_scene. A later call replaces the queued id.
 scene_manager_switch_scene_delayed :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,

@@ -25,6 +25,7 @@ _UI_ICON_RESIZE_STEP_RATIO :: 0.15
 @(private)
 _ui_font_size: f32 = _UI_FONT_SIZE_DEFAULT
 
+// Default dark color palette.
 DARK_THEME := UI_Style {
 	size = {68, 10},
 	padding = 5,
@@ -61,6 +62,7 @@ DARK_THEME := UI_Style {
 	},
 }
 
+// Light color palette with a blue accent.
 LIGHT_THEME := UI_Style {
 	size = {68, 10},
 	padding = 5,
@@ -97,17 +99,22 @@ LIGHT_THEME := UI_Style {
 	},
 }
 
+// Top-level UI handle. Holds the context and the font used for text.
 UI :: struct {
 	ctx:  UI_Context,
 	font: Text_Font,
 }
 
+// Input snapshot passed to `_ui_begin`.
 UI_Input_State :: struct {
 	mouse_position: Vec2,
+	// Ratio between physical pixels and UI pixels.
 	window_scale:   f32,
+	// Held modifiers, used for the key-to-char fallback.
 	modifiers:      bit_set[Keyboard_Modifier],
 }
 
+// Initializes the context, sets the font, and installs the text callbacks.
 ui_init :: proc(
 	ui: ^UI,
 	font: Text_Font = TEXT_FONT_DEFAULT,
@@ -122,6 +129,7 @@ ui_init :: proc(
 	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
 }
 
+// Frees the toasts and the text input builder. Call it before the app exits.
 ui_destroy :: proc(ui: ^UI) {
 	ctx := &ui.ctx
 
@@ -141,6 +149,9 @@ _ui_init :: proc(ctx: ^UI_Context) {
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
 }
 
+// Starts a frame. Reads UI layer input and resets per-frame state: the command
+// list, the dropped count, the inspector, the root list, and the scroll target.
+// Sets `hover_root` from the previous frame and increases the frame counter.
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	_ui_begin(
 		ui,
@@ -235,6 +246,9 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	}
 }
 
+// Ends a frame. Applies scroll, clears focus when no widget claimed it, sorts
+// root containers by z index, links command jumps, draws any toasts, and resets
+// the per-frame input bits.
 ui_end :: proc(ui: ^UI) {
 	_ui_end(&ui.ctx)
 }
@@ -315,6 +329,7 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	ctx.last_dropped_commands = ctx.dropped_commands
 }
 
+// Replaces the style used by the context.
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 	ui.ctx.style = theme
 }
@@ -335,6 +350,8 @@ ui_set_clipboard :: proc(
 	ui.ctx.textbox_state.clipboard_user_data = clipboard_user_data
 }
 
+// Draws the frame command list through the engine renderer. Resets the scissor
+// rect when it finishes.
 ui_render :: proc(ui: ^UI) {
 	scale := window_get_scale()
 	command: ^UI_Command = nil

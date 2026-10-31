@@ -99,12 +99,17 @@ _ui_layout_end_column :: proc(ctx: ^UI_Context) {
 	parent_layout.max.y = max(parent_layout.max.y, child_layout.max.y)
 }
 
+// Starts a column layout. The deferred end call folds the column size into the
+// parent layout. Always returns true.
 @(deferred_in = _ui_layout_end_column)
 ui_layout_column :: proc(ctx: ^UI_Context) -> bool {
 	_ui_layout_begin_column(ctx)
 	return true
 }
 
+// Starts a row with one width per column. A width of `-1` fills the space left
+// in the row. A width of `0` uses the default widget size. A `height` of `0`
+// uses the default widget height.
 ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
 	layout := _ui_get_layout(ctx)
 	items_count := len(widths)
@@ -145,6 +150,8 @@ _ui_layout_set_next :: proc(ctx: ^UI_Context, rect: UI_Rect, relative: bool) {
 	layout.next_type = .RELATIVE if relative else .ABSOLUTE
 }
 
+// Starts a row of `columns` items, each `item_size` wide, with `spacing` between
+// them. Changes the style spacing of the context.
 ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: i32) {
 	ctx.style.spacing = spacing
 	widths: [UI_MAX_WIDTHS]i32

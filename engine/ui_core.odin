@@ -2,12 +2,15 @@ package engine
 
 import "core:strings"
 
+// Clip rect large enough to cover any screen. Push it to reset clipping.
 @(private)
 _ui_unclipped_rect := UI_Rect{0, 0, 0x1000000, 0x1000000}
 
+// Alpha multiplier applied to colors while a disabled block is open.
 @(private)
 _UI_DISABLED_ALPHA :: 128
 
+// Grows a rect on every side. A negative offset shrinks it.
 @(private)
 _ui_expand_rect :: proc(rect: UI_Rect, offset: i32) -> UI_Rect {
 	return UI_Rect{rect.x - offset, rect.y - offset, rect.w + offset * 2, rect.h + offset * 2}
@@ -44,6 +47,7 @@ _ui_disabled_color :: proc(ctx: ^UI_Context, color: UI_Color) -> UI_Color {
 	return UI_Color{color.r, color.g, color.b, u8(u32(color.a) * _UI_DISABLED_ALPHA / 255)}
 }
 
+// Draws the role color and an outline, except for scroll and title roles.
 @(private)
 _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role) {
 	_ui_draw_rect(ctx, rect, ctx.style.roles[role])
@@ -66,11 +70,13 @@ _ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 	ctx.updated_focus = true
 }
 
+// Reports whether any widget has focus.
 @(private)
 _ui_has_focus :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.focus_id != 0
 }
 
+// Reports whether a root container is under the mouse.
 @(private)
 _ui_is_hovered :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.hover_root != nil
@@ -80,6 +86,7 @@ _ui_is_hovered :: proc(ctx: ^UI_Context) -> bool {
 // ID MANAGEMENT
 //==============================================================================
 
+// Hashes a key into a widget id, seeded by the top id on the id stack.
 @(private)
 _ui_get_id :: proc {
 	_ui_get_id_string,
@@ -107,6 +114,7 @@ _ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_I
 	return _ui_get_id_bytes(ctx, ([^]u8)(&ptr)[:size_of(ptr)])
 }
 
+// FNV-1a hash of `bytes`. Stores the result in `ctx.last_id`.
 @(private)
 _ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 	UI_HASH_INITIAL :: 2166136261
@@ -171,6 +179,7 @@ _ui_pop_id :: proc(ctx: ^UI_Context) {
 // CLIPPING
 //==============================================================================
 
+// Pushes the intersection of `rect` and the current clip rect.
 @(private)
 _ui_push_clip_rect :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 	last_rect := _ui_get_clip_rect(ctx)
@@ -182,12 +191,14 @@ _ui_pop_clip_rect :: proc(ctx: ^UI_Context) {
 	_ui_pop(&ctx.clip_stack)
 }
 
+// Returns the clip rect on top of the clip stack.
 @(private)
 _ui_get_clip_rect :: proc(ctx: ^UI_Context) -> UI_Rect {
 	assert(ctx.clip_stack.idx > 0)
 	return ctx.clip_stack.items[ctx.clip_stack.idx - 1]
 }
 
+// Reports whether a rect is outside, inside, or partly inside the clip rect.
 @(private)
 _ui_check_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) -> UI_Clip {
 	clip_rect := _ui_get_clip_rect(ctx)
@@ -210,6 +221,7 @@ _ui_check_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) -> UI_Clip {
 // OBJECT POOLING
 //==============================================================================
 
+// Reuses the oldest pool entry for `id` and returns its index.
 @(private)
 _ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int {
 	oldest_frame := ctx.frame
@@ -236,6 +248,7 @@ _ui_pool_get :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> (int
 	return -1, false
 }
 
+// Marks a pool entry as used this frame.
 @(private)
 _ui_pool_update :: proc(ctx: ^UI_Context, item: ^UI_Pool_Item) {
 	item.last_update = ctx.frame
@@ -295,6 +308,7 @@ _ui_input_rune :: proc(ctx: ^UI_Context, r: rune) {
 // COMMAND LIST
 //==============================================================================
 
+// Appends a command and returns it. Returns nil when the list is full.
 @(private)
 _ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
 	command_size := i32(size_of(Type) + extra_size)
@@ -310,6 +324,7 @@ _ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^T
 	return command
 }
 
+// Advances to the next command, following jumps. Returns false at the end.
 @(private)
 _ui_next_command :: proc "contextless" (ctx: ^UI_Context, p_command: ^^UI_Command) -> bool {
 	command := p_command^
@@ -346,6 +361,7 @@ _ui_next_command_iterator :: proc "contextless" (
 	return nil, false
 }
 
+// Appends a jump to `destination`. Returns nil when the list is full.
 @(private)
 _ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command {
 	command := _ui_push_command(ctx, UI_Command_Jump)
@@ -356,6 +372,7 @@ _ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command
 	return command
 }
 
+// Appends a clip command.
 @(private)
 _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 	command := _ui_push_command(ctx, UI_Command_Clip)
@@ -365,6 +382,7 @@ _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 	command.rect = rect
 }
 
+// Clips `rect` and appends a filled rect command.
 @(private)
 _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	clipped_rect := _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
@@ -378,6 +396,7 @@ _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	}
 }
 
+// Draws a one pixel outline around `rect`.
 @(private)
 _ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	_ui_draw_rect(ctx, UI_Rect{rect.x + 1, rect.y, rect.w - 2, 1}, color)
@@ -386,6 +405,7 @@ _ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	_ui_draw_rect(ctx, UI_Rect{rect.x + rect.w - 1, rect.y, 1, rect.h}, color)
 }
 
+// Appends a text command, clipping it when only part is visible.
 @(private)
 _ui_draw_text :: proc(
 	ctx: ^UI_Context,
@@ -421,6 +441,7 @@ _ui_draw_text :: proc(
 	}
 }
 
+// Appends an icon command, clipping it when only part is visible.
 @(private)
 _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Color) {
 	clip_state := _ui_check_clip(ctx, rect)

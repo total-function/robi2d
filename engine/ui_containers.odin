@@ -256,6 +256,10 @@ _ui_end_window :: proc(ctx: ^UI_Context) {
 	_ui_end_root_container(ctx)
 }
 
+// Draws a window with a title, close button, and resize grip unless options
+// disable them. Returns false when the window is closed, so guard the content
+// with `if ui_window(...)`. Pushes an id scope, a root container, a layout, and a
+// clip rect. The deferred end call pops them and closes the container.
 @(deferred_in_out = _ui_scoped_end_window)
 ui_window :: proc(
 	ctx: ^UI_Context,
@@ -277,6 +281,8 @@ _ui_scoped_end_window :: proc(ctx: ^UI_Context, _: string, _: UI_Rect, _: UI_Opt
 // HUD WINDOW
 //==============================================================================
 
+// Draws a window with no title, resize grip, or scrolling. `extra_options` are
+// added to those defaults. Returns false when the window is closed.
 @(deferred_in_out = _ui_scoped_end_window)
 ui_hud_window :: proc(
 	ctx: ^UI_Context,
@@ -293,6 +299,9 @@ ui_hud_window :: proc(
 // MODAL DIALOG
 //==============================================================================
 
+// Draws a window with a message and a row of buttons. Returns the index of the
+// button pressed this frame, or `-1` when no button was pressed or the window is
+// closed.
 ui_modal :: proc(
 	ctx: ^UI_Context,
 	title: string,
@@ -322,6 +331,8 @@ ui_modal :: proc(
 // POPUP
 //==============================================================================
 
+// Opens the named popup at the mouse position and brings it to the front. Sets
+// `hover_root` and `next_hover_root` to the popup container.
 ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
 	container := _ui_get_container(ctx, name)
 	ctx.hover_root = container
@@ -342,6 +353,8 @@ _ui_end_popup :: proc(ctx: ^UI_Context) {
 	_ui_end_window(ctx)
 }
 
+// Draws the named popup when it is open. Returns false when it is closed. The
+// deferred end call closes the container only when the popup drew.
 @(deferred_in_out = _ui_scoped_end_popup)
 ui_popup :: proc(ctx: ^UI_Context, name: string) -> bool {
 	return _ui_begin_popup(ctx, name)
@@ -415,6 +428,8 @@ ui_begin_groupbox :: proc(ctx: ^UI_Context, title: string) {
 	}
 }
 
+// Restores the parent layout and draws the bottom and side borders. Pops the
+// groupbox id scope. Asserts that a groupbox is open.
 ui_end_groupbox :: proc(ctx: ^UI_Context) {
 	assert(ctx.groupbox_stack.idx > 0, "ui_end_groupbox without ui_begin_groupbox")
 	group := ctx.groupbox_stack.items[ctx.groupbox_stack.idx - 1]
@@ -444,6 +459,8 @@ ui_end_groupbox :: proc(ctx: ^UI_Context) {
 // PANEL
 //==============================================================================
 
+// Starts a named panel inside the current layout. Pushes an id scope, a
+// container, a layout, and a clip rect. Call `ui_end_panel` when done.
 ui_begin_panel :: proc(ctx: ^UI_Context, name: string, options := UI_Options{}) {
 	assert(name != "", "missing ui_panel name")
 	_ui_push_id(ctx, name)
@@ -457,6 +474,8 @@ ui_begin_panel :: proc(ctx: ^UI_Context, name: string, options := UI_Options{}) 
 	_ui_push_clip_rect(ctx, container.body)
 }
 
+// Pops the panel clip rect and container, which also restores the parent layout
+// and id scope.
 ui_end_panel :: proc(ctx: ^UI_Context) {
 	_ui_pop_clip_rect(ctx)
 	_ui_pop_container(ctx)

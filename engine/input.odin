@@ -7,6 +7,7 @@ import "core:reflect"
 import "core:strconv"
 import "core:strings"
 
+// An input context. A blocked layer ignores its input.
 Input_Layer :: enum {
 	Cinematic,
 	UI,
@@ -15,19 +16,31 @@ Input_Layer :: enum {
 	Global,
 }
 
+// A device that produced input events in the current frame.
 Input_Peripheral_Event :: enum {
 	Mouse,
 	Keyboard,
 	Gamepad,
 }
 
+// The per-frame input state. A zero value is ready to use.
+//
+// Call `input_begin` once per frame before you read input.
 Input_Manager :: struct {
+	// Event list for this frame.
 	events:                       []Event,
+	// Modifiers held when `input_begin` ran.
 	held_modifiers:               bit_set[Keyboard_Modifier],
+	// Layers that ignore input.
 	input_layer_block_set:        bit_set[Input_Layer],
+	// Peripherals with an unread event this frame.
 	peripheral_events_to_process: bit_set[Input_Peripheral_Event],
 }
 
+// Starts a frame. It copies the held modifiers and the open event list into the
+// manager, then notes which peripherals have events.
+//
+// Call it once per frame before you read input.
 input_begin :: proc(input_manager: ^Input_Manager) {
 	input_manager.held_modifiers = keyboard_get_held_modifiers()
 	_input_begin(input_manager, event_get_events())
@@ -53,26 +66,34 @@ _input_begin :: proc(input_manager: ^Input_Manager, events: []Event) {
 	}
 }
 
+// Blocks the given layers. Input reads for a blocked layer return false or 0.
+// Blocks add to the existing set, so two calls block both sets.
 input_block_layers :: proc(input_manager: ^Input_Manager, input_layers: bit_set[Input_Layer]) {
 	input_manager.input_layer_block_set += input_layers
 }
 
+// Unblocks the given layers. Other layers keep their current state.
 input_unblock_layers :: proc(input_manager: ^Input_Manager, input_layers: bit_set[Input_Layer]) {
 	input_manager.input_layer_block_set -= input_layers
 }
 
+// Blocks every layer except `input_layer`. It replaces the current block set.
 input_block_other_layers :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) {
 	input_manager.input_layer_block_set = ~{input_layer}
 }
 
+// Unblocks every layer.
 input_clear_layer_blocks :: proc(input_manager: ^Input_Manager) {
 	input_manager.input_layer_block_set = {}
 }
 
+// Returns true when `input_layer` is not blocked.
 input_is_layer_active :: proc(input_manager: Input_Manager, input_layer: Input_Layer) -> bool {
 	return !(input_layer in input_manager.input_layer_block_set)
 }
 
+// Marks a peripheral as handled for this frame. Event reads for that peripheral
+// then return false until the next frame. Held checks still work.
 input_consume_peripheral_event :: proc(
 	input_manager: ^Input_Manager,
 	input_peripheral_event: Input_Peripheral_Event,
@@ -80,6 +101,7 @@ input_consume_peripheral_event :: proc(
 	input_manager.peripheral_events_to_process -= {input_peripheral_event}
 }
 
+// Returns true when the peripheral has an event that no caller consumed yet.
 input_has_peripheral_event_to_process :: proc(
 	input_manager: Input_Manager,
 	input_peripheral_event: Input_Peripheral_Event,
@@ -87,29 +109,41 @@ input_has_peripheral_event_to_process :: proc(
 	return input_peripheral_event in input_manager.peripheral_events_to_process
 }
 
+// A keyboard key binding. The key can require modifiers and can give an axis
+// direction.
 Input_Keyboard_Binding :: struct {
 	key:                Keyboard_Key,
+	// Every listed modifier must be held for the binding to match.
 	required_modifiers: bit_set[Keyboard_Modifier],
+	// Scales the value that `input_action_axis` returns. Use 1 or -1.
 	direction:          f32,
 }
 
+// A mouse button binding. The button can require keyboard modifiers and can give
+// an axis direction.
 Input_Mouse_Binding :: struct {
 	button:             Mouse_Button,
+	// Every listed modifier must be held for the binding to match.
 	required_modifiers: bit_set[Keyboard_Modifier],
+	// Scales the value that `input_action_axis` returns. Use 1 or -1.
 	direction:          f32,
 }
 
+// A gamepad button on one gamepad.
 Input_Gamepad_Button_Binding :: struct {
 	gamepad: Gamepad_Index,
 	button:  Gamepad_Button,
 }
 
+// A gamepad axis on one gamepad, read in one direction.
 Input_Gamepad_Axis_Binding :: struct {
 	gamepad:   Gamepad_Index,
 	axis:      Gamepad_Axis,
+	// Multiplies the axis value. Use 1 or -1.
 	direction: f32,
 }
 
+// One input source. The union holds exactly one binding kind.
 Input_Binding :: union {
 	Input_Keyboard_Binding,
 	Input_Mouse_Binding,
@@ -117,6 +151,8 @@ Input_Binding :: union {
 	Input_Gamepad_Axis_Binding,
 }
 
+// Creates a keyboard binding. `required_modifiers` must all be held.
+// `direction` is the axis value, usually 1 or -1.
 input_keyboard_binding :: proc(
 	key: Keyboard_Key,
 	required_modifiers: bit_set[Keyboard_Modifier] = {},
@@ -125,6 +161,8 @@ input_keyboard_binding :: proc(
 	return Input_Keyboard_Binding{key, required_modifiers, direction}
 }
 
+// Creates a mouse button binding. `required_modifiers` must all be held.
+// `direction` is the axis value, usually 1 or -1.
 input_mouse_binding :: proc(
 	button: Mouse_Button,
 	required_modifiers: bit_set[Keyboard_Modifier] = {},
@@ -133,6 +171,7 @@ input_mouse_binding :: proc(
 	return Input_Mouse_Binding{button, required_modifiers, direction}
 }
 
+// Creates a gamepad button binding for one gamepad.
 input_gamepad_button_binding :: proc(
 	gamepad: Gamepad_Index,
 	button: Gamepad_Button,
@@ -140,6 +179,7 @@ input_gamepad_button_binding :: proc(
 	return Input_Gamepad_Button_Binding{gamepad, button}
 }
 
+// Creates a gamepad axis binding. `direction` picks the sign: 1 or -1.
 input_gamepad_axis_binding :: proc(
 	gamepad: Gamepad_Index,
 	axis: Gamepad_Axis,
@@ -148,6 +188,11 @@ input_gamepad_axis_binding :: proc(
 	return Input_Gamepad_Axis_Binding{gamepad, axis, direction}
 }
 
+// Returns true when two bindings can fire from the same input.
+//
+// Keyboard and mouse bindings conflict when the key or button matches and one
+// modifier set contains the other. Axis bindings also need the same gamepad,
+// axis, and sign. Bindings of different kinds never conflict.
 input_bindings_conflict :: proc(binding_a, binding_b: Input_Binding) -> bool {
 	#partial switch source_a in binding_a {
 	case Input_Keyboard_Binding:
@@ -188,11 +233,24 @@ input_bindings_conflict :: proc(binding_a, binding_b: Input_Binding) -> bool {
 	return false
 }
 
+// Options for `input_capture_binding`.
 Input_Capture_Options :: struct {
+	// Axis values below this magnitude do not count as input.
 	deadzone:             f32,
+	// When true, the capture can return a gamepad axis.
 	capture_gamepad_axes: bool,
 }
 
+// Returns the first key down, mouse button down, or gamepad button down event as
+// a binding. Modifier keys and `None` keys are skipped.
+//
+// Keyboard and mouse bindings store the modifiers held at capture time. If no
+// event matched and `options.capture_gamepad_axes` is true, it returns the
+// strongest gamepad axis above the deadzone. Axis capture reads the `Global`
+// layer.
+//
+// Returns `captured = false` when nothing was found. A capture marks its
+// peripheral as handled.
 input_capture_binding :: proc(
 	input_manager: ^Input_Manager,
 	options := Input_Capture_Options {
@@ -275,17 +333,25 @@ input_capture_binding :: proc(
 	return {}, false
 }
 
+// The bindings for one action.
 Input_Action_Bindings :: struct($Action: typeid) {
 	action:   Action,
 	bindings: [dynamic]Input_Binding,
 }
 
+// Maps actions of type `Action` to their bindings.
+//
+// Set it up with `input_map_init` and free it with `input_map_destroy`.
 Input_Action_Map :: struct($Action: typeid) {
 	actions:   [dynamic]Input_Action_Bindings(Action),
+	// Axis values below this magnitude read as 0.
 	deadzone:  f32,
+	// Owns the action list and every binding list.
 	allocator: runtime.Allocator,
 }
 
+// Sets up an empty action map. It stores the axis deadzone and the allocator.
+// Call `input_map_destroy` when you are done.
 input_map_init :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	deadzone: f32 = GAMEPAD_DEFAULT_DEADZONE,
@@ -296,6 +362,7 @@ input_map_init :: proc(
 	input_action_map.allocator = allocator
 }
 
+// Frees every binding list and the action list.
 input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action)) {
 	for &entry in input_action_map.actions {
 		delete(entry.bindings)
@@ -303,6 +370,8 @@ input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action)) {
 	delete(input_action_map.actions)
 }
 
+// Adds a binding to an action and creates the action entry when it is missing.
+// The map owns the binding list, so do not free it yourself.
 input_bind :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	action: Action,
@@ -321,6 +390,8 @@ input_bind :: proc(
 	append(&entry.bindings, binding)
 }
 
+// Removes one binding that equals `binding` from the action. Returns true when a
+// binding was removed. Returns false when the action or binding is missing.
 input_unbind :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	action: Action,
@@ -340,6 +411,8 @@ input_unbind :: proc(
 	return false
 }
 
+// Removes every binding from an action and keeps the action entry.
+// Does nothing when the action is missing.
 input_clear_bindings :: proc(input_action_map: ^Input_Action_Map($Action), action: Action) {
 	entry := _input_action_find(input_action_map, action)
 	if entry != nil {
@@ -347,6 +420,8 @@ input_clear_bindings :: proc(input_action_map: ^Input_Action_Map($Action), actio
 	}
 }
 
+// Returns the bindings for an action, or nil when the action is missing.
+// The slice points into the map. A later bind or unbind can move or free it.
 input_get_bindings :: proc(
 	input_action_map: Input_Action_Map($Action),
 	action: Action,
@@ -359,6 +434,8 @@ input_get_bindings :: proc(
 	return nil
 }
 
+// Checks whether `binding` conflicts with a binding of another action.
+// It skips `action` itself. Returns the other action and true on a match.
 input_action_has_conflict :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	action: Action,
@@ -380,6 +457,12 @@ input_action_has_conflict :: proc(
 	return {}, false
 }
 
+// Encodes a binding as text, for example `keyboard:Space+Control`,
+// `mouse:Right`, `gamepad_button:1:Right_Face_Down`, or
+// `gamepad_axis:0:Left_Stick_X:-1`.
+//
+// Returns false when the key, button, or axis has no enum name. The caller owns
+// the returned string.
 input_binding_to_string :: proc(
 	binding: Input_Binding,
 	allocator := context.allocator,
@@ -453,6 +536,8 @@ input_binding_to_string :: proc(
 	return "", false
 }
 
+// Parses text written by `input_binding_to_string`. Returns false on an unknown
+// prefix, an unknown enum name, or a zero axis direction.
 input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: bool) {
 	if strings.has_prefix(text, "keyboard:") {
 		rest := text[len("keyboard:"):]
@@ -541,6 +626,8 @@ input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: 
 	return {}, false
 }
 
+// Returns true when any binding for the action is held. A keyboard or mouse
+// binding also needs its modifiers. A blocked layer returns false.
 input_action_is_held :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -600,6 +687,9 @@ input_action_is_held :: proc(
 	return false
 }
 
+// Returns true when any binding for the action went down this frame.
+// A blocked layer, a consumed peripheral, or no matching event returns false.
+// Gamepad axis bindings are ignored because an axis has no down event.
 input_action_went_down :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -658,6 +748,9 @@ input_action_went_down :: proc(
 	return false
 }
 
+// Returns true when any binding for the action went up this frame.
+// A blocked layer, a consumed peripheral, or no matching event returns false.
+// Gamepad axis bindings are ignored because an axis has no up event.
 input_action_went_up :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -716,6 +809,10 @@ input_action_went_up :: proc(
 	return false
 }
 
+// Returns the strongest value from the action's bindings, or 0 when none match.
+// Keyboard and mouse bindings give `direction` and gamepad buttons give 1.
+// Gamepad axes give the axis value times `direction` after the deadzone.
+// A blocked layer returns 0.
 input_action_axis :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -774,6 +871,7 @@ input_action_axis :: proc(
 	return axis_value
 }
 
+// A built-in camera action. `input_camera_map_init` binds default inputs for it.
 Input_Camera_Action :: enum {
 	Move_X,
 	Move_Y,
@@ -783,6 +881,8 @@ Input_Camera_Action :: enum {
 	Reset,
 }
 
+// Sets up a camera action map with the default bindings and the default gamepad
+// deadzone.
 input_camera_map_init :: proc(
 	camera_action_map: ^Input_Action_Map(Input_Camera_Action),
 	allocator := context.allocator,
@@ -791,6 +891,12 @@ input_camera_map_init :: proc(
 	input_camera_map_bind_defaults(camera_action_map)
 }
 
+// Adds the default camera bindings to the map. It does not clear existing
+// bindings.
+//
+// Move: WASD, arrow keys, and the left stick. Rotate: Z, X, and the right stick
+// X axis. Zoom in: plus, Equal, and the right shoulder. Zoom out: minus and the
+// left shoulder. Reset: R and the middle face left button.
 input_camera_map_bind_defaults :: proc(camera_action_map: ^Input_Action_Map(Input_Camera_Action)) {
 	input_bind(camera_action_map, Input_Camera_Action.Move_X, input_keyboard_binding(.D))
 	input_bind(camera_action_map, Input_Camera_Action.Move_X, input_keyboard_binding(.Right))

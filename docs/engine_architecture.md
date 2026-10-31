@@ -1,0 +1,102 @@
+# Engine architecture
+
+The engine is one Odin package, `engine/`. It wraps karl2d for windowing,
+rendering, audio, and platform events. A game imports `engine`, builds its
+scenes, and runs one frame loop.
+
+## Frame order
+
+The game owns the loop. `game/game_test/game.odin` shows the required order.
+
+1. `engine_update` resets the frame allocator, polls platform events, updates
+   audio, and refreshes the frame time. It returns `false` when the user asks to
+   close the window.
+2. `game_state_update` copies the frame time and mouse position, then converts
+   the mouse position to world space through the camera.
+3. `input_begin` snapshots the events and marks which peripherals produced one.
+4. Game input reads actions and UI layering. Edge-triggered input belongs here.
+5. `ui_begin` starts the immediate-mode UI frame.
+6. `camera_update` applies camera input, animation, and the screen size.
+7. `scene_manager_update_scene` runs pending scene switches, the fixed-step
+   hook, and `scene_update`.
+8. `screen_clear` clears the back buffer.
+9. `scene_manager_draw_scene` draws the current scene.
+10. `ui_end` lays out the frame and `ui_render` draws the UI.
+11. `screen_present` shows the frame.
+12. `free_all(context.temp_allocator)` releases frame data.
+
+A game may split simulation and drawing differently, but it must keep input
+before the scene update and UI drawing after the scene draw.
+
+## Module graph
+
+| Group | Files | Role |
+|---|---|---|
+| Core loop | `engine.odin`, `window.odin`, `screen.odin` | karl2d init, update, shutdown, screen size, clear, present |
+| Scenes | `scene.odin`, `scene_manager.odin`, `game_state.odin` | scene callbacks, scene map, fixed step, shared frame state |
+| Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
+| Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
+| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
+| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, `text.odin` | camera, textures, atlases, render targets, shaders, fonts |
+| Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin` | value helpers and drawing primitives |
+| UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
+| Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
+| Gameplay | `xpbd.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `dual_grid.odin` | physics, collision, particles, animation, tile maps |
+| Objects | `object_pool.odin` | handle-based object storage |
+
+The package does not import another engine package. Files share the `engine`
+namespace, so a name only needs its file prefix. karl2d is the only external
+engine dependency.
+
+## Arena rules
+
+`Game_State` owns two arenas.
+
+- `scene_arena` is reset on every scene switch. Allocate scene-local data from
+  it. A scene callback must not keep a pointer into it after the switch.
+- `gameplay_arena` persists until shutdown. Use it for data that crosses scene
+  switches, such as input maps, atlases, and long-lived game data.
+
+A map or other growable container belongs to the arena that owns its lifetime.
+`arena_reset` invalidates every allocation from that arena, including maps. If a
+map grows or frees at run time, allocate it from the heap. Process-lifetime maps
+such as `Scene_Manager.scene_map` use the heap for this reason.
+
+Frame data may use `context.temp_allocator`. The loop frees it at the end of
+every frame.
+
+## Input layers
+
+`Input_Layer` keeps one part of the game from reading input that another part
+owns. The layers are `Cinematic`, `UI`, `Dialog`, `Gameplay`, and `Global`.
+
+- `input_block_layers` blocks the listed layers.
+- `input_block_other_layers` blocks every layer except one.
+- `input_is_layer_active` gates every device query. A blocked layer reads as no
+  input.
+- `input_consume_peripheral_event` stops later queries from seeing a mouse,
+  keyboard, or gamepad event.
+
+UI code blocks the layers below the active UI. Game code reads `Gameplay` for
+world actions and `Global` for actions such as quitting. Do not read input
+outside `scene_update` unless the callback documents it.
+
+## Fixed step
+
+`Scene_Manager` runs `Scene.scene_fixed_update` on a fixed clock.
+
+- The default step is 1/60 s (`SCENE_MANAGER_FIXED_DELTA_TIME`).
+- The frame time is clamped to 0.25 s (`SCENE_MANAGER_MAX_FRAME_TIME`).
+- At most 5 steps run per frame (`SCENE_MANAGER_MAX_FIXED_STEPS`). When the cap
+  is hit, the rest of the accumulator is dropped.
+- The accumulator resets on a scene switch.
+- If `scene_fixed_update` is nil, the manager skips the clock and leaves
+  `fixed_alpha` at zero.
+
+`Game_State.fixed_delta_time` holds the step length. `fixed_alpha` holds the
+fraction from 0 to 1 between the last step and the next one. A scene may use
+`fixed_alpha` to interpolate drawing between steps.
+
+Use fixed update for held input, axis input, physics, and other simulation.
+Keep edge-triggered input in `scene_update`, because one frame can run several
+fixed steps.

@@ -2,8 +2,11 @@ package engine
 
 import k2 "../vendor/karl2d"
 
+// A mouse button. Values come from the karl2d mouse enum.
 Mouse_Button :: k2.Mouse_Button
 
+// Returns true when the button went down this frame on an active layer.
+// It returns false when the layer is blocked or the mouse was consumed.
 mouse_button_went_down :: proc(
 	input_manager: ^Input_Manager,
 	input_layer: Input_Layer,
@@ -21,6 +24,8 @@ mouse_button_went_down :: proc(
 	return true
 }
 
+// Returns true when the button went up this frame on an active layer.
+// It returns false when the layer is blocked or the mouse was consumed.
 mouse_button_went_up :: proc(
 	input_manager: ^Input_Manager,
 	input_layer: Input_Layer,
@@ -38,6 +43,8 @@ mouse_button_went_up :: proc(
 	return true
 }
 
+// Returns true when the button is held on an active layer. Held checks ignore
+// consumed peripherals.
 mouse_button_is_held :: proc(
 	input_manager: ^Input_Manager,
 	input_layer: Input_Layer,
@@ -49,22 +56,29 @@ mouse_button_is_held :: proc(
 	return k2.mouse_button_is_held(mouse_button)
 }
 
+// Returns the cursor position in physical pixels.
 mouse_get_physical_position :: proc() -> Vec2 {
 	return k2.get_mouse_position()
 }
 
+// Returns the cursor position in logical units. It divides the physical position
+// by the window scale.
 mouse_get_position :: proc() -> Vec2 {
 	return mouse_get_physical_position() / window_get_scale()
 }
 
+// Converts a physical position to logical units by dividing by the window scale.
 mouse_position_to_logical :: proc(position: Vec2) -> Vec2 {
 	return position / window_get_scale()
 }
 
+// Returns the mouse movement since the previous frame.
 mouse_get_delta :: proc() -> Vec2 {
 	return k2.get_mouse_delta()
 }
 
+// Returns the vertical wheel movement for this frame. Positive means up.
+// It returns 0 when the layer is blocked or the mouse was consumed.
 mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32 {
 	if !input_is_layer_active(input_manager^, input_layer) {
 		return 0
