@@ -162,3 +162,109 @@ xpbd_body_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
 	testing.expect_value(t, found_negative, false)
 	testing.expect_value(t, found_high, false)
 }
+
+Physics_Test_Tile :: enum {
+	None,
+	Solid,
+}
+
+@(private)
+_xpbd_test_tile_is_solid :: proc(tile: Physics_Test_Tile) -> bool {
+	return tile == .Solid
+}
+
+@(test)
+xpbd_blob_keeps_its_ring_shape :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, body.particle_count, 13)
+
+	// When
+	for _ in 0 ..< 60 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+	}
+
+	// Then
+	center_index := body.particle_start
+	for index in 1 ..< body.particle_count {
+		distance := _xpbd_test_distance(&solver, center_index, center_index + index)
+		testing.expectf(t, distance > 15 && distance < 25, "blob radius %d is %v", index, distance)
+	}
+}
+
+@(test)
+xpbd_tile_collision_pushes_a_particle_out_of_a_solid_tile :: proc(t: ^testing.T) {
+	// Given
+	world_map: World_Map(Physics_Test_Tile)
+	world_map_init(
+		&world_map,
+		World_Map_Config(Physics_Test_Tile) {
+			tile_size = 16,
+			layer_count = 1,
+			chunk_width = 16,
+			chunk_height = 16,
+		},
+	)
+	defer world_map_destroy(&world_map)
+	world_map_set(&world_map, {0, 0}, .Solid)
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	particle_index := _xpbd_solver_add_particle(&solver, {8, 8}, 1)
+
+	// When
+	xpbd_solver_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2)
+
+	// Then
+	position := solver.particles[particle_index].position
+	testing.expect(t, position.x <= 0 || position.x >= 16 || position.y <= 0 || position.y >= 16)
+}
+
+@(test)
+xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
+	_xpbd_solver_add_body(&solver, first_particle, 0)
+	second_particle := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
+	_xpbd_solver_add_body(&solver, second_particle, 0)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+
+	// Then
+	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
+	testing.expectf(t, distance >= 1.999, "particles should be separated, got %v", distance)
+}
+
+@(test)
+xpbd_particle_collision_skips_same_body_by_default :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
+	second_particle := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
+	_xpbd_solver_add_body(&solver, first_particle, 0)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+
+	// Then
+	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
+	testing.expectf(t, distance < 0.6, "same body particles should be ignored, got %v", distance)
+}

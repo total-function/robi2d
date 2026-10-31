@@ -15,6 +15,7 @@ Game_Scene_Id :: enum {
 	Start,
 	World,
 	Test,
+	Physics,
 	End,
 }
 
@@ -22,6 +23,7 @@ Game_Scene_Data :: union {
 	Start_Scene_Data,
 	World_Scene_Data,
 	Test_Scene_Data,
+	Physics_Scene_Data,
 	End_Scene_Data,
 }
 
@@ -91,6 +93,11 @@ init :: proc() {
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Start, start_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.World, world_scene_create())
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.Test, test_scene_create())
+	engine.scene_manager_add_scene(
+		&game_scene_manager,
+		Game_Scene_Id.Physics,
+		physics_scene_create(),
+	)
 	engine.scene_manager_add_scene(&game_scene_manager, Game_Scene_Id.End, end_scene_create())
 	engine.scene_manager_switch_scene_instant(
 		&game_scene_manager,

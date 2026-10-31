@@ -14,6 +14,7 @@ XPBD_Particle :: struct {
 	previous:     Vec2,
 	velocity:     Vec2,
 	inverse_mass: f32,
+	body_index:   int,
 }
 
 XPBD_Constraint_Kind :: enum {
@@ -41,14 +42,15 @@ XPBD_Body :: struct {
 XPBD_Body_Handle :: distinct int
 
 XPBD_Solver :: struct {
-	particles:   [dynamic]XPBD_Particle,
-	constraints: [dynamic]XPBD_Constraint,
-	bodies:      [dynamic]XPBD_Body,
-	gravity:     Vec2,
-	damping:     f32,
-	substeps:    int,
-	iterations:  int,
-	allocator:   runtime.Allocator,
+	particles:       [dynamic]XPBD_Particle,
+	constraints:     [dynamic]XPBD_Constraint,
+	bodies:          [dynamic]XPBD_Body,
+	gravity:         Vec2,
+	damping:         f32,
+	substeps:        int,
+	iterations:      int,
+	contact_scratch: [dynamic]int,
+	allocator:       runtime.Allocator,
 }
 
 xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
@@ -61,12 +63,14 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	solver.particles = make([dynamic]XPBD_Particle, 0, 0, allocator)
 	solver.constraints = make([dynamic]XPBD_Constraint, 0, 0, allocator)
 	solver.bodies = make([dynamic]XPBD_Body, 0, 0, allocator)
+	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
 }
 
 xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	delete(solver.particles)
 	delete(solver.constraints)
 	delete(solver.bodies)
+	delete(solver.contact_scratch)
 	solver^ = {}
 }
 
@@ -244,6 +248,174 @@ xpbd_body_add_rope :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
+xpbd_body_add_blob :: proc(
+	solver: ^XPBD_Solver,
+	center: Vec2,
+	radius: f32,
+	segment_count: int,
+	compliance: f32 = XPBD_DEFAULT_COMPLIANCE,
+	bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE,
+	area_compliance: f32 = 0.00001,
+) -> XPBD_Body_Handle {
+	assert(segment_count >= 3, "xpbd_body_add_blob: segment_count must be >= 3")
+	assert(radius > 0, "xpbd_body_add_blob: radius must be > 0")
+
+	particle_start := len(solver.particles)
+	constraint_start := len(solver.constraints)
+	center_index := _xpbd_solver_add_particle(solver, center, 1)
+
+	for index in 0 ..< segment_count {
+		angle := 2 * math.PI * f32(index) / f32(segment_count)
+		position := center + Vec2{math.cos_f32(angle) * radius, math.sin_f32(angle) * radius}
+		_xpbd_solver_add_particle(solver, position, 1)
+	}
+
+	chord := 2 * radius * math.sin_f32(math.PI / f32(segment_count))
+	for index in 0 ..< segment_count {
+		ring_index := particle_start + 1 + index
+		next_index := particle_start + 1 + (index + 1) % segment_count
+		_xpbd_solver_add_distance_constraint(solver, ring_index, next_index, chord, compliance)
+		_xpbd_solver_add_distance_constraint(solver, center_index, ring_index, radius, compliance)
+		area := _xpbd_triangle_area(
+			solver.particles[center_index].position,
+			solver.particles[ring_index].position,
+			solver.particles[next_index].position,
+		)
+		_xpbd_solver_add_area_constraint(
+			solver,
+			center_index,
+			ring_index,
+			next_index,
+			area,
+			area_compliance,
+		)
+	}
+
+	for index in 0 ..< segment_count {
+		ring_index := particle_start + 1 + index
+		next_index := particle_start + 1 + (index + 2) % segment_count
+		delta := solver.particles[next_index].position - solver.particles[ring_index].position
+		bending_rest := math.sqrt_f32(_collision_distance_squared(delta))
+		_xpbd_solver_add_distance_constraint(
+			solver,
+			ring_index,
+			next_index,
+			bending_rest,
+			bending_compliance,
+		)
+	}
+
+	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
+}
+
+// `is_solid` decides which tiles block particles. The callback keeps the
+// engine free of game tile names.
+xpbd_solver_collide_tiles :: proc(
+	solver: ^XPBD_Solver,
+	world_map: ^World_Map($Tile),
+	is_solid: proc(tile: Tile) -> bool,
+	particle_radius: f32 = 0.5,
+) {
+	tile_size := f32(world_map.tile_size)
+	for &particle in solver.particles {
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+
+		tile_x := int(math.floor(particle.position.x / tile_size))
+		tile_y := int(math.floor(particle.position.y / tile_size))
+		for offset_y in -1 ..= 1 {
+			for offset_x in -1 ..= 1 {
+				tile_position := Tile_Position{tile_x + offset_x, tile_y + offset_y}
+				tile, found := world_map_get(world_map, tile_position)
+				if !found || !is_solid(tile) {
+					continue
+				}
+				rect := Rect {
+					f32(tile_position.x) * tile_size,
+					f32(tile_position.y) * tile_size,
+					tile_size,
+					tile_size,
+				}
+				contact, hit := collision_circle_rect(
+					Circle{center = particle.position, radius = particle_radius},
+					rect,
+				)
+				if !hit {
+					continue
+				}
+				particle.position += contact.normal * contact.depth
+				normal_velocity := _collision_dot(particle.velocity, contact.normal)
+				if normal_velocity < 0 {
+					particle.velocity -= contact.normal * normal_velocity
+				}
+			}
+		}
+	}
+}
+
+// Pushes particles from different bodies apart. The caller sizes the spatial
+// hash for the particle count. Self-collision is off by default.
+xpbd_solver_collide_particles :: proc(
+	solver: ^XPBD_Solver,
+	spatial_hash: ^Spatial_Hash(int),
+	particle_radius: f32 = 0.5,
+	self_collision := false,
+) {
+	spatial_hash_clear(spatial_hash)
+	for particle, index in solver.particles {
+		if !spatial_hash_insert(spatial_hash, particle.position, index) {
+			break
+		}
+	}
+
+	contact_distance := particle_radius * 2
+	for &particle_a, index_a in solver.particles {
+		if particle_a.inverse_mass <= 0 {
+			continue
+		}
+		clear(&solver.contact_scratch)
+		query_rect := Rect {
+			particle_a.position.x - contact_distance,
+			particle_a.position.y - contact_distance,
+			contact_distance * 2,
+			contact_distance * 2,
+		}
+		spatial_hash_query(spatial_hash, query_rect, &solver.contact_scratch)
+		for index_b in solver.contact_scratch {
+			if index_b <= index_a {
+				continue
+			}
+			particle_b := &solver.particles[index_b]
+			if !self_collision && particle_a.body_index == particle_b.body_index {
+				continue
+			}
+			weight_sum := particle_a.inverse_mass + particle_b.inverse_mass
+			if weight_sum <= 0 {
+				continue
+			}
+
+			delta := particle_b.position - particle_a.position
+			distance_squared := _collision_distance_squared(delta)
+			if distance_squared >= contact_distance * contact_distance {
+				continue
+			}
+			normal: Vec2
+			distance: f32
+			if distance_squared <= 1e-12 {
+				normal = {1, 0}
+				distance = 0
+			} else {
+				distance = math.sqrt_f32(distance_squared)
+				normal = delta / distance
+			}
+			overlap := contact_distance - distance
+			particle_a.position -= normal * (overlap * particle_a.inverse_mass / weight_sum)
+			particle_b.position += normal * (overlap * particle_b.inverse_mass / weight_sum)
+		}
+	}
+}
+
 xpbd_solver_get_body :: proc(
 	solver: ^XPBD_Solver,
 	handle: XPBD_Body_Handle,
@@ -326,7 +498,12 @@ xpbd_solver_draw :: proc(
 _xpbd_solver_add_particle :: proc(solver: ^XPBD_Solver, position: Vec2, inverse_mass: f32) -> int {
 	append(
 		&solver.particles,
-		XPBD_Particle{position = position, previous = position, inverse_mass = inverse_mass},
+		XPBD_Particle {
+			position = position,
+			previous = position,
+			inverse_mass = inverse_mass,
+			body_index = -1,
+		},
 	)
 	return len(solver.particles) - 1
 }
@@ -366,6 +543,10 @@ _xpbd_solver_add_body :: proc(
 	particle_start: int,
 	constraint_start: int,
 ) -> XPBD_Body_Handle {
+	body_index := len(solver.bodies)
+	for index in particle_start ..< len(solver.particles) {
+		solver.particles[index].body_index = body_index
+	}
 	append(
 		&solver.bodies,
 		XPBD_Body {
@@ -375,7 +556,7 @@ _xpbd_solver_add_body :: proc(
 			constraint_count = len(solver.constraints) - constraint_start,
 		},
 	)
-	return XPBD_Body_Handle(len(solver.bodies) - 1)
+	return XPBD_Body_Handle(body_index)
 }
 
 @(private)

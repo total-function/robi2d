@@ -27,6 +27,11 @@ start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 		if .SUBMIT in engine.ui_button(ctx, "World Demo") {
 			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.World)
 		}
+
+		engine.ui_layout_row(ctx, {-1}, 20)
+		if .SUBMIT in engine.ui_button(ctx, "Physics Demo") {
+			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.Physics)
+		}
 	}
 }
 
