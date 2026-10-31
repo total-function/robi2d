@@ -6,6 +6,8 @@ import "core:math"
 
 Test_Scene_Data :: struct {
 	bullet_pool:       Bullet_Pool,
+	particle_pool:     engine.Particle_Pool,
+	particle_emitter:  engine.Particle_Emitter,
 	camera_demo_angle: f32,
 }
 
@@ -37,6 +39,27 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
 	if !found {tile = placeholder_tile}
 	bullet_tile = tile
+
+	engine.particle_pool_init(&test_scene_data.particle_pool, 256, allocator)
+	engine.particle_emitter_init(
+		&test_scene_data.particle_emitter,
+		engine.Particle_Emitter_Config {
+			lifetime_min = 0.35,
+			lifetime_max = 0.8,
+			speed_min = 40,
+			speed_max = 140,
+			spread = 2 * math.PI,
+			acceleration = {0, 180},
+			start_color = engine.COLOR_YELLOW,
+			end_color = engine.COLOR_RED,
+			start_size = {8, 8},
+			end_size = {2, 2},
+			spin_min = -5,
+			spin_max = 5,
+			tile = bullet_tile,
+		},
+		1234,
+	)
 
 	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak")
 	if !found {tile = placeholder_tile}
@@ -92,8 +115,15 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 			direction,
 			bullet_tile,
 		)
+		test_scene_data.particle_emitter.position = game_state.camera.target
+		engine.particle_emitter_burst(
+			&test_scene_data.particle_emitter,
+			&test_scene_data.particle_pool,
+			24,
+		)
 	}
 	bullet_pool_update(&test_scene_data.bullet_pool, game_state)
+	engine.particle_pool_update(&test_scene_data.particle_pool, game_state.delta_time)
 
 	test_scene_data.camera_demo_angle += game_state.delta_time * 0.5
 	camera_demo_target = engine.Vec2 {
@@ -109,6 +139,7 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine
 test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.camera_begin(game_state.camera)
+	engine.particle_pool_draw(&test_scene_data.particle_pool, game_texture_atlas)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
 	engine.texture_atlas_draw_tile(game_texture_atlas, door_tile, camera_demo_target)
@@ -150,6 +181,8 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 }
 
 test_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
+	test_scene_data := &game_scene_data.(Test_Scene_Data)
+	engine.particle_pool_destroy(&test_scene_data.particle_pool)
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {

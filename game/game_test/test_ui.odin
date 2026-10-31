@@ -39,7 +39,11 @@ draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 }
 
 @(private)
-test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_Pool) {
+test_ui_draw_stats :: proc(
+	game_state: ^engine.Game_State,
+	bullet_pool: ^Bullet_Pool,
+	particle_pool: ^engine.Particle_Pool,
+) {
 	if engine.ui_hud_window(
 		&game_state.ui.ctx,
 		"Stats",
@@ -69,6 +73,16 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 			pool_len,
 			pool_cap,
 			fmt.tprintf("Bullets: %.0f / %.0f", pool_len, pool_cap),
+		)
+
+		particle_len := f32(engine.particle_pool_len(particle_pool))
+		particle_cap := f32(engine.particle_pool_capacity(particle_pool))
+		engine.ui_layout_row(ctx, {-1}, 20)
+		engine.ui_progressbar(
+			ctx,
+			particle_len,
+			particle_cap,
+			fmt.tprintf("Particles: %.0f / %.0f", particle_len, particle_cap),
 		)
 
 		draw_label_size_to_text(
@@ -311,7 +325,7 @@ test_ui_draw_widgets :: proc(game_state: ^engine.Game_State) {
 }
 
 test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Data) {
-	test_ui_draw_stats(game_state, &scene_data.bullet_pool)
+	test_ui_draw_stats(game_state, &scene_data.bullet_pool, &scene_data.particle_pool)
 	test_ui_draw_camera(game_state, &scene_data.bullet_pool)
 	test_ui_draw_settings(game_state)
 	test_ui_draw_widgets(game_state)
