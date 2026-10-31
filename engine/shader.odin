@@ -55,7 +55,8 @@ shader_load_from_file :: proc(
 
 // shader_load_from_bytes compiles vertex and fragment shader source from memory.
 // layout_formats describes the CPU-side format of vertex inputs.
-// On failure it returns a zero Shader and .Invalid_Data.
+// On failure it returns a zero Shader and .Invalid_Data. karl2d logs the
+// compiler output but does not return it, so the engine cannot show the log.
 shader_load_from_bytes :: proc(
 	vertex_shader_bytes: []byte,
 	fragment_shader_bytes: []byte,
@@ -103,4 +104,71 @@ shader_set_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 // An out-of-range input logs an error and changes nothing.
 shader_override_input :: proc(shader: Shader, input: int, val: any) {
 	k2.override_shader_input(shader, input, val)
+}
+
+// shader_get_constant_location looks up a named uniform. It returns false when
+// the shader has no constant with that name.
+shader_get_constant_location :: proc(
+	shader: Shader,
+	name: string,
+) -> (
+	location: Shader_Constant_Location,
+	found: bool,
+) {
+	location, found = shader.constant_lookup[name]
+	return location, found
+}
+
+// shader_get_texture_bindpoint looks up a named texture input. It returns false
+// when the shader has no texture with that name.
+shader_get_texture_bindpoint :: proc(
+	shader: Shader,
+	name: string,
+) -> (
+	bindpoint: int,
+	found: bool,
+) {
+	bindpoint, found = shader.texture_lookup[name]
+	return bindpoint, found
+}
+
+// shader_set_texture binds a texture to an input. Look up the bindpoint with
+// shader_get_texture_bindpoint.
+shader_set_texture :: proc(shader: Shader, bindpoint: int, texture: Texture) {
+	k2.set_shader_texture(shader, bindpoint, texture)
+}
+
+// shader_set_float writes a float uniform.
+shader_set_float :: proc(shader: Shader, location: Shader_Constant_Location, value: f32) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_vec2 writes a two-component float uniform.
+shader_set_vec2 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec2) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_vec3 writes a three-component float uniform.
+shader_set_vec3 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec3) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_vec4 writes a four-component float uniform.
+shader_set_vec4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec4) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_int writes a signed 32-bit integer uniform.
+shader_set_int :: proc(shader: Shader, location: Shader_Constant_Location, value: i32) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_color writes a color as a vec4 uniform with channels from 0 to 1.
+shader_set_color :: proc(shader: Shader, location: Shader_Constant_Location, value: Color) {
+	k2.set_shader_constant(shader, location, _shader_color_value(value))
+}
+
+@(private)
+_shader_color_value :: proc(value: Color) -> Vec4 {
+	return {f32(value[0]) / 255, f32(value[1]) / 255, f32(value[2]) / 255, f32(value[3]) / 255}
 }
