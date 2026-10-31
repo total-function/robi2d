@@ -71,3 +71,98 @@ rect_cut_left :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_c
 rect_cut_right :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_cut_off: Rect) {
 	return k2.rect_cut_right(rect_remaining, width, margin)
 }
+
+// rect_from_min_max builds a rectangle from two opposite corners. The corners
+// may be in any order, so a negative size becomes a positive one.
+rect_from_min_max :: proc(corner_a, corner_b: Vec2) -> Rect {
+	min_x := min(corner_a.x, corner_b.x)
+	min_y := min(corner_a.y, corner_b.y)
+	max_x := max(corner_a.x, corner_b.x)
+	max_y := max(corner_a.y, corner_b.y)
+	return {min_x, min_y, max_x - min_x, max_y - min_y}
+}
+
+// rect_from_center_size builds a rectangle from its center and size.
+rect_from_center_size :: proc(center: Vec2, size: Vec2) -> Rect {
+	return {center.x - size.x / 2, center.y - size.y / 2, size.x, size.y}
+}
+
+// rect_union returns the smallest rectangle that contains both inputs.
+rect_union :: proc(rect_a, rect_b: Rect) -> Rect {
+	a := _rect_normalized(rect_a)
+	b := _rect_normalized(rect_b)
+	min_x := min(a.x, b.x)
+	min_y := min(a.y, b.y)
+	max_x := max(a.x + a.w, b.x + b.w)
+	max_y := max(a.y + a.h, b.y + b.h)
+	return {min_x, min_y, max_x - min_x, max_y - min_y}
+}
+
+// rect_contains_rect returns true when `inner` is fully inside `outer`.
+// Touching edges count as inside.
+rect_contains_rect :: proc(outer, inner: Rect) -> bool {
+	outer_rect := _rect_normalized(outer)
+	inner_rect := _rect_normalized(inner)
+	return(
+		inner_rect.x >= outer_rect.x &&
+		inner_rect.y >= outer_rect.y &&
+		inner_rect.x + inner_rect.w <= outer_rect.x + outer_rect.w &&
+		inner_rect.y + inner_rect.h <= outer_rect.y + outer_rect.h \
+	)
+}
+
+// rect_expanded_to_contain_point grows the rectangle just enough to include
+// `point`. A point already inside leaves the rectangle unchanged.
+rect_expanded_to_contain_point :: proc(rect: Rect, point: Vec2) -> Rect {
+	normalized := _rect_normalized(rect)
+	min_x := min(normalized.x, point.x)
+	min_y := min(normalized.y, point.y)
+	max_x := max(normalized.x + normalized.w, point.x)
+	max_y := max(normalized.y + normalized.h, point.y)
+	return {min_x, min_y, max_x - min_x, max_y - min_y}
+}
+
+// rect_split cuts a rectangle in two at `ratio` from 0 to 1. A vertical split
+// gives a left and a right part. A horizontal split gives a top and a bottom
+// part. The ratio is clamped, so either part can have zero size.
+rect_split :: proc(rect: Rect, ratio: f32, vertical := true) -> (first: Rect, second: Rect) {
+	normalized := _rect_normalized(rect)
+	clamped_ratio := clamp(ratio, 0, 1)
+	if vertical {
+		first_width := normalized.w * clamped_ratio
+		first = {normalized.x, normalized.y, first_width, normalized.h}
+		second = {
+			normalized.x + first_width,
+			normalized.y,
+			normalized.w - first_width,
+			normalized.h,
+		}
+	} else {
+		first_height := normalized.h * clamped_ratio
+		first = {normalized.x, normalized.y, normalized.w, first_height}
+		second = {
+			normalized.x,
+			normalized.y + first_height,
+			normalized.w,
+			normalized.h - first_height,
+		}
+	}
+	return first, second
+}
+
+@(private)
+_rect_normalized :: proc(rect: Rect) -> Rect {
+	x := rect.x
+	y := rect.y
+	w := rect.w
+	h := rect.h
+	if w < 0 {
+		x += w
+		w = -w
+	}
+	if h < 0 {
+		y += h
+		h = -h
+	}
+	return {x, y, w, h}
+}

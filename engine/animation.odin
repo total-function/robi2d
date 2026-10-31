@@ -23,6 +23,36 @@ Animation :: struct($T: typeid) {
 	ease:     Tween_Ease,
 }
 
+// animation_inverse_lerp returns where `value` sits between `a` and `b` as a
+// fraction. It returns 0 when the bounds are equal.
+animation_inverse_lerp :: proc(a, b, value: f32) -> f32 {
+	if a == b {
+		return 0
+	}
+	return (value - a) / (b - a)
+}
+
+// animation_remap maps `value` from one range to another. It returns
+// `out_min` when the input range has zero length.
+animation_remap :: proc(value, in_min, in_max, out_min, out_max: f32) -> f32 {
+	if in_min == in_max {
+		return out_min
+	}
+	ratio := (value - in_min) / (in_max - in_min)
+	return out_min + ratio * (out_max - out_min)
+}
+
+// animation_smoothstep returns a smooth value from 0 to 1 between the two
+// edges. Values below the first edge return 0 and values above the second edge
+// return 1.
+animation_smoothstep :: proc(edge0, edge1, value: f32) -> f32 {
+	if edge0 == edge1 {
+		return value < edge1 ? 0 : 1
+	}
+	t := clamp((value - edge0) / (edge1 - edge0), 0, 1)
+	return t * t * (3 - 2 * t)
+}
+
 animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
 	result := progress
 	switch ease {
