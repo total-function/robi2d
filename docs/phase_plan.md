@@ -33,32 +33,34 @@ Release builds strip asserts, so the write corrupts memory.
 
 1. Change `_ui_push_command` to return `nil` when the buffer is full.
 2. Skip the draw command and increment a drop counter on `UI_Context`.
-3. Expose the drop count to the debug overlay.
+3. Expose the drop count in the Stats windows until the debug overlay exists.
 4. Add a test that fills the buffer and checks that no write passes the end.
 
 **Files:** `engine/ui_core.odin`, `engine/ui_types.odin`,
-`engine/ui_engine_test.odin` or a new `engine/ui_core_test.odin`.
+`engine/ui_containers.odin`, `engine/ui_widgets.odin`, new
+`engine/ui_core_test.odin`, `game/game_test/test_ui.odin`,
+`game/game_test/world_ui.odin`.
 
-**Done when:** a release build with a full buffer keeps the previous frame
-intact and reports dropped commands.
+**Done when:** a build with a full buffer keeps the valid part of the frame
+intact, no write passes the buffer end, and the drop count is reported.
 
-### 1.2 Arena-backed map guard
+### 1.2 Arena-backed map lifetime
 
-**Problem:** A `map` allocated from a reset-able arena can panic after
-`free_all` or `arena_reset`, because a recycled block may not be cache-line
-aligned.
+**Problem:** A map allocated from a reset-able arena is freed by `arena_reset`.
+The old cache-line alignment panic is fixed by Odin issue #4195.
 
 **Tasks:**
 
-1. Add a guard or a clear error when a map is created from a reset-able arena.
-2. Document the rule: use the heap for map-heavy, process-lifetime data.
-3. Add a test or assert with a clear message.
+1. Add a regression test for a 64-byte allocation and a map after `arena_reset`.
+2. Document the allocator rule: map lifetime must match the arena reset
+   boundary.
+3. Keep the heap for process-lifetime maps such as `Scene_Manager.scene_map`.
 4. Keep a later `Flat_Index_Table` option for build-once, read-many lookups.
 
-**Files:** `engine/arena.odin`, `engine/world_map.odin`, docs.
+**Files:** `engine/arena_test.odin`, `engine/scene_manager.odin`, docs.
 
-**Done when:** the failure mode is explicit and tested, or the engine avoids
-the pattern.
+**Done when:** the pinned toolchain passes the alignment and map-after-reset
+tests, and the lifetime rule is documented.
 
 ### 1.3 Verification
 

@@ -193,6 +193,10 @@ format_file(path, config, arena_allocator)
 
 > Arena growth that fails is a recoverable failure, not a panic (D-0078).
 
+> A map belongs to the arena that owns its lifetime. `arena_reset` invalidates
+> every map allocated from that arena. A map that grows or frees at runtime
+> belongs on the heap, because arena free is a no-op.
+
 The caller sees `failure` or `exhausted(memory)`. See section 6.
 
 ## 6. Failure and bugs

@@ -6,6 +6,8 @@ Scene_Manager :: struct($Scene_Id, $Scene_Data: typeid) {
 	pending_scene: Maybe(Scene_Id),
 }
 
+// `allocator` must outlive the scene manager. Use the heap or a never-reset
+// arena. Do not use `game_state.scene_arena`: a scene switch resets it.
 scene_manager_init :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	allocator := context.allocator,
