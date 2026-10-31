@@ -1,0 +1,379 @@
+package engine
+
+import "base:runtime"
+import "core:strings"
+
+// A cached resource kind. Audio streams are left out: a stream owns one
+// playback position, so sharing it between callers is wrong.
+Asset_Kind :: enum {
+	Texture,
+	Shader,
+	Audio_Clip,
+	Audio_Sound,
+}
+
+Asset_Cache_Key :: struct {
+	kind: Asset_Kind,
+	path: string,
+}
+
+Asset_Value :: union {
+	Texture,
+	Shader,
+	Audio_Clip,
+	Audio_Sound,
+}
+
+Asset_Cache_Entry :: struct {
+	key:          Asset_Cache_Key,
+	ref_count:    int,
+	value:        Asset_Value,
+	destroy:      proc(user_data: rawptr, value: Asset_Value),
+	destroy_data: rawptr,
+}
+
+// An optional cache for path-based resources. One entry per path and kind, and
+// the entry is freed when the last reference is released.
+//
+// Rules:
+//
+//   - Destroy the cache only after every load is released. `asset_cache_destroy`
+//     frees whatever is left.
+//   - Do not pass a cached handle to `texture_destroy`, `shader_destroy`,
+//     `audio_clip_destroy`, `audio_sound_destroy`, or a texture atlas. Release it
+//     through `asset_cache_release` instead.
+//   - Do not mix a plain load and a cached load of the same path. The plain load
+//     owns its resource and the cache owns its own.
+//
+// The cache is not thread safe. The engine runs its loading on one thread.
+Asset_Cache :: struct {
+	entries:   map[Asset_Cache_Key]Asset_Cache_Entry,
+	allocator: runtime.Allocator,
+}
+
+asset_cache_init :: proc(cache: ^Asset_Cache, allocator := context.allocator) {
+	cache.entries = make(map[Asset_Cache_Key]Asset_Cache_Entry, allocator)
+	cache.allocator = allocator
+}
+
+asset_cache_destroy :: proc(cache: ^Asset_Cache) {
+	for _, entry in cache.entries {
+		entry.destroy(entry.destroy_data, entry.value)
+		delete(entry.key.path, cache.allocator)
+	}
+	delete(cache.entries)
+	cache.entries = nil
+	cache.allocator = {}
+}
+
+asset_cache_load_texture :: proc(
+	cache: ^Asset_Cache,
+	path: string,
+	options: Texture_Load_Options = {},
+) -> (
+	texture: Texture,
+	err: Asset_Error,
+) {
+	loader_data := _Asset_Cache_Texture_Load {
+		options = options,
+	}
+	ops := _Asset_Cache_Ops {
+		load      = _asset_cache_load_texture,
+		load_data = &loader_data,
+		destroy   = _asset_cache_destroy_texture,
+	}
+	value, load_err := _asset_cache_acquire(cache, .Texture, path, ops)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	loaded, loaded_ok := value.(Texture)
+	assert(loaded_ok, "asset cache: a texture entry holds another kind")
+	return loaded, {}
+}
+
+asset_cache_load_shader :: proc(
+	cache: ^Asset_Cache,
+	vertex_path: string,
+	fragment_path: string,
+	layout_formats: []Pixel_Format = {},
+) -> (
+	shader: Shader,
+	err: Asset_Error,
+) {
+	// A shader is two files, so its cache key is both paths. Use
+	// `asset_cache_release_shader` to drop the reference.
+	shader_path := _asset_cache_shader_path(vertex_path, fragment_path, context.temp_allocator)
+	loader_data := _Asset_Cache_Shader_Load {
+		vertex_path    = vertex_path,
+		fragment_path  = fragment_path,
+		layout_formats = layout_formats,
+	}
+	ops := _Asset_Cache_Ops {
+		load      = _asset_cache_load_shader,
+		load_data = &loader_data,
+		destroy   = _asset_cache_destroy_shader,
+	}
+	value, load_err := _asset_cache_acquire(cache, .Shader, shader_path, ops)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	loaded, loaded_ok := value.(Shader)
+	assert(loaded_ok, "asset cache: a shader entry holds another kind")
+	return loaded, {}
+}
+
+asset_cache_load_audio_clip :: proc(
+	cache: ^Asset_Cache,
+	path: string,
+) -> (
+	clip: Audio_Clip,
+	err: Asset_Error,
+) {
+	ops := _Asset_Cache_Ops {
+		load    = _asset_cache_load_audio_clip,
+		destroy = _asset_cache_destroy_audio_clip,
+	}
+	value, load_err := _asset_cache_acquire(cache, .Audio_Clip, path, ops)
+	if !asset_error_ok(load_err) {
+		return Audio_Clip_None, load_err
+	}
+	loaded, loaded_ok := value.(Audio_Clip)
+	assert(loaded_ok, "asset cache: an audio clip entry holds another kind")
+	return loaded, {}
+}
+
+asset_cache_load_audio_sound :: proc(
+	cache: ^Asset_Cache,
+	path: string,
+) -> (
+	sound: Audio_Sound,
+	err: Asset_Error,
+) {
+	ops := _Asset_Cache_Ops {
+		load    = _asset_cache_load_audio_sound,
+		destroy = _asset_cache_destroy_audio_sound,
+	}
+	value, load_err := _asset_cache_acquire(cache, .Audio_Sound, path, ops)
+	if !asset_error_ok(load_err) {
+		return Audio_Sound_None, load_err
+	}
+	loaded, loaded_ok := value.(Audio_Sound)
+	assert(loaded_ok, "asset cache: an audio sound entry holds another kind")
+	return loaded, {}
+}
+
+// Drops one reference. Returns true when this release freed the resource.
+// Releasing a path that is not cached logs a warning and returns false.
+//
+// `.Shader` is rejected: call `asset_cache_release_shader` with both paths.
+asset_cache_release :: proc(
+	cache: ^Asset_Cache,
+	path: string,
+	kind: Asset_Kind,
+) -> (
+	released: bool,
+) {
+	if kind == .Shader {
+		logger_warnf(
+			"asset cache: release a shader with asset_cache_release_shader, not '%s'",
+			path,
+		)
+		return false
+	}
+	return _asset_cache_release_key(cache, Asset_Cache_Key{kind = kind, path = path})
+}
+
+asset_cache_release_shader :: proc(
+	cache: ^Asset_Cache,
+	vertex_path: string,
+	fragment_path: string,
+) -> (
+	released: bool,
+) {
+	shader_path := _asset_cache_shader_path(vertex_path, fragment_path, context.temp_allocator)
+	return _asset_cache_release_key(cache, Asset_Cache_Key{kind = .Shader, path = shader_path})
+}
+
+@(private)
+_Asset_Cache_Ops :: struct {
+	load:         proc(user_data: rawptr, path: string) -> (value: Asset_Value, err: Asset_Error),
+	load_data:    rawptr,
+	destroy:      proc(user_data: rawptr, value: Asset_Value),
+	destroy_data: rawptr,
+}
+
+// Returns the cached value and adds one reference, or calls the loader and
+// stores the result. A failed load is not cached, so the next call tries again.
+@(private)
+_asset_cache_acquire :: proc(
+	cache: ^Asset_Cache,
+	kind: Asset_Kind,
+	path: string,
+	ops: _Asset_Cache_Ops,
+) -> (
+	value: Asset_Value,
+	err: Asset_Error,
+) {
+	lookup_key := Asset_Cache_Key {
+		kind = kind,
+		path = path,
+	}
+	if entry, found := cache.entries[lookup_key]; found {
+		entry.ref_count += 1
+		cache.entries[lookup_key] = entry
+		return entry.value, {}
+	}
+
+	loaded, load_err := ops.load(ops.load_data, path)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+
+	stored_key := Asset_Cache_Key {
+		kind = kind,
+		path = strings.clone(path, cache.allocator),
+	}
+	cache.entries[stored_key] = Asset_Cache_Entry {
+		key          = stored_key,
+		ref_count    = 1,
+		value        = loaded,
+		destroy      = ops.destroy,
+		destroy_data = ops.destroy_data,
+	}
+	return loaded, {}
+}
+
+@(private)
+_asset_cache_release_key :: proc(cache: ^Asset_Cache, key: Asset_Cache_Key) -> (released: bool) {
+	entry, found := cache.entries[key]
+	if !found {
+		logger_warnf("asset cache: release of an uncached %v '%s'", key.kind, key.path)
+		return false
+	}
+	if entry.ref_count > 1 {
+		entry.ref_count -= 1
+		cache.entries[key] = entry
+		return false
+	}
+	entry.destroy(entry.destroy_data, entry.value)
+	delete(entry.key.path, cache.allocator)
+	delete_key(&cache.entries, entry.key)
+	return true
+}
+
+// Joins the two shader paths into one cache key. The NUL separator cannot
+// appear in a path, so two different pairs never share a key.
+@(private)
+_asset_cache_shader_path :: proc(
+	vertex_path: string,
+	fragment_path: string,
+	allocator: runtime.Allocator,
+) -> string {
+	return strings.concatenate({vertex_path, "\x00", fragment_path}, allocator)
+}
+
+@(private)
+_Asset_Cache_Texture_Load :: struct {
+	options: Texture_Load_Options,
+}
+
+@(private)
+_Asset_Cache_Shader_Load :: struct {
+	vertex_path:    string,
+	fragment_path:  string,
+	layout_formats: []Pixel_Format,
+}
+
+@(private)
+_asset_cache_load_texture :: proc(
+	user_data: rawptr,
+	path: string,
+) -> (
+	value: Asset_Value,
+	err: Asset_Error,
+) {
+	loader_data := (^_Asset_Cache_Texture_Load)(user_data)
+	texture, load_err := texture_load_from_file(path, loader_data.options)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	return Asset_Value(texture), {}
+}
+
+@(private)
+_asset_cache_load_shader :: proc(
+	user_data: rawptr,
+	path: string,
+) -> (
+	value: Asset_Value,
+	err: Asset_Error,
+) {
+	loader_data := (^_Asset_Cache_Shader_Load)(user_data)
+	shader, load_err := shader_load_from_file(
+		loader_data.vertex_path,
+		loader_data.fragment_path,
+		loader_data.layout_formats,
+	)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	return Asset_Value(shader), {}
+}
+
+@(private)
+_asset_cache_load_audio_clip :: proc(
+	_: rawptr,
+	path: string,
+) -> (
+	value: Asset_Value,
+	err: Asset_Error,
+) {
+	clip, load_err := audio_clip_load_from_file(path)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	return Asset_Value(clip), {}
+}
+
+@(private)
+_asset_cache_load_audio_sound :: proc(
+	_: rawptr,
+	path: string,
+) -> (
+	value: Asset_Value,
+	err: Asset_Error,
+) {
+	sound, load_err := audio_sound_load_from_file(path)
+	if !asset_error_ok(load_err) {
+		return {}, load_err
+	}
+	return Asset_Value(sound), {}
+}
+
+@(private)
+_asset_cache_destroy_texture :: proc(_: rawptr, value: Asset_Value) {
+	texture, texture_ok := value.(Texture)
+	assert(texture_ok, "asset cache: a texture entry holds another kind")
+	texture_destroy(texture)
+}
+
+@(private)
+_asset_cache_destroy_shader :: proc(_: rawptr, value: Asset_Value) {
+	shader, shader_ok := value.(Shader)
+	assert(shader_ok, "asset cache: a shader entry holds another kind")
+	shader_destroy(shader)
+}
+
+@(private)
+_asset_cache_destroy_audio_clip :: proc(_: rawptr, value: Asset_Value) {
+	clip, clip_ok := value.(Audio_Clip)
+	assert(clip_ok, "asset cache: an audio clip entry holds another kind")
+	audio_clip_destroy(clip)
+}
+
+@(private)
+_asset_cache_destroy_audio_sound :: proc(_: rawptr, value: Asset_Value) {
+	sound, sound_ok := value.(Audio_Sound)
+	assert(sound_ok, "asset cache: an audio sound entry holds another kind")
+	audio_sound_destroy(sound)
+}
