@@ -179,6 +179,13 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 			}
 		}
 
+		// Do not turn a shortcut into text. Ctrl and Cmd are shortcuts on every
+		// platform. Alt is allowed because AltGr sends Ctrl+Alt on some layouts.
+		shortcut_held :=
+			(.Control in input_state.modifiers || .Super in input_state.modifiers) &&
+			.Alt not_in input_state.modifiers
+		text_input_allowed := !shortcut_held
+
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
@@ -195,12 +202,14 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 				move_position := event_variant.position / input_state.window_scale
 				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
 			case Event_Text_Input:
-				_ui_input_rune(ctx, event_variant.typed)
+				if text_input_allowed {
+					_ui_input_rune(ctx, event_variant.typed)
+				}
 			case Event_Key_Went_Down:
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if !has_typed_runes {
+				if !has_typed_runes && text_input_allowed {
 					if char := _ui_keyboard_key_to_char(
 						event_variant.key,
 						.Shift in input_state.modifiers,
@@ -510,6 +519,8 @@ _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 		return .CTRL
 	case .Left_Alt, .Right_Alt:
 		return .ALT
+	case .Left_Super, .Right_Super:
+		return .SUPER
 	}
 	return nil
 }

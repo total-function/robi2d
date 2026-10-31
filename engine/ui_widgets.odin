@@ -278,27 +278,22 @@ _ui_textbox_raw :: proc(
 				result += {.CHANGE}
 			}
 		}
-		if .A in ctx.key_pressed_bits &&
-		   .CTRL in ctx.key_down_bits &&
-		   .ALT not_in ctx.key_down_bits {
+		shortcut :=
+			(.CTRL in ctx.key_down_bits || .SUPER in ctx.key_down_bits) &&
+			.ALT not_in ctx.key_down_bits
+		if shortcut && .A in ctx.key_pressed_bits {
 			ctx.textbox_state.selection = {textlen^, 0}
 		}
-		if .X in ctx.key_pressed_bits &&
-		   .CTRL in ctx.key_down_bits &&
-		   .ALT not_in ctx.key_down_bits {
+		if shortcut && .X in ctx.key_pressed_bits {
 			if textedit.cut(&ctx.textbox_state) {
 				textlen^ = strings.builder_len(builder)
 				result += {.CHANGE}
 			}
 		}
-		if .C in ctx.key_pressed_bits &&
-		   .CTRL in ctx.key_down_bits &&
-		   .ALT not_in ctx.key_down_bits {
+		if shortcut && .C in ctx.key_pressed_bits {
 			textedit.copy(&ctx.textbox_state)
 		}
-		if .V in ctx.key_pressed_bits &&
-		   .CTRL in ctx.key_down_bits &&
-		   .ALT not_in ctx.key_down_bits {
+		if shortcut && .V in ctx.key_pressed_bits {
 			if textedit.paste(&ctx.textbox_state) {
 				textlen^ = strings.builder_len(builder)
 				result += {.CHANGE}

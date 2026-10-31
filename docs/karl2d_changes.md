@@ -10,7 +10,13 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-None. Both patches below were needed for the older `karl2d-jam-hotfix-1` sources.
+One local change is needed on top of `beta-4`.
+
+- `platform_mac.odin` forwards only Command-modified key events to AppKit.
+  Forwarding Control as well made AppKit beep on Ctrl+C and Ctrl+V. Control
+  keys now stay in karl2d so the UI can use them as shortcuts.
+
+Both patches below were needed for the older `karl2d-jam-hotfix-1` sources.
 `beta-4` fixes them upstream, so do not re-apply them.
 
 - `set_screen_size` now sizes the swapchain from the physical screen size

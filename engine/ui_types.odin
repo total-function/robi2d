@@ -152,6 +152,7 @@ UI_Key :: enum u32 {
 	SHIFT,
 	CTRL,
 	ALT,
+	SUPER,
 	BACKSPACE,
 	DELETE,
 	RETURN,

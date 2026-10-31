@@ -900,3 +900,7 @@ on real hardware.
 - 2026-10-31: SDL3 is desktop-only. `Gamepad_Backend` and `Game_Platform` keep
   the common game free of the SDL3 import. The Makefile gets SDL3 link flags
   from `pkg-config`.
+- 2026-10-31: UI text input ignores typed runes while Ctrl or Super is held, so
+  Ctrl+C and Ctrl+V are shortcuts, not text. SDL3 initializes video because its
+  clipboard needs it. The common demo falls back to an in-process clipboard
+  when no platform backend is installed.

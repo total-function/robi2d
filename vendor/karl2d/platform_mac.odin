@@ -528,13 +528,13 @@ mac_get_events :: proc(s: ^Mac_State, events: ^[dynamic]Event) {
 		}
 
 		// Forward events to application for default handling
-		// For now let's just forward if Command or Control is held (for menu shortcuts like Cmd+Q)
-		// Otherwise regular key presses will cause system beeps while playing
+		// Forward Command shortcuts such as Cmd+Q. Control keys stay in karl2d so
+		// the UI can handle Ctrl+C and Ctrl+V without an AppKit beep.
 		is_key_event := event_type == .KeyDown || event_type == .KeyUp
 		if is_key_event {
 			mods := event->modifierFlags()
-			has_cmd_or_ctrl := mods & {.Command, .Control} != {}
-			if has_cmd_or_ctrl {
+			has_cmd := mods & {.Command} != {}
+			if has_cmd {
 				s.app->sendEvent(event)
 			}
 		} else {

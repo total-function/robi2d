@@ -291,6 +291,8 @@ keyboard_key_to_ui_key_test_cases := []Keyboard_Key_To_UI_Key_Test_Case {
 	{key = .Right_Control, ui_key = .CTRL},
 	{key = .Left_Alt, ui_key = .ALT},
 	{key = .Right_Alt, ui_key = .ALT},
+	{key = .Left_Super, ui_key = .SUPER},
+	{key = .Right_Super, ui_key = .SUPER},
 }
 
 @(test)
@@ -330,7 +332,9 @@ keyboard_key_is_ui_key_mapped :: proc(key: Keyboard_Key) -> bool {
 	     .Left_Control,
 	     .Right_Control,
 	     .Left_Alt,
-	     .Right_Alt:
+	     .Right_Alt,
+	     .Left_Super,
+	     .Right_Super:
 		return true
 	}
 	return false
@@ -845,6 +849,175 @@ ui_begin_text_input_uses_typed_runes :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_begin_text_input_ignores_typed_runes_while_control_is_held :: proc(t: ^testing.T) {
+	// Given Ctrl is held and the backend sends the shortcut as a typed rune
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'c'}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+		modifiers      = {.Control},
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then the shortcut did not become text
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
+}
+
+@(test)
+ui_begin_text_input_ignores_typed_runes_while_super_is_held :: proc(t: ^testing.T) {
+	// Given Command is held on macOS
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'v'}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+		modifiers      = {.Super},
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
+}
+
+@(test)
+ui_begin_text_input_allows_alt_gr_runes :: proc(t: ^testing.T) {
+	// Given AltGr, which some layouts report as Ctrl plus Alt
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'é'}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+		modifiers      = {.Control, .Alt},
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "é")
+}
+
+@(test)
+ui_begin_text_input_ignores_key_code_fallback_while_shortcut_is_held :: proc(t: ^testing.T) {
+	// Given a backend without typed runes and Ctrl held
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Key_Went_Down{key = .C}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+		modifiers      = {.Control},
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
+}
+
+@(test)
+ui_textbox_control_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
+	// Given a focused textbox and a real Ctrl+C frame
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	input_manager: Input_Manager
+	events := []Event {
+		Event_Key_Went_Down{key = .Left_Control},
+		Event_Key_Went_Down{key = .C},
+		Event_Text_Input{typed = 'c'},
+	}
+	_input_begin(&input_manager, events)
+	_ui_begin(
+		ui,
+		&input_manager,
+		UI_Input_State{mouse_position = {0, 0}, window_scale = 1, modifiers = {.Control}},
+	)
+
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, 0}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then the selection was copied and the text did not gain a "c"
+	testing.expect_value(t, clipboard.text, "hello")
+	testing.expect_value(t, string(text_buf[:text_len]), "hello")
+	testing.expect_value(t, strings.to_string(ctx.text_input), "")
+}
+
+@(test)
+ui_textbox_control_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
+	// Given a focused textbox, clipboard text, and a real Ctrl+V frame
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	clipboard.text = "abc"
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	input_manager: Input_Manager
+	events := []Event {
+		Event_Key_Went_Down{key = .Left_Control},
+		Event_Key_Went_Down{key = .V},
+		Event_Text_Input{typed = 'v'},
+	}
+	_input_begin(&input_manager, events)
+	_ui_begin(
+		ui,
+		&input_manager,
+		UI_Input_State{mouse_position = {0, 0}, window_scale = 1, modifiers = {.Control}},
+	)
+
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, text_len}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then the clipboard text replaced the typed "v"
+	testing.expect_value(t, clipboard.get_calls, 1)
+	testing.expect_value(t, string(text_buf[:text_len]), "helloabc")
+	testing.expect_value(t, strings.to_string(ctx.text_input), "")
+}
+
+@(test)
 ui_begin_text_input_typed_runes_win_over_key_codes :: proc(t: ^testing.T) {
 	// Given a frame with both a typed rune and a key code for another letter
 	ui := new(UI)
@@ -963,6 +1136,64 @@ ui_textbox_paste_inserts_the_clipboard_text :: proc(t: ^testing.T) {
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, text_len}
 	ctx.key_down_bits = {.CTRL}
+	ctx.key_pressed_bits = {.V}
+
+	// When
+	result := _ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then
+	testing.expect_value(t, clipboard.get_calls, 1)
+	testing.expect(t, .CHANGE in result, "expected the paste to change the text")
+	testing.expect_value(t, string(text_buf[:text_len]), "helloabc")
+}
+
+@(test)
+ui_textbox_super_copies_the_selection :: proc(t: ^testing.T) {
+	// Given Command is held on macOS
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, 0}
+	ctx.key_down_bits = {.SUPER}
+	ctx.key_pressed_bits = {.C}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then
+	testing.expect_value(t, clipboard.set_calls, 1)
+	testing.expect_value(t, clipboard.text, "hello")
+}
+
+@(test)
+ui_textbox_super_pastes_the_clipboard_text :: proc(t: ^testing.T) {
+	// Given a focused textbox and clipboard text, with Command held
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	clipboard.text = "abc"
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, text_len}
+	ctx.key_down_bits = {.SUPER}
 	ctx.key_pressed_bits = {.V}
 
 	// When

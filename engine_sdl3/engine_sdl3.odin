@@ -23,13 +23,14 @@ _button_up: [engine.GAMEPAD_MAX_COUNT][_GAMEPAD_BUTTON_COUNT]bool
 @(private)
 _initialized: bool
 
-// sdl3_init starts the SDL event and gamepad subsystems, opens the gamepads
-// that are already connected, and installs the engine gamepad backend.
+// sdl3_init starts the SDL event, gamepad, and video subsystems. SDL3 needs
+// video for clipboard access. It then opens the gamepads that are already
+// connected and installs the engine gamepad backend.
 sdl3_init :: proc() -> bool {
 	if _initialized {
 		return true
 	}
-	if !sdl3.Init(sdl3.INIT_EVENTS + sdl3.INIT_GAMEPAD) {
+	if !sdl3.Init(sdl3.INIT_EVENTS + sdl3.INIT_GAMEPAD + sdl3.INIT_VIDEO) {
 		engine.logger_errorf("SDL3 init failed: %s", string(sdl3.GetError()))
 		return false
 	}
