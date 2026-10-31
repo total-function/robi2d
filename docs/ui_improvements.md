@@ -120,11 +120,13 @@ Right-click popup with menu items. Can be built from existing `ui_popup` + right
 
 ### UI inspector overlay
 
-Dev debug tool. Pick any rendered widget and read its id, kind, rect, and interaction state.
+Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and focus state.
 
 - [x] Toggle with F12. Lives in `game/game_test/debug_overlay.odin` until a second game needs it.
 - [x] Engine side: `UI_Widget_Kind` plus `UI_Context.inspect_id`, `inspect_kind`, and `inspect_rect`. `_ui_update_control` records the hovered widget, and `_ui_begin` clears the record each frame.
-- [x] Shows widget id, kind, rect, and hover or focus state for the pinned widget.
+- [x] Hover selects the widget. The panel keeps the last widget seen, so moving onto the panel keeps the details. No click, so inspecting does not activate the widget.
+- [x] A draggable title bar lets the panel move off the window being inspected.
+- [x] The panel says `Inspector (UI only)`. Labels, images, separators, and groupbox borders have no id and never appear.
 - [ ] Highlight outline around the hovered widget and color role display. The overlay reads the record but does not outline it yet.
 
 ### UI performance

@@ -15,7 +15,13 @@ Event_Text_Input :: k2.Event_Typed_Rune
 Event_Mouse_Button_Went_Down :: k2.Event_Mouse_Button_Went_Down
 Event_Mouse_Button_Went_Up :: k2.Event_Mouse_Button_Went_Up
 Event_Mouse_Move :: k2.Event_Mouse_Move
+Event_Mouse_Teleported :: k2.Event_Mouse_Teleported
 Event_Mouse_Wheel :: k2.Event_Mouse_Wheel
+Event_Mouse_Wheel_Horizontal :: k2.Event_Mouse_Wheel_Horizontal
+Event_Touch_Went_Down :: k2.Event_Touch_Went_Down
+Event_Touch_Moved :: k2.Event_Touch_Moved
+Event_Touch_Went_Up :: k2.Event_Touch_Went_Up
+Event_Touch_Cancelled :: k2.Event_Touch_Cancelled
 Event_Gamepad_Button_Went_Down :: k2.Event_Gamepad_Button_Went_Down
 Event_Gamepad_Button_Went_Up :: k2.Event_Gamepad_Button_Went_Up
 Event_Screen_Resize :: k2.Event_Screen_Resize

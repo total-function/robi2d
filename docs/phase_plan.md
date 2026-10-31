@@ -192,7 +192,8 @@ there is no way to inspect a rendered widget.
 reports a hovered widget.
 
 **Done:** F12 toggles `game/game_test/debug_overlay.odin`. It shows frame data,
-the last eight events, the five input layers, and a pick-on-click inspector. The
+a rolling event log with a two second minimum visible time, the five input
+layers, and a hover inspector. The panel is draggable, and it says UI only. The
 engine records the hovered widget in `UI_Context.inspect_*`. The overlay moves to
 the engine when a second game needs it.
 

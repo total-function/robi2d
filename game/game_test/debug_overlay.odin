@@ -4,18 +4,55 @@ import "../../engine"
 import "core:fmt"
 
 DEBUG_OVERLAY_RECT :: engine.UI_Rect{10, 10, 380, 440}
-DEBUG_OVERLAY_EVENT_LIMIT :: 8
+DEBUG_OVERLAY_EVENT_LOG_SIZE :: 8
+DEBUG_OVERLAY_EVENT_MIN_SECONDS :: 2.0
+DEBUG_OVERLAY_EVENT_TEXT_SIZE :: 96
+
+// Groups events for the log. Consecutive events of one kind collapse into a
+// single row, so a held key or a wheel spin does not flood the list.
+@(private)
+Debug_Overlay_Event_Kind :: enum u8 {
+	Key_Down,
+	Key_Up,
+	Key_Repeat,
+	Text_Input,
+	Mouse_Down,
+	Mouse_Up,
+	Mouse_Wheel,
+	Mouse_Wheel_Horizontal,
+	Gamepad_Down,
+	Gamepad_Up,
+	Touch_Down,
+	Touch_Up,
+	Touch_Cancel,
+	Window_Close,
+	Window_Focused,
+	Window_Unfocused,
+	Window_Scale,
+	Screen_Resize,
+}
+
+@(private)
+Debug_Overlay_Event_Row :: struct {
+	kind:      Debug_Overlay_Event_Kind,
+	text_len:  int,
+	text:      [DEBUG_OVERLAY_EVENT_TEXT_SIZE]u8,
+	count:     int,
+	last_seen: f64,
+}
 
 @(private)
 debug_overlay_visible: bool
 @(private)
-debug_overlay_pick_enabled: bool
+debug_overlay_event_rows: [DEBUG_OVERLAY_EVENT_LOG_SIZE]Debug_Overlay_Event_Row
 @(private)
-debug_overlay_pinned_id: engine.UI_Id
+debug_overlay_event_row_count: int
 @(private)
-debug_overlay_pinned_kind: engine.UI_Widget_Kind
+debug_overlay_inspected_id: engine.UI_Id
 @(private)
-debug_overlay_pinned_rect: engine.UI_Rect
+debug_overlay_inspected_kind: engine.UI_Widget_Kind
+@(private)
+debug_overlay_inspected_rect: engine.UI_Rect
 
 // F12 toggles the overlay. It runs in the game loop, so it works in every
 // scene, even when a scene has no UI of its own.
@@ -33,18 +70,125 @@ debug_overlay_toggle_on_key :: proc(game_state: ^engine.Game_State) {
 // Draws the overlay last, after the scene's own UI.
 debug_overlay_draw :: proc(game_state: ^engine.Game_State) {
 	if !debug_overlay_visible {return}
+
+	debug_overlay_log_events(game_state)
+
+	// The record still describes the scene widget under the mouse, because the
+	// overlay has not drawn a widget of its own yet this frame.
 	ctx := &game_state.ui.ctx
+	if ctx.inspect_id != 0 {
+		debug_overlay_inspected_id = ctx.inspect_id
+		debug_overlay_inspected_kind = ctx.inspect_kind
+		debug_overlay_inspected_rect = ctx.inspect_rect
+	}
 
-	// Read the inspected widget before the overlay draws its own widgets, so
-	// the record still describes the scene UI under the mouse.
-	inspected_id := ctx.inspect_id
-	inspected_kind := ctx.inspect_kind
-	inspected_rect := ctx.inspect_rect
-
-	if engine.ui_hud_window(ctx, "Debug", DEBUG_OVERLAY_RECT, {.AUTO_SIZE}) {
+	// A title bar makes the panel draggable, so it can move off the window that
+	// holds the widget being inspected.
+	if engine.ui_window(ctx, "Debug", DEBUG_OVERLAY_RECT, {.NO_CLOSE, .NO_RESIZE, .AUTO_SIZE}) {
 		debug_overlay_draw_stats(game_state)
 		debug_overlay_draw_events(game_state)
-		debug_overlay_draw_inspector(ctx, inspected_id, inspected_kind, inspected_rect)
+		debug_overlay_draw_inspector(ctx)
+	}
+}
+
+@(private)
+debug_overlay_event_kind :: proc(
+	event: engine.Event,
+) -> (
+	kind: Debug_Overlay_Event_Kind,
+	ok: bool,
+) {
+	#partial switch event_variant in event {
+	case engine.Event_Key_Went_Down:
+		return .Key_Down, true
+	case engine.Event_Key_Went_Up:
+		return .Key_Up, true
+	case engine.Event_Key_Repeat:
+		return .Key_Repeat, true
+	case engine.Event_Text_Input:
+		return .Text_Input, true
+	case engine.Event_Mouse_Button_Went_Down:
+		return .Mouse_Down, true
+	case engine.Event_Mouse_Button_Went_Up:
+		return .Mouse_Up, true
+	case engine.Event_Mouse_Wheel:
+		return .Mouse_Wheel, true
+	case engine.Event_Mouse_Wheel_Horizontal:
+		return .Mouse_Wheel_Horizontal, true
+	case engine.Event_Gamepad_Button_Went_Down:
+		return .Gamepad_Down, true
+	case engine.Event_Gamepad_Button_Went_Up:
+		return .Gamepad_Up, true
+	case engine.Event_Touch_Went_Down:
+		return .Touch_Down, true
+	case engine.Event_Touch_Went_Up:
+		return .Touch_Up, true
+	case engine.Event_Touch_Cancelled:
+		return .Touch_Cancel, true
+	case engine.Event_Close_Window_Requested:
+		return .Window_Close, true
+	case engine.Event_Window_Focused:
+		return .Window_Focused, true
+	case engine.Event_Window_Unfocused:
+		return .Window_Unfocused, true
+	case engine.Event_Window_Scale_Changed:
+		return .Window_Scale, true
+	case engine.Event_Screen_Resize:
+		return .Screen_Resize, true
+	}
+	// Mouse moves and touch moves stream every frame. The live mouse position in
+	// the stats block covers them without flooding the log.
+	return .Key_Down, false
+}
+
+@(private)
+debug_overlay_log_events :: proc(game_state: ^engine.Game_State) {
+	now := game_state.elapsed_time
+	for event in game_state.input_manager.events {
+		kind, log_event := debug_overlay_event_kind(event)
+		if !log_event {
+			continue
+		}
+
+		if debug_overlay_event_row_count > 0 {
+			newest := &debug_overlay_event_rows[debug_overlay_event_row_count - 1]
+			if newest.kind == kind {
+				newest.count += 1
+				newest.last_seen = now
+				newest.text_len = len(fmt.bprintf(newest.text[:], "%v", event))
+				continue
+			}
+		}
+
+		if debug_overlay_event_row_count == DEBUG_OVERLAY_EVENT_LOG_SIZE {
+			debug_overlay_shift_event_rows()
+			debug_overlay_event_row_count -= 1
+		}
+		row := &debug_overlay_event_rows[debug_overlay_event_row_count]
+		row^ = Debug_Overlay_Event_Row {
+			kind      = kind,
+			count     = 1,
+			last_seen = now,
+		}
+		row.text_len = len(fmt.bprintf(row.text[:], "%v", event))
+		debug_overlay_event_row_count += 1
+	}
+
+	// Only the newest row is ever refreshed, so the oldest rows expire from the
+	// front once they pass the minimum visible time.
+	for debug_overlay_event_row_count > 0 {
+		if now - debug_overlay_event_rows[0].last_seen <= DEBUG_OVERLAY_EVENT_MIN_SECONDS {
+			break
+		}
+		debug_overlay_shift_event_rows()
+		debug_overlay_event_row_count -= 1
+	}
+}
+
+@(private)
+debug_overlay_shift_event_rows :: proc() {
+	for index in 0 ..< debug_overlay_event_row_count - 1 {
+		debug_overlay_event_rows[index] = debug_overlay_event_rows[index + 1]
 	}
 }
 
@@ -89,12 +233,19 @@ debug_overlay_draw_events :: proc(game_state: ^engine.Game_State) {
 	ctx := &game_state.ui.ctx
 	engine.ui_separator_text(ctx, "Events")
 
-	events := game_state.input_manager.events
-	if len(events) == 0 {
+	if debug_overlay_event_row_count == 0 {
 		draw_label_size_to_text(ctx, "none")
 	}
-	for event in events[:min(len(events), DEBUG_OVERLAY_EVENT_LIMIT)] {
-		draw_label_size_to_text(ctx, fmt.tprintf("%v", event))
+	now := game_state.elapsed_time
+	for index := debug_overlay_event_row_count - 1; index >= 0; index -= 1 {
+		row := debug_overlay_event_rows[index]
+		text := string(row.text[:row.text_len])
+		age := max(now - row.last_seen, 0)
+		if row.count > 1 {
+			draw_label_size_to_text(ctx, fmt.tprintf("%s x%d (%.1fs)", text, row.count, age))
+		} else {
+			draw_label_size_to_text(ctx, fmt.tprintf("%s (%.1fs)", text, age))
+		}
 	}
 
 	engine.ui_separator_text(ctx, "Input layers")
@@ -105,54 +256,26 @@ debug_overlay_draw_events :: proc(game_state: ^engine.Game_State) {
 }
 
 @(private)
-debug_overlay_draw_inspector :: proc(
-	ctx: ^engine.UI_Context,
-	inspected_id: engine.UI_Id,
-	inspected_kind: engine.UI_Widget_Kind,
-	inspected_rect: engine.UI_Rect,
-) {
-	engine.ui_separator_text(ctx, "Inspector")
+debug_overlay_draw_inspector :: proc(ctx: ^engine.UI_Context) {
+	engine.ui_separator_text(ctx, "Inspector (UI only)")
 
-	// Read the toggle before drawing it, so turning picking on does not pin the
-	// checkbox from the same click.
-	pick_enabled := debug_overlay_pick_enabled
-	engine.ui_layout_row(ctx, {-1})
-	engine.ui_checkbox(ctx, "Pick on click", &debug_overlay_pick_enabled)
-
-	engine.ui_layout_row(ctx, {-1})
-	if .SUBMIT in engine.ui_button(ctx, "Clear pin") {
-		debug_overlay_pinned_id = 0
-	}
-
-	if pick_enabled && engine.UI_Mouse.LEFT in ctx.mouse_pressed_bits && inspected_id != 0 {
-		debug_overlay_pinned_id = inspected_id
-		debug_overlay_pinned_kind = inspected_kind
-		debug_overlay_pinned_rect = inspected_rect
-	}
-
-	if debug_overlay_pinned_id == 0 {
-		draw_label_size_to_text(ctx, "turn on pick, then click a widget")
+	if debug_overlay_inspected_id == 0 {
+		draw_label_size_to_text(ctx, "hover a UI widget to inspect it")
 		return
 	}
 
-	state := "idle"
-	if ctx.hover_id == debug_overlay_pinned_id {
-		state = "hovered"
-	}
-	if ctx.focus_id == debug_overlay_pinned_id {
-		state = "focused"
-	}
-	draw_label_size_to_text(ctx, fmt.tprintf("id: %v", debug_overlay_pinned_id))
-	draw_label_size_to_text(ctx, fmt.tprintf("kind: %v", debug_overlay_pinned_kind))
+	focused := ctx.focus_id == debug_overlay_inspected_id
+	draw_label_size_to_text(ctx, fmt.tprintf("id: %v", debug_overlay_inspected_id))
+	draw_label_size_to_text(ctx, fmt.tprintf("kind: %v", debug_overlay_inspected_kind))
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
 			"rect: %d,%d %dx%d",
-			debug_overlay_pinned_rect.x,
-			debug_overlay_pinned_rect.y,
-			debug_overlay_pinned_rect.w,
-			debug_overlay_pinned_rect.h,
+			debug_overlay_inspected_rect.x,
+			debug_overlay_inspected_rect.y,
+			debug_overlay_inspected_rect.w,
+			debug_overlay_inspected_rect.h,
 		),
 	)
-	draw_label_size_to_text(ctx, fmt.tprintf("state: %s", state))
+	draw_label_size_to_text(ctx, fmt.tprintf("focused: %s", focused ? "yes" : "no"))
 }

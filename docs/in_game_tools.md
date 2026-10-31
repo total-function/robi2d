@@ -33,14 +33,19 @@
 - [x] Uniform, toggleable overlay consolidating the Stats HUD: FPS, frame time,
   camera (zoom/rotation/target), mouse world/screen pos, screen size, and the
   UI command drop count. Lives in `game/game_test/debug_overlay.odin`.
-- [x] Draw the last eight events from the frame and the five input-layer states
-  (active or blocked).
+- [x] Rolling event log with a two second minimum visible time. Consecutive
+  events of one kind collapse into a row with a count, so a held key or a wheel
+  spin stays readable. Mouse and touch moves are skipped; the stats block shows
+  the live mouse position.
+- [x] The five input-layer states (active or blocked).
 
-### UI inspector overlay (click-to-inspect)
+### UI inspector overlay (hover-to-inspect)
 
-- [x] Pick a rendered widget and read its id, kind, rect, and hover or focus
-  state. Turn on "Pick on click", then click. A "Clear pin" button drops the
-  selection.
+- [x] Hover a UI widget to read its id, kind, rect, and focus state. The panel
+  keeps the last widget seen, so moving the mouse onto the panel does not clear
+  it. There is no click-to-pin, so inspecting never activates a widget.
+- [x] The panel is a normal window with a title bar, so it can be dragged off the
+  window that holds the widget being inspected.
 - [x] Engine side: `UI_Widget_Kind` and `UI_Context.inspect_id`,
   `inspect_kind`, `inspect_rect`, recorded by `_ui_update_control` and cleared
   each frame by `_ui_begin`.
