@@ -98,12 +98,14 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 
 test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
-	if engine.input_action_went_down(
-		game_action_map,
-		&game_state.input_manager,
-		.Gameplay,
-		Game_Action.Fire,
-	) {
+	input_settings_update(game_state)
+	if !input_settings_is_rebinding() &&
+	   engine.input_action_went_down(
+		   game_action_map,
+		   &game_state.input_manager,
+		   .Gameplay,
+		   Game_Action.Fire,
+	   ) {
 		direction := math.atan2_f32(
 			game_state.mouse_world_position.y - game_state.camera.target.y,
 			game_state.mouse_world_position.x - game_state.camera.target.x,
@@ -183,6 +185,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 test_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.particle_pool_destroy(&test_scene_data.particle_pool)
+	input_settings_rebind_action = nil
 }
 
 test_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {

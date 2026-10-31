@@ -4,3 +4,4 @@ build
 .tools
 .worktrees
 **/.DS_Store
+input_bindings.txt

@@ -39,6 +39,22 @@ game_action_map: engine.Input_Action_Map(Game_Action)
 world_action_map: engine.Input_Action_Map(World_Action)
 game_quit_requested: bool
 
+game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
+	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
+	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
+	engine.input_bind(
+		input_action_map,
+		Game_Action.Fire,
+		engine.input_gamepad_button_binding(0, .Right_Face_Down),
+	)
+	engine.input_bind(input_action_map, Game_Action.Quit, engine.input_keyboard_binding(.Escape))
+	engine.input_bind(
+		input_action_map,
+		Game_Action.Quit,
+		engine.input_gamepad_button_binding(0, .Middle_Face_Right),
+	)
+}
+
 init :: proc() {
 	engine.arena_init(&game_state.scene_arena)
 	engine.arena_init(&game_state.gameplay_arena)
@@ -58,19 +74,8 @@ init :: proc() {
 		engine.arena_allocator(&game_state.gameplay_arena),
 	)
 	world_input_bind_defaults(&world_action_map)
-	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
-	engine.input_bind(&game_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Fire,
-		engine.input_gamepad_button_binding(0, .Right_Face_Down),
-	)
-	engine.input_bind(&game_action_map, Game_Action.Quit, engine.input_keyboard_binding(.Escape))
-	engine.input_bind(
-		&game_action_map,
-		Game_Action.Quit,
-		engine.input_gamepad_button_binding(0, .Middle_Face_Right),
-	)
+	game_action_bind_defaults(&game_action_map)
+	input_settings_load()
 
 	engine.engine_init(
 		GAME_DEFAULT_SCREEN_WIDTH,
@@ -115,14 +120,15 @@ step :: proc() -> bool {
 	engine.input_begin(&game_state.input_manager)
 	debug_overlay_toggle_on_key(&game_state)
 
-	quit :=
-		engine.input_action_went_down(
+	quit := game_quit_requested
+	if !quit && !input_settings_is_rebinding() {
+		quit = engine.input_action_went_down(
 			game_action_map,
 			&game_state.input_manager,
 			.Global,
 			Game_Action.Quit,
-		) ||
-		game_quit_requested
+		)
+	}
 	game_quit_requested = false
 	if quit {return false}
 

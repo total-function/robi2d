@@ -189,6 +189,8 @@ test_ui_draw_settings :: proc(game_state: ^engine.Game_State) {
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_radio(ctx, "Hard", &difficulty, Difficulty.Hard)
 
+		input_settings_draw(ctx)
+
 		engine.ui_separator(ctx)
 		engine.ui_begin_groupbox(ctx, "Window")
 		if dropdown_selected_resolution_index < 0 {

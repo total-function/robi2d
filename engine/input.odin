@@ -1,7 +1,11 @@
 package engine
 
 import "base:runtime"
+import "core:fmt"
 import "core:math"
+import "core:reflect"
+import "core:strconv"
+import "core:strings"
 
 Input_Layer :: enum {
 	Cinematic,
@@ -373,6 +377,167 @@ input_action_has_conflict :: proc(
 			}
 		}
 	}
+	return {}, false
+}
+
+input_binding_to_string :: proc(
+	binding: Input_Binding,
+	allocator := context.allocator,
+) -> (
+	text: string,
+	ok: bool,
+) {
+	#partial switch source in binding {
+	case Input_Keyboard_Binding:
+		key_name, key_ok := reflect.enum_name_from_value(source.key)
+		if !key_ok {
+			return "", false
+		}
+		modifier_builder := strings.builder_make(allocator)
+		defer strings.builder_destroy(&modifier_builder)
+		modifiers := [4]Keyboard_Modifier{.Control, .Alt, .Shift, .Super}
+		for modifier in modifiers {
+			if modifier not_in source.required_modifiers {
+				continue
+			}
+			modifier_name, modifier_ok := reflect.enum_name_from_value(modifier)
+			if !modifier_ok {
+				return "", false
+			}
+			strings.write_byte(&modifier_builder, '+')
+			strings.write_string(&modifier_builder, modifier_name)
+		}
+		return fmt.aprintf(
+				"keyboard:%s%s",
+				key_name,
+				strings.to_string(modifier_builder),
+				allocator = allocator,
+			),
+			true
+	case Input_Mouse_Binding:
+		button_name, button_ok := reflect.enum_name_from_value(source.button)
+		if !button_ok {
+			return "", false
+		}
+		return fmt.aprintf("mouse:%s", button_name, allocator = allocator), true
+	case Input_Gamepad_Button_Binding:
+		button_name, button_ok := reflect.enum_name_from_value(source.button)
+		if !button_ok {
+			return "", false
+		}
+		return fmt.aprintf(
+				"gamepad_button:%d:%s",
+				source.gamepad,
+				button_name,
+				allocator = allocator,
+			),
+			true
+	case Input_Gamepad_Axis_Binding:
+		axis_name, axis_ok := reflect.enum_name_from_value(source.axis)
+		if !axis_ok {
+			return "", false
+		}
+		direction := 1
+		if source.direction < 0 {
+			direction = -1
+		}
+		return fmt.aprintf(
+				"gamepad_axis:%d:%s:%d",
+				source.gamepad,
+				axis_name,
+				direction,
+				allocator = allocator,
+			),
+			true
+	}
+	return "", false
+}
+
+input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: bool) {
+	if strings.has_prefix(text, "keyboard:") {
+		rest := text[len("keyboard:"):]
+		key_text := rest
+		modifier_text := ""
+		if plus := strings.index(rest, "+"); plus >= 0 {
+			key_text = rest[:plus]
+			modifier_text = rest[plus + 1:]
+		}
+		key, key_ok := reflect.enum_from_name(Keyboard_Key, key_text)
+		if !key_ok {
+			return {}, false
+		}
+		modifiers: bit_set[Keyboard_Modifier]
+		for modifier_name in strings.split_iterator(&modifier_text, "+") {
+			modifier, modifier_ok := reflect.enum_from_name(Keyboard_Modifier, modifier_name)
+			if !modifier_ok {
+				return {}, false
+			}
+			modifiers += {modifier}
+		}
+		return Input_Keyboard_Binding{key = key, required_modifiers = modifiers, direction = 1},
+			true
+	}
+
+	if strings.has_prefix(text, "mouse:") {
+		button_text := text[len("mouse:"):]
+		button, button_ok := reflect.enum_from_name(Mouse_Button, button_text)
+		if !button_ok {
+			return {}, false
+		}
+		return Input_Mouse_Binding{button = button, direction = 1}, true
+	}
+
+	if strings.has_prefix(text, "gamepad_button:") {
+		rest := text[len("gamepad_button:"):]
+		separator := strings.index(rest, ":")
+		if separator < 0 {
+			return {}, false
+		}
+		gamepad, gamepad_ok := strconv.parse_int(rest[:separator])
+		if !gamepad_ok {
+			return {}, false
+		}
+		button, button_ok := reflect.enum_from_name(Gamepad_Button, rest[separator + 1:])
+		if !button_ok {
+			return {}, false
+		}
+		return Input_Gamepad_Button_Binding{gamepad = gamepad, button = button}, true
+	}
+
+	if strings.has_prefix(text, "gamepad_axis:") {
+		rest := text[len("gamepad_axis:"):]
+		first_separator := strings.index(rest, ":")
+		if first_separator < 0 {
+			return {}, false
+		}
+		second_separator := strings.index(rest[first_separator + 1:], ":")
+		if second_separator < 0 {
+			return {}, false
+		}
+		second_separator += first_separator + 1
+		gamepad, gamepad_ok := strconv.parse_int(rest[:first_separator])
+		if !gamepad_ok {
+			return {}, false
+		}
+		axis, axis_ok := reflect.enum_from_name(
+			Gamepad_Axis,
+			rest[first_separator + 1:second_separator],
+		)
+		if !axis_ok {
+			return {}, false
+		}
+		direction, direction_ok := strconv.parse_int(rest[second_separator + 1:])
+		if !direction_ok || direction == 0 {
+			return {}, false
+		}
+		return Input_Gamepad_Axis_Binding {
+				gamepad = gamepad,
+				axis = axis,
+				direction = f32(direction),
+			},
+			true
+	}
+
 	return {}, false
 }
 

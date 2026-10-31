@@ -260,3 +260,107 @@ input_capture_binding_returns_empty_without_events :: proc(t: ^testing.T) {
 	// Then
 	testing.expect_value(t, captured, false)
 }
+
+@(test)
+input_binding_round_trips_a_keyboard_binding :: proc(t: ^testing.T) {
+	// Given
+	binding := input_keyboard_binding(.Space, {.Control, .Shift})
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "keyboard:Space+Control+Shift")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_round_trips_a_mouse_binding :: proc(t: ^testing.T) {
+	// Given
+	binding := input_mouse_binding(.Right)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "mouse:Right")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_round_trips_a_gamepad_button_binding :: proc(t: ^testing.T) {
+	// Given
+	binding := input_gamepad_button_binding(1, .Right_Face_Down)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "gamepad_button:1:Right_Face_Down")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_round_trips_a_gamepad_axis_binding :: proc(t: ^testing.T) {
+	// Given
+	binding := input_gamepad_axis_binding(0, .Left_Stick_X, -1)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "gamepad_axis:0:Left_Stick_X:-1")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_from_string_rejects_unknown_text :: proc(t: ^testing.T) {
+	// Given
+	text := "joystick:Fire"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_binding_from_string_rejects_an_unknown_key :: proc(t: ^testing.T) {
+	// Given
+	text := "keyboard:NotAKey"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_binding_from_string_rejects_a_zero_axis_direction :: proc(t: ^testing.T) {
+	// Given
+	text := "gamepad_axis:0:Left_Stick_X:0"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
