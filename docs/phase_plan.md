@@ -1,7 +1,7 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phase 0 is done. Phase 1 starts next.
+> Phase 0 and Phase 1 are done. Phase 2 starts next.
 
 ## Ground rules
 
@@ -20,9 +20,11 @@
 - Fixed stale API names in docs.
 - Commit `62d63af`.
 
-## Phase 1: Release correctness (P0)
+## Phase 1: Release correctness (P0) (done)
 
-**Window:** next 2-3 days.
+**Window:** done 2026-10-31.
+
+**Commits:** `b830b8a` for 1.1 and `f6cc799` for 1.2.
 
 ### 1.1 UI command overflow
 
@@ -274,7 +276,7 @@ world map.
 | Order | Work | Depends on |
 |---|---|---|
 | 1 | UI command overflow | none |
-| 2 | Arena-backed map guard | none |
+| 2 | Arena-backed map lifetime | none |
 | 3 | Resource load errors | none |
 | 4 | Asset cache | Resource load errors |
 | 5 | Small UI widgets | none |
@@ -301,3 +303,5 @@ world map.
 - 2026-10-30: Removed box2d. XPBD soft-body physics is the only physics plan.
 - 2026-10-30: Deleted the OpenCode workflow doc. Teams choose their own
   workflow.
+- 2026-10-31: Phase 1 done. UI overflow drops commands, and arena map
+  alignment is covered by tests. Odin #4195 fixed the alignment panic.
