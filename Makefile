@@ -3,6 +3,7 @@ SHELL := /bin/bash
 GAME       ?= game_test
 TARGET     ?= native
 ODIN_FLAGS ?=
+SDL3       ?= 0
 
 # Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
 ODIN_VERSION ?=
@@ -19,6 +20,14 @@ ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt)
 
 GAME_DIR   := game/$(GAME)
 GAME_BIN   := bin/$(GAME)
+
+# SDL3=1 builds the desktop wrapper, which adds SDL3 gamepad and clipboard
+# support. The default build and tests stay SDL3-free.
+ifeq ($(SDL3),1)
+  GAME_DIR       := game/game_test_desktop
+  GAME_BIN       := bin/game_test_desktop
+  SDL3_LINK_FLAGS := $(shell pkg-config --libs sdl3 2>/dev/null)
+endif
 
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Linux)
@@ -79,7 +88,8 @@ else
 	mkdir -p bin
 	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
-		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) $(ODIN_FLAGS)
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		$(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)") $(ODIN_FLAGS)
 endif
 
 run: build
@@ -100,6 +110,9 @@ check: odin
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 test: test-unit test-integration
+ifeq ($(SDL3),1)
+test: check
+endif
 
 test-unit: odin
 	mkdir -p bin
@@ -114,6 +127,7 @@ test-integration: odin
 fmt: ols
 	$(ODINFMT) -path:game/ -w
 	$(ODINFMT) -path:engine/ -w
+	$(ODINFMT) -path:engine_sdl3/ -w
 
 clean:
 	rm -rf bin/

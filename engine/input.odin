@@ -64,6 +64,9 @@ _input_begin :: proc(input_manager: ^Input_Manager, events: []Event) {
 			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Gamepad}
 		}
 	}
+	if gamepad_has_events() {
+		input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Gamepad}
+	}
 }
 
 // Blocks the given layers. Input reads for a blocked layer return false or 0.
@@ -107,6 +110,23 @@ input_has_peripheral_event_to_process :: proc(
 	input_peripheral_event: Input_Peripheral_Event,
 ) -> bool {
 	return input_peripheral_event in input_manager.peripheral_events_to_process
+}
+
+// input_gamepad_connected reports whether one gamepad slot is connected. It
+// uses the installed Gamepad_Backend, or karl2d when there is none.
+input_gamepad_connected :: proc(gamepad: Gamepad_Index) -> bool {
+	return gamepad_is_active(gamepad)
+}
+
+// input_gamepad_count returns how many gamepad slots are connected.
+input_gamepad_count :: proc() -> int {
+	count := 0
+	for gamepad in 0 ..< GAMEPAD_MAX_COUNT {
+		if gamepad_is_active(gamepad) {
+			count += 1
+		}
+	}
+	return count
 }
 
 // A keyboard key binding. The key can require modifiers and can give an axis
@@ -292,6 +312,14 @@ input_capture_binding :: proc(
 					button = event_variant.button,
 				},
 				true
+		}
+	}
+
+	if _gamepad_backend.capture_button != nil {
+		gamepad, button, found := _gamepad_backend.capture_button()
+		if found {
+			input_consume_peripheral_event(input_manager, .Gamepad)
+			return Input_Gamepad_Button_Binding{gamepad = gamepad, button = button}, true
 		}
 	}
 

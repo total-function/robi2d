@@ -43,6 +43,22 @@ game_sfx_bus: engine.Audio_Bus
 game_post_process: engine.Post_Process
 game_post_process_enabled: bool = true
 
+// Game_Platform lets a desktop wrapper add platform callbacks without the
+// common game importing a platform package.
+Game_Platform :: struct {
+	init:     proc(game_state: ^engine.Game_State),
+	update:   proc(game_state: ^engine.Game_State),
+	shutdown: proc(),
+}
+
+@(private)
+game_platform: Game_Platform
+
+// game_set_platform installs platform callbacks. Call it before game.main.
+game_set_platform :: proc(platform: Game_Platform) {
+	game_platform = platform
+}
+
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
@@ -104,6 +120,9 @@ init :: proc() {
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
+	if game_platform.init != nil {
+		game_platform.init(&game_state)
+	}
 	engine.texture_atlas_init_with_descriptor(
 		&game_texture_atlas,
 		#load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH),
@@ -134,6 +153,9 @@ step :: proc() -> bool {
 		return false
 	}
 	engine.game_state_update(&game_state)
+	if game_platform.update != nil {
+		game_platform.update(&game_state)
+	}
 	engine.input_begin(&game_state.input_manager)
 	debug_overlay_toggle_on_key(&game_state)
 
@@ -191,6 +213,9 @@ shutdown :: proc() {
 	engine.audio_bus_destroy(&game_sfx_bus)
 	engine.audio_bus_destroy(&game_music_bus)
 	engine.post_process_destroy(&game_post_process)
+	if game_platform.shutdown != nil {
+		game_platform.shutdown()
+	}
 	engine.engine_shutdown()
 }
 

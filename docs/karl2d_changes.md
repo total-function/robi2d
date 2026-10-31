@@ -22,9 +22,12 @@ If a new local change becomes necessary, keep it small and record it here.
 ## What karl2d does not expose
 
 - **Clipboard.** There is no clipboard API, so `ui_set_clipboard` takes
-  callbacks and the engine ships no backend. The SDL3 input backend (Phase 4)
-  supplies one on desktop. The web build stays on karl2d and has no native
-  clipboard yet.
+  callbacks. The SDL3 desktop wrapper supplies them through `engine_sdl3`. The
+  web build stays on karl2d and has no native clipboard yet.
+- **Gamepad hotplug.** karl2d polls a fixed gamepad list and does not report a
+  gamepad that appears after startup. The SDL3 desktop wrapper replaces the
+  gamepad queries through `Gamepad_Backend`, which adds hotplug and vibration.
+  Keyboard, mouse, and text stay on karl2d.
 - **Decode error causes.** `load_*_from_file` returns `(value, bool)` and logs
   the reason. The engine reports what it can check itself: a missing file, an
   unreadable file, out-of-memory at read time, and invalid data.
