@@ -53,6 +53,20 @@ The solver owns the particles. One `Object_Pool` entry should hold one body
 handle, not one particle. Read vertices through `xpbd_body_vertex_count` and
 `xpbd_body_particle_position`.
 
+Use `xpbd_body_add_point` for a single free particle, such as a projectile.
+`xpbd_body_set_velocity` sets the velocity of every particle in a body.
+`xpbd_body_set_particle_position` moves one particle and clears its velocity.
+
+## Demo controls
+
+The Physics demo has three controls:
+
+- **Left drag**: pull the nearest particle toward the mouse.
+- **Right click or Space**: fire a point body from the cannon.
+- **Reset**: rebuild the solver in a dedicated arena.
+
+The cannon is at the left side of the floor. A gray line shows its aim.
+
 ## Contacts
 
 Step the solver in `scene_fixed_update`:

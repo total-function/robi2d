@@ -78,6 +78,23 @@ spatial_hash_rejects_items_over_capacity :: proc(t: ^testing.T) {
 }
 
 @(test)
+spatial_hash_destroy_uses_its_allocator :: proc(t: ^testing.T) {
+	// Given
+	arena: Arena
+	arena_init(&arena)
+	defer arena_destroy(&arena)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 10, 8, arena_allocator(&arena))
+	spatial_hash_insert(&spatial_hash, {5, 5}, 0)
+
+	// When
+	spatial_hash_destroy(&spatial_hash)
+
+	// Then
+	testing.expect_value(t, len(spatial_hash.items), 0)
+}
+
+@(test)
 spatial_hash_query_rejects_a_negative_size :: proc(t: ^testing.T) {
 	// Given
 	spatial_hash: Spatial_Hash(int)

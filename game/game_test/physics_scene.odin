@@ -3,6 +3,7 @@ package game_test
 import "../../engine"
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 
 PHYSICS_PIXELS_PER_METER :: 32
 PHYSICS_GRAVITY :: engine.Vec2{0, 9.81 * PHYSICS_PIXELS_PER_METER}
@@ -10,6 +11,11 @@ PHYSICS_TILE_SIZE :: 32
 PHYSICS_FLOOR_ROW :: 6
 PHYSICS_FLOOR_TILE_MIN :: -30
 PHYSICS_FLOOR_TILE_MAX :: 30
+PHYSICS_MAX_BULLETS :: 32
+PHYSICS_BULLET_SPEED :: 700
+PHYSICS_GRAB_RADIUS :: 24
+PHYSICS_DRAG_SPEED :: 1400
+PHYSICS_CANNON_POSITION :: engine.Vec2{-450, 150}
 
 Physics_Tile :: enum {
 	None,
@@ -18,12 +24,18 @@ Physics_Tile :: enum {
 
 Physics_Scene_Data :: struct {
 	world_map:          engine.World_Map(Physics_Tile),
+	physics_arena:      engine.Arena,
 	solver:             engine.XPBD_Solver,
 	spatial_hash:       engine.Spatial_Hash(int),
 	cloth:              engine.XPBD_Body_Handle,
 	rope:               engine.XPBD_Body_Handle,
 	blob:               engine.XPBD_Body_Handle,
 	blob_other:         engine.XPBD_Body_Handle,
+	bullets:            [PHYSICS_MAX_BULLETS]engine.XPBD_Body_Handle,
+	bullet_count:       int,
+	drag_body:          engine.XPBD_Body_Handle,
+	drag_particle:      int,
+	dragging:           bool,
 	show_solver:        bool,
 	camera_initialized: bool,
 }
@@ -34,6 +46,7 @@ physics_tile_is_solid :: proc(tile: Physics_Tile) -> bool {
 
 physics_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 	data := &game_scene_data.(Physics_Scene_Data)
+	engine.arena_init(&data.physics_arena)
 	engine.world_map_init(
 		&data.world_map,
 		engine.World_Map_Config(Physics_Tile) {
@@ -47,17 +60,31 @@ physics_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime
 	for tile_x in PHYSICS_FLOOR_TILE_MIN ..= PHYSICS_FLOOR_TILE_MAX {
 		engine.world_map_set(&data.world_map, {tile_x, PHYSICS_FLOOR_ROW}, .Solid)
 	}
+	physics_scene_reset_physics(data)
+	data.show_solver = true
+	data.camera_initialized = false
+}
 
-	engine.xpbd_solver_init(&data.solver, allocator)
+@(private)
+physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
+	engine.arena_reset(&data.physics_arena)
+	physics_allocator := engine.arena_allocator(&data.physics_arena)
+	engine.xpbd_solver_init(&data.solver, physics_allocator)
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.999
 	data.cloth = engine.xpbd_body_add_cloth(&data.solver, {-80, -180}, 8, 8, 14, true)
 	data.rope = engine.xpbd_body_add_rope(&data.solver, {-300, -180}, {-300, -20}, 12, true)
 	data.blob = engine.xpbd_body_add_blob(&data.solver, {100, -140}, 26, 12)
 	data.blob_other = engine.xpbd_body_add_blob(&data.solver, {150, -140}, 26, 12)
-	engine.spatial_hash_init(&data.spatial_hash, 32, len(data.solver.particles))
-	data.show_solver = true
-	data.camera_initialized = false
+	engine.spatial_hash_init(
+		&data.spatial_hash,
+		32,
+		len(data.solver.particles) + PHYSICS_MAX_BULLETS,
+		physics_allocator,
+	)
+	data.bullet_count = 0
+	data.drag_particle = -1
+	data.dragging = false
 }
 
 physics_scene_fixed_update :: proc(
@@ -66,6 +93,9 @@ physics_scene_fixed_update :: proc(
 	fixed_delta_time: f32,
 ) {
 	data := &game_scene_data.(Physics_Scene_Data)
+	if data.dragging {
+		physics_scene_drag(data, game_state.mouse_world_position, fixed_delta_time)
+	}
 	engine.xpbd_solver_step(&data.solver, fixed_delta_time)
 	engine.xpbd_solver_collide_tiles(&data.solver, &data.world_map, physics_tile_is_solid, 2)
 	engine.xpbd_solver_collide_particles(&data.solver, &data.spatial_hash, 4)
@@ -76,7 +106,27 @@ physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^eng
 	if !data.camera_initialized {
 		game_state.camera.target = {}
 		game_state.camera.zoom = 1
+		game_state.camera.mode = .Static
 		data.camera_initialized = true
+	}
+
+	if data.dragging && !engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
+		data.dragging = false
+		data.drag_particle = -1
+	}
+	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Left) {
+		body, particle, found := physics_scene_find_particle(data, game_state.mouse_world_position)
+		data.drag_body = body
+		data.drag_particle = particle
+		data.dragging = found
+	}
+	if engine.mouse_button_went_up(&game_state.input_manager, .Gameplay, .Left) {
+		data.dragging = false
+		data.drag_particle = -1
+	}
+	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Right) ||
+	   engine.keyboard_key_went_down(&game_state.input_manager, .Gameplay, .Space) {
+		physics_scene_shoot(data, game_state.mouse_world_position)
 	}
 }
 
@@ -98,8 +148,36 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 		)
 	}
 
+	engine.shapes_draw_line(
+		PHYSICS_CANNON_POSITION,
+		game_state.mouse_world_position,
+		1,
+		engine.COLOR_GRAY,
+	)
+	engine.shapes_draw_circle(PHYSICS_CANNON_POSITION, 8, engine.COLOR_DARK_GRAY)
+	engine.shapes_draw_circle_outline(PHYSICS_CANNON_POSITION, 8, 2, engine.COLOR_LIGHT_GRAY)
+
+	for index in 0 ..< data.bullet_count {
+		body, found := engine.xpbd_solver_get_body(&data.solver, data.bullets[index])
+		if !found {
+			continue
+		}
+		position := data.solver.particles[body.particle_start].position
+		engine.shapes_draw_circle(position, 4, engine.COLOR_YELLOW)
+	}
+
 	if data.show_solver {
 		engine.xpbd_solver_draw(&data.solver, 2, engine.COLOR_RED, engine.COLOR_LIGHT_YELLOW)
+	}
+	if data.dragging {
+		position, found := engine.xpbd_body_particle_position(
+			&data.solver,
+			data.drag_body,
+			data.drag_particle,
+		)
+		if found {
+			engine.shapes_draw_circle(position, 6, engine.COLOR_LIGHT_BLUE)
+		}
 	}
 
 	engine.camera_end()
@@ -107,20 +185,103 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 }
 
 physics_scene_draw_ui :: proc(game_state: ^engine.Game_State, data: ^Physics_Scene_Data) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", {10, 10, 300, 200}, {.AUTO_SIZE}) {
+	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", {10, 10, 320, 200}, {.AUTO_SIZE}) {
 		ctx := &game_state.ui.ctx
 		engine.ui_label(ctx, fmt.tprintf("particles: %d", len(data.solver.particles)))
 		engine.ui_label(ctx, fmt.tprintf("bodies: %d", len(data.solver.bodies)))
+		engine.ui_label(
+			ctx,
+			fmt.tprintf("bullets: %d / %d", data.bullet_count, PHYSICS_MAX_BULLETS),
+		)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Show solver", &data.show_solver)
-		engine.ui_label(ctx, "Gravity is 9.81 m/s at 32 pixels per meter.")
+		engine.ui_label(ctx, "Left drag: pull a point.")
+		engine.ui_label(ctx, "Right click or Space: fire from the cannon.")
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Reset") {
+			physics_scene_reset_physics(data)
+		}
 	}
+}
+
+@(private)
+physics_scene_find_particle :: proc(
+	data: ^Physics_Scene_Data,
+	position: engine.Vec2,
+) -> (
+	body: engine.XPBD_Body_Handle,
+	particle: int,
+	found: bool,
+) {
+	best_distance_squared := f32(PHYSICS_GRAB_RADIUS * PHYSICS_GRAB_RADIUS)
+	for body_value, body_index in data.solver.bodies {
+		for index in 0 ..< body_value.particle_count {
+			particle_position := data.solver.particles[body_value.particle_start + index].position
+			delta := particle_position - position
+			distance_squared := delta.x * delta.x + delta.y * delta.y
+			if distance_squared > best_distance_squared {
+				continue
+			}
+			best_distance_squared = distance_squared
+			body = engine.XPBD_Body_Handle(body_index)
+			particle = index
+			found = true
+		}
+	}
+	return body, particle, found
+}
+
+@(private)
+physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed_delta_time: f32) {
+	position, found := engine.xpbd_body_particle_position(
+		&data.solver,
+		data.drag_body,
+		data.drag_particle,
+	)
+	if !found {
+		data.dragging = false
+		data.drag_particle = -1
+		return
+	}
+	delta := target - position
+	distance := math.sqrt_f32(delta.x * delta.x + delta.y * delta.y)
+	if distance <= 0 {
+		return
+	}
+	max_step := PHYSICS_DRAG_SPEED * fixed_delta_time
+	if distance > max_step {
+		delta = delta / distance * max_step
+	}
+	engine.xpbd_body_set_particle_position(
+		&data.solver,
+		data.drag_body,
+		data.drag_particle,
+		position + delta,
+	)
+}
+
+@(private)
+physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
+	if data.bullet_count >= PHYSICS_MAX_BULLETS {
+		return
+	}
+	direction := target - PHYSICS_CANNON_POSITION
+	distance := math.sqrt_f32(direction.x * direction.x + direction.y * direction.y)
+	if distance <= 0 {
+		return
+	}
+	velocity := direction / distance * PHYSICS_BULLET_SPEED
+	bullet := engine.xpbd_body_add_point(&data.solver, PHYSICS_CANNON_POSITION)
+	engine.xpbd_body_set_velocity(&data.solver, bullet, velocity)
+	data.bullets[data.bullet_count] = bullet
+	data.bullet_count += 1
 }
 
 physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.spatial_hash_destroy(&data.spatial_hash)
 	engine.xpbd_solver_destroy(&data.solver)
+	engine.arena_destroy(&data.physics_arena)
 	engine.world_map_destroy(&data.world_map)
 }
 

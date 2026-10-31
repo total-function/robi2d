@@ -47,11 +47,11 @@ spatial_hash_init :: proc(
 }
 
 spatial_hash_destroy :: proc(spatial_hash: ^Spatial_Hash($Item)) {
-	delete(spatial_hash.buckets)
-	delete(spatial_hash.next)
+	delete(spatial_hash.buckets, spatial_hash.allocator)
+	delete(spatial_hash.next, spatial_hash.allocator)
 	delete(spatial_hash.items)
-	delete(spatial_hash.positions)
-	delete(spatial_hash.cells)
+	delete(spatial_hash.positions, spatial_hash.allocator)
+	delete(spatial_hash.cells, spatial_hash.allocator)
 	spatial_hash^ = {}
 }
 

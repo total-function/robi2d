@@ -308,6 +308,40 @@ xpbd_body_add_blob :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
+xpbd_body_add_point :: proc(solver: ^XPBD_Solver, position: Vec2) -> XPBD_Body_Handle {
+	particle_start := len(solver.particles)
+	constraint_start := len(solver.constraints)
+	_xpbd_solver_add_particle(solver, position, 1)
+	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
+}
+
+xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2) {
+	body, found := xpbd_solver_get_body(solver, handle)
+	if !found {
+		return
+	}
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		solver.particles[index].velocity = velocity
+	}
+}
+
+xpbd_body_set_particle_position :: proc(
+	solver: ^XPBD_Solver,
+	handle: XPBD_Body_Handle,
+	index: int,
+	position: Vec2,
+) -> bool {
+	body, found := xpbd_solver_get_body(solver, handle)
+	if !found || index < 0 || index >= body.particle_count {
+		return false
+	}
+	particle := &solver.particles[body.particle_start + index]
+	particle.position = position
+	particle.previous = position
+	particle.velocity = {}
+	return true
+}
+
 // `is_solid` decides which tiles block particles. The callback keeps the
 // engine free of game tile names.
 xpbd_solver_collide_tiles :: proc(

@@ -163,6 +163,69 @@ xpbd_body_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
 	testing.expect_value(t, found_high, false)
 }
 
+@(test)
+xpbd_point_body_moves_with_velocity :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	point := xpbd_body_add_point(&solver, {0, 0})
+	testing.expect_value(t, xpbd_body_vertex_count(&solver, point), 1)
+	xpbd_body_set_velocity(&solver, point, {10, 0})
+
+	// When
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+
+	// Then
+	position, found := xpbd_body_particle_position(&solver, point, 0)
+	testing.expect_value(t, found, true)
+	testing.expectf(t, position.x > 0, "point should move, got %v", position)
+}
+
+@(test)
+xpbd_body_can_move_one_particle :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	point := xpbd_body_add_point(&solver, {0, 0})
+
+	// When
+	moved := xpbd_body_set_particle_position(&solver, point, 0, {5, 5})
+	invalid := xpbd_body_set_particle_position(&solver, point, 1, {5, 5})
+
+	// Then
+	position, found := xpbd_body_particle_position(&solver, point, 0)
+	testing.expect_value(t, moved, true)
+	testing.expect_value(t, invalid, false)
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, position, Vec2{5, 5})
+}
+
+@(test)
+xpbd_solver_can_be_rebuilt_after_an_arena_reset :: proc(t: ^testing.T) {
+	// Given
+	arena: Arena
+	arena_init(&arena)
+	defer arena_destroy(&arena)
+	allocator := arena_allocator(&arena)
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver, allocator)
+	point := xpbd_body_add_point(&solver, {0, 0})
+	xpbd_body_set_velocity(&solver, point, {10, 0})
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+
+	// When
+	arena_reset(&arena)
+	xpbd_solver_init(&solver, allocator)
+	point = xpbd_body_add_point(&solver, {0, 0})
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+
+	// Then
+	testing.expect_value(t, xpbd_body_vertex_count(&solver, point), 1)
+	xpbd_solver_destroy(&solver)
+}
+
 Physics_Test_Tile :: enum {
 	None,
 	Solid,
