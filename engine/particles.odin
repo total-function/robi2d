@@ -106,6 +106,9 @@ particle_pool_update :: proc(particle_pool: ^Particle_Pool, delta_time: f32) {
 
 particle_pool_draw :: proc(particle_pool: ^Particle_Pool, texture_atlas: Texture_Atlas) {
 	for particle in particle_pool.particles {
+		if particle.lifetime <= 0 {
+			continue
+		}
 		life := clamp(particle.age / particle.lifetime, 0, 1)
 		size := _particle_size_at(particle.start_size, particle.end_size, life)
 		tint := _particle_color_at(particle.start_color, particle.end_color, life)
