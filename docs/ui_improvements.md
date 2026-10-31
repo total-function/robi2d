@@ -73,7 +73,7 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
 ### Clipboard support
 
 - [x] **Copy/paste in text fields** — Ctrl+C/V/X run through `textedit.copy` / `paste` / `cut`. `ui_set_clipboard` stores the `set_clipboard`, `get_clipboard`, and user data callbacks that the text field already calls. Tests use fake callbacks for copy, paste, cut, and a rejected write.
-- [ ] **Native clipboard backend** — The engine ships no platform clipboard. The SDL3 input backend in Phase 4 supplies one for every platform, because karl2d has no clipboard and SDL3 needs its own video subsystem.
+- [ ] **Native clipboard backend** — The engine ships no platform clipboard. The SDL3 input backend in Phase 4 supplies one on desktop, because karl2d has no clipboard. The web build stays on karl2d and has no native clipboard yet.
 
 ## Medium priority
 

@@ -1,7 +1,7 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phases 0, 1, 2, and 3 are done.
+> Phases 0, 1, 2, and 3 are done. Phase 4 is planned.
 
 ## Ground rules
 
@@ -461,16 +461,251 @@ layer. Tests are in `engine/raycast_test.odin` and
 manual demo check covered the cloth, rope, blobs, idle/walk/attack, burst
 effect, input rebinding, and restart persistence.
 
-## Phase 4: Optional systems (P3)
+## Phase 4: Engine surface (P3)
 
-**Window:** later, only when a game needs them.
+**Window:** planned 2026-10-31. All tracks except ECS start now. ECS waits for a
+game need.
 
-- SDL3 input backend, if karl2d blocks text input, hotplug, or deadzone work.
-- ECS, prefab, and scene graph, if `Object_Pool` is not enough.
-- Doc comments on all engine exports. Start with engine, scene, input, camera,
-  texture, and UI.
-- Math, color, shape, and audio expansions.
-- Post-processing, audio buses, and other rendering or audio features.
+Phase 4 is a set of tracks. Each track states an entry criterion. The committed
+tracks start now. ECS starts only when its criterion is met.
+
+### 4.1 Doc comments on core exports
+
+**Entry criterion:** none. Start now.
+
+**Problem:** The engine has no doc comments. `odin doc` shows bare signatures.
+Every game and every LLM must read source to learn intent.
+
+**Tasks:**
+
+1. Core loop and scene: add `//` doc comments to every exported name in
+   `engine.odin`, `window.odin`, `screen.odin`, `scene.odin`,
+   `scene_manager.odin`, `game_state.odin`, `logger.odin`, and
+   `object_pool.odin`.
+2. Input: add comments to `input.odin`, `keyboard.odin`, `mouse.odin`,
+   `gamepad.odin`, `event.odin`, and `cursor.odin`.
+3. Render core: add comments to `camera.odin`, `texture.odin`,
+   `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, and `text.odin`.
+4. UI: add comments to `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`,
+   `ui_layout.odin`, `ui_containers.odin`, and `ui_widgets.odin`.
+5. Add `docs/engine_architecture.md` with the frame order, module graph, arena
+   rules, input layers, and fixed step.
+
+**Files:** the files listed above, plus `docs/engine_architecture.md`.
+
+**Done when:** every exported name in those files has a `//` doc comment, and
+`odin doc engine` shows the comments. `make check`, `make test`, and `make fmt`
+pass.
+
+### 4.2 Math, rect, color, and easing
+
+**Entry criterion:** none. Start now.
+
+**Problem:** The engine exposes only `vec_rotate` and a partial `Rect` wrapper.
+Games reach into karl2d or write their own helpers.
+
+**Tasks:**
+
+1. `engine/vec.odin`: add `vec_length`, `vec_length_squared`, `vec_distance`,
+   `vec_dot`, `vec_normalize`, `vec_lerp`, `vec_reflect`, `vec_angle`,
+   `vec_from_angle`, `Vec2i`, and `Vec2u`.
+2. `engine/rect.odin`: add `rect_from_min_max`, `rect_from_center_size`,
+   `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, and
+   `rect_split`.
+3. `engine/color.odin`: add `color_lerp`, `color_darken`, `color_lighten`,
+   `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`,
+   `COLOR_CYAN`, `COLOR_PINK`, and `COLOR_TRANSPARENT`.
+4. `engine/animation.odin`: add `animation_inverse_lerp`, `animation_remap`,
+   `animation_smoothstep`, `ease_in_cubic`, `ease_out_cubic`,
+   `ease_in_out_cubic`, and `ease_out_back`.
+
+**Files:** `engine/vec.odin`, `engine/rect.odin`, `engine/color.odin`,
+`engine/animation.odin`, and one new test file beside each source file.
+
+**Done when:** each helper has a test for a normal case and an edge case. The
+edge cases include a zero vector, a negative rect, and alpha.
+
+### 4.3 Shape drawing
+
+**Entry criterion:** 4.2 is done.
+
+**Problem:** `shapes.odin` has rectangles, circles, triangles, and lines. Games
+need rounded panels, ellipses, arcs, and polygons.
+
+**Tasks:**
+
+1. Add `shapes_draw_rounded_rect`, `shapes_draw_rounded_rect_outline`,
+   `shapes_draw_ellipse`, `shapes_draw_ellipse_outline`, `shapes_draw_arc`,
+   `shapes_draw_polygon`, `shapes_draw_polygon_outline`, and
+   `shapes_draw_polyline`.
+2. Split geometry from drawing. A helper returns points from a caller
+   allocator. The draw proc consumes the points.
+3. Add tests for point counts, start and end points, and a zero-radius case.
+
+**Files:** `engine/shapes.odin`, new `engine/shapes_test.odin`.
+
+**Done when:** the tests pass and the demo uses one new shape.
+
+### 4.4 Audio coverage
+
+**Entry criterion:** none. Start now. karl2d beta-4 already has the API.
+
+**Problem:** The engine wraps a subset of karl2d's audio API. Sound and stream
+settings cannot be read, sounds cannot be paused or seeked, and there are no
+buses. `audio_sound_load_from_file` also leaks the clip behind the sound.
+
+**Tasks:**
+
+1. Add an `Audio_Bus` struct with `handle`, `volume`, and `pan`. Add
+   `audio_bus_create`, `audio_bus_destroy`, `audio_bus_set_volume`,
+   `audio_bus_get_volume`, `audio_bus_set_pan`, `audio_bus_get_pan`,
+   `audio_bus_set_effect`, `Audio_Effect_Proc`, and `AUDIO_BUS_MASTER`.
+2. Change `Audio_Sound` from a karl2d alias to a struct with `handle`, `clip`,
+   `owns_clip`, `volume`, `pan`, `pitch`, `loop`, and `bus`. Setters take
+   `^Audio_Sound`. Add getters for the tracked fields. Destroy the clip in
+   `audio_sound_destroy` when `owns_clip` is true.
+3. Change `Audio_Stream` from a karl2d alias to a struct with `handle`,
+   `volume`, `pan`, `pitch`, `loop`, and `bus`. Setters take `^Audio_Stream`.
+   Add getters for the tracked fields.
+4. Add the missing karl2d wrappers: `audio_clip_play`,
+   `audio_clip_get_duration`, `audio_clip_count_instances`,
+   `audio_sound_pause`, `audio_sound_is_paused`, `audio_sound_set_time`,
+   `audio_sound_get_time`, `audio_sound_get_duration`,
+   `audio_sound_set_bus`, `audio_sound_count_from_clip`,
+   `audio_stream_is_paused`, `audio_stream_set_bus`,
+   `audio_stream_set_time`, `audio_stream_get_time`, and
+   `audio_stream_get_duration`.
+5. Add `Audio_Fade` with `audio_fade_to`, `audio_fade_out`, and
+   `audio_fade_update`. The caller owns the state.
+6. Add a Music bus and an SFX bus to the demo, with volume sliders.
+
+**Files:** `engine/audio_clip.odin`, `engine/audio_sound.odin`,
+`engine/audio_stream.odin`, new `engine/audio_bus.odin`, new
+`engine/audio_fade.odin`, `engine/asset_cache.odin`, `engine/asset_test.odin`,
+new `engine/audio_test.odin`, `game/game_test/test_ui.odin`,
+`docs/asset_system.md`.
+
+**Done when:** a settings page reads the current volume of a bus and a sound.
+A sound fades out. A loaded sound destroys its clip. The demo changes bus
+volume.
+
+**Breaking change:** `Audio_Sound` and `Audio_Stream` stop being karl2d
+aliases. Update every call site. The engine is pre-1.0, so this is allowed.
+
+**Bus copy:** the `bus` field in a sound or stream is a routing target. Read
+bus volume from the bus the game owns, not from the copy inside the sound.
+
+### 4.5 Shader helpers
+
+**Entry criterion:** none. Start now. 4.6 uses this track.
+
+**Problem:** The engine can load a shader, but it cannot bind a texture or set
+a typed constant. Post-processing needs both.
+
+**Tasks:**
+
+1. Add `shader_set_texture`, `shader_get_constant_location`, and
+   `shader_get_texture_bindpoint`.
+2. Add typed setters: `shader_set_float`, `shader_set_vec2`, `shader_set_vec3`,
+   `shader_set_vec4`, `shader_set_int`, and `shader_set_color`.
+3. Document that karl2d does not expose shader compile logs. A failed load
+   still reports `Invalid_Data`.
+
+**Files:** `engine/shader.odin`, new `engine/shader_test.odin`.
+
+**Done when:** a shader can bind an input texture and set a uniform with a
+typed helper.
+
+### 4.6 Post-processing
+
+**Entry criterion:** none. Start now.
+
+**Problem:** karl2d supports render textures and shaders on GL, D3D11, and
+WebGL. The engine has no pass chain.
+
+**Tasks:**
+
+1. Add `Post_Process` with two render textures, a pass list,
+   `post_process_init`, `post_process_destroy`, `post_process_resize`,
+   `post_process_begin`, `post_process_end`, and `post_process_draw`.
+2. Add `Post_Process_Pass` with a shader, an enabled flag, and a uniform
+   callback.
+3. Add built-in vignette and color grade passes. Ship GLSL, WebGL GLSL, and
+   HLSL sources. Select the source with `k2.RENDER_BACKEND_NAME`.
+4. Draw the scene into the first texture, run each pass through the ping-pong
+   pair, and draw the final texture to the screen. Draw the UI after the final
+   pass.
+5. Add a Post FX toggle to the debug overlay.
+6. Test the pass list, resize, and the disabled path. The integration fake
+   cannot create render textures, so `post_process_init` must return `false`
+   and drawing must stay unchanged.
+
+**Files:** new `engine/post_process.odin`, new `engine/post_process_test.odin`,
+new shader sources under `engine/shaders/`, `game/game_test/game.odin`,
+`game/game_test/debug_overlay.odin`.
+
+**Done when:** the demo toggles a vignette, a window resize keeps it correct,
+and the off path renders unchanged. This needs a manual GPU check.
+
+**Limit:** karl2d logs shader compile errors but does not return them. The
+engine reports `Invalid_Data` and cannot show the log text.
+
+### 4.7 SDL3 input backend
+
+**Entry criterion:** none. Start now. This track is desktop-only. The web build
+stays on karl2d.
+
+**Problem:** karl2d has no clipboard and no gamepad hotplug. SDL3 fills both.
+Godot 4.5 uses SDL3 for gamepad input only and keeps its own keyboard, mouse,
+windowing, and sound code. This plan uses the same split.
+
+**Tasks:**
+
+1. Add `input_gamepad_connected` and `input_gamepad_count` to the engine. Add
+   a `Gamepad_Backend` hook so the SDL3 backend can replace the karl2d gamepad
+   calls without changing game code.
+2. Add a separate `engine_sdl3/` package. It imports `vendor:sdl3` and
+   initializes with `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD`. It supplies
+   clipboard, gamepad buttons, axes, hotplug, and vibration.
+3. Add a `Game_Platform` hook to the common game with init, update, and
+   shutdown callbacks.
+4. Add a `game/game_test_desktop/` wrapper package. It imports the common game
+   and `engine_sdl3`, then installs the backend through the hook. The common
+   game stays SDL3-free.
+5. Add `SDL3=1` to the Makefile. `make check` and `make test` stay SDL3-free.
+   `make SDL3=1 check` and `make SDL3=1 test` build the desktop wrapper.
+6. Keep keyboard, mouse, and text on karl2d. Do not change the common `Event`
+   type. A full SDL3 event path is a later change, only if karl2d blocks text
+   input or IME.
+
+**Files:** `engine/gamepad.odin`, `engine/input.odin`,
+`engine/gamepad_test.odin`, new `engine_sdl3/` package, new
+`game/game_test_desktop/` package, `Makefile`, `docs/karl2d_changes.md`.
+
+**Done when:** `make SDL3=1 check` and `make SDL3=1 test` pass on a machine
+with SDL3. A text field pastes from the OS clipboard. A hotplugged gamepad
+appears. `make check` and `make test` still pass without SDL3.
+
+**Dependency:** SDL3 must be installed for the SDL3 build. The default build
+does not need it.
+
+### 4.8 ECS, prefab, and scene graph
+
+**Entry criterion:** `Object_Pool` cannot express a real game's queries, or a
+game needs parent-child transforms or data-driven prefabs.
+
+**Status:** not scheduled. Start with prefab data and serialization on top of
+`Object_Pool`. A full ECS is a later spike.
+
+### 4.9 Verification
+
+- Run `make check`.
+- Run `make test`.
+- Run `make fmt` and confirm no diff.
+- Run the demo: one new shape, a faded sound, a bus volume change, a
+  post-process toggle, and a window resize.
+- On a machine with SDL3, run `make SDL3=1 check` and `make SDL3=1 test`.
+- Check the post-process effect on a real GPU.
 
 ## Order and dependencies
 
@@ -503,6 +738,20 @@ effect, input rebinding, and restart persistence.
 | 11 | A* pathfinding | Collision, raycast | done |
 | 12 | Phase 3 docs | all | done |
 
+### Phase 4
+
+| Order | Work | Depends on | Status |
+|---|---|---|---|
+| 1 | Doc comments, core files | none | planned |
+| 2 | Math, rect, color, and easing | none | planned |
+| 3 | Shape drawing | Math and rect | planned |
+| 4 | Audio coverage | none | planned |
+| 5 | Shader helpers | none | planned |
+| 6 | Post-processing | Shader helpers | planned |
+| 7 | SDL3 input backend | Gamepad backend hook | planned |
+| 8 | ECS, prefab, and scene graph | `Object_Pool` is not enough | on demand |
+| 9 | Phase 4 verification | all started tracks | planned |
+
 ## Out of scope
 
 - CI.
@@ -511,7 +760,10 @@ effect, input rebinding, and restart persistence.
 - ECS until `Object_Pool` is not enough.
 - Rigid-body physics.
 - Declarative animation condition graphs until a game needs them.
-- Platform backends beyond SDL3 input, including a native clipboard.
+- Platform backends beyond the SDL3 input backend. The native clipboard comes
+  from SDL3.
+- Full SDL3 event translation until karl2d blocks text input or IME.
+- Async asset loading and asset hot-reload until a game needs them.
 
 ## Decision log
 
@@ -555,3 +807,17 @@ effect, input rebinding, and restart persistence.
   `input_bindings.txt`; the engine only encodes and decodes.
 - 2026-10-31: A* takes explicit bounds and an optional node cap. Diagonal moves
   do not cut corners.
+- 2026-10-31: Phase 4 planned. Docs first, then math and shapes, then audio,
+  shaders, post-processing, and SDL3. ECS stays on demand.
+- 2026-10-31: Audio wraps `Audio_Sound`, `Audio_Stream`, and `Audio_Bus` as
+  structs that own their settings, so a settings page can read current values.
+  A loaded sound owns its clip and destroys it. This is a breaking change to the
+  sound and stream types.
+- 2026-10-31: Post-processing uses karl2d render textures and shaders. Built-in
+  effects ship GLSL, WebGL GLSL, and HLSL sources. karl2d logs shader compile
+  errors but does not return them.
+- 2026-10-31: SDL3 is desktop-only and separate from the common game. It covers
+  gamepad and clipboard. Keyboard, mouse, and text stay on karl2d. The web build
+  stays on karl2d. This follows Godot 4.5's gamepad-only SDL3 split.
+- 2026-10-31: `make check` and `make test` stay SDL3-free. The SDL3 build uses
+  `make SDL3=1 check` and `make SDL3=1 test`.
