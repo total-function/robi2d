@@ -8,8 +8,12 @@ Path_Test_Tile :: enum {
 }
 
 @(private)
-_pathfinding_test_is_walkable :: proc(tile: Path_Test_Tile) -> bool {
-	return tile == .Open
+_pathfinding_test_is_walkable :: proc(
+	world_map: ^World_Map(Path_Test_Tile),
+	position: Tile_Position,
+) -> bool {
+	tile, found := world_map_get(world_map, position)
+	return found && tile == .Open
 }
 
 @(private)

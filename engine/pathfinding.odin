@@ -19,7 +19,7 @@ pathfinding_find_path :: proc(
 	start: Tile_Position,
 	goal: Tile_Position,
 	bounds: Path_Bounds,
-	is_walkable: proc(tile: Tile) -> bool,
+	is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool,
 	options := Path_Options{allow_diagonal = true},
 ) -> (
 	path: []Tile_Position,
@@ -44,8 +44,11 @@ pathfinding_find_path :: proc(
 	defer delete(walkable, allocator)
 	for y in bounds.min.y ..= bounds.max.y {
 		for x in bounds.min.x ..= bounds.max.x {
-			tile, tile_found := world_map_get(world_map, {x, y})
-			walkable[_pathfinding_index({x, y}, bounds, width)] = tile_found && is_walkable(tile)
+			position := Tile_Position{x, y}
+			walkable[_pathfinding_index(position, bounds, width)] = is_walkable(
+				world_map,
+				position,
+			)
 		}
 	}
 

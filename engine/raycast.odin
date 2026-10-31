@@ -139,7 +139,7 @@ ray_segment :: proc(ray: Ray, segment: Line) -> (hit: Ray_Hit) {
 ray_world_map :: proc(
 	world_map: ^World_Map($Tile),
 	ray: Ray,
-	is_solid: proc(tile: Tile) -> bool,
+	is_solid: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool,
 ) -> (
 	hit: Ray_Hit,
 	tile_position: Tile_Position,
@@ -183,8 +183,7 @@ ray_world_map :: proc(
 	t_entry: f32 = 0
 	normal: Vec2
 	for _ in 0 ..< 4096 {
-		tile, tile_found := world_map_get(world_map, current_tile)
-		if tile_found && is_solid(tile) {
+		if is_solid(world_map, current_tile) {
 			hit_normal := normal
 			if t_entry == 0 {
 				hit_normal = -direction

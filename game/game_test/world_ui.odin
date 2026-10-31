@@ -62,6 +62,21 @@ world_ui_draw_world :: proc(game_state: ^engine.Game_State, data: ^World_Scene_D
 		)
 		draw_label_size_to_text(ctx, "WASD / arrows move, LMB / Space fire")
 		draw_label_size_to_text(ctx, "E toggles editor")
+		draw_label_size_to_text(ctx, "RMB held: path preview and ray")
+		if data.path_valid {
+			draw_label_size_to_text(
+				ctx,
+				fmt.tprintf(
+					"path: %s, %d tiles",
+					data.path_found ? "found" : "none",
+					len(data.path),
+				),
+			)
+			draw_label_size_to_text(
+				ctx,
+				fmt.tprintf("ray: %s", data.path_ray_hit ? "blocked" : "clear"),
+			)
+		}
 
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {

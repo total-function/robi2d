@@ -55,6 +55,13 @@ World_Scene_Data :: struct {
 	editor_enabled:     bool,
 	show_chunk_borders: bool,
 	camera_initialized: bool,
+	path:               []engine.Tile_Position,
+	path_start:         engine.Tile_Position,
+	path_goal:          engine.Tile_Position,
+	path_valid:         bool,
+	path_found:         bool,
+	path_ray_hit:       bool,
+	path_ray_tile:      engine.Tile_Position,
 }
 
 world_tile_count :: proc() -> int {
@@ -148,6 +155,17 @@ world_tile_position_is_solid :: proc(
 		if found && world_tile_is_solid(tile) {return true}
 	}
 	return false
+}
+
+world_tile_position_is_walkable :: proc(
+	world_map: ^engine.World_Map(World_Tile),
+	position: engine.Tile_Position,
+) -> bool {
+	_, terrain_found := engine.world_map_get(world_map, position, int(World_Layer.Terrain))
+	if !terrain_found {
+		return false
+	}
+	return !world_tile_position_is_solid(world_map, position)
 }
 
 world_position_is_solid :: proc(
@@ -330,6 +348,7 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 	stream_camera := game_state.camera
 	stream_camera.target = world_scene_data.player.position
 	engine.world_map_update(&world_scene_data.world_map, stream_camera, screen_size)
+	world_scene_path_update(world_scene_data, game_state)
 
 	world_scene_bullets_update(world_scene_data, game_state)
 
@@ -467,6 +486,70 @@ world_scene_bullets_update :: proc(data: ^World_Scene_Data, game_state: ^engine.
 	)
 }
 
+@(private)
+world_scene_path_clear :: proc(data: ^World_Scene_Data) {
+	if data.path != nil {
+		delete(data.path)
+		data.path = nil
+	}
+	data.path_valid = false
+	data.path_found = false
+	data.path_ray_hit = false
+}
+
+@(private)
+world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+	if data.editor_enabled ||
+	   !engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Right) {
+		world_scene_path_clear(data)
+		return
+	}
+
+	start := engine.world_map_pixel_to_tile(
+		data.world_map,
+		{int(data.player.position.x), int(data.player.position.y)},
+	)
+	goal := engine.world_map_pixel_to_tile(
+		data.world_map,
+		{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
+	)
+	if !data.path_valid || data.path_start != start || data.path_goal != goal {
+		world_scene_path_clear(data)
+		path_bounds := engine.Path_Bounds {
+			min = {min(start.x, goal.x) - 8, min(start.y, goal.y) - 8},
+			max = {max(start.x, goal.x) + 8, max(start.y, goal.y) + 8},
+		}
+		path, found := engine.pathfinding_find_path(
+			&data.world_map,
+			start,
+			goal,
+			path_bounds,
+			world_tile_position_is_walkable,
+			engine.Path_Options {
+				allow_diagonal = true,
+				max_nodes = 8192,
+				allocator = context.allocator,
+			},
+		)
+		data.path = path
+		data.path_found = found
+		data.path_start = start
+		data.path_goal = goal
+		data.path_valid = true
+	}
+
+	delta := game_state.mouse_world_position - data.player.position
+	distance := math.sqrt_f32(delta.x * delta.x + delta.y * delta.y)
+	ray := engine.Ray {
+		origin       = data.player.position,
+		direction    = delta,
+		max_distance = distance,
+	}
+	_, tile, found := engine.ray_world_map(&data.world_map, ray, world_tile_position_is_solid)
+	data.path_ray_hit = found
+	data.path_ray_tile = tile
+}
+
 world_scene_editor_paint :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
 	hover_tile := engine.world_map_pixel_to_tile(
 		data.world_map,
@@ -524,6 +607,10 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 		game_state.elapsed_time,
 	)
 
+	if world_scene_data.path_valid {
+		world_scene_draw_path(world_scene_data, game_state)
+	}
+
 	bullet_pool_draw(&world_scene_data.bullet_pool, game_texture_atlas)
 	engine.sprite_animation_state_machine_draw(
 		game_texture_atlas,
@@ -541,6 +628,50 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 	engine.camera_end()
 
 	world_ui_draw(game_state, world_scene_data)
+}
+
+@(private)
+world_scene_tile_center :: proc(
+	data: ^World_Scene_Data,
+	position: engine.Tile_Position,
+) -> engine.Vec2 {
+	size := f32(data.world_map.tile_size)
+	return {(f32(position.x) + 0.5) * size, (f32(position.y) + 0.5) * size}
+}
+
+@(private)
+world_scene_draw_path :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+	ray_color := engine.COLOR_LIGHT_GREEN
+	if data.path_ray_hit {
+		ray_color = engine.COLOR_RED
+	}
+	engine.shapes_draw_line(data.player.position, game_state.mouse_world_position, 2, ray_color)
+	if data.path_ray_hit {
+		engine.shapes_draw_circle(
+			world_scene_tile_center(data, data.path_ray_tile),
+			5,
+			engine.COLOR_RED,
+		)
+	}
+
+	if !data.path_found {
+		engine.shapes_draw_circle(
+			world_scene_tile_center(data, data.path_goal),
+			6,
+			engine.COLOR_RED,
+		)
+		return
+	}
+
+	previous: engine.Vec2
+	for tile, index in data.path {
+		center := world_scene_tile_center(data, tile)
+		engine.shapes_draw_circle(center, 3, engine.COLOR_LIGHT_GREEN)
+		if index > 0 {
+			engine.shapes_draw_line(previous, center, 2, engine.COLOR_LIGHT_GREEN)
+		}
+		previous = center
+	}
 }
 
 world_scene_draw_chunk_debug :: proc(data: ^World_Scene_Data) {
@@ -581,6 +712,7 @@ world_scene_draw_hover_tile :: proc(game_state: ^engine.Game_State, data: ^World
 
 world_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
+	world_scene_path_clear(world_scene_data)
 	engine.texture_destroy(world_scene_data.path_texture)
 }
 

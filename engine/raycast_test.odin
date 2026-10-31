@@ -13,8 +13,12 @@ Raycast_Test_Tile :: enum {
 }
 
 @(private)
-_raycast_test_is_solid :: proc(tile: Raycast_Test_Tile) -> bool {
-	return tile == .Solid
+_raycast_test_is_solid :: proc(
+	world_map: ^World_Map(Raycast_Test_Tile),
+	position: Tile_Position,
+) -> bool {
+	tile, found := world_map_get(world_map, position)
+	return found && tile == .Solid
 }
 
 @(test)
