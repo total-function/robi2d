@@ -33,6 +33,8 @@ UI_SLIDER_FMT :: #config(UI_SLIDER_FMT, "%.2f")
 UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
 // Size of the byte store that backs the text input builder.
 UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
+// Size of the in-process clipboard fallback.
+UI_CLIPBOARD_SIZE :: #config(UI_CLIPBOARD_SIZE, 4096)
 // Maximum live toasts. A new toast past this drops the oldest.
 UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
 
@@ -436,6 +438,14 @@ UI_Context :: struct {
 	// Text edit state and horizontal scroll of the focused textbox.
 	textbox_state:                   textedit.State,
 	textbox_offset:                  i32,
+	// In-process clipboard store. It keeps copy and paste working when the
+	// platform clipboard is missing or rejects a write.
+	_clipboard_buffer:               [UI_CLIPBOARD_SIZE]u8,
+	_clipboard_length:               int,
+	_clipboard_platform_ok:          bool,
+	_clipboard_set:                  proc(user_data: rawptr, text: string) -> (ok: bool),
+	_clipboard_get:                  proc(user_data: rawptr) -> (text: string, ok: bool),
+	_clipboard_user_data:            rawptr,
 	// Live notifications.
 	toasts:                          [dynamic]UI_Toast,
 }

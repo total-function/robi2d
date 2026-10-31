@@ -59,31 +59,6 @@ game_set_platform :: proc(platform: Game_Platform) {
 	game_platform = platform
 }
 
-GAME_CLIPBOARD_MAX :: 4096
-
-@(private)
-_game_clipboard_buf: [GAME_CLIPBOARD_MAX]u8
-@(private)
-_game_clipboard_len: int
-
-// A small in-process clipboard keeps the default build usable without SDL3.
-// The desktop wrapper replaces it with the OS clipboard.
-@(private)
-_game_clipboard_set :: proc(_: rawptr, text: string) -> bool {
-	length := min(len(text), len(_game_clipboard_buf))
-	copy(_game_clipboard_buf[:length], text[:length])
-	_game_clipboard_len = length
-	return true
-}
-
-@(private)
-_game_clipboard_get :: proc(_: rawptr) -> (text: string, ok: bool) {
-	if _game_clipboard_len == 0 {
-		return "", false
-	}
-	return string(_game_clipboard_buf[:_game_clipboard_len]), true
-}
-
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
@@ -145,7 +120,6 @@ init :: proc() {
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
-	engine.ui_set_clipboard(&game_state.ui, _game_clipboard_set, _game_clipboard_get)
 	if game_platform.init != nil {
 		game_platform.init(&game_state)
 	}

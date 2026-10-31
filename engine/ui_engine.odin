@@ -147,6 +147,10 @@ _ui_init :: proc(ctx: ^UI_Context) {
 	ctx.draw_frame = _ui_default_draw_frame
 	ctx.style = DARK_THEME
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
+	ctx._clipboard_platform_ok = true
+	ctx.textbox_state.set_clipboard = _ui_clipboard_set
+	ctx.textbox_state.get_clipboard = _ui_clipboard_get
+	ctx.textbox_state.clipboard_user_data = rawptr(ctx)
 }
 
 // Starts a frame. Reads UI layer input and resets per-frame state: the command
@@ -343,20 +347,65 @@ ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 	ui.ctx.style = theme
 }
 
-// Connects copy and paste in text fields to a clipboard. Call it after
-// `ui_init`. Pass nil callbacks to disable copy and paste.
-//
-// The engine ships no platform clipboard yet. A game supplies its own, and the
-// SDL3 backend will supply one for every platform.
+// Connects copy and paste in text fields to a platform clipboard. Call it after
+// `ui_init`. The UI always keeps an in-process copy, so copy and paste still
+// work when the platform clipboard is missing or rejects a write. Pass nil
+// callbacks to use only the in-process copy.
 ui_set_clipboard :: proc(
 	ui: ^UI,
 	set_clipboard: proc(user_data: rawptr, text: string) -> (ok: bool) = nil,
 	get_clipboard: proc(user_data: rawptr) -> (text: string, ok: bool) = nil,
 	clipboard_user_data: rawptr = nil,
 ) {
-	ui.ctx.textbox_state.set_clipboard = set_clipboard
-	ui.ctx.textbox_state.get_clipboard = get_clipboard
-	ui.ctx.textbox_state.clipboard_user_data = clipboard_user_data
+	ui.ctx._clipboard_set = set_clipboard
+	ui.ctx._clipboard_get = get_clipboard
+	ui.ctx._clipboard_user_data = clipboard_user_data
+	ui.ctx._clipboard_platform_ok = true
+}
+
+@(private)
+_ui_clipboard_set :: proc(user_data: rawptr, text: string) -> bool {
+	ctx := (^UI_Context)(user_data)
+	length := min(len(text), len(ctx._clipboard_buffer))
+	copy(ctx._clipboard_buffer[:length], text[:length])
+	ctx._clipboard_length = length
+
+	ctx._clipboard_platform_ok = false
+	if ctx._clipboard_set != nil {
+		ctx._clipboard_platform_ok = ctx._clipboard_set(ctx._clipboard_user_data, text)
+
+		// Some backends accept a write and keep the old value. Read it back once
+		// so paste does not return stale text.
+		if ctx._clipboard_platform_ok && ctx._clipboard_get != nil {
+			readback, read_ok := ctx._clipboard_get(ctx._clipboard_user_data)
+			if !read_ok || readback != text {
+				ctx._clipboard_platform_ok = false
+			}
+		}
+	}
+	return true
+}
+
+@(private)
+_ui_clipboard_get :: proc(user_data: rawptr) -> (text: string, ok: bool) {
+	ctx := (^UI_Context)(user_data)
+
+	if ctx._clipboard_platform_ok && ctx._clipboard_get != nil {
+		platform_text, platform_ok := ctx._clipboard_get(ctx._clipboard_user_data)
+		if platform_ok && len(platform_text) > 0 {
+			return platform_text, true
+		}
+	}
+	if ctx._clipboard_length > 0 {
+		return string(ctx._clipboard_buffer[:ctx._clipboard_length]), true
+	}
+	if !ctx._clipboard_platform_ok && ctx._clipboard_get != nil {
+		platform_text, platform_ok := ctx._clipboard_get(ctx._clipboard_user_data)
+		if platform_ok && len(platform_text) > 0 {
+			return platform_text, true
+		}
+	}
+	return "", false
 }
 
 // Draws the frame command list through the engine renderer. Resets the scissor

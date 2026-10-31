@@ -901,6 +901,8 @@ on real hardware.
   the common game free of the SDL3 import. The Makefile gets SDL3 link flags
   from `pkg-config`.
 - 2026-10-31: UI text input ignores typed runes while Ctrl or Super is held, so
-  Ctrl+C and Ctrl+V are shortcuts, not text. SDL3 initializes video because its
-  clipboard needs it. The common demo falls back to an in-process clipboard
-  when no platform backend is installed.
+  Ctrl+C and Ctrl+V are shortcuts, not text. macOS uses Command for the text
+  shortcuts, and other platforms use Control. SDL3 initializes video because
+  its clipboard needs it. The UI keeps an in-process clipboard fallback, so
+  copy and paste work when the platform clipboard is missing or rejects a
+  write.

@@ -801,6 +801,22 @@ ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
 }
 
+when ODIN_OS == .Darwin {
+	@(private)
+	_UI_TEST_SHORTCUT :: UI_Key.SUPER
+	@(private)
+	_UI_TEST_SHORTCUT_KEY :: Keyboard_Key.Left_Super
+	@(private)
+	_UI_TEST_SHORTCUT_MODIFIERS :: bit_set[Keyboard_Modifier]{.Super}
+} else {
+	@(private)
+	_UI_TEST_SHORTCUT :: UI_Key.CTRL
+	@(private)
+	_UI_TEST_SHORTCUT_KEY :: Keyboard_Key.Left_Control
+	@(private)
+	_UI_TEST_SHORTCUT_MODIFIERS :: bit_set[Keyboard_Modifier]{.Control}
+}
+
 @(private)
 _UI_Test_Clipboard :: struct {
 	text:      string,
@@ -937,7 +953,7 @@ ui_begin_text_input_ignores_key_code_fallback_while_shortcut_is_held :: proc(t: 
 }
 
 @(test)
-ui_textbox_control_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
+ui_textbox_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
 	// Given a focused textbox and a real Ctrl+C frame
 	ui := new(UI)
 	defer free(ui)
@@ -951,7 +967,7 @@ ui_textbox_control_shortcut_copies_without_inserting_the_key :: proc(t: ^testing
 	text_len := copy(text_buf[:], "hello")
 	input_manager: Input_Manager
 	events := []Event {
-		Event_Key_Went_Down{key = .Left_Control},
+		Event_Key_Went_Down{key = _UI_TEST_SHORTCUT_KEY},
 		Event_Key_Went_Down{key = .C},
 		Event_Text_Input{typed = 'c'},
 	}
@@ -959,7 +975,11 @@ ui_textbox_control_shortcut_copies_without_inserting_the_key :: proc(t: ^testing
 	_ui_begin(
 		ui,
 		&input_manager,
-		UI_Input_State{mouse_position = {0, 0}, window_scale = 1, modifiers = {.Control}},
+		UI_Input_State {
+			mouse_position = {0, 0},
+			window_scale = 1,
+			modifiers = _UI_TEST_SHORTCUT_MODIFIERS,
+		},
 	)
 
 	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
@@ -977,7 +997,7 @@ ui_textbox_control_shortcut_copies_without_inserting_the_key :: proc(t: ^testing
 }
 
 @(test)
-ui_textbox_control_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
+ui_textbox_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
 	// Given a focused textbox, clipboard text, and a real Ctrl+V frame
 	ui := new(UI)
 	defer free(ui)
@@ -992,7 +1012,7 @@ ui_textbox_control_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing
 	text_len := copy(text_buf[:], "hello")
 	input_manager: Input_Manager
 	events := []Event {
-		Event_Key_Went_Down{key = .Left_Control},
+		Event_Key_Went_Down{key = _UI_TEST_SHORTCUT_KEY},
 		Event_Key_Went_Down{key = .V},
 		Event_Text_Input{typed = 'v'},
 	}
@@ -1000,7 +1020,11 @@ ui_textbox_control_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing
 	_ui_begin(
 		ui,
 		&input_manager,
-		UI_Input_State{mouse_position = {0, 0}, window_scale = 1, modifiers = {.Control}},
+		UI_Input_State {
+			mouse_position = {0, 0},
+			window_scale = 1,
+			modifiers = _UI_TEST_SHORTCUT_MODIFIERS,
+		},
 	)
 
 	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
@@ -1071,22 +1095,98 @@ ui_set_clipboard_stores_the_callbacks :: proc(t: ^testing.T) {
 	// When
 	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
 
-	// Then
+	// Then the platform callbacks are stored behind the in-process wrapper
 	testing.expect(
 		t,
-		ui.ctx.textbox_state.set_clipboard == _ui_test_clipboard_set,
-		"expected the set callback to be stored",
+		ui.ctx._clipboard_set == _ui_test_clipboard_set,
+		"expected the platform set callback to be stored",
 	)
 	testing.expect(
 		t,
-		ui.ctx.textbox_state.get_clipboard == _ui_test_clipboard_get,
-		"expected the get callback to be stored",
+		ui.ctx._clipboard_get == _ui_test_clipboard_get,
+		"expected the platform get callback to be stored",
 	)
 	testing.expect(
 		t,
-		ui.ctx.textbox_state.clipboard_user_data == &clipboard,
+		ui.ctx._clipboard_user_data == rawptr(&clipboard),
 		"expected the user data to be stored",
 	)
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.set_clipboard == _ui_clipboard_set,
+		"expected the textbox to use the in-process set wrapper",
+	)
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.get_clipboard == _ui_clipboard_get,
+		"expected the textbox to use the in-process get wrapper",
+	)
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.clipboard_user_data == rawptr(&ui.ctx),
+		"expected the textbox user data to point at the context",
+	)
+}
+
+@(test)
+ui_clipboard_uses_the_platform_text_before_a_local_copy :: proc(t: ^testing.T) {
+	// Given a platform clipboard with text and no local copy
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	clipboard: _UI_Test_Clipboard
+	clipboard.text = "from the OS"
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	// When
+	text, ok := _ui_clipboard_get(rawptr(&ui.ctx))
+
+	// Then
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, text, "from the OS")
+	testing.expect_value(t, clipboard.get_calls, 1)
+}
+
+@(test)
+ui_clipboard_falls_back_when_the_platform_set_rejects :: proc(t: ^testing.T) {
+	// Given a platform clipboard that refuses writes
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	clipboard := _UI_Test_Clipboard {
+		reject = true,
+	}
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	// When
+	wrote := _ui_clipboard_set(rawptr(&ui.ctx), "hello")
+	text, ok := _ui_clipboard_get(rawptr(&ui.ctx))
+
+	// Then the in-process copy is still readable
+	testing.expect_value(t, wrote, true)
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, text, "hello")
+	testing.expect_value(t, clipboard.set_calls, 1)
+	testing.expect_value(t, clipboard.get_calls, 0)
+}
+
+@(test)
+ui_clipboard_falls_back_when_the_platform_read_is_empty :: proc(t: ^testing.T) {
+	// Given a platform write that succeeds but reads back empty
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	clipboard: _UI_Test_Clipboard
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+	_ui_clipboard_set(rawptr(&ui.ctx), "hello")
+	clipboard.text = ""
+
+	// When
+	text, ok := _ui_clipboard_get(rawptr(&ui.ctx))
+
+	// Then the in-process copy answers
+	testing.expect_value(t, ok, true)
+	testing.expect_value(t, text, "hello")
 }
 
 @(test)
@@ -1106,7 +1206,7 @@ ui_textbox_copy_sends_the_selection_to_the_clipboard :: proc(t: ^testing.T) {
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, 0}
-	ctx.key_down_bits = {.CTRL}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.C}
 
 	// When
@@ -1135,7 +1235,7 @@ ui_textbox_paste_inserts_the_clipboard_text :: proc(t: ^testing.T) {
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, text_len}
-	ctx.key_down_bits = {.CTRL}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.V}
 
 	// When
@@ -1164,7 +1264,7 @@ ui_textbox_super_copies_the_selection :: proc(t: ^testing.T) {
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, 0}
-	ctx.key_down_bits = {.SUPER}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.C}
 
 	// When
@@ -1193,7 +1293,7 @@ ui_textbox_super_pastes_the_clipboard_text :: proc(t: ^testing.T) {
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, text_len}
-	ctx.key_down_bits = {.SUPER}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.V}
 
 	// When
@@ -1222,7 +1322,7 @@ ui_textbox_cut_removes_the_selection_and_copies_it :: proc(t: ^testing.T) {
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {2, 0}
-	ctx.key_down_bits = {.CTRL}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.X}
 
 	// When
@@ -1252,7 +1352,7 @@ ui_textbox_copy_when_the_clipboard_rejects_keeps_the_text :: proc(t: ^testing.T)
 	ctx.focus_id = id
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {text_len, 0}
-	ctx.key_down_bits = {.CTRL}
+	ctx.key_down_bits = {_UI_TEST_SHORTCUT}
 	ctx.key_pressed_bits = {.C}
 
 	// When
@@ -1262,4 +1362,34 @@ ui_textbox_copy_when_the_clipboard_rejects_keeps_the_text :: proc(t: ^testing.T)
 	testing.expect_value(t, clipboard.set_calls, 1)
 	testing.expect_value(t, clipboard.text, "")
 	testing.expect_value(t, string(text_buf[:text_len]), "hello")
+}
+
+when ODIN_OS == .Darwin {
+	@(test)
+	ui_textbox_control_does_not_copy_on_macos :: proc(t: ^testing.T) {
+		// Given Ctrl is held on macOS
+		ui := new(UI)
+		defer free(ui)
+		_ui_widget_test_begin(ui)
+		defer _ui_widget_test_end(ui)
+		ctx := &ui.ctx
+		clipboard: _UI_Test_Clipboard
+		ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+		text_buf: [16]u8
+		text_len := copy(text_buf[:], "hello")
+		id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+		ctx.focus_id = id
+		ctx.textbox_state.id = u64(id)
+		ctx.textbox_state.selection = {text_len, 0}
+		ctx.key_down_bits = {.CTRL}
+		ctx.key_pressed_bits = {.C}
+
+		// When
+		_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+		// Then only Command is a text shortcut
+		testing.expect_value(t, clipboard.set_calls, 0)
+		testing.expect_value(t, string(text_buf[:text_len]), "hello")
+	}
 }

@@ -278,9 +278,13 @@ _ui_textbox_raw :: proc(
 				result += {.CHANGE}
 			}
 		}
-		shortcut :=
-			(.CTRL in ctx.key_down_bits || .SUPER in ctx.key_down_bits) &&
-			.ALT not_in ctx.key_down_bits
+		shortcut: bool
+		when ODIN_OS == .Darwin {
+			// macOS uses Command. Ctrl+C and Ctrl+V stay ignored.
+			shortcut = .SUPER in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
+		} else {
+			shortcut = .CTRL in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
+		}
 		if shortcut && .A in ctx.key_pressed_bits {
 			ctx.textbox_state.selection = {textlen^, 0}
 		}
