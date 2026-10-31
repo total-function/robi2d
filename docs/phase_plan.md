@@ -1,7 +1,7 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phase 0 and Phase 1 are done. Phase 2 starts next.
+> Phases 0, 1, and 2 are done. Phase 3 starts next.
 
 ## Ground rules
 
@@ -70,9 +70,12 @@ tests, and the lifetime rule is documented.
 - Run `make test`.
 - Run `make fmt` and confirm no diff.
 
-## Phase 2: Game API readiness (P1)
+## Phase 2: Game API readiness (P1) (done)
 
-**Window:** weeks 1-2.
+**Window:** done 2026-10-31.
+
+**Commits:** `d24c31d` (2.1), `555b59c` (2.2), `ec83150` (2.4),
+`db80443` (2.3), `e534550` (2.5).
 
 ### 2.1 Resource load errors
 
@@ -93,6 +96,11 @@ invalid-format or out-of-memory.
 
 **Done when:** callers can log or display the reason a load failed.
 
+**Done:** every loader returns `(value, err: Asset_Error)`. Whole-file loaders
+read the file first, so a missing file, an unreadable file, and out-of-memory at
+read time are exact. A decode failure reports `Invalid_Data`, because karl2d
+does not expose its cause. Tests live in `engine/asset_test.odin`.
+
 ### 2.2 Asset cache
 
 **Problem:** Every `load_from_file` creates a new resource. Loading the same
@@ -109,6 +117,11 @@ texture twice creates two GPU allocations. There is no lifetime tracking.
 
 **Done when:** a repeated load returns the same handle and frees once.
 
+**Done:** `engine/asset_cache.odin` keeps one entry per path and kind with a
+reference count. Release takes the path and kind. Shaders use
+`asset_cache_release_shader`, because two files form the key. Tests inject a
+loader and a destroy callback, so they need no GPU.
+
 ### 2.3 Clipboard and text input
 
 **Problem:** Text fields have copy and paste paths, but `ui_init` never passes
@@ -116,16 +129,23 @@ the clipboard callbacks. There is also no text input event.
 
 **Tasks:**
 
-1. Add clipboard callbacks to `ui_init`.
-2. Wire a platform clipboard implementation for the demo.
-3. Add `Event_Text_Input` if karl2d exposes it. If not, defer the text event to
-   the SDL3 backend in Phase 4.
+1. Add a clipboard hook next to `ui_init`. A setter keeps existing call sites
+   unchanged.
+2. Defer the platform clipboard to the SDL3 backend in Phase 4. karl2d has no
+   clipboard, and SDL3 needs its own video subsystem.
+3. Add `Event_Text_Input` from karl2d's typed rune event.
 4. Add tests for copy, paste, cut, and rejected input.
 
 **Files:** `engine/ui_engine.odin`, `engine/ui_widgets.odin`,
 `engine/event.odin`.
 
-**Done when:** a text field can copy and paste through a real clipboard.
+**Done when:** a text field can copy and paste through a clipboard the game
+supplies. A native backend is not part of this phase.
+
+**Done:** `Event_Text_Input` wraps karl2d's typed rune event, and the UI prefers
+typed runes over key codes with a fallback. `ui_set_clipboard` connects copy and
+paste. The native clipboard backend moved to Phase 4, because karl2d has no
+clipboard and SDL3 needs its own video subsystem.
 
 ### 2.4 Small UI widgets
 
@@ -144,6 +164,11 @@ the clipboard callbacks. There is also no text input event.
 `engine/ui_layout.odin`, `game/game_test/test_ui.odin`.
 
 **Done when:** the settings window uses the new widgets and the UI tests pass.
+
+**Done:** `ui_separator`, `ui_separator_text`, `ui_begin_disabled` and
+`ui_end_disabled`, `ui_begin_groupbox` and `ui_end_groupbox`, `ui_same_line`,
+and `ui_dummy` exist. The Settings window uses all of them. Tests live in
+`engine/ui_widgets_test.odin`.
 
 ### 2.5 Debug overlay and UI inspector
 
@@ -165,6 +190,11 @@ there is no way to inspect a rendered widget.
 
 **Done when:** the overlay can be toggled in the demo and the UI inspector
 reports a hovered widget.
+
+**Done:** F12 toggles `game/game_test/debug_overlay.odin`. It shows frame data,
+the last eight events, the five input layers, and a pick-on-click inspector. The
+engine records the hovered widget in `UI_Context.inspect_*`. The overlay moves to
+the engine when a second game needs it.
 
 ## Phase 3: Gameplay systems (P2)
 
@@ -273,20 +303,20 @@ world map.
 
 ## Order and dependencies
 
-| Order | Work | Depends on |
-|---|---|---|
-| 1 | UI command overflow | none |
-| 2 | Arena-backed map lifetime | none |
-| 3 | Resource load errors | none |
-| 4 | Asset cache | Resource load errors |
-| 5 | Small UI widgets | none |
-| 6 | Clipboard and text input | Small UI widgets |
-| 7 | Debug overlay and UI inspector | Small UI widgets |
-| 8 | XPBD physics | Fixed timestep, scene lifecycle |
-| 9 | Sprite animation | none |
-| 10 | Particles | none |
-| 11 | Input rebinding and serialization | Input action map |
-| 12 | Collision, raycast, spatial partition, pathfinding | World map |
+| Order | Work | Depends on | Status |
+|---|---|---|---|
+| 1 | UI command overflow | none | done |
+| 2 | Arena-backed map lifetime | none | done |
+| 3 | Resource load errors | none | done |
+| 4 | Asset cache | Resource load errors | done |
+| 5 | Small UI widgets | none | done |
+| 6 | Clipboard and text input | Small UI widgets | done, native clipboard in Phase 4 |
+| 7 | Debug overlay and UI inspector | Small UI widgets | done |
+| 8 | XPBD physics | Fixed timestep, scene lifecycle | next |
+| 9 | Sprite animation | none | |
+| 10 | Particles | none | |
+| 11 | Input rebinding and serialization | Input action map | |
+| 12 | Collision, raycast, spatial partition, pathfinding | World map | |
 
 ## Out of scope
 
@@ -295,7 +325,7 @@ world map.
 - OpenCode workflow files.
 - ECS until `Object_Pool` is not enough.
 - Physics until a game needs soft bodies.
-- Platform backends beyond SDL3 input.
+- Platform backends beyond SDL3 input, including a native clipboard.
 
 ## Decision log
 
@@ -305,3 +335,12 @@ world map.
   workflow.
 - 2026-10-31: Phase 1 done. UI overflow drops commands, and arena map
   alignment is covered by tests. Odin #4195 fixed the alignment panic.
+- 2026-10-31: Phase 2 done. See `docs/asset_system.md` for the load error and
+  cache rules.
+- 2026-10-31: Asset errors are an `Asset_Error` struct. Out-of-memory during a
+  decode reports `Invalid_Data`, because karl2d does not report the cause.
+- 2026-10-31: The clipboard backend waits for the SDL3 backend. karl2d has no
+  clipboard, and SDL3 needs its own video subsystem, so a native backend now
+  would not be one implementation for all platforms.
+- 2026-10-31: Text input prefers karl2d's typed runes and keeps the key-code
+  fallback for any backend that sends none.

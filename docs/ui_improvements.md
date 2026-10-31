@@ -33,7 +33,7 @@
 
 ## Critical bugs
 
-- [ ] **UI command list overflow in release builds** — `ui_core.odin:463-471` asserts on overflow, but asserts are stripped in release builds, leading to silent command buffer corruption.
+- [x] **UI command list overflow in release builds** — `_ui_push_command` returns nil when the buffer is full, the draw call is skipped, and `UI_Context.dropped_commands` counts the drop. `last_dropped_commands` is shown in the Stats windows and the debug overlay. Covered by `engine/ui_core_test.odin`.
 
 ---
 
@@ -43,22 +43,21 @@
 
 Horizontal divider line to visually separate sections within a window. Pure cosmetic, one rect draw.
 
-- [ ] `ui_separator(ctx)` — draws a horizontal line using `OUTLINE` color across the current layout width
-- [ ] Optional: `ui_separator_text(ctx, label)` — separator with a text label in the middle
+- [x] `ui_separator(ctx)` — draws a horizontal line using `OUTLINE` color across the current layout width
+- [x] `ui_separator_text(ctx, label)` — separator with a text label in the middle
 
 ### Begin disabled / End disabled
 
 Grey out an entire block of widgets so they don't respond to input. Essential for settings panels where one toggle gates a group of options (e.g. mute → volume slider).
 
-- [ ] `ui_begin_disabled(ctx)` / `ui_end_disabled(ctx)` — pushes/pops a disabled state, widgets check a `disabled` depth counter on `UI_Context`
-- [ ] Disabled widgets render with reduced opacity / greyed-out accent color and skip input handling
+- [x] `ui_begin_disabled(ctx)` / `ui_end_disabled(ctx)` — the depth counter on `UI_Context` makes `_ui_update_control` skip hover, focus, and submit. Draw colors keep their RGB and halve their alpha. `_ui_end` asserts the depth is back to zero and resets it, so a missed end cannot freeze the next frame.
 
 ### Group box
 
 Framed titled box grouping related widgets together. Title rendered in the top border.
 
-- [ ] `ui_begin_groupbox(ctx, label)` / `ui_end_groupbox(ctx)` — draws a bordered rect with `OUTLINE`, title text sits on the top border line
-- [ ] Body area uses standard layout so any widgets can be placed inside
+- [x] `ui_begin_groupbox(ctx, label)` / `ui_end_groupbox(ctx)` — draws a bordered rect with `OUTLINE`, and the title sits in a gap in the top border line. The title is the widget id scope, so it must be unique among siblings.
+- [x] Body area uses the standard layout, inset on both sides, so any widgets can be placed inside.
 
 ### Minimap widget
 
@@ -73,7 +72,8 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
 
 ### Clipboard support
 
-- [~] **Copy/paste in text fields** — Ctrl+C/V/X key handling works via `textedit.copy` / `paste` / `cut` (`ui_widgets.odin:263-283`), and `_ui_init` accepts `set_clipboard` / `get_clipboard` / `clipboard_user_data` callbacks (`ui_engine.odin:136-151`). But `ui_init` (`ui_engine.odin:111-123`) never passes them, so nothing connects to a real OS clipboard; `//TODO: Add copyboard support` remains (`ui_engine.odin:136`).
+- [x] **Copy/paste in text fields** — Ctrl+C/V/X run through `textedit.copy` / `paste` / `cut`. `ui_set_clipboard` stores the `set_clipboard`, `get_clipboard`, and user data callbacks that the text field already calls. Tests use fake callbacks for copy, paste, cut, and a rejected write.
+- [ ] **Native clipboard backend** — The engine ships no platform clipboard. The SDL3 input backend in Phase 4 supplies one for every platform, because karl2d has no clipboard and SDL3 needs its own video subsystem.
 
 ## Medium priority
 
@@ -81,8 +81,8 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
 
 Place multiple small widgets on one row without manual row sizing.
 
-- [ ] `ui_same_line(ctx, spacing)` — advances to the next horizontal position on the same row, with optional spacing override
-- [ ] Works by adjusting the layout `next` position instead of advancing to a new row
+- [x] `ui_same_line(ctx, spacing, y_offset)` — adds one slot to the current row and places the next widget at the row's `y`, with an optional spacing override and y offset.
+- [x] Works by adjusting the layout position and item count instead of advancing to a new row.
 
 ### Spinner / indeterminate progress
 
@@ -95,7 +95,7 @@ Animated loading indicator for asset loading screens. No specific value, just sp
 
 Explicit blank space for layout control. Useful for pushing widgets apart or reserving space.
 
-- [ ] `ui_dummy(ctx, size: UI_Vec2)` — adds an invisible rect of the given size to the layout, advancing the cursor
+- [x] `ui_dummy(ctx, width, height)` — consumes one layout slot and draws nothing. A width of 0 keeps the row's slot width, and a height of 0 keeps the row height.
 
 ### Font size stack
 
@@ -120,12 +120,12 @@ Right-click popup with menu items. Can be built from existing `ui_popup` + right
 
 ### UI inspector overlay
 
-Dev debug tool. Click to inspect any rendered widget — shows ID, type, rect, hover/active state, color role overlaid on screen.
+Dev debug tool. Pick any rendered widget and read its id, kind, rect, and interaction state.
 
-- [ ] Toggle with a keybind (e.g. F12)
-- [ ] Hovered widget gets a highlighted outline + info popup near cursor
-- [ ] Shows: widget rect, type tag (button/slider/etc.), interaction state, computed size
-- [ ] Optionally log to console on click
+- [x] Toggle with F12. Lives in `game/game_test/debug_overlay.odin` until a second game needs it.
+- [x] Engine side: `UI_Widget_Kind` plus `UI_Context.inspect_id`, `inspect_kind`, and `inspect_rect`. `_ui_update_control` records the hovered widget, and `_ui_begin` clears the record each frame.
+- [x] Shows widget id, kind, rect, and hover or focus state for the pinned widget.
+- [ ] Highlight outline around the hovered widget and color role display. The overlay reads the record but does not outline it yet.
 
 ### UI performance
 

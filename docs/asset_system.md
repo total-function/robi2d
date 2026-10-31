@@ -1,0 +1,80 @@
+# Asset errors and cache
+
+Two rules keep asset loading predictable. Every load reports why it failed, and
+the optional cache owns a resource until the last caller releases it.
+
+## Load errors
+
+Loaders return `(value, err: Asset_Error)`. On failure the value is the zero
+value: `{}` for a texture, `TEXTURE_NONE` for a handle, `nil` for a stream.
+
+| Kind | Meaning |
+|---|---|
+| `None` | The load succeeded |
+| `File_Not_Found` | The path does not exist |
+| `File_Unreadable` | The file exists but cannot be read |
+| `Out_Of_Memory` | The read ran out of memory |
+| `Invalid_Data` | The bytes are not a valid file for this loader |
+| `Create_Failed` | The render or audio backend rejected the resource |
+
+`err.path` names the file that failed and is empty for create failures. It
+points at the string the load call received, so copy it if the error must
+outlive that call.
+
+Whole-file loaders read the file first and then hand the bytes to the decoder.
+That gives exact read errors. A decode that runs out of memory reports
+`Invalid_Data`, because karl2d does not report its cause.
+
+```odin
+texture, err := texture_load_from_file("player.png")
+if !asset_error_ok(err) {
+	message_buf: [256]u8
+	logger_errorf("player sprite: %s", asset_error_format(err, message_buf[:]))
+}
+```
+
+`audio_stream_load_from_file` is the exception. It streams from disk while it
+plays, so it opens the file to check for a missing path and lets the decoder
+report bad data.
+
+## Cache
+
+`Asset_Cache` is optional. A game that loads each asset once can call the plain
+loaders and skip it.
+
+```odin
+cache: Asset_Cache
+asset_cache_init(&cache, allocator)
+
+texture, err := asset_cache_load_texture(&cache, "player.png")
+// ...
+asset_cache_release(&cache, "player.png", .Texture)
+asset_cache_destroy(&cache)
+```
+
+The cache keys entries by path and kind: `Texture`, `Shader`, `Audio_Clip`, and
+`Audio_Sound`. Two loads of the same path increment a reference count and return
+the same handle. The last release frees the resource.
+
+- A failed load is not cached, so the next call tries again.
+- Audio streams are not cached, because a stream owns one playback position.
+- A shader is keyed by both files. Release it with
+  `asset_cache_release_shader(cache, vertex_path, fragment_path)`.
+- `asset_cache_release` refuses `.Shader`, so the two paths cannot drift apart.
+- A release for an uncached path logs a warning and returns false.
+- `asset_cache_destroy` frees whatever is still cached. Call it only after every
+  load is released.
+- Do not pass a cached handle to `texture_destroy`, `shader_destroy`,
+  `audio_clip_destroy`, `audio_sound_destroy`, or a texture atlas. Release it
+  through the cache.
+- Do not mix a plain load and a cached load of the same path. Each owns its own
+  resource.
+
+The cache is not thread safe. The engine loads on one thread.
+
+## Test limits
+
+Loader tests run without a window or GPU. They cover a missing file and invalid
+audio data. Invalid image data, shaders, and render textures cannot be tested
+headless, because karl2d decodes through a frame allocator that only
+`karl2d.init` sets.

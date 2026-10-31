@@ -30,15 +30,21 @@
 
 ### Debug overlay (F12 toggle)
 
-- [ ] Uniform, toggleable overlay consolidating the Stats HUD: FPS, frame time,
-  camera (zoom/rotation/target), mouse world/screen pos, screen size.
-- [ ] Draw last frame's event + input-layer consumption (which layer blocked what).
+- [x] Uniform, toggleable overlay consolidating the Stats HUD: FPS, frame time,
+  camera (zoom/rotation/target), mouse world/screen pos, screen size, and the
+  UI command drop count. Lives in `game/game_test/debug_overlay.odin`.
+- [x] Draw the last eight events from the frame and the five input-layer states
+  (active or blocked).
 
 ### UI inspector overlay (click-to-inspect)
 
-- [ ] Hover/click any rendered widget → popup with id, type, rect, interaction
-  state, color role. Overlay only, no engine changes.
-- [ ] Reuses the plan in `ui_improvements.md` → "UI inspector overlay".
+- [x] Pick a rendered widget and read its id, kind, rect, and hover or focus
+  state. Turn on "Pick on click", then click. A "Clear pin" button drops the
+  selection.
+- [x] Engine side: `UI_Widget_Kind` and `UI_Context.inspect_id`,
+  `inspect_kind`, `inspect_rect`, recorded by `_ui_update_control` and cleared
+  each frame by `_ui_begin`.
+- [ ] Highlight outline around the hovered widget and color role display.
 
 ### World / hitbox visualizer
 

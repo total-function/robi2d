@@ -57,11 +57,11 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Error handling on resource loading
 
-- [ ] **Error returns everywhere** — `audio_clip.odin`, `audio_sound.odin`, `shader.odin`, `texture.odin`, `render_texture.odin` all return zero/nil on failure with no error diagnostic. Callers cannot distinguish "file not found" from "out of memory" from "invalid format".
+- [x] **Error returns everywhere** — Every loader in `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `shader.odin`, `texture.odin`, and `render_texture.odin` returns `(value, err: Asset_Error)`. The kind separates a missing file, an unreadable file, out-of-memory at read time, invalid data, and a backend that refused the resource. Whole-file loaders read the file first, so read errors are exact; a decode-time out-of-memory reports `Invalid_Data` because karl2d does not expose its cause. Tests live in `engine/asset_test.odin`. See `docs/asset_system.md`.
 
 ### Resource / asset manager
 
-- [ ] **Asset cache** — Every `load_from_file` creates a new resource. No deduplication, reference counting, or lifetime management. Loading the same texture twice creates two GPU allocations.
+- [x] **Asset cache** — `engine/asset_cache.odin` keys entries by path and kind, counts references, and frees at zero. The cache is optional, so a game can keep calling the plain loaders. Shaders key on both files. Tests inject a loader and a destroy callback, so no GPU is needed. See `docs/asset_system.md`.
 - [ ] **Async / background loading** — All loads are blocking. No streaming or background asset loading.
 - [ ] **Asset hot-reload** — No file watcher or mechanism to reload textures/shaders/sounds on disk change.
 - [ ] **Asset manifest / packing** — No manifest file or archive format.
