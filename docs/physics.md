@@ -1,0 +1,82 @@
+# XPBD soft-body physics
+
+The engine runs an Extended Position Based Dynamics (XPBD) solver for soft
+bodies. It supports cloth, rope, and closed 2D blobs.
+
+## Units
+
+The solver works in world pixels. The physics demo defines
+`PHYSICS_PIXELS_PER_METER = 32` and sets gravity to `9.81 * 32`, about
+`313.9 px/s²`.
+
+Compliance is tuned at pixel scale. It is not a physical unit. Keep the particle
+spacing and compliance values together when you retune a body.
+
+## Fixed timestep
+
+`Scene.scene_fixed_update` receives a fixed delta time. `Scene_Manager` owns the
+clock:
+
+- The default step is `1/60` s.
+- A frame may run at most 5 steps.
+- Frame time is clamped to 0.25 s.
+- Time left after the cap is dropped, so the loop cannot spiral.
+- `Game_State.fixed_alpha` holds the leftover fraction for render
+  interpolation.
+- Edge-triggered input belongs in `scene_update`. Fixed update uses held and
+  axis queries.
+
+## Solver
+
+The defaults are 8 substeps and 1 iteration per substep. Reset the constraint
+multiplier each substep. Compliance is applied as `compliance / dt²`.
+
+- Distance constraints keep rest lengths.
+- Bending uses a distance between opposite vertices.
+- Cloth adds structural, shear, and bending constraints.
+- Rope adds segment and two-away bending constraints.
+- Blobs add radial, boundary, bending, and triangle-area constraints.
+
+## Bodies
+
+Create bodies from scene init with the scene arena allocator:
+
+```odin
+engine.xpbd_solver_init(&solver, allocator)
+solver.gravity = {0, 313.9}
+cloth := engine.xpbd_body_add_cloth(&solver, {-80, -180}, 8, 8, 14, true)
+rope := engine.xpbd_body_add_rope(&solver, {-300, -180}, {-300, -20}, 12, true)
+blob := engine.xpbd_body_add_blob(&solver, {100, -140}, 26, 12)
+```
+
+The solver owns the particles. One `Object_Pool` entry should hold one body
+handle, not one particle. Read vertices through `xpbd_body_vertex_count` and
+`xpbd_body_particle_position`.
+
+## Contacts
+
+Step the solver in `scene_fixed_update`:
+
+```odin
+engine.xpbd_solver_step(&solver, fixed_delta_time)
+engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 2)
+engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 4)
+```
+
+- `xpbd_solver_collide_tiles` takes a game callback for solid tiles.
+- `xpbd_solver_collide_particles` pushes particles from different bodies apart.
+- Self-collision is off by default. Pass `self_collision = true` to enable it.
+- The spatial hash must have room for every particle.
+
+## Debug view
+
+`xpbd_solver_draw` draws points and constraints. The physics demo toggles it from
+its HUD.
+
+## Limits
+
+- Contacts use particle pushout. There are no edge contacts or contact
+  manifolds.
+- Self-collision is off by default.
+- Compliance values apply at one particle spacing. Retune them when spacing
+  changes.

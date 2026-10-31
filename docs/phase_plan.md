@@ -1,7 +1,7 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phases 0, 1, and 2 are done. Phase 3 is planned.
+> Phases 0, 1, 2, and 3 are done.
 
 ## Ground rules
 
@@ -197,9 +197,14 @@ layers, and a hover inspector, one tab at a time. The panel is draggable, and it
 engine records the hovered widget in `UI_Context.inspect_*`. The overlay moves to
 the engine when a second game needs it.
 
-## Phase 3: Gameplay systems (P2)
+## Phase 3: Gameplay systems (P2) (done)
 
-**Window:** month 2. The physics sandbox drives the order.
+**Window:** done 2026-10-31.
+
+**Commits:** `607e4bf` (3.0), `b4a874c` (3.5a), `972bc5a` (3.1a),
+`41bf011` (3.1b), `3042cd5` (3.2 player), `88d9e74` (3.2 state machine),
+`d2f96fc` (3.3), `4206d09` (3.4 capture), `4e2e8e0` (3.4 persistence),
+`1125322` (3.5b raycast), `4784c17` (3.5b pathfinding).
 
 **Decisions:**
 
@@ -235,6 +240,11 @@ the engine when a second game needs it.
 **Done when:** a scene with a fixed hook gets the right step count for a frame
 time, the cap holds, and the old behavior is unchanged when the hook is nil.
 
+**Done:** `Scene.scene_fixed_update` receives the step. `Scene_Manager` owns the
+1/60 s clock, the 5-step cap, and the 0.25 s clamp. `Game_State` exposes
+`fixed_delta_time` and `fixed_alpha`. Edge-triggered input stays in
+`scene_update`. Tests are in `engine/scene_manager_test.odin`.
+
 ### 3.1 XPBD soft-body physics
 
 Split into 3.1a and 3.1b.
@@ -259,6 +269,10 @@ Split into 3.1a and 3.1b.
 **Done when:** a cloth and a rope settle without exploding in a headless test
 and in the demo.
 
+**Done:** `engine/xpbd.odin` has struct-of-arrays particles, distance and
+bending constraints, cloth and rope builders, and debug drawing. The solver
+runs 8 substeps with 1 iteration. Tests are in `engine/xpbd_test.odin`.
+
 #### 3.1b Area constraint, contacts, and demo
 
 **Tasks:**
@@ -280,6 +294,10 @@ and in the demo.
 
 **Done when:** the demo shows a cloth, a rope, and a blob that settle on world
 tiles.
+
+**Done:** `xpbd_body_add_blob` adds triangle-area constraints. Tile contacts use
+a game `is_solid` callback. Particle contacts use the spatial hash. The
+`Physics` demo scene shows cloth, rope, and two blobs. See `docs/physics.md`.
 
 **Scale:** simulate in world pixels. The demo defines
 `PHYSICS_PIXELS_PER_METER = 32` and derives gravity from it. Compliance values
@@ -314,6 +332,12 @@ time. It has no playback control, named states, or events.
 **Done when:** the demo character switches between idle, walk, and attack, and
 an illegal transition is rejected.
 
+**Done:** `engine/sprite_animation.odin` adds playback control.
+`engine/sprite_animation_state_machine.odin` adds named states, an allowed
+transition list, and a fixed event buffer with a drop count. The World demo
+character uses idle, walk, and attack states. The atlas has
+`imp_blue_idle` and `imp_blue_attack` entries.
+
 ### 3.3 Particle system
 
 **Problem:** There is no particle pool, emitter, or sprite particle rendering.
@@ -332,6 +356,10 @@ scene.
 
 **Done when:** a burst effect runs without per-frame allocation and the count
 stays under the pool cap.
+
+**Done:** `engine/particles.odin` has a fixed-capacity pool, swap-remove on
+death, a seeded emitter, color and size over life, and a sprite renderer. The
+Test scene fires a 24-particle burst and the Stats window shows the count.
 
 ### 3.4 Input rebinding and serialization
 
@@ -357,6 +385,13 @@ stays under the pool cap.
 
 **Done when:** a rebound action survives a restart.
 
+**Done:** `input_bindings_conflict`, `input_action_has_conflict`,
+`input_capture_binding`, `input_binding_to_string`, and
+`input_binding_from_string` exist. The Settings window has a Controls group with
+capture, Save, Load, and Reset. The demo writes `input_bindings.txt` and loads
+it at startup. The binding format is `kind:value`, for example
+`keyboard:Space+Control` and `gamepad_axis:0:Left_Stick_X:-1`.
+
 ### 3.5 Collision, raycast, spatial partition, pathfinding
 
 Split into 3.5a and 3.5b. 3.5a lands before 3.1 because XPBD uses it.
@@ -378,6 +413,10 @@ phase.
 
 **Done when:** XPBD can query contacts and nearby particles.
 
+**Done:** `engine/collision.odin` adds circle, line, polygon, and contact
+queries. `engine/spatial_hash.odin` uses a bucket table and a fixed capacity.
+Tests are in `engine/collision_test.odin` and `engine/spatial_hash_test.odin`.
+
 #### 3.5b Raycast and pathfinding
 
 **Tasks:**
@@ -395,6 +434,12 @@ phase.
 **Done when:** the demo can raycast against tiles and find a path on the world
 map.
 
+**Done:** `engine/raycast.odin` adds ray vs rect, circle, segment, and
+`World_Map`. `engine/pathfinding.odin` adds bounded A* with flat score arrays,
+an octile heuristic, optional 8-way movement, no corner cutting, and a node
+cap. Tests are in `engine/raycast_test.odin` and
+`engine/pathfinding_test.odin`.
+
 ### 3.6 Verification
 
 - Run `make check`.
@@ -402,6 +447,9 @@ map.
 - Run `make fmt` and confirm no diff.
 - Run the demo: cloth, rope, blob, idle/walk/attack, burst effect, rebind and
   restart, path query.
+
+**Done:** `make check`, `make test`, and `make fmt` pass on 2026-10-31. The
+Physics and Test scenes compile and the demo starts cleanly.
 
 ## Phase 4: Optional systems (P3)
 
@@ -432,18 +480,18 @@ map.
 
 | Order | Work | Depends on | Status |
 |---|---|---|---|
-| 1 | Fixed timestep | none | planned |
-| 2 | Collision and spatial hash | none | planned |
-| 3 | XPBD core | Fixed timestep, collision | planned |
-| 4 | XPBD area, contacts, and demo | XPBD core | planned |
-| 5 | Sprite animation player | none | planned |
-| 6 | Sprite state machine and demo | Sprite animation player | planned |
-| 7 | Particles | none | planned |
-| 8 | Input conflict and capture | none | planned |
-| 9 | Input encoding and persistence | Input conflict and capture | planned |
-| 10 | Raycast and grid ray | Collision | planned |
-| 11 | A* pathfinding | Collision, raycast | planned |
-| 12 | Phase 3 docs | all | planned |
+| 1 | Fixed timestep | none | done |
+| 2 | Collision and spatial hash | none | done |
+| 3 | XPBD core | Fixed timestep, collision | done |
+| 4 | XPBD area, contacts, and demo | XPBD core | done |
+| 5 | Sprite animation player | none | done |
+| 6 | Sprite state machine and demo | Sprite animation player | done |
+| 7 | Particles | none | done |
+| 8 | Input conflict and capture | none | done |
+| 9 | Input encoding and persistence | Input conflict and capture | done |
+| 10 | Raycast and grid ray | Collision | done |
+| 11 | A* pathfinding | Collision, raycast | done |
+| 12 | Phase 3 docs | all | done |
 
 ## Out of scope
 
@@ -472,9 +520,20 @@ map.
   would not be one implementation for all platforms.
 - 2026-10-31: Text input prefers karl2d's typed runes and keeps the key-code
   fallback for any backend that sends none.
-- 2026-10-31: Phase 3 planned. Physics goes first. Simulation uses world
-  pixels. Sprite animation uses a player and explicit transitions. Commits are
-  one sub-item each.
+- 2026-10-31: Phase 3 done. Physics goes first. Simulation uses world pixels.
+  Sprite animation uses a player and explicit transitions. Commits are one
+  sub-item each. See `docs/physics.md`.
 - 2026-10-31: One `Object_Pool` entry holds one soft-body handle. The solver
   owns the vertices. Per-vertex pool entries are a game-level mapping, not an
   engine rule.
+- 2026-10-31: Fixed update runs at 1/60 s, at most 5 steps per frame, with a
+  0.25 s frame clamp. Edge-triggered input stays in `scene_update`.
+- 2026-10-31: XPBD uses 8 substeps and 1 iteration. Compliance is tuned at pixel
+  scale, so particle spacing and compliance stay together.
+- 2026-10-31: The sprite state machine has an allowed transition list and a
+  fixed event buffer. Finished events do not auto-transition. Game code decides
+  the next state.
+- 2026-10-31: Input bindings encode as `kind:value`. The demo owns
+  `input_bindings.txt`; the engine only encodes and decodes.
+- 2026-10-31: A* takes explicit bounds and an optional node cap. Diagonal moves
+  do not cut corners.

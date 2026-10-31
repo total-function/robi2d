@@ -72,12 +72,12 @@ The input system lives in a single file, `engine/input.odin` (manager + bindings
 
 - [x] **Action-based input** — `Input_Action_Map($Action)` with `input_bind`/`input_unbind`, plus `input_action_is_held` / `went_down` / `went_up` / `axis` queries. See `game/game_test/game.odin` for usage.
 - [x] **Engine-provided camera actions** — `Input_Camera_Action` enum + `Input_Action_Map` on `Game_State` (`camera_action_map`). `input_camera_map_init` applies default bindings (`input_camera_map_bind_defaults` re-applies after clearing); `camera_update` consumes the map in Interactive mode: WASD/arrows/left stick move, Z/X/right stick rotate, wheel/±/shoulders zoom, R/Back reset. Games override or extend via the normal `input_bind` / `input_unbind` / `input_clear_bindings` procs. Mouse-drag pan and wheel zoom stay raw (no binding types for motion/wheel).
-- [ ] **Input rebinding UI** — No system to allow players to rebind controls at runtime. Landing spot: `input_bindings_conflict(a, b)` conflict detection plus `input_capture_binding(input_manager)` that converts the most recent raw event from `Input_Manager.events` into an `Input_Binding` ("press any key" flow).
+- [x] **Input rebinding UI** — `input_bindings_conflict`, `input_action_has_conflict`, and `input_capture_binding` exist. The Settings window has a Controls group with capture, Save, Load, and Reset. `input_capture_binding` handles key, mouse, and gamepad buttons from events, and polls gamepad axes because karl2d has no axis event.
 - [x] **Gamepad deadzone** — `_gamepad_apply_deadzone` in `gamepad.odin`; per-map configurable via `Input_Action_Map.deadzone` (`input_map_init` defaults to `GAMEPAD_DEFAULT_DEADZONE`).
 - [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S. Landing spot: additive `Chord_Binding` variant in the `Input_Binding` union (one new case per query switch); `required_modifiers` on keyboard/mouse bindings is the existing mini-version.
-- [ ] **Saved / serialized bindings** — Bindings cannot be written to or restored from disk. Landing spot: explicit encode/decode procs (`input_binding_to_string` / `from_string`) — unions and `bit_set[Keyboard_Modifier]` do not JSON round-trip.
+- [x] **Saved / serialized bindings** — `input_binding_to_string` and `input_binding_from_string` cover every binding kind. The demo writes `input_bindings.txt` and loads it at startup. Unions and `bit_set[Keyboard_Modifier]` use an explicit `kind:value` format.
 - [ ] **Multiple maps swapped at runtime** — Control-scheme switching (on-foot vs vehicle, gameplay vs photo mode). No engine change needed: game code holds several `Input_Action_Map(Game_Action)` values and selects per frame; signatures already take the map as a parameter.
-- [ ] **Text input event** — `event.odin` has no `Event_Text_Input` for Unicode text input.
+- [x] **Text input event** — `Event_Text_Input` wraps karl2d's typed rune event. The UI prefers typed runes and keeps the key-code fallback.
 - [ ] **SIGINT-safe leak reporting** — The debug tracking allocator (`engine/debug.odin`) reports at graceful exits only: Escape / Start (Quit action), Exit Game button, or window close. Ctrl+C sends SIGINT and kills the process before any report can run. Proper handling needs per-platform signal code (`core:linux.sigaction` on Linux, `SetConsoleCtrlHandler` on Windows) that flags the main loop to exit gracefully.
 
 ### Desktop input backend (SDL3)
@@ -100,21 +100,21 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Particle system
 
-- [ ] **Particle emitter** — No particle pool, emitter config, or sprite-based particle rendering.
-- [ ] **Particle lifecycle** — No spawn rate, lifetime, velocity, acceleration, color-over-life, size-over-life.
+- [x] **Particle emitter** — `engine/particles.odin` has a fixed-capacity pool, a seeded emitter, and sprite rendering. The Test scene fires a burst.
+- [x] **Particle lifecycle** — Spawn rate, lifetime range, velocity angle and spread, acceleration, color over life, size over life, and spin are supported.
 
 ### Animation system
 
-- [ ] **Sprite animation** — No animation state machine, no playback control (play/pause/stop/loop), no animation events.
+- [x] **Sprite animation** — `engine/sprite_animation.odin` adds play, pause, stop, restart, loop, and speed. `engine/sprite_animation_state_machine.odin` adds named states, an allowed transition list, and frame, finished, and state events. The World demo uses idle, walk, and attack.
 - [~] **Tweening** — `animation.odin` now provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `animation_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`; used by the camera. Missing: named easing procs (`ease_in_out_cubic`, `ease_out_back`) and tweening of scale/rotation/color.
 - [x] **Texture atlas animation** — Playback exists: `texture_atlas_draw_animation` / `texture_atlas_get_animation_index` in `texture_atlas.odin` support Forward/Backward/Ping_Pong_Forward/Ping_Pong_Backward.
 
 ### Physics / collision
 
-- [ ] **Collision detection** — Only `rect_is_overlapping` (AABB). No circle-rect, point-in-circle, line-rect, or polygon collision.
-- [ ] **Raycasting** — No ray-vs-rect, ray-vs-circle, or ray-vs-grid queries.
-- [ ] **Spatial partitioning** — No quadtree, spatial hash, or BVH for broad-phase queries.
-- [ ] **Pathfinding** — No A*, Dijkstra, or navigation mesh.
+- [x] **Collision detection** — `engine/collision.odin` adds circle, line, and polygon queries plus contact normal, depth, and point.
+- [x] **Raycasting** — `engine/raycast.odin` adds ray vs rect, circle, segment, and `World_Map` with DDA.
+- [x] **Spatial partitioning** — `engine/spatial_hash.odin` uses a fixed-capacity bucket table for broad-phase queries.
+- [x] **Pathfinding** — `engine/pathfinding.odin` adds bounded A* with an octile heuristic, optional 8-way movement, no corner cutting, and a node cap.
 
 ### Audio gaps
 
@@ -181,25 +181,24 @@ engine. Extended Position Based Dynamics (XPBD) handles soft bodies such as
 cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the
 scene.
 
-- [ ] **Fixed-timestep loop**: Add a fixed-step accumulator (for example 1/60s)
-  to the engine loop. Expose it as a `fixed_update` hook on `Scene`, and
-  interpolate render state between steps.
-- [ ] **Solver core**: XPBD constraint solver (position-based projection with
-  inverse-mass-complemented Lagrange multipliers) stepped in `fixed_update`.
-- [ ] **Constraint types**: Distance/stretch, bending, and volume-conservation
-  constraints for near-incompressible 2D bodies.
-- [ ] **Body types**: Cloth mesh, closed jelly/blob, and rope/chain simulated on
-  verlet-style point masses.
-- [ ] **World lifecycle**: XPBD solver state owned by the scene on the scene
-  arena, created in `scene_init`, stepped per fixed tick, destroyed on scene
-  switch.
-- [ ] **Soft-body collision**: Resolve point and edge contacts against world
-  geometry and other soft bodies. Sync soft-body vertices back to game objects
-  through `Object_Pool` handles each step.
-- [ ] **Unit scale**: Choose whether the simulation runs in pixels or meters.
-  If it runs in pixels, define a tuning scale for stiffness and damping.
-- [ ] **Debug rendering**: Draw the constraint mesh (points and springs) for
-  the existing hitbox toggle.
+- [x] **Fixed-timestep loop**: `Scene.scene_fixed_update` runs from a 1/60 s
+  accumulator with a 5-step cap and a 0.25 s frame clamp. `Game_State` exposes
+  `fixed_alpha`; render interpolation remains a game choice.
+- [x] **Solver core**: `engine/xpbd.odin` runs position-based projection with
+  inverse-mass-complemented Lagrange multipliers in the fixed update.
+- [x] **Constraint types**: Distance, bending, and triangle-area constraints for
+  near-incompressible 2D bodies.
+- [x] **Body types**: Cloth, closed blob, and rope builders exist.
+- [x] **World lifecycle**: The solver is created in `scene_init` with the scene
+  arena and destroyed on scene switch.
+- [x] **Soft-body collision**: Particles collide with solid world tiles and with
+  particles from other bodies. Contacts use particle pushout, not edge
+  manifolds. The solver owns vertices; one `Object_Pool` entry holds one body
+  handle.
+- [x] **Unit scale**: The solver uses world pixels. The demo defines 32 pixels
+  per meter and derives gravity. See `docs/physics.md`.
+- [x] **Debug rendering**: `xpbd_solver_draw` draws points and constraints. The
+  Physics demo toggles it from its HUD.
 
 ---
 
@@ -223,7 +222,7 @@ scene.
 
 ### Testing
 
-- [x] **Unit tests**: 10 `@(test)`-based files beside the source in `engine/` (`camera_test`, `debug_test`, `input_test`, `object_pool_test`, `scene_manager_test`, `texture_atlas_test`, `ui_engine_test`, `world_map_test`, `world_map_asset_test`, `world_map_render_test`) using `core:testing` in `package engine`; integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends. Run via `make test-unit` / `make test-integration`.
+- [x] **Unit tests**: 24 `@(test)`-based files beside the source in `engine/`, including `collision_test`, `input_binding_test`, `particles_test`, `pathfinding_test`, `raycast_test`, `spatial_hash_test`, `sprite_animation_test`, `sprite_animation_state_machine_test`, and `xpbd_test`. They use `core:testing` in `package engine`. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends. Run via `make test-unit` / `make test-integration`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 
