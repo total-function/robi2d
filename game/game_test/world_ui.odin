@@ -108,4 +108,5 @@ world_ui_draw_editor :: proc(game_state: ^engine.Game_State, data: ^World_Scene_
 world_ui_draw :: proc(game_state: ^engine.Game_State, data: ^World_Scene_Data) {
 	world_ui_draw_world(game_state, data)
 	world_ui_draw_editor(game_state, data)
+	debug_overlay_draw(game_state)
 }

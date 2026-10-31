@@ -210,6 +210,9 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 
 	ctx.command_list.idx = 0
 	ctx.dropped_commands = 0
+	ctx.inspect_id = 0
+	ctx.inspect_kind = .Unknown
+	ctx.inspect_rect = {}
 	ctx.root_list.idx = 0
 	ctx.scroll_target = nil
 	ctx.hover_root = ctx.next_hover_root

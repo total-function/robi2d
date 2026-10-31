@@ -106,6 +106,7 @@ step :: proc() -> bool {
 	}
 	engine.game_state_update(&game_state)
 	engine.input_begin(&game_state.input_manager)
+	debug_overlay_toggle_on_key(&game_state)
 
 	quit :=
 		engine.input_action_went_down(

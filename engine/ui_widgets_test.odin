@@ -335,3 +335,42 @@ ui_groupbox_draws_the_frame_and_the_title :: proc(t: ^testing.T) {
 	command_count := int(ctx.command_list.idx - commands_before)
 	testing.expectf(t, command_count >= 6, "expected at least 6 commands, got %d", command_count)
 }
+
+@(test)
+ui_update_control_when_hovered_records_the_inspected_widget :: proc(t: ^testing.T) {
+	// Given a button under the mouse
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.mouse_pos = UI_Vec2{10, 10}
+	ui_layout_row(ctx, {-1}, 20)
+
+	// When
+	ui_button(ctx, "Click")
+
+	// Then
+	testing.expect(t, ctx.inspect_id != 0, "expected the hovered button to be recorded")
+	testing.expect_value(t, ctx.inspect_kind, UI_Widget_Kind.Button)
+	testing.expect_value(t, ctx.inspect_rect.w, i32(400))
+}
+
+@(test)
+ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing.T) {
+	// Given a context with an inspected widget from an earlier frame
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	ui.ctx.inspect_id = 42
+	ui.ctx.inspect_kind = .Button
+	input_manager: Input_Manager
+
+	// When
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+
+	// Then
+	testing.expect_value(t, ui.ctx.inspect_id, UI_Id(0))
+	testing.expect_value(t, ui.ctx.inspect_kind, UI_Widget_Kind.Unknown)
+	testing.expect_value(t, ui.ctx.inspect_rect, UI_Rect{})
+}

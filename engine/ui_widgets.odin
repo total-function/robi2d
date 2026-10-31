@@ -94,11 +94,22 @@ _ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
 }
 
 @(private)
-_ui_update_control :: proc(ctx: ^UI_Context, id: UI_Id, rect: UI_Rect, options := UI_Options{}) {
+_ui_update_control :: proc(
+	ctx: ^UI_Context,
+	id: UI_Id,
+	rect: UI_Rect,
+	options := UI_Options{},
+	kind := UI_Widget_Kind.Unknown,
+) {
+	mouse_over := _ui_mouse_over(ctx, rect)
+	if mouse_over {
+		ctx.inspect_id = id
+		ctx.inspect_kind = kind
+		ctx.inspect_rect = rect
+	}
 	if ctx.disabled_depth > 0 {
 		return
 	}
-	mouse_over := _ui_mouse_over(ctx, rect)
 
 	if ctx.focus_id == id {
 		ctx.updated_focus = true
@@ -180,7 +191,7 @@ ui_button :: proc(
 ) {
 	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
 	base_rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, base_rect, options)
+	_ui_update_control(ctx, id, base_rect, options, .Button)
 	switch trigger {
 	case .RELEASE:
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
@@ -205,7 +216,7 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 	id := _ui_get_id(ctx, uintptr(state))
 	base_rect := _ui_layout_next(ctx)
 	box_rect := UI_Rect{base_rect.x, base_rect.y, base_rect.h, base_rect.h}
-	_ui_update_control(ctx, id, base_rect, {})
+	_ui_update_control(ctx, id, base_rect, {}, .Checkbox)
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		result += {.CHANGE}
 		state^ = !state^
@@ -235,7 +246,7 @@ _ui_textbox_raw :: proc(
 ) -> (
 	result: UI_Result_Set,
 ) {
-	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS})
+	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS}, .Textbox)
 
 	font := ctx.font
 
@@ -452,7 +463,7 @@ ui_slider :: proc(
 		return result
 	}
 
-	_ui_update_control(ctx, id, base_rect, options)
+	_ui_update_control(ctx, id, base_rect, options, .Slider)
 
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		current_value =
@@ -500,7 +511,7 @@ ui_number :: proc(
 		return result
 	}
 
-	_ui_update_control(ctx, id, base_rect, options)
+	_ui_update_control(ctx, id, base_rect, options, .Number)
 
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		value^ += UI_Real(ctx.mouse_delta.x) * step
@@ -536,7 +547,7 @@ ui_toggle :: proc(
 ) {
 	id := _ui_get_id(ctx, uintptr(state))
 	base_rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, base_rect, options)
+	_ui_update_control(ctx, id, base_rect, options, .Toggle)
 
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		state^ = !state^
@@ -574,7 +585,7 @@ ui_radio :: proc(
 	indicator_size := base_rect.h
 	indicator_rect := UI_Rect{base_rect.x, base_rect.y, indicator_size, indicator_size}
 
-	_ui_update_control(ctx, id, base_rect, options)
+	_ui_update_control(ctx, id, base_rect, options, .Radio)
 
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 		if selected_radio_option^ != current_radio_option {
@@ -808,7 +819,7 @@ ui_listbox :: proc(
 		rect := _ui_layout_next(ctx)
 
 		id := _ui_get_id(ctx, uintptr(&items[idx]))
-		_ui_update_control(ctx, id, rect)
+		_ui_update_control(ctx, id, rect, {}, .Listbox)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 			if selected^ != idx {
@@ -889,7 +900,7 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
 		buf: [128]byte
 		id_string := fmt.bprintf(buf[:], "tab_%s", tab)
 		id := _ui_get_id(ctx, string(id_string))
-		_ui_update_control(ctx, id, rect)
+		_ui_update_control(ctx, id, rect, {}, .Tab)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
 			active^ = idx
@@ -955,7 +966,7 @@ _ui_header_internal :: proc(
 	expanded := .EXPANDED in options ? !active : active
 	ui_layout_row(ctx, {-1})
 	rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, rect, {})
+	_ui_update_control(ctx, id, rect, {}, is_treenode ? .Treenode : .Header)
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
 		active = !active
 	}

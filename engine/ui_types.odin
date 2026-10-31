@@ -57,6 +57,27 @@ UI_Color_Role :: enum u32 {
 	ON_ERROR,
 }
 
+// Identifies a widget for the debug inspector. Only widgets that call
+// `_ui_update_control` are reported.
+UI_Widget_Kind :: enum u8 {
+	Unknown,
+	Window_Title,
+	Window_Close,
+	Window_Resize,
+	Scrollbar,
+	Button,
+	Checkbox,
+	Textbox,
+	Slider,
+	Number,
+	Toggle,
+	Radio,
+	Listbox,
+	Tab,
+	Header,
+	Treenode,
+}
+
 UI_Icon :: enum u32 {
 	NONE,
 	CLOSE,
@@ -285,6 +306,9 @@ UI_Context :: struct {
 	style:                           UI_Style,
 	hover_id, focus_id, last_id:     UI_Id,
 	last_rect:                       UI_Rect,
+	inspect_id:                      UI_Id,
+	inspect_kind:                    UI_Widget_Kind,
+	inspect_rect:                    UI_Rect,
 	last_zindex:                     i32,
 	updated_focus:                   b32,
 	frame:                           UI_Frame_Index,

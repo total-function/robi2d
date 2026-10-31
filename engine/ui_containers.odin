@@ -32,7 +32,7 @@ _ui_scrollbar :: proc(
 		bar_rect.pos[1 - axis] = rect_arr.pos[1 - axis] + rect_arr.size[1 - axis]
 		bar_rect.size[1 - axis] = ctx.style.scrollbar_size
 
-		_ui_update_control(ctx, id, transmute(UI_Rect)bar_rect)
+		_ui_update_control(ctx, id, transmute(UI_Rect)bar_rect, {}, .Scrollbar)
 		if ctx.focus_id == id && .LEFT in ctx.mouse_down_bits {
 			container.scroll[axis] +=
 				ctx.mouse_delta[axis] * content_size[axis] / bar_rect.size[axis]
@@ -190,7 +190,7 @@ _ui_begin_window :: proc(
 
 		if .NO_TITLE not_in options {
 			title_id := _ui_get_id(ctx, "!title")
-			_ui_update_control(ctx, title_id, title_rect, options)
+			_ui_update_control(ctx, title_id, title_rect, options, .Window_Title)
 			_ui_draw_control_text(ctx, title, title_rect, .ON_SURFACE_TITLE, options)
 			if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
 				container.rect.x += ctx.mouse_delta.x
@@ -210,7 +210,7 @@ _ui_begin_window :: proc(
 			}
 			title_rect.w -= close_rect.w
 			_ui_draw_icon(ctx, .CLOSE, close_rect, ctx.style.roles[.ON_SURFACE_TITLE])
-			_ui_update_control(ctx, close_id, close_rect, options)
+			_ui_update_control(ctx, close_id, close_rect, options, .Window_Close)
 			if .LEFT in ctx.mouse_released_bits && close_id == ctx.hover_id {
 				container.open = false
 			}
@@ -227,7 +227,7 @@ _ui_begin_window :: proc(
 			footer_size,
 		}
 		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
-		_ui_update_control(ctx, resize_id, resize_rect, options)
+		_ui_update_control(ctx, resize_id, resize_rect, options, .Window_Resize)
 		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
 			container.rect.w = max(_UI_WINDOW_MIN_WIDTH, container.rect.w + ctx.mouse_delta.x)
 			container.rect.h = max(_UI_WINDOW_MIN_HEIGHT, container.rect.h + ctx.mouse_delta.y)
