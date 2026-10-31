@@ -262,6 +262,23 @@ input_capture_binding_returns_empty_without_events :: proc(t: ^testing.T) {
 }
 
 @(test)
+input_binding_round_trips_a_keyboard_binding_without_modifiers :: proc(t: ^testing.T) {
+	// Given
+	binding := input_keyboard_binding(.Space)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "keyboard:Space")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
 input_binding_round_trips_a_keyboard_binding :: proc(t: ^testing.T) {
 	// Given
 	binding := input_keyboard_binding(.Space, {.Control, .Shift})
