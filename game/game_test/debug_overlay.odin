@@ -237,6 +237,8 @@ debug_overlay_draw_stats :: proc(game_state: ^engine.Game_State) {
 		),
 	)
 	draw_label_size_to_text(ctx, fmt.tprintf("ui drops: %d", ctx.last_dropped_commands))
+	engine.ui_layout_row(ctx, {-1})
+	engine.ui_toggle(ctx, "Post FX", &game_post_process_enabled)
 }
 
 @(private)

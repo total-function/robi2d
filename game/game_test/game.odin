@@ -40,6 +40,8 @@ world_action_map: engine.Input_Action_Map(World_Action)
 game_quit_requested: bool
 game_music_bus: engine.Audio_Bus
 game_sfx_bus: engine.Audio_Bus
+game_post_process: engine.Post_Process
+game_post_process_enabled: bool = true
 
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
@@ -88,6 +90,17 @@ init :: proc() {
 	engine.window_init(&game_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
 	game_music_bus = engine.audio_bus_create()
 	game_sfx_bus = engine.audio_bus_create()
+
+	screen_size := engine.screen_get_physical_size()
+	if engine.post_process_init(&game_post_process, int(screen_size.x), int(screen_size.y)) {
+		vignette_pass, vignette_err := engine.post_process_vignette_pass(0.5)
+		if engine.asset_error_ok(vignette_err) {
+			engine.post_process_add_pass(&game_post_process, vignette_pass)
+		} else {
+			engine.logger_warn("Post FX: vignette shader failed to load")
+		}
+	}
+
 	engine.camera_init(&game_state.camera, {GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT})
 	engine.ui_init(&game_state.ui)
 	engine.ui_set_theme(&game_state.ui, engine.LIGHT_THEME)
@@ -140,9 +153,27 @@ step :: proc() -> bool {
 	engine.camera_update(&game_state.camera, &game_state)
 	engine.scene_manager_update_scene(&game_scene_manager, &game_state)
 
+	if game_post_process.initialized {
+		screen_size := engine.screen_get_physical_size()
+		width := int(screen_size.x)
+		height := int(screen_size.y)
+		if width != game_post_process.width || height != game_post_process.height {
+			engine.post_process_resize(&game_post_process, width, height)
+		}
+	}
+
 	//Draw update
-	engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
+	post_process_active := game_post_process.initialized && game_post_process_enabled
+	if post_process_active {
+		engine.post_process_begin(&game_post_process, GAME_DEFAULT_SCREEN_CLEAR_COLOR)
+	} else {
+		engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
+	}
 	engine.scene_manager_draw_scene(&game_scene_manager, &game_state)
+	if post_process_active {
+		engine.post_process_end(&game_post_process)
+		engine.post_process_draw(&game_post_process)
+	}
 	engine.ui_end(&game_state.ui)
 	engine.ui_render(&game_state.ui)
 	engine.screen_present()
@@ -159,6 +190,7 @@ shutdown :: proc() {
 	engine.arena_destroy(&game_state.gameplay_arena)
 	engine.audio_bus_destroy(&game_sfx_bus)
 	engine.audio_bus_destroy(&game_music_bus)
+	engine.post_process_destroy(&game_post_process)
 	engine.engine_shutdown()
 }
 
