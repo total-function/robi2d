@@ -9,10 +9,11 @@ Test_Scene_Id :: enum {
 }
 
 Test_Scene_Counter :: struct {
-	inits:    int,
-	updates:  int,
-	draws:    int,
-	destroys: int,
+	inits:         int,
+	fixed_updates: int,
+	updates:       int,
+	draws:         int,
+	destroys:      int,
 }
 
 Test_Scene_Data_A :: struct {
@@ -52,6 +53,14 @@ test_scene_init :: proc(scene_data: ^Test_Scenes_Data, allocator: runtime.Alloca
 	test_scene_counter(scene_data).inits += 1
 }
 
+test_scene_fixed_update :: proc(
+	scene_data: ^Test_Scenes_Data,
+	game_state: ^Game_State,
+	fixed_delta_time: f32,
+) {
+	test_scene_counter(scene_data).fixed_updates += 1
+}
+
 test_scene_update :: proc(scene_data: ^Test_Scenes_Data, game_state: ^Game_State) {
 	test_scene_counter(scene_data).updates += 1
 }
@@ -71,6 +80,7 @@ test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data) {
 			scene_data = Test_Scene_Data_A{},
 			scene_init = test_scene_init,
 			scene_update = test_scene_update,
+			scene_fixed_update = test_scene_fixed_update,
 			scene_draw = test_scene_draw,
 			scene_destroy = test_scene_destroy,
 		}
@@ -79,6 +89,7 @@ test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data) {
 			scene_data = Test_Scene_Data_B{},
 			scene_init = test_scene_init,
 			scene_update = test_scene_update,
+			scene_fixed_update = test_scene_fixed_update,
 			scene_draw = test_scene_draw,
 			scene_destroy = test_scene_destroy,
 		}
@@ -414,4 +425,123 @@ switch_scene_delayed_runs_lifecycle :: proc(t: ^testing.T) {
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).inits, 1)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).updates, 1)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).destroys, 0)
+}
+
+@(test)
+scene_manager_fixed_update_runs_one_step_for_one_step_of_time :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	game_state.delta_time = manager.fixed_delta_time
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 1)
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
+	testing.expectf(
+		t,
+		abs(game_state.fixed_alpha) < 0.001,
+		"fixed_alpha should be near 0, got %v",
+		game_state.fixed_alpha,
+	)
+}
+
+@(test)
+scene_manager_fixed_update_keeps_remainder_between_frames :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	game_state.delta_time = manager.fixed_delta_time / 2
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
+	testing.expectf(
+		t,
+		abs(game_state.fixed_alpha - 0.5) < 0.001,
+		"fixed_alpha should be near 0.5, got %v",
+		game_state.fixed_alpha,
+	)
+}
+
+@(test)
+scene_manager_fixed_update_runs_multiple_steps_for_one_frame :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	game_state.delta_time = manager.fixed_delta_time * 3
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 3)
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
+}
+
+@(test)
+scene_manager_fixed_update_drops_time_at_the_step_cap :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	game_state.delta_time = 1
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(
+		t,
+		test_scene_manager_counter(&manager, .A).fixed_updates,
+		manager.max_fixed_steps,
+	)
+	testing.expect_value(t, manager.fixed_accumulator, f32(0))
+	testing.expect_value(t, game_state.fixed_alpha, f32(0))
+}
+
+@(test)
+scene_manager_fixed_update_skips_a_scene_without_a_hook :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	scene := &manager.scene_map[Test_Scene_Id.A]
+	scene.scene_fixed_update = nil
+	game_state.delta_time = 1
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
+	testing.expect_value(t, manager.fixed_accumulator, f32(0))
+	testing.expect_value(t, game_state.fixed_delta_time, manager.fixed_delta_time)
+	testing.expect_value(t, game_state.fixed_alpha, f32(0))
+}
+
+@(test)
+scene_manager_switch_resets_the_fixed_accumulator :: proc(t: ^testing.T) {
+	// Given
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	game_state.delta_time = manager.fixed_delta_time / 2
+	scene_manager_update_scene(&manager, game_state)
+
+	// When
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, game_state)
+	game_state.delta_time = manager.fixed_delta_time
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then
+	testing.expect_value(t, test_scene_manager_counter(&manager, .B).fixed_updates, 1)
 }

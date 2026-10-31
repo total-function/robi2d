@@ -2,6 +2,8 @@ package engine
 
 Game_State :: struct {
 	delta_time:            f32,
+	fixed_delta_time:      f32,
+	fixed_alpha:           f32,
 	elapsed_time:          f64,
 	mouse_screen_position: Vec2,
 	mouse_world_position:  Vec2,
