@@ -50,7 +50,8 @@ blob := engine.xpbd_body_add_blob(&solver, {100, -140}, 26, 12)
 ```
 
 The solver owns the particles. One `Object_Pool` entry should hold one body
-handle, not one particle. Read vertices through `xpbd_body_vertex_count` and
+handle, not one particle. The Physics demo uses `Physics_Body_Pool` for this.
+Read vertices through `xpbd_body_vertex_count` and
 `xpbd_body_particle_position`.
 
 Use `xpbd_body_add_point` for a single free particle, such as a projectile.

@@ -271,7 +271,8 @@ and in the demo.
 
 **Done:** `engine/xpbd.odin` has struct-of-arrays particles, distance and
 bending constraints, cloth and rope builders, and debug drawing. The solver
-runs 8 substeps with 1 iteration. Tests are in `engine/xpbd_test.odin`.
+defaults to 8 substeps and 1 iteration. The Physics demo raises iterations to 3
+for stability. Tests are in `engine/xpbd_test.odin`.
 
 #### 3.1b Area constraint, contacts, and demo
 
@@ -296,8 +297,10 @@ runs 8 substeps with 1 iteration. Tests are in `engine/xpbd_test.odin`.
 tiles.
 
 **Done:** `xpbd_body_add_blob` adds triangle-area constraints. Tile contacts use
-a game `is_solid` callback. Particle contacts use the spatial hash. The
-`Physics` demo scene shows cloth, rope, and two blobs. See `docs/physics.md`.
+a game `is_solid` callback. Particle, edge, and blob-circle contacts use the
+spatial hash and body ranges. The `Physics` demo scene shows cloth, rope, and
+three blobs. Each body owns one `Object_Pool` entry through
+`Physics_Body_Pool`. See `docs/physics.md`.
 
 **Scale:** simulate in world pixels. The demo defines
 `PHYSICS_PIXELS_PER_METER = 32` and derives gravity from it. Compliance values
@@ -437,7 +440,9 @@ map.
 **Done:** `engine/raycast.odin` adds ray vs rect, circle, segment, and
 `World_Map`. `engine/pathfinding.odin` adds bounded A* with flat score arrays,
 an octile heuristic, optional 8-way movement, no corner cutting, and a node
-cap. Tests are in `engine/raycast_test.odin` and
+cap. The World demo shows a path preview and a solid-tile ray while right mouse
+is held. The callbacks take the map and tile position, so they can inspect every
+layer. Tests are in `engine/raycast_test.odin` and
 `engine/pathfinding_test.odin`.
 
 ### 3.6 Verification
@@ -449,7 +454,8 @@ cap. Tests are in `engine/raycast_test.odin` and
   restart, path query.
 
 **Done:** `make check`, `make test`, and `make fmt` pass on 2026-10-31. The
-Physics and Test scenes compile and the demo starts cleanly.
+manual demo check covered the cloth, rope, blobs, idle/walk/attack, burst
+effect, input rebinding, and restart persistence.
 
 ## Phase 4: Optional systems (P3)
 
@@ -528,8 +534,16 @@ Physics and Test scenes compile and the demo starts cleanly.
   engine rule.
 - 2026-10-31: Fixed update runs at 1/60 s, at most 5 steps per frame, with a
   0.25 s frame clamp. Edge-triggered input stays in `scene_update`.
-- 2026-10-31: XPBD uses 8 substeps and 1 iteration. Compliance is tuned at pixel
-  scale, so particle spacing and compliance stay together.
+- 2026-10-31: XPBD defaults to 8 substeps and 1 iteration. The Physics demo
+  uses 3 iterations for stability. Compliance is tuned at pixel scale, so
+  particle spacing and compliance stay together.
+- 2026-10-31: Physics bodies live in `Physics_Body_Pool`. One pool entry holds
+  one solver body handle.
+- 2026-10-31: Blobs collide as circles. Cloth and rope use particle-edge and
+  edge-edge contacts. Point bodies collide with the blob circle.
+- 2026-10-31: The World demo previews A* and a tile ray while right mouse is
+  held. Raycast and pathfinding callbacks take the map and tile position so
+  they can inspect every layer.
 - 2026-10-31: The sprite state machine has an allowed transition list and a
   fixed event buffer. Finished events do not auto-transition. Game code decides
   the next state.
