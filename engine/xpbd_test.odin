@@ -183,6 +183,24 @@ xpbd_point_body_moves_with_velocity :: proc(t: ^testing.T) {
 }
 
 @(test)
+xpbd_point_body_can_ignore_gravity :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+	point := xpbd_body_add_point(&solver, {0, 0}, 1, 0)
+
+	// When
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+
+	// Then
+	position, found := xpbd_body_particle_position(&solver, point, 0)
+	testing.expect_value(t, found, true)
+	testing.expect(t, _xpbd_test_close(position.y, 0, 0.0001))
+}
+
+@(test)
 xpbd_body_can_move_one_particle :: proc(t: ^testing.T) {
 	// Given
 	solver: XPBD_Solver
@@ -309,6 +327,52 @@ xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
 	testing.expectf(t, distance >= 1.999, "particles should be separated, got %v", distance)
+}
+
+@(test)
+xpbd_particle_collision_pushes_from_a_pinned_particle :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	pinned := _xpbd_solver_add_particle(&solver, {0, 0}, 0)
+	_xpbd_solver_add_body(&solver, pinned, 0)
+	free := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
+	_xpbd_solver_add_body(&solver, free, 0)
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+
+	// Then
+	testing.expect(t, _xpbd_test_close(solver.particles[pinned].position.x, 0, 0.0001))
+	testing.expect(t, _xpbd_test_distance(&solver, pinned, free) >= 1.999)
+}
+
+@(test)
+xpbd_particle_collision_changes_velocity :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
+	_xpbd_solver_add_body(&solver, first_particle, 0)
+	second_particle := _xpbd_solver_add_particle(&solver, {1, 0}, 1)
+	_xpbd_solver_add_body(&solver, second_particle, 0)
+	solver.particles[first_particle].velocity = {10, 0}
+	solver.particles[second_particle].velocity = {-10, 0}
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 1, restitution = 0.3)
+
+	// Then
+	testing.expect(t, _xpbd_test_close(solver.particles[first_particle].velocity.x, -3, 0.001))
+	testing.expect(t, _xpbd_test_close(solver.particles[second_particle].velocity.x, 3, 0.001))
 }
 
 @(test)

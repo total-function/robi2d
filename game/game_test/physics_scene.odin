@@ -12,9 +12,14 @@ PHYSICS_FLOOR_ROW :: 6
 PHYSICS_FLOOR_TILE_MIN :: -30
 PHYSICS_FLOOR_TILE_MAX :: 30
 PHYSICS_MAX_BULLETS :: 32
-PHYSICS_BULLET_SPEED :: 700
+PHYSICS_BULLET_SPEED :: 800
+PHYSICS_BULLET_INVERSE_MASS :: 0.25
+PHYSICS_BULLET_GRAVITY_SCALE :: 0
 PHYSICS_GRAB_RADIUS :: 24
 PHYSICS_DRAG_SPEED :: 1400
+PHYSICS_BODY_RADIUS :: 8
+PHYSICS_TILE_RADIUS :: 4
+PHYSICS_RESTITUTION :: 0.3
 PHYSICS_CANNON_POSITION :: engine.Vec2{-450, 150}
 
 Physics_Tile :: enum {
@@ -31,6 +36,7 @@ Physics_Scene_Data :: struct {
 	rope:               engine.XPBD_Body_Handle,
 	blob:               engine.XPBD_Body_Handle,
 	blob_other:         engine.XPBD_Body_Handle,
+	blob_drop:          engine.XPBD_Body_Handle,
 	bullets:            [PHYSICS_MAX_BULLETS]engine.XPBD_Body_Handle,
 	bullet_count:       int,
 	drag_body:          engine.XPBD_Body_Handle,
@@ -72,10 +78,12 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	engine.xpbd_solver_init(&data.solver, physics_allocator)
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.999
+	data.solver.iterations = 3
 	data.cloth = engine.xpbd_body_add_cloth(&data.solver, {-80, -180}, 8, 8, 14, true)
 	data.rope = engine.xpbd_body_add_rope(&data.solver, {-300, -180}, {-300, -20}, 12, true)
 	data.blob = engine.xpbd_body_add_blob(&data.solver, {100, -140}, 26, 12)
-	data.blob_other = engine.xpbd_body_add_blob(&data.solver, {150, -140}, 26, 12)
+	data.blob_other = engine.xpbd_body_add_blob(&data.solver, {140, -140}, 26, 12)
+	data.blob_drop = engine.xpbd_body_add_blob(&data.solver, {-40, -330}, 22, 10)
 	engine.spatial_hash_init(
 		&data.spatial_hash,
 		32,
@@ -97,8 +105,18 @@ physics_scene_fixed_update :: proc(
 		physics_scene_drag(data, game_state.mouse_world_position, fixed_delta_time)
 	}
 	engine.xpbd_solver_step(&data.solver, fixed_delta_time)
-	engine.xpbd_solver_collide_tiles(&data.solver, &data.world_map, physics_tile_is_solid, 2)
-	engine.xpbd_solver_collide_particles(&data.solver, &data.spatial_hash, 4)
+	engine.xpbd_solver_collide_particles(
+		&data.solver,
+		&data.spatial_hash,
+		PHYSICS_BODY_RADIUS,
+		restitution = PHYSICS_RESTITUTION,
+	)
+	engine.xpbd_solver_collide_tiles(
+		&data.solver,
+		&data.world_map,
+		physics_tile_is_solid,
+		PHYSICS_TILE_RADIUS,
+	)
 }
 
 physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
@@ -271,7 +289,12 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 		return
 	}
 	velocity := direction / distance * PHYSICS_BULLET_SPEED
-	bullet := engine.xpbd_body_add_point(&data.solver, PHYSICS_CANNON_POSITION)
+	bullet := engine.xpbd_body_add_point(
+		&data.solver,
+		PHYSICS_CANNON_POSITION,
+		PHYSICS_BULLET_INVERSE_MASS,
+		PHYSICS_BULLET_GRAVITY_SCALE,
+	)
 	engine.xpbd_body_set_velocity(&data.solver, bullet, velocity)
 	data.bullets[data.bullet_count] = bullet
 	data.bullet_count += 1

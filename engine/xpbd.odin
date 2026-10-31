@@ -10,11 +10,12 @@ XPBD_DEFAULT_SUBSTEPS :: 8
 XPBD_DEFAULT_ITERATIONS :: 1
 
 XPBD_Particle :: struct {
-	position:     Vec2,
-	previous:     Vec2,
-	velocity:     Vec2,
-	inverse_mass: f32,
-	body_index:   int,
+	position:      Vec2,
+	previous:      Vec2,
+	velocity:      Vec2,
+	inverse_mass:  f32,
+	gravity_scale: f32,
+	body_index:    int,
 }
 
 XPBD_Constraint_Kind :: enum {
@@ -88,7 +89,7 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 				continue
 			}
 			particle.previous = particle.position
-			particle.velocity += solver.gravity * substep_delta_time
+			particle.velocity += solver.gravity * (substep_delta_time * particle.gravity_scale)
 			particle.position += particle.velocity * substep_delta_time
 		}
 
@@ -304,14 +305,30 @@ xpbd_body_add_blob :: proc(
 			bending_compliance,
 		)
 	}
+	for index in 0 ..< segment_count / 2 {
+		ring_index := particle_start + 1 + index
+		opposite_index := particle_start + 1 + (index + segment_count / 2) % segment_count
+		_xpbd_solver_add_distance_constraint(
+			solver,
+			ring_index,
+			opposite_index,
+			radius * 2,
+			bending_compliance,
+		)
+	}
 
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
-xpbd_body_add_point :: proc(solver: ^XPBD_Solver, position: Vec2) -> XPBD_Body_Handle {
+xpbd_body_add_point :: proc(
+	solver: ^XPBD_Solver,
+	position: Vec2,
+	inverse_mass: f32 = 1,
+	gravity_scale: f32 = 1,
+) -> XPBD_Body_Handle {
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
-	_xpbd_solver_add_particle(solver, position, 1)
+	_xpbd_solver_add_particle(solver, position, inverse_mass, gravity_scale)
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
@@ -395,6 +412,7 @@ xpbd_solver_collide_particles :: proc(
 	spatial_hash: ^Spatial_Hash(int),
 	particle_radius: f32 = 0.5,
 	self_collision := false,
+	restitution: f32 = 0,
 ) {
 	spatial_hash_clear(spatial_hash)
 	for particle, index in solver.particles {
@@ -421,32 +439,92 @@ xpbd_solver_collide_particles :: proc(
 				continue
 			}
 			particle_b := &solver.particles[index_b]
+			if particle_b.inverse_mass <= 0 {
+				continue
+			}
 			if !self_collision && particle_a.body_index == particle_b.body_index {
 				continue
 			}
-			weight_sum := particle_a.inverse_mass + particle_b.inverse_mass
-			if weight_sum <= 0 {
-				continue
-			}
-
-			delta := particle_b.position - particle_a.position
-			distance_squared := _collision_distance_squared(delta)
-			if distance_squared >= contact_distance * contact_distance {
-				continue
-			}
-			normal: Vec2
-			distance: f32
-			if distance_squared <= 1e-12 {
-				normal = {1, 0}
-				distance = 0
-			} else {
-				distance = math.sqrt_f32(distance_squared)
-				normal = delta / distance
-			}
-			overlap := contact_distance - distance
-			particle_a.position -= normal * (overlap * particle_a.inverse_mass / weight_sum)
-			particle_b.position += normal * (overlap * particle_b.inverse_mass / weight_sum)
+			_xpbd_solver_resolve_particle_contact(
+				solver,
+				index_a,
+				index_b,
+				contact_distance,
+				restitution,
+			)
 		}
+	}
+
+	for &pinned, pinned_index in solver.particles {
+		if pinned.inverse_mass > 0 {
+			continue
+		}
+		clear(&solver.contact_scratch)
+		query_rect := Rect {
+			pinned.position.x - contact_distance,
+			pinned.position.y - contact_distance,
+			contact_distance * 2,
+			contact_distance * 2,
+		}
+		spatial_hash_query(spatial_hash, query_rect, &solver.contact_scratch)
+		for index_b in solver.contact_scratch {
+			particle_b := &solver.particles[index_b]
+			if particle_b.inverse_mass <= 0 {
+				continue
+			}
+			if !self_collision && pinned.body_index == particle_b.body_index {
+				continue
+			}
+			_xpbd_solver_resolve_particle_contact(
+				solver,
+				pinned_index,
+				index_b,
+				contact_distance,
+				restitution,
+			)
+		}
+	}
+}
+
+@(private)
+_xpbd_solver_resolve_particle_contact :: proc(
+	solver: ^XPBD_Solver,
+	index_a: int,
+	index_b: int,
+	contact_distance: f32,
+	restitution: f32,
+) {
+	particle_a := &solver.particles[index_a]
+	particle_b := &solver.particles[index_b]
+	weight_sum := particle_a.inverse_mass + particle_b.inverse_mass
+	if weight_sum <= 0 {
+		return
+	}
+
+	delta := particle_b.position - particle_a.position
+	distance_squared := _collision_distance_squared(delta)
+	if distance_squared >= contact_distance * contact_distance {
+		return
+	}
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		normal = {1, 0}
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+	overlap := contact_distance - distance
+	particle_a.position -= normal * (overlap * particle_a.inverse_mass / weight_sum)
+	particle_b.position += normal * (overlap * particle_b.inverse_mass / weight_sum)
+
+	relative_velocity := particle_b.velocity - particle_a.velocity
+	normal_velocity := _collision_dot(relative_velocity, normal)
+	if normal_velocity < 0 {
+		impulse := -(1 + restitution) * normal_velocity / weight_sum
+		particle_a.velocity -= normal * (impulse * particle_a.inverse_mass)
+		particle_b.velocity += normal * (impulse * particle_b.inverse_mass)
 	}
 }
 
@@ -529,13 +607,19 @@ xpbd_solver_draw :: proc(
 }
 
 @(private)
-_xpbd_solver_add_particle :: proc(solver: ^XPBD_Solver, position: Vec2, inverse_mass: f32) -> int {
+_xpbd_solver_add_particle :: proc(
+	solver: ^XPBD_Solver,
+	position: Vec2,
+	inverse_mass: f32,
+	gravity_scale: f32 = 1,
+) -> int {
 	append(
 		&solver.particles,
 		XPBD_Particle {
 			position = position,
 			previous = position,
 			inverse_mass = inverse_mass,
+			gravity_scale = gravity_scale,
 			body_index = -1,
 		},
 	)

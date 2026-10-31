@@ -35,7 +35,7 @@ multiplier each substep. Compliance is applied as `compliance / dt²`.
 - Bending uses a distance between opposite vertices.
 - Cloth adds structural, shear, and bending constraints.
 - Rope adds segment and two-away bending constraints.
-- Blobs add radial, boundary, bending, and triangle-area constraints.
+- Blobs add radial, boundary, bending, diameter, and triangle-area constraints.
 
 ## Bodies
 
@@ -54,6 +54,8 @@ handle, not one particle. Read vertices through `xpbd_body_vertex_count` and
 `xpbd_body_particle_position`.
 
 Use `xpbd_body_add_point` for a single free particle, such as a projectile.
+It takes an inverse mass and a gravity scale. A low inverse mass makes a heavy
+body. A gravity scale of 0 makes a projectile fly straight.
 `xpbd_body_set_velocity` sets the velocity of every particle in a body.
 `xpbd_body_set_particle_position` moves one particle and clears its velocity.
 
@@ -79,6 +81,10 @@ engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 4)
 
 - `xpbd_solver_collide_tiles` takes a game callback for solid tiles.
 - `xpbd_solver_collide_particles` pushes particles from different bodies apart.
+  It also resolves normal velocity. Pass `restitution` to add bounce.
+- Contacts with pinned particles push the free particle.
+- Run particle contacts before tile contacts, so a body push cannot leave a
+  particle inside a wall.
 - Self-collision is off by default. Pass `self_collision = true` to enable it.
 - The spatial hash must have room for every particle.
 
