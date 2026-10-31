@@ -272,12 +272,14 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 		if !found || tile != .Solid {
 			continue
 		}
-		engine.shapes_draw_rectangle(
+		engine.shapes_draw_rounded_rect(
 			engine.rect_create(
 				{f32(tile_x * PHYSICS_TILE_SIZE), f32(PHYSICS_FLOOR_ROW * PHYSICS_TILE_SIZE)},
 				{PHYSICS_TILE_SIZE, PHYSICS_TILE_SIZE},
 			),
+			2,
 			engine.COLOR_DARK_BROWN,
+			2,
 		)
 	}
 

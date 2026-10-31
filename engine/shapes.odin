@@ -44,3 +44,192 @@ shapes_draw_circle_outline :: proc(
 shapes_draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color) {
 	k2.draw_line(start, end, thickness, color)
 }
+
+// shapes_rounded_rect_points returns the outline of a rounded rectangle in
+// clockwise order. The radius is clamped to half of the shorter side. A radius
+// of zero returns the four corners. The caller owns the result through
+// `allocator`.
+shapes_rounded_rect_points :: proc(
+	rect: Rect,
+	radius: f32,
+	segments_per_corner := 4,
+	allocator := context.temp_allocator,
+) -> []Vec2 {
+	normalized := _rect_normalized(rect)
+	max_radius := min(normalized.w, normalized.h) / 2
+	corner_radius := clamp(radius, 0, max_radius)
+
+	if corner_radius <= 0 {
+		points := make([]Vec2, 4, allocator)
+		points[0] = {normalized.x, normalized.y}
+		points[1] = {normalized.x + normalized.w, normalized.y}
+		points[2] = {normalized.x + normalized.w, normalized.y + normalized.h}
+		points[3] = {normalized.x, normalized.y + normalized.h}
+		return points
+	}
+
+	segments := max(segments_per_corner, 1)
+	points := make([]Vec2, 4 * (segments + 1), allocator)
+	centers := [4]Vec2 {
+		{normalized.x + corner_radius, normalized.y + corner_radius},
+		{normalized.x + normalized.w - corner_radius, normalized.y + corner_radius},
+		{normalized.x + normalized.w - corner_radius, normalized.y + normalized.h - corner_radius},
+		{normalized.x + corner_radius, normalized.y + normalized.h - corner_radius},
+	}
+	start_angles := [4]f32{math.PI, 1.5 * math.PI, 0, 0.5 * math.PI}
+	quarter_turn := f32(0.5 * math.PI)
+
+	index := 0
+	for corner in 0 ..< 4 {
+		for step in 0 ..= segments {
+			angle := start_angles[corner] + f32(step) / f32(segments) * quarter_turn
+			points[index] = {
+				centers[corner].x + corner_radius * math.cos_f32(angle),
+				centers[corner].y + corner_radius * math.sin_f32(angle),
+			}
+			index += 1
+		}
+	}
+	return points
+}
+
+// shapes_ellipse_points returns points around an ellipse. The first point is on
+// the positive x axis and the points run clockwise. A zero radius returns
+// points at the center. The caller owns the result through `allocator`.
+shapes_ellipse_points :: proc(
+	center: Vec2,
+	radius: Vec2,
+	segments := 32,
+	allocator := context.temp_allocator,
+) -> []Vec2 {
+	count := max(segments, 3)
+	points := make([]Vec2, count, allocator)
+	for index in 0 ..< count {
+		angle := f32(index) * 2 * math.PI / f32(count)
+		points[index] = {
+			center.x + radius.x * math.cos_f32(angle),
+			center.y + radius.y * math.sin_f32(angle),
+		}
+	}
+	return points
+}
+
+// shapes_arc_points returns points along an arc, including both ends. The
+// angles are in radians. An arc with equal angles or no segments returns an
+// empty slice. The caller owns the result through `allocator`.
+shapes_arc_points :: proc(
+	center: Vec2,
+	radius: f32,
+	start_angle: f32,
+	end_angle: f32,
+	segments := 16,
+	allocator := context.temp_allocator,
+) -> []Vec2 {
+	if segments <= 0 || start_angle == end_angle {
+		return make([]Vec2, 0, allocator)
+	}
+	points := make([]Vec2, segments + 1, allocator)
+	for index in 0 ..= segments {
+		angle := start_angle + (end_angle - start_angle) * f32(index) / f32(segments)
+		points[index] = {
+			center.x + radius * math.cos_f32(angle),
+			center.y + radius * math.sin_f32(angle),
+		}
+	}
+	return points
+}
+
+// shapes_draw_rounded_rect fills a rounded rectangle. The radius is clamped to
+// half of the shorter side. It allocates its points from `context.temp_allocator`.
+shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4) {
+	points := shapes_rounded_rect_points(rect, radius, segments_per_corner)
+	defer delete(points, context.temp_allocator)
+	shapes_draw_polygon(points, color)
+}
+
+// shapes_draw_rounded_rect_outline draws the edge of a rounded rectangle. It
+// allocates its points from `context.temp_allocator`.
+shapes_draw_rounded_rect_outline :: proc(
+	rect: Rect,
+	radius: f32,
+	thickness: f32,
+	color: Color,
+	segments_per_corner := 4,
+) {
+	points := shapes_rounded_rect_points(rect, radius, segments_per_corner)
+	defer delete(points, context.temp_allocator)
+	shapes_draw_polygon_outline(points, thickness, color)
+}
+
+// shapes_draw_ellipse fills an ellipse. It allocates its points from
+// `context.temp_allocator`.
+shapes_draw_ellipse :: proc(center: Vec2, radius: Vec2, color: Color, segments := 32) {
+	points := shapes_ellipse_points(center, radius, segments)
+	defer delete(points, context.temp_allocator)
+	shapes_draw_polygon(points, color)
+}
+
+// shapes_draw_ellipse_outline draws the edge of an ellipse. It allocates its
+// points from `context.temp_allocator`.
+shapes_draw_ellipse_outline :: proc(
+	center: Vec2,
+	radius: Vec2,
+	thickness: f32,
+	color: Color,
+	segments := 32,
+) {
+	points := shapes_ellipse_points(center, radius, segments)
+	defer delete(points, context.temp_allocator)
+	shapes_draw_polygon_outline(points, thickness, color)
+}
+
+// shapes_draw_arc draws a line along an arc of a circle. It allocates its
+// points from `context.temp_allocator`.
+shapes_draw_arc :: proc(
+	center: Vec2,
+	radius: f32,
+	start_angle: f32,
+	end_angle: f32,
+	thickness: f32,
+	color: Color,
+	segments := 16,
+) {
+	points := shapes_arc_points(center, radius, start_angle, end_angle, segments)
+	defer delete(points, context.temp_allocator)
+	shapes_draw_polyline(points, thickness, color)
+}
+
+// shapes_draw_polygon fills a convex polygon with a triangle fan.
+shapes_draw_polygon :: proc(points: []Vec2, color: Color) {
+	if len(points) < 3 {
+		return
+	}
+	for index in 1 ..< len(points) - 1 {
+		k2.draw_triangle([3]Vec2{points[0], points[index], points[index + 1]}, color)
+	}
+}
+
+// shapes_draw_polygon_outline draws the closed edge of a polygon.
+shapes_draw_polygon_outline :: proc(points: []Vec2, thickness: f32, color: Color) {
+	if len(points) < 2 {
+		return
+	}
+	if len(points) == 2 {
+		k2.draw_line(points[0], points[1], thickness, color)
+		return
+	}
+	for index in 0 ..< len(points) {
+		k2.draw_line(points[index], points[(index + 1) % len(points)], thickness, color)
+	}
+}
+
+// shapes_draw_polyline draws connected lines through the points. The last point
+// is not joined to the first.
+shapes_draw_polyline :: proc(points: []Vec2, thickness: f32, color: Color) {
+	if len(points) < 2 {
+		return
+	}
+	for index in 0 ..< len(points) - 1 {
+		k2.draw_line(points[index], points[index + 1], thickness, color)
+	}
+}
