@@ -880,18 +880,25 @@ xpbd_solver_collide_blobs :: proc(
 			if solver.bodies[edge_body_index].collision_radius > 0 {
 				continue
 			}
-			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, correction)
+			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, restitution, correction)
 		}
 	}
 }
 
 @(private)
 _xpbd_solver_body_inverse_mass :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
-	total: f32
+	total_mass: f32
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		total += solver.particles[index].inverse_mass
+		inverse_mass := solver.particles[index].inverse_mass
+		if inverse_mass <= 0 {
+			continue
+		}
+		total_mass += 1 / inverse_mass
 	}
-	return total
+	if total_mass <= 0 {
+		return 0
+	}
+	return 1 / total_mass
 }
 
 @(private)
@@ -975,6 +982,7 @@ _xpbd_solver_collide_blob_edge :: proc(
 	blob: ^XPBD_Body,
 	center: Vec2,
 	edge: ^XPBD_Edge,
+	restitution: f32,
 	correction: f32,
 ) {
 	edge_a := &solver.particles[edge.a]
@@ -1016,10 +1024,18 @@ _xpbd_solver_collide_blob_edge :: proc(
 	}
 
 	blob_velocity := _xpbd_solver_body_velocity(solver, blob)
-	normal_velocity := _collision_dot(blob_velocity, normal)
+	edge_velocity := edge_a.velocity * (1 - t) + edge_b.velocity * t
+	normal_velocity := _collision_dot(blob_velocity - edge_velocity, normal)
 	if normal_velocity < 0 {
+		impulse := -(1 + restitution) * normal_velocity / total_weight
+		blob_delta_velocity := normal * (impulse * blob_weight)
 		for index in blob.particle_start ..< blob.particle_start + blob.particle_count {
-			solver.particles[index].velocity -= normal * normal_velocity
+			solver.particles[index].velocity += blob_delta_velocity
+		}
+		if edge_weight > 0 {
+			edge_delta_velocity := -normal * (impulse * edge_weight)
+			edge_a.velocity += edge_delta_velocity * ((1 - t) * edge_a.inverse_mass / edge_weight)
+			edge_b.velocity += edge_delta_velocity * (t * edge_b.inverse_mass / edge_weight)
 		}
 	}
 }

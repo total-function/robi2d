@@ -303,10 +303,12 @@ xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 	solver: XPBD_Solver
 	xpbd_solver_init(&solver)
 	defer xpbd_solver_destroy(&solver)
-	xpbd_body_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
+	rope := xpbd_body_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
 	blob := xpbd_body_add_blob(&solver, {0, 0}, 10, 8)
 	body, found := xpbd_solver_get_body(&solver, blob)
+	rope_body, rope_found := xpbd_solver_get_body(&solver, rope)
 	testing.expect_value(t, found, true)
+	testing.expect_value(t, rope_found, true)
 
 	// When
 	xpbd_solver_collide_blobs(&solver, correction_factor = 0.5)
@@ -314,6 +316,13 @@ xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 	// Then
 	center := solver.particles[body.particle_start].position
 	testing.expectf(t, abs(center.y) > 0.1, "blob should move off the rope, got %v", center)
+	rope_moved := false
+	for index in rope_body.particle_start ..< rope_body.particle_start + rope_body.particle_count {
+		if abs(solver.particles[index].position.y) > 0.1 {
+			rope_moved = true
+		}
+	}
+	testing.expect(t, rope_moved, "the rope should move away from the blob")
 }
 
 @(test)

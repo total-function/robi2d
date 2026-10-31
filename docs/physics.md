@@ -99,7 +99,8 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
 - `xpbd_solver_collide_blobs` treats each closed blob as a circle. Blob to blob
   contacts use the circle pair. Blob to cloth or rope contacts use the circle
   against the other body's edges. This keeps wheels from slipping between ring
-  particles.
+  particles. The blob mass is the sum of its particles, so a wheel pushes a
+  light cloth instead of bouncing off it.
 - `xpbd_solver_collide_edges` resolves particle-edge and edge-edge contacts for
   cloth and rope. Blob edges are skipped because the blob circle pass handles
   them.
