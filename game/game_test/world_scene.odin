@@ -32,9 +32,15 @@ WORLD_LAYER_COUNT :: 3
 WORLD_PLAYER_SPEED :: 90
 WORLD_PLAYER_RADIUS :: 6
 
+World_Player_State :: enum {
+	Idle,
+	Walk,
+	Attack,
+}
+
 World_Player :: struct {
-	position:  engine.Vec2,
-	animation: engine.Texture_Atlas_Animation,
+	position:      engine.Vec2,
+	state_machine: engine.Sprite_Animation_State_Machine(World_Player_State),
 }
 
 World_Scene_Data :: struct {
@@ -212,15 +218,75 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 	if !bullet_found {bullet_tile = placeholder_tile}
 	world_scene_data.bullet_tile = bullet_tile
 
-	player_animation, player_found := engine.texture_atlas_get_animation(
+	idle_animation, idle_found := engine.texture_atlas_get_animation(
+		game_texture_atlas,
+		"imp_blue_idle",
+	)
+	if !idle_found {idle_animation = placeholder_animation}
+	walk_animation, walk_found := engine.texture_atlas_get_animation(
 		game_texture_atlas,
 		"imp_blue_walk",
 	)
-	if !player_found {player_animation = placeholder_animation}
-	world_scene_data.player = World_Player {
-		position  = {WORLD_TILE_SIZE / 2, WORLD_TILE_SIZE / 2},
-		animation = player_animation,
+	if !walk_found {walk_animation = placeholder_animation}
+	attack_animation, attack_found := engine.texture_atlas_get_animation(
+		game_texture_atlas,
+		"imp_blue_attack",
+	)
+	if !attack_found {attack_animation = placeholder_animation}
+
+	states := make([]engine.Sprite_Animation_State(World_Player_State), 3, allocator)
+	states[0] = {
+		id        = .Idle,
+		animation = idle_animation,
+		looping   = true,
+		speed     = 1,
 	}
+	states[1] = {
+		id        = .Walk,
+		animation = walk_animation,
+		looping   = true,
+		speed     = 1,
+	}
+	states[2] = {
+		id        = .Attack,
+		animation = attack_animation,
+		looping   = false,
+		speed     = 1,
+	}
+	transitions := make([]engine.Sprite_Animation_Transition(World_Player_State), 6, allocator)
+	transitions[0] = {
+		from = .Idle,
+		to   = .Walk,
+	}
+	transitions[1] = {
+		from = .Walk,
+		to   = .Idle,
+	}
+	transitions[2] = {
+		from = .Idle,
+		to   = .Attack,
+	}
+	transitions[3] = {
+		from = .Walk,
+		to   = .Attack,
+	}
+	transitions[4] = {
+		from = .Attack,
+		to   = .Idle,
+	}
+	transitions[5] = {
+		from = .Attack,
+		to   = .Walk,
+	}
+	world_scene_data.player = World_Player {
+		position = {WORLD_TILE_SIZE / 2, WORLD_TILE_SIZE / 2},
+	}
+	engine.sprite_animation_state_machine_init(
+		&world_scene_data.player.state_machine,
+		states,
+		transitions,
+		.Idle,
+	)
 
 	engine.object_pool_init(&world_scene_data.bullet_pool, allocator)
 
@@ -259,7 +325,7 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 		world_scene_data.editor_enabled = !world_scene_data.editor_enabled
 	}
 
-	world_scene_player_move(world_scene_data, game_state)
+	moved := world_scene_player_move(world_scene_data, game_state)
 
 	stream_camera := game_state.camera
 	stream_camera.target = world_scene_data.player.position
@@ -267,18 +333,25 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 
 	world_scene_bullets_update(world_scene_data, game_state)
 
+	fired := false
 	if world_scene_data.editor_enabled {
 		world_scene_editor_paint(world_scene_data, game_state)
 	} else {
-		world_scene_player_fire(world_scene_data, game_state)
+		fired = world_scene_player_fire(world_scene_data, game_state)
 	}
+	world_scene_player_animate(world_scene_data, game_state, moved, fired)
 
 	if game_state.camera.mode == .Follow {
 		game_state.camera.animation_target.end = world_scene_data.player.position
 	}
 }
 
-world_scene_player_move :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_player_move :: proc(
+	data: ^World_Scene_Data,
+	game_state: ^engine.Game_State,
+) -> (
+	moved: bool,
+) {
 	move := engine.Vec2 {
 		engine.input_action_axis(
 			world_action_map,
@@ -294,7 +367,7 @@ world_scene_player_move :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 		),
 	}
 	move_length := math.sqrt_f32(move.x * move.x + move.y * move.y)
-	if move_length <= 0 {return}
+	if move_length <= 0 {return false}
 	if move_length > 1 {move /= move_length}
 
 	delta := move * WORLD_PLAYER_SPEED * game_state.delta_time
@@ -310,16 +383,22 @@ world_scene_player_move :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 	if !world_position_is_solid(&data.world_map, candidate, WORLD_PLAYER_RADIUS) {
 		data.player.position.y = candidate.y
 	}
+	return true
 }
 
-world_scene_player_fire :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_player_fire :: proc(
+	data: ^World_Scene_Data,
+	game_state: ^engine.Game_State,
+) -> (
+	fired: bool,
+) {
 	if !engine.input_action_went_down(
 		world_action_map,
 		&game_state.input_manager,
 		.Gameplay,
 		World_Action.Fire,
 	) {
-		return
+		return false
 	}
 	direction := math.atan2_f32(
 		game_state.mouse_world_position.y - data.player.position.y,
@@ -332,6 +411,44 @@ world_scene_player_fire :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 		direction,
 		data.bullet_tile,
 	)
+	return true
+}
+
+world_scene_player_animate :: proc(
+	data: ^World_Scene_Data,
+	game_state: ^engine.Game_State,
+	moved: bool,
+	fired: bool,
+) {
+	machine := &data.player.state_machine
+	engine.sprite_animation_state_machine_clear_events(machine)
+	engine.sprite_animation_state_machine_update(machine, game_state.delta_time)
+
+	current := engine.sprite_animation_state_machine_current(machine)
+	finished := false
+	for event in engine.sprite_animation_state_machine_events(machine) {
+		if event.kind == .Finished {
+			finished = true
+		}
+	}
+
+	if current == .Attack && !finished {
+		return
+	}
+	if fired && current == .Attack {
+		engine.sprite_animation_player_restart(&machine.player)
+		return
+	}
+
+	target := World_Player_State.Idle
+	if fired {
+		target = .Attack
+	} else if moved {
+		target = .Walk
+	}
+	if target != current {
+		engine.sprite_animation_state_machine_transition(machine, target)
+	}
 }
 
 world_scene_bullets_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
@@ -408,11 +525,10 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 	)
 
 	bullet_pool_draw(&world_scene_data.bullet_pool, game_texture_atlas)
-	engine.texture_atlas_draw_animation(
+	engine.sprite_animation_state_machine_draw(
 		game_texture_atlas,
-		world_scene_data.player.animation,
+		&world_scene_data.player.state_machine,
 		world_scene_data.player.position,
-		game_state.elapsed_time,
 	)
 
 	if world_scene_data.editor_enabled {
