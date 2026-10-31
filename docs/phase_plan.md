@@ -1,7 +1,7 @@
 # Phase Plan
 
 > Roadmap for the Odin engine after the coding-guide cleanup.
-> Phases 0, 1, and 2 are done. Phase 3 starts next.
+> Phases 0, 1, and 2 are done. Phase 3 is planned.
 
 ## Ground rules
 
@@ -10,7 +10,7 @@
 - No prescribed agent workflow. `AGENTS.md` stays for writing style.
 - Every change follows `docs/odin-coding-guide.md`.
 - A phase is done when `make check`, `make test`, and `make fmt` pass.
-- Commit one phase item per commit.
+- Commit one phase sub-item per commit.
 
 ## Phase 0: Roadmap cleanup (done)
 
@@ -199,46 +199,120 @@ the engine when a second game needs it.
 
 ## Phase 3: Gameplay systems (P2)
 
-**Window:** month 2. Pick the order after the next game is chosen.
+**Window:** month 2. The physics sandbox drives the order.
+
+**Decisions:**
+
+- XPBD goes first. It is the largest item and the only one that changes the
+  main loop.
+- Simulate in world pixels. Document gravity and compliance at pixel scale.
+- Sprite animation is a player plus an explicit state machine. Conditions stay
+  in game code.
+- Split 3.1 and 3.5 into sub-items. Commit one sub-item per commit.
+- One `Object_Pool` entry holds one soft-body handle. The solver owns the
+  vertices. Do not create one pool entry per vertex.
+
+### 3.0 Fixed timestep (prerequisite)
+
+**Problem:** The loop is variable step. XPBD needs a fixed `dt`.
+
+**Tasks:**
+
+1. Add `scene_fixed_update` to `Scene` with a `fixed_delta_time` parameter.
+2. Add `fixed_delta_time`, `max_fixed_steps`, and an accumulator to
+   `Scene_Manager`.
+3. Expose `Game_State.fixed_delta_time` and `Game_State.fixed_alpha`.
+4. Clamp the frame time to 0.25 s and run at most 5 fixed steps per frame.
+   Drop the remaining time when the cap is hit.
+5. Skip the accumulator when `scene_fixed_update` is nil.
+6. Reset the accumulator on a scene switch.
+7. Keep edge-triggered input in `scene_update`. Fixed update uses held and
+   axis queries.
+
+**Files:** `engine/scene.odin`, `engine/scene_manager.odin`,
+`engine/game_state.odin`, `engine/scene_manager_test.odin`.
+
+**Done when:** a scene with a fixed hook gets the right step count for a frame
+time, the cap holds, and the old behavior is unchanged when the hook is nil.
 
 ### 3.1 XPBD soft-body physics
 
-**Problem:** The engine has no physics. Soft bodies such as cloth, jelly, and
-rope need a fixed-timestep solver.
+Split into 3.1a and 3.1b.
+
+#### 3.1a Solver core
+
+**Problem:** The engine has no physics. Cloth and rope need a stable solver.
 
 **Tasks:**
 
-1. Add a fixed-step accumulator, for example 1/60s.
-2. Add a `fixed_update` hook to `Scene`.
-3. Add an XPBD solver with distance, bending, and volume constraints.
-4. Add cloth, blob, and rope body types.
-5. Own solver state on the scene arena.
-6. Resolve contacts against world geometry and other soft bodies.
-7. Sync soft-body vertices to game objects through `Object_Pool`.
-8. Add debug rendering for points and springs.
-9. Choose pixels or meters for the simulation and document the scale.
+1. Add struct-of-arrays particle state: position, previous position, velocity,
+   and inverse mass.
+2. Add distance and bending constraints with per-constraint compliance.
+3. Run 8 substeps with 1 iteration per substep. Reset constraint multipliers
+   each substep.
+4. Add cloth and rope body builders. Pinned particles use `inv_mass = 0`.
+5. Add gravity, damping, and solver config.
+6. Add debug rendering for points and constraint lines.
 
-**Files:** new `engine/physics.odin` or `engine/xpbd.odin`,
-`engine/scene.odin`, `engine/scene_manager.odin`.
+**Files:** new `engine/xpbd.odin`, `engine/xpbd_test.odin`.
 
-**Done when:** a cloth and a rope run in the demo and settle without
-exploding.
+**Done when:** a cloth and a rope settle without exploding in a headless test
+and in the demo.
+
+#### 3.1b Area constraint, contacts, and demo
+
+**Tasks:**
+
+1. Add an area constraint for closed 2D blobs.
+2. Add a blob body builder.
+3. Resolve particle contacts against solid `World_Map` tiles through a
+   game-supplied `is_solid` proc.
+4. Resolve particle contacts between bodies through the spatial hash. Keep
+   self-collision off by default.
+5. Add a Physics demo scene with cloth, rope, and blob. Wire it into the start
+   menu.
+6. Draw from the body handle. Add `xpbd_body_vertex_count` and
+   `xpbd_body_particle_position`.
+
+**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+`engine/spatial_hash.odin`, `game/game_test/physics_scene.odin`,
+`game/game_test/game.odin`, `game/game_test/start_scene.odin`.
+
+**Done when:** the demo shows a cloth, a rope, and a blob that settle on world
+tiles.
+
+**Scale:** simulate in world pixels. The demo defines
+`PHYSICS_PIXELS_PER_METER = 32` and derives gravity from it. Compliance values
+are tuned at that scale. Document this.
+
+**Vertex sync:** one `Object_Pool` entry holds one soft-body handle. The entry
+does not own the vertices. This keeps a 400-particle cloth at one pool entry.
+A game that needs one object per vertex can build that mapping on top.
 
 ### 3.2 Sprite animation state machine
 
-**Problem:** `texture_atlas_draw_animation` can draw a frame, but there is no
-state machine, playback control, or animation event.
+**Problem:** `texture_atlas_draw_animation` computes a frame from total elapsed
+time. It has no playback control, named states, or events.
 
 **Tasks:**
 
-1. Add play, pause, stop, and loop control.
-2. Add named states and transitions.
-3. Add events on frame and state changes.
-4. Add a test for transition order and timing.
+1. Add `Sprite_Animation_Player` with animation, elapsed, frame, speed,
+   playing, looping, and finished.
+2. Add play, pause, stop, and restart.
+3. Add `Sprite_Animation_State_Machine($State_Id)` with named states and an
+   explicit allowed transition list.
+4. Emit frame changed, finished, and state changed events through a small
+   fixed buffer with a drop count.
+5. Add a draw helper that uses the player's current frame.
+6. Add idle, walk, and attack to the demo character.
 
-**Files:** `engine/animation.odin` or new `engine/sprite_animation.odin`.
+**Files:** new `engine/sprite_animation.odin`,
+`engine/sprite_animation_test.odin`,
+`game/game_test/assets/colored-transparent_packed.json`,
+`game/game_test/world_scene.odin`.
 
-**Done when:** a demo character switches between idle, walk, and attack.
+**Done when:** the demo character switches between idle, walk, and attack, and
+an illegal transition is rejected.
 
 ### 3.3 Particle system
 
@@ -246,15 +320,18 @@ state machine, playback control, or animation event.
 
 **Tasks:**
 
-1. Add a particle pool with a fixed capacity.
-2. Add spawn rate, lifetime, velocity, acceleration, color over life, and size
-   over life.
-3. Add a sprite renderer.
-4. Add a demo effect.
+1. Add a fixed-capacity particle pool with swap-remove on death.
+2. Add an emitter with rate, burst, lifetime range, velocity angle and spread,
+   acceleration, color over life, and size over life.
+3. Use a per-emitter seeded `rand.Generator`.
+4. Add a sprite renderer.
+5. Add a demo burst effect and a particle count in the Stats window.
 
-**Files:** new `engine/particles.odin`.
+**Files:** new `engine/particles.odin`, `engine/particles_test.odin`, demo
+scene.
 
-**Done when:** a burst effect runs at a stable frame time.
+**Done when:** a burst effect runs without per-frame allocation and the count
+stays under the pool cap.
 
 ### 3.4 Input rebinding and serialization
 
@@ -262,34 +339,69 @@ state machine, playback control, or animation event.
 
 **Tasks:**
 
-1. Add `input_bindings_conflict`.
-2. Add `input_capture_binding` for a "press any key" flow.
-3. Add string encode and decode for bindings.
-4. Add a rebinding demo in the settings window.
+1. Add `input_bindings_conflict`. Same physical control, compatible modifiers,
+   different action. Ignore a duplicate on the same action. Opposite axis
+   directions do not conflict.
+2. Add `input_capture_binding`. Scan events for key, mouse button, and gamepad
+   button. Poll gamepad axes because karl2d has no axis event. Capture
+   modifiers. Consume the peripheral.
+3. Add encode and decode for every binding kind. Use
+   `reflect.enum_name_from_value` and `reflect.enum_from_name`.
+4. Add a Controls group to the Settings window with capture, conflict warning,
+   reset, save, and load.
+5. Save to `input_bindings.txt` from the demo. Keep file IO out of the engine.
 
-**Files:** `engine/input.odin`, `game/game_test/test_ui.odin`.
+**Files:** `engine/input.odin` or new `engine/input_binding.odin`,
+`engine/input_test.odin`, `game/game_test/test_ui.odin`,
+`game/game_test/game.odin`.
 
-**Done when:** a player can rebind an action and the binding survives a
-restart.
+**Done when:** a rebound action survives a restart.
 
 ### 3.5 Collision, raycast, spatial partition, pathfinding
 
-**Problem:** Only AABB overlap exists. There is no raycast, broad phase, or
-pathfinding.
+Split into 3.5a and 3.5b. 3.5a lands before 3.1 because XPBD uses it.
+
+#### 3.5a Collision and spatial hash
+
+**Problem:** Only AABB overlap exists. There is no contact result or broad
+phase.
 
 **Tasks:**
 
-1. Add circle-rect, point-in-circle, line-rect, and polygon collision.
-2. Add ray-vs-rect, ray-vs-circle, and ray-vs-grid queries.
-3. Add a spatial hash or quadtree for broad-phase queries.
-4. Add A* over the world map.
-5. Add tests for edge cases and negative coordinates.
+1. Add circle, line, and polygon collision.
+2. Return a contact with normal, depth, and point.
+3. Add a spatial hash with bucket arrays and one allocation for the bucket
+   table.
+4. Add tests for negative coordinates and tangent cases.
 
-**Files:** new `engine/collision.odin`, `engine/spatial_hash.odin`,
-`engine/pathfinding.odin`.
+**Files:** new `engine/collision.odin`, `engine/spatial_hash.odin`, tests.
 
-**Done when:** the chosen game can query collisions and find a path on the
-world map.
+**Done when:** XPBD can query contacts and nearby particles.
+
+#### 3.5b Raycast and pathfinding
+
+**Tasks:**
+
+1. Add ray vs rect, ray vs circle, ray vs segment, and ray vs `World_Map` grid.
+2. Add A* over a bounded tile region with flat score arrays, octile heuristic,
+   optional 8-way movement, no corner cutting, and a node cap.
+3. Allocate the path from a caller allocator.
+4. Add tests for straight paths, detours, no path, start equals goal, and
+   negative coordinates.
+
+**Files:** `engine/collision.odin` or new `engine/raycast.odin`,
+`engine/pathfinding.odin`, tests.
+
+**Done when:** the demo can raycast against tiles and find a path on the world
+map.
+
+### 3.6 Verification
+
+- Run `make check`.
+- Run `make test`.
+- Run `make fmt` and confirm no diff.
+- Run the demo: cloth, rope, blob, idle/walk/attack, burst effect, rebind and
+  restart, path query.
 
 ## Phase 4: Optional systems (P3)
 
@@ -304,6 +416,8 @@ world map.
 
 ## Order and dependencies
 
+### Done
+
 | Order | Work | Depends on | Status |
 |---|---|---|---|
 | 1 | UI command overflow | none | done |
@@ -313,19 +427,32 @@ world map.
 | 5 | Small UI widgets | none | done |
 | 6 | Clipboard and text input | Small UI widgets | done, native clipboard in Phase 4 |
 | 7 | Debug overlay and UI inspector | Small UI widgets | done |
-| 8 | XPBD physics | Fixed timestep, scene lifecycle | next |
-| 9 | Sprite animation | none | |
-| 10 | Particles | none | |
-| 11 | Input rebinding and serialization | Input action map | |
-| 12 | Collision, raycast, spatial partition, pathfinding | World map | |
+
+### Phase 3
+
+| Order | Work | Depends on | Status |
+|---|---|---|---|
+| 1 | Fixed timestep | none | planned |
+| 2 | Collision and spatial hash | none | planned |
+| 3 | XPBD core | Fixed timestep, collision | planned |
+| 4 | XPBD area, contacts, and demo | XPBD core | planned |
+| 5 | Sprite animation player | none | planned |
+| 6 | Sprite state machine and demo | Sprite animation player | planned |
+| 7 | Particles | none | planned |
+| 8 | Input conflict and capture | none | planned |
+| 9 | Input encoding and persistence | Input conflict and capture | planned |
+| 10 | Raycast and grid ray | Collision | planned |
+| 11 | A* pathfinding | Collision, raycast | planned |
+| 12 | Phase 3 docs | all | planned |
 
 ## Out of scope
 
 - CI.
-- box2d or another third-party rigid-body engine.
+- box2d or another third-party physics engine.
 - OpenCode workflow files.
 - ECS until `Object_Pool` is not enough.
-- Physics until a game needs soft bodies.
+- Rigid-body physics.
+- Declarative animation condition graphs until a game needs them.
 - Platform backends beyond SDL3 input, including a native clipboard.
 
 ## Decision log
@@ -345,3 +472,9 @@ world map.
   would not be one implementation for all platforms.
 - 2026-10-31: Text input prefers karl2d's typed runes and keeps the key-code
   fallback for any backend that sends none.
+- 2026-10-31: Phase 3 planned. Physics goes first. Simulation uses world
+  pixels. Sprite animation uses a player and explicit transitions. Commits are
+  one sub-item each.
+- 2026-10-31: One `Object_Pool` entry holds one soft-body handle. The solver
+  owns the vertices. Per-vertex pool entries are a game-level mapping, not an
+  engine rule.
