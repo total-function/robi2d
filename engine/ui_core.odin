@@ -280,8 +280,12 @@ _ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 @(private)
 _ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^Type {
 	command_size := i32(size_of(Type) + extra_size)
+	// Keep one byte free for the end sentinel read by `_ui_next_command`.
+	if ctx.command_list.idx + command_size >= UI_COMMAND_LIST_SIZE {
+		ctx.dropped_commands += 1
+		return nil
+	}
 	command := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
-	assert(ctx.command_list.idx + command_size < UI_COMMAND_LIST_SIZE)
 	ctx.command_list.idx += command_size
 	command.variant = command
 	command.size = command_size
@@ -327,6 +331,9 @@ _ui_next_command_iterator :: proc "contextless" (
 @(private)
 _ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command {
 	command := _ui_push_command(ctx, UI_Command_Jump)
+	if command == nil {
+		return nil
+	}
 	command.dst = destination
 	return command
 }
@@ -334,6 +341,9 @@ _ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command
 @(private)
 _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 	command := _ui_push_command(ctx, UI_Command_Clip)
+	if command == nil {
+		return
+	}
 	command.rect = rect
 }
 
@@ -342,6 +352,9 @@ _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 	clipped_rect := _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
 	if clipped_rect.w > 0 && clipped_rect.h > 0 {
 		command := _ui_push_command(ctx, UI_Command_Rect)
+		if command == nil {
+			return
+		}
 		command.rect = clipped_rect
 		command.color = color
 	}
@@ -373,6 +386,12 @@ _ui_draw_text :: proc(
 		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
 	text_command := _ui_push_command(ctx, UI_Command_Text, len(str))
+	if text_command == nil {
+		if clip_state != .NONE {
+			_ui_set_clip(ctx, _ui_unclipped_rect)
+		}
+		return
+	}
 	text_command.pos = pos
 	text_command.color = color
 	text_command.font = font
@@ -395,6 +414,12 @@ _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Co
 		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
 	command := _ui_push_command(ctx, UI_Command_Icon)
+	if command == nil {
+		if clip_state != .NONE {
+			_ui_set_clip(ctx, _ui_unclipped_rect)
+		}
+		return
+	}
 	command.id = id
 	command.rect = rect
 	command.color = color

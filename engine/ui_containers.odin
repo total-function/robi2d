@@ -91,13 +91,29 @@ _ui_push_container_body :: proc(
 //==============================================================================
 
 @(private)
+_ui_remove_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
+	for index: i32 = 0; index < ctx.root_list.idx; index += 1 {
+		if ctx.root_list.items[index] != container {
+			continue
+		}
+		for next_index := index; next_index < ctx.root_list.idx - 1; next_index += 1 {
+			ctx.root_list.items[next_index] = ctx.root_list.items[next_index + 1]
+		}
+		ctx.root_list.idx -= 1
+		return
+	}
+}
+
+@(private)
 _ui_begin_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
 	_ui_push(&ctx.container_stack, container)
-	_ui_push(&ctx.root_list, container)
 	container.head = _ui_push_jump(ctx, nil)
-	if _ui_rect_overlaps_vec2(container.rect, ctx.mouse_pos) &&
-	   (ctx.next_hover_root == nil || container.zindex > ctx.next_hover_root.zindex) {
-		ctx.next_hover_root = container
+	if container.head != nil {
+		_ui_push(&ctx.root_list, container)
+		if _ui_rect_overlaps_vec2(container.rect, ctx.mouse_pos) &&
+		   (ctx.next_hover_root == nil || container.zindex > ctx.next_hover_root.zindex) {
+			ctx.next_hover_root = container
+		}
 	}
 	_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
 }
@@ -105,8 +121,13 @@ _ui_begin_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
 @(private)
 _ui_end_root_container :: proc(ctx: ^UI_Context) {
 	container := _ui_get_current_container(ctx)
-	container.tail = _ui_push_jump(ctx, nil)
-	container.head.variant.(^UI_Command_Jump).dst = &ctx.command_list.items[ctx.command_list.idx]
+	if container.head != nil {
+		container.tail = _ui_push_jump(ctx, nil)
+		if container.tail == nil {
+			_ui_remove_root_container(ctx, container)
+		}
+		container.head.variant.(^UI_Command_Jump).dst = &ctx.command_list.items[ctx.command_list.idx]
+	}
 	_ui_pop_clip_rect(ctx)
 	_ui_pop_container(ctx)
 }

@@ -204,6 +204,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	assert(ctx.text_height != nil, "ctx.text_height is not set")
 
 	ctx.command_list.idx = 0
+	ctx.dropped_commands = 0
 	ctx.root_list.idx = 0
 	ctx.scroll_target = nil
 	ctx.hover_root = ctx.next_hover_root
@@ -299,6 +300,8 @@ _ui_end :: proc(ctx: ^UI_Context) {
 			)
 		}
 	}
+
+	ctx.last_dropped_commands = ctx.dropped_commands
 }
 
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {

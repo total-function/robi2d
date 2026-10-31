@@ -54,6 +54,10 @@ test_ui_draw_stats :: proc(game_state: ^engine.Game_State, bullet_pool: ^Bullet_
 				game_state.delta_time * 1000,
 			),
 		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("ui drops: %d", game_state.ui.ctx.last_dropped_commands),
+		)
 
 		pool_cap := f32(engine.object_pool_cap(bullet_pool^))
 		pool_len := f32(engine.object_pool_len(bullet_pool^))

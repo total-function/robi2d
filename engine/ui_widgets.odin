@@ -723,6 +723,12 @@ ui_image :: proc(
 		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
 	}
 	cmd := _ui_push_command(ctx, UI_Command_Image)
+	if cmd == nil {
+		if clip_state != .NONE {
+			_ui_set_clip(ctx, _ui_unclipped_rect)
+		}
+		return
+	}
 	cmd.rect = rect
 	cmd.texture = texture
 	cmd.source = source

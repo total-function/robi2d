@@ -21,6 +21,10 @@ world_ui_draw_world :: proc(game_state: ^engine.Game_State, data: ^World_Scene_D
 				game_state.delta_time * 1000,
 			),
 		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("ui drops: %d", game_state.ui.ctx.last_dropped_commands),
+		)
 
 		player_tile := engine.world_map_pixel_to_tile(
 			data.world_map,

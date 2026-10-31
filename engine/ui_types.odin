@@ -277,6 +277,8 @@ UI_Context :: struct {
 	last_zindex:                     i32,
 	updated_focus:                   b32,
 	frame:                           UI_Frame_Index,
+	dropped_commands:                i32,
+	last_dropped_commands:           i32,
 	hover_root, next_hover_root:     ^UI_Container,
 	scroll_target:                   ^UI_Container,
 	number_edit_buf:                 [UI_MAX_FMT]u8,

@@ -1,0 +1,146 @@
+package engine
+
+import "core:testing"
+
+@(private)
+_ui_fill_command_buffer :: proc(ctx: ^UI_Context) {
+	for _ui_push_command(ctx, UI_Command_Rect) != nil {}
+}
+
+@(private)
+_ui_push_container_state :: proc(ctx: ^UI_Context, rect: UI_Rect) {
+	_ui_push(&ctx.id_stack, UI_Id(1))
+	_ui_push_layout(ctx, rect, UI_Vec2{})
+}
+
+@(test)
+ui_push_command_when_buffer_full_returns_nil_and_counts_drop :: proc(t: ^testing.T) {
+	// Given a UI with a full command buffer
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	_ui_fill_command_buffer(&ui.ctx)
+
+	ctx := &ui.ctx
+	index_before := ctx.command_list.idx
+	dropped_before := ctx.dropped_commands
+	remaining := int(UI_COMMAND_LIST_SIZE) - int(index_before)
+	canary_len := min(remaining, 64)
+	canary: [64]u8
+	copy(canary[:canary_len], ctx.command_list.items[int(index_before):][:canary_len])
+
+	// When
+	command := _ui_push_command(ctx, UI_Command_Rect)
+
+	// Then
+	testing.expect(t, command == nil, "expected a full buffer to reject the command")
+	testing.expect_value(t, ctx.command_list.idx, index_before)
+	testing.expect_value(t, ctx.dropped_commands, dropped_before + 1)
+	for index in 0 ..< canary_len {
+		testing.expect_value(t, ctx.command_list.items[int(index_before) + index], canary[index])
+	}
+}
+
+@(test)
+ui_draw_rect_when_buffer_full_skips_draw_and_counts_drop :: proc(t: ^testing.T) {
+	// Given a full command buffer and an active clip rect
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	_ui_fill_command_buffer(&ui.ctx)
+	ui.ctx.dropped_commands = 0
+	_ui_push(&ui.ctx.clip_stack, _ui_unclipped_rect)
+	index_before := ui.ctx.command_list.idx
+
+	// When
+	_ui_draw_rect(&ui.ctx, UI_Rect{0, 0, 10, 10}, UI_Color{255, 255, 255, 255})
+
+	// Then
+	testing.expect_value(t, ui.ctx.command_list.idx, index_before)
+	testing.expect_value(t, ui.ctx.dropped_commands, i32(1))
+	testing.expect_value(t, ui.ctx.clip_stack.idx, i32(1))
+	_ui_pop(&ui.ctx.clip_stack)
+}
+
+@(test)
+ui_root_container_when_head_drops_skips_root :: proc(t: ^testing.T) {
+	// Given a full command buffer
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	_ui_fill_command_buffer(&ui.ctx)
+	ui.ctx.dropped_commands = 0
+
+	container: UI_Container
+	container.rect = UI_Rect{100, 100, 100, 100}
+
+	// When
+	_ui_begin_root_container(&ui.ctx, &container)
+	_ui_push_container_state(&ui.ctx, container.rect)
+	_ui_end_root_container(&ui.ctx)
+
+	// Then
+	testing.expect(t, container.head == nil, "expected the head jump to be dropped")
+	testing.expect_value(t, ui.ctx.root_list.idx, i32(0))
+	testing.expect_value(t, ui.ctx.container_stack.idx, i32(0))
+	testing.expect_value(t, ui.ctx.clip_stack.idx, i32(0))
+	testing.expect_value(t, ui.ctx.dropped_commands, i32(1))
+}
+
+@(test)
+ui_root_container_when_tail_drops_removes_root :: proc(t: ^testing.T) {
+	// Given a buffer with room for the head jump but not the tail jump
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	ui.ctx.command_list.idx = UI_COMMAND_LIST_SIZE - 1 - i32(size_of(UI_Command_Jump))
+	ui.ctx.dropped_commands = 0
+
+	container: UI_Container
+	container.rect = UI_Rect{100, 100, 100, 100}
+
+	// When
+	_ui_begin_root_container(&ui.ctx, &container)
+	head := container.head
+	_ui_push_container_state(&ui.ctx, container.rect)
+	_ui_end_root_container(&ui.ctx)
+
+	// Then
+	testing.expect(t, head != nil, "expected the head jump to fit")
+	testing.expect_value(t, ui.ctx.root_list.idx, i32(0))
+	testing.expect_value(t, ui.ctx.container_stack.idx, i32(0))
+	testing.expect_value(t, ui.ctx.clip_stack.idx, i32(0))
+	testing.expect_value(t, ui.ctx.dropped_commands, i32(1))
+	testing.expect(
+		t,
+		head.variant.(^UI_Command_Jump).dst ==
+		rawptr(&ui.ctx.command_list.items[ui.ctx.command_list.idx]),
+		"expected the head jump to point at the buffer end",
+	)
+}
+
+@(test)
+ui_end_records_dropped_commands_and_begin_resets_them :: proc(t: ^testing.T) {
+	// Given a UI that drops one command
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+	_ui_fill_command_buffer(&ui.ctx)
+	ui.ctx.dropped_commands = 0
+
+	// When
+	_ui_push_command(&ui.ctx, UI_Command_Rect)
+	_ui_end(&ui.ctx)
+
+	// Then
+	testing.expect_value(t, ui.ctx.last_dropped_commands, i32(1))
+
+	// When the next frame begins
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+
+	// Then the current count resets and the previous count is kept
+	testing.expect_value(t, ui.ctx.dropped_commands, i32(0))
+	testing.expect_value(t, ui.ctx.last_dropped_commands, i32(1))
+}
