@@ -395,6 +395,10 @@ capture, Save, Load, and Reset. The demo writes `input_bindings.txt` and loads
 it at startup. The binding format is `kind:value`, for example
 `keyboard:Space+Control` and `gamepad_axis:0:Left_Stick_X:-1`.
 
+**Scope:** the demo rebinds only `Game_Action` (`Fire` and `Quit`).
+`World_Action` and camera bindings are not in the Settings panel. The engine
+supports all three maps.
+
 ### 3.5 Collision, raycast, spatial partition, pathfinding
 
 Split into 3.5a and 3.5b. 3.5a lands before 3.1 because XPBD uses it.

@@ -124,9 +124,19 @@ its HUD.
 
 ## Limits
 
-- Contacts use particle and edge pushout. There are no contact manifolds.
-- Blob collision uses the body circle, so a strongly deformed blob still
-  collides as a circle.
-- Self-collision is off by default.
+- Contacts use particle and edge pushout.
 - Compliance values apply at one particle spacing. Retune them when spacing
   changes.
+
+## Deferred
+
+- **Self-collision** is off by default. Cloth can fold through itself, and a
+  squashed blob can self-intersect.
+- **Blob collision is a circle.** A strongly deformed blob still collides as a
+  circle, not as its polygon outline.
+- **No manifolds or warm starting.** Contacts are rebuilt each step and last
+  step's impulses are not reused. Resting contacts can jitter, and stacks are
+  less stable.
+- **No render interpolation.** `Game_State.fixed_alpha` is exposed, but the demo
+  draws the current fixed-step state. Motion can look stepped when the render
+  rate and fixed rate differ.
