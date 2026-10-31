@@ -133,22 +133,12 @@ ui_destroy :: proc(ui: ^UI) {
 	strings.builder_destroy(&ctx.text_input)
 }
 
-//TODO: Add copyboard support
 @(private)
-_ui_init :: proc(
-	ctx: ^UI_Context,
-	set_clipboard: proc(user_data: rawptr, text: string) -> (ok: bool) = nil,
-	get_clipboard: proc(user_data: rawptr) -> (text: string, ok: bool) = nil,
-	clipboard_user_data: rawptr = nil,
-) {
+_ui_init :: proc(ctx: ^UI_Context) {
 	ctx^ = {}
 	ctx.draw_frame = _ui_default_draw_frame
 	ctx.style = DARK_THEME
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
-
-	ctx.textbox_state.set_clipboard = set_clipboard
-	ctx.textbox_state.get_clipboard = get_clipboard
-	ctx.textbox_state.clipboard_user_data = clipboard_user_data
 }
 
 ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
@@ -167,6 +157,17 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 
 	if input_is_layer_active(input_manager^, .UI) {
+		// Typed runes carry the active keyboard layout, so use them when the
+		// backend sends any. The key-code fallback keeps backends without
+		// typed runes working.
+		has_typed_runes := false
+		for event in input_manager.events {
+			if _, is_typed_rune := event.(Event_Text_Input); is_typed_rune {
+				has_typed_runes = true
+				break
+			}
+		}
+
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
@@ -182,15 +183,19 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 			case Event_Mouse_Move:
 				move_position := event_variant.position / input_state.window_scale
 				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
+			case Event_Text_Input:
+				_ui_input_rune(ctx, event_variant.typed)
 			case Event_Key_Went_Down:
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
 					_ui_input_key_down(ctx, key)
 				}
-				if char := _ui_keyboard_key_to_char(
-					event_variant.key,
-					.Shift in input_state.modifiers,
-				); char != "" {
-					_ui_input_text(ctx, char)
+				if !has_typed_runes {
+					if char := _ui_keyboard_key_to_char(
+						event_variant.key,
+						.Shift in input_state.modifiers,
+					); char != "" {
+						_ui_input_text(ctx, char)
+					}
 				}
 			case Event_Key_Went_Up:
 				if key, ok := _ui_keyboard_to_ui_key(event_variant.key).?; ok {
@@ -309,6 +314,22 @@ _ui_end :: proc(ctx: ^UI_Context) {
 
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 	ui.ctx.style = theme
+}
+
+// Connects copy and paste in text fields to a clipboard. Call it after
+// `ui_init`. Pass nil callbacks to disable copy and paste.
+//
+// The engine ships no platform clipboard yet. A game supplies its own, and the
+// SDL3 backend will supply one for every platform.
+ui_set_clipboard :: proc(
+	ui: ^UI,
+	set_clipboard: proc(user_data: rawptr, text: string) -> (ok: bool) = nil,
+	get_clipboard: proc(user_data: rawptr) -> (text: string, ok: bool) = nil,
+	clipboard_user_data: rawptr = nil,
+) {
+	ui.ctx.textbox_state.set_clipboard = set_clipboard
+	ui.ctx.textbox_state.get_clipboard = get_clipboard
+	ui.ctx.textbox_state.clipboard_user_data = clipboard_user_data
 }
 
 ui_render :: proc(ui: ^UI) {

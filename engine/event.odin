@@ -7,6 +7,11 @@ Event :: k2.Event
 Event_Close_Window_Requested :: k2.Event_Close_Window_Requested
 Event_Key_Went_Down :: k2.Event_Key_Went_Down
 Event_Key_Went_Up :: k2.Event_Key_Went_Up
+Event_Key_Repeat :: k2.Event_Key_Repeat
+
+// A Unicode code point typed with the current keyboard layout. The field is
+// named `typed`, because this is an alias of the karl2d event.
+Event_Text_Input :: k2.Event_Typed_Rune
 Event_Mouse_Button_Went_Down :: k2.Event_Mouse_Button_Went_Down
 Event_Mouse_Button_Went_Up :: k2.Event_Mouse_Button_Went_Up
 Event_Mouse_Move :: k2.Event_Mouse_Move

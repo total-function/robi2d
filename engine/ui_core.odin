@@ -286,6 +286,11 @@ _ui_input_text :: proc(ctx: ^UI_Context, text: string) {
 	strings.write_string(&ctx.text_input, text)
 }
 
+@(private)
+_ui_input_rune :: proc(ctx: ^UI_Context, r: rune) {
+	strings.write_rune(&ctx.text_input, r)
+}
+
 //==============================================================================
 // COMMAND LIST
 //==============================================================================

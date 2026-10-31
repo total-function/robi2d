@@ -34,7 +34,7 @@ _input_begin :: proc(input_manager: ^Input_Manager, events: []Event) {
 
 	for event in events {
 		#partial switch _ in event {
-		case Event_Key_Went_Down, Event_Key_Went_Up:
+		case Event_Key_Went_Down, Event_Key_Went_Up, Event_Key_Repeat, Event_Text_Input:
 			input_manager.peripheral_events_to_process += {Input_Peripheral_Event.Keyboard}
 		case Event_Mouse_Button_Went_Down,
 		     Event_Mouse_Button_Went_Up,

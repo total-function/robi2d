@@ -796,3 +796,239 @@ ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	)
 	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
 }
+
+@(private)
+_UI_Test_Clipboard :: struct {
+	text:      string,
+	reject:    bool,
+	set_calls: int,
+	get_calls: int,
+}
+
+@(private)
+_ui_test_clipboard_set :: proc(user_data: rawptr, text: string) -> (ok: bool) {
+	state := (^_UI_Test_Clipboard)(user_data)
+	state.set_calls += 1
+	if state.reject {
+		return false
+	}
+	state.text = strings.clone(text, context.temp_allocator)
+	return true
+}
+
+@(private)
+_ui_test_clipboard_get :: proc(user_data: rawptr) -> (text: string, ok: bool) {
+	state := (^_UI_Test_Clipboard)(user_data)
+	state.get_calls += 1
+	return state.text, len(state.text) > 0
+}
+
+@(test)
+ui_begin_text_input_uses_typed_runes :: proc(t: ^testing.T) {
+	// Given a frame with typed runes from the keyboard layout
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'é'}, Event_Text_Input{typed = 'A'}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "éA")
+}
+
+@(test)
+ui_begin_text_input_typed_runes_win_over_key_codes :: proc(t: ^testing.T) {
+	// Given a frame with both a typed rune and a key code for another letter
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'q'}, Event_Key_Went_Down{key = .A}}
+	_input_begin(&input_manager, events)
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then only the typed rune reaches the text input
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "q")
+}
+
+@(test)
+ui_begin_text_input_ignores_typed_runes_when_ui_layer_blocked :: proc(t: ^testing.T) {
+	// Given a blocked UI layer and a typed rune
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Text_Input{typed = 'q'}}
+	_input_begin(&input_manager, events)
+	input_block_layers(&input_manager, {.UI})
+	input_state := UI_Input_State {
+		mouse_position = {0, 0},
+		window_scale   = 1,
+	}
+
+	// When
+	_ui_begin(ui, &input_manager, input_state)
+
+	// Then
+	testing.expect_value(t, strings.to_string(ui.ctx.text_input), "")
+}
+
+@(test)
+ui_set_clipboard_stores_the_callbacks :: proc(t: ^testing.T) {
+	// Given a UI and a clipboard state
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	clipboard: _UI_Test_Clipboard
+
+	// When
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	// Then
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.set_clipboard == _ui_test_clipboard_set,
+		"expected the set callback to be stored",
+	)
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.get_clipboard == _ui_test_clipboard_get,
+		"expected the get callback to be stored",
+	)
+	testing.expect(
+		t,
+		ui.ctx.textbox_state.clipboard_user_data == &clipboard,
+		"expected the user data to be stored",
+	)
+}
+
+@(test)
+ui_textbox_copy_sends_the_selection_to_the_clipboard :: proc(t: ^testing.T) {
+	// Given a focused textbox with all text selected
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, 0}
+	ctx.key_down_bits = {.CTRL}
+	ctx.key_pressed_bits = {.C}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then
+	testing.expect_value(t, clipboard.set_calls, 1)
+	testing.expect_value(t, clipboard.text, "hello")
+}
+
+@(test)
+ui_textbox_paste_inserts_the_clipboard_text :: proc(t: ^testing.T) {
+	// Given a focused textbox and clipboard text
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	clipboard.text = "abc"
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, text_len}
+	ctx.key_down_bits = {.CTRL}
+	ctx.key_pressed_bits = {.V}
+
+	// When
+	result := _ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then
+	testing.expect_value(t, clipboard.get_calls, 1)
+	testing.expect(t, .CHANGE in result, "expected the paste to change the text")
+	testing.expect_value(t, string(text_buf[:text_len]), "helloabc")
+}
+
+@(test)
+ui_textbox_cut_removes_the_selection_and_copies_it :: proc(t: ^testing.T) {
+	// Given a focused textbox with the first two characters selected
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard: _UI_Test_Clipboard
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {2, 0}
+	ctx.key_down_bits = {.CTRL}
+	ctx.key_pressed_bits = {.X}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then the selected text moved to the clipboard
+	testing.expect_value(t, clipboard.text, "he")
+	testing.expect_value(t, string(text_buf[:text_len]), "llo")
+}
+
+@(test)
+ui_textbox_copy_when_the_clipboard_rejects_keeps_the_text :: proc(t: ^testing.T) {
+	// Given a clipboard that refuses writes
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	clipboard := _UI_Test_Clipboard {
+		reject = true,
+	}
+	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
+
+	text_buf: [16]u8
+	text_len := copy(text_buf[:], "hello")
+	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
+	ctx.focus_id = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {text_len, 0}
+	ctx.key_down_bits = {.CTRL}
+	ctx.key_pressed_bits = {.C}
+
+	// When
+	_ui_textbox_raw(ctx, text_buf[:], &text_len, id, UI_Rect{0, 0, 200, 20})
+
+	// Then the rejected write leaves the text alone
+	testing.expect_value(t, clipboard.set_calls, 1)
+	testing.expect_value(t, clipboard.text, "")
+	testing.expect_value(t, string(text_buf[:text_len]), "hello")
+}
