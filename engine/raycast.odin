@@ -81,7 +81,7 @@ ray_rect :: proc(ray: Ray, rect: Rect) -> (hit: Ray_Hit) {
 
 ray_circle :: proc(ray: Ray, circle: Circle) -> (hit: Ray_Hit) {
 	direction_length := math.sqrt_f32(_collision_distance_squared(ray.direction))
-	if direction_length <= 1e-6 || ray.max_distance < 0 {
+	if direction_length <= 1e-6 || ray.max_distance < 0 || circle.radius <= 0 {
 		return
 	}
 	direction := ray.direction / direction_length

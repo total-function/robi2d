@@ -97,6 +97,26 @@ ray_circle_hits_the_near_side :: proc(t: ^testing.T) {
 }
 
 @(test)
+ray_circle_rejects_a_zero_radius :: proc(t: ^testing.T) {
+	// Given
+	ray := Ray {
+		origin       = {-10, 0},
+		direction    = {1, 0},
+		max_distance = 100,
+	}
+	circle := Circle {
+		center = {0, 0},
+		radius = 0,
+	}
+
+	// When
+	hit := ray_circle(ray, circle)
+
+	// Then
+	testing.expect_value(t, hit.hit, false)
+}
+
+@(test)
 ray_circle_misses_away_from_the_circle :: proc(t: ^testing.T) {
 	// Given
 	ray := Ray {
