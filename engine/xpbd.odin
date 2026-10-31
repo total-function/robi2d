@@ -882,6 +882,25 @@ xpbd_solver_collide_blobs :: proc(
 			}
 			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, restitution, correction)
 		}
+
+		for particle_index in 0 ..< len(solver.particles) {
+			particle := &solver.particles[particle_index]
+			if particle.body_index == body_index {
+				continue
+			}
+			particle_body := &solver.bodies[particle.body_index]
+			if particle_body.collision_radius > 0 || particle_body.particle_count != 1 {
+				continue
+			}
+			_xpbd_solver_collide_blob_particle(
+				solver,
+				body_a,
+				center_a,
+				particle_index,
+				restitution,
+				correction,
+			)
+		}
 	}
 }
 
@@ -1036,6 +1055,60 @@ _xpbd_solver_collide_blob_edge :: proc(
 			edge_delta_velocity := -normal * (impulse * edge_weight)
 			edge_a.velocity += edge_delta_velocity * ((1 - t) * edge_a.inverse_mass / edge_weight)
 			edge_b.velocity += edge_delta_velocity * (t * edge_b.inverse_mass / edge_weight)
+		}
+	}
+}
+
+@(private)
+_xpbd_solver_collide_blob_particle :: proc(
+	solver: ^XPBD_Solver,
+	blob: ^XPBD_Body,
+	center: Vec2,
+	particle_index: int,
+	restitution: f32,
+	correction: f32,
+) {
+	particle := &solver.particles[particle_index]
+	delta := particle.position - center
+	distance_squared := _collision_distance_squared(delta)
+	radius_sum := blob.collision_radius + particle.radius
+	if distance_squared >= radius_sum * radius_sum {
+		return
+	}
+
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		velocity_length := math.sqrt_f32(_collision_distance_squared(particle.velocity))
+		if velocity_length > 1e-6 {
+			normal = -particle.velocity / velocity_length
+		} else {
+			normal = {1, 0}
+		}
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+
+	blob_weight := _xpbd_solver_body_inverse_mass(solver, blob)
+	particle_weight := particle.inverse_mass
+	total_weight := blob_weight + particle_weight
+	if total_weight <= 0 {
+		return
+	}
+	overlap := (radius_sum - distance) * correction
+	_xpbd_solver_translate_body(solver, blob, -normal * (overlap * blob_weight / total_weight))
+	particle.position += normal * (overlap * particle_weight / total_weight)
+
+	blob_velocity := _xpbd_solver_body_velocity(solver, blob)
+	normal_velocity := _collision_dot(particle.velocity - blob_velocity, normal)
+	if normal_velocity < 0 {
+		impulse := -(1 + restitution) * normal_velocity / total_weight
+		particle.velocity += normal * (impulse * particle_weight)
+		blob_delta_velocity := -normal * (impulse * blob_weight)
+		for index in blob.particle_start ..< blob.particle_start + blob.particle_count {
+			solver.particles[index].velocity += blob_delta_velocity
 		}
 	}
 }

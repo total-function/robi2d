@@ -298,6 +298,35 @@ xpbd_edge_collision_pushes_a_point_off_a_rope :: proc(t: ^testing.T) {
 }
 
 @(test)
+xpbd_blob_collision_stops_a_bullet_between_ring_particles :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
+	blob_body, blob_found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, blob_found, true)
+	bullet := xpbd_body_add_point(&solver, {24, 7}, 0.25, 0, 6)
+	xpbd_body_set_velocity(&solver, bullet, {0, -100})
+
+	// When
+	xpbd_solver_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.5)
+
+	// Then
+	position, found := xpbd_body_particle_position(&solver, bullet, 0)
+	testing.expect_value(t, found, true)
+	distance := math.sqrt_f32(_collision_distance_squared(position))
+	testing.expectf(t, distance > 26, "bullet is still inside the wheel, at %v", position)
+	blob_center := solver.particles[blob_body.particle_start].position
+	testing.expectf(
+		t,
+		abs(blob_center.y) > 0.1,
+		"wheel should react to the bullet, center is %v",
+		blob_center,
+	)
+}
+
+@(test)
 xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 	// Given
 	solver: XPBD_Solver
