@@ -61,9 +61,10 @@ mass makes a heavy body. A gravity scale of 0 makes a projectile fly straight.
 `xpbd_body_translate` moves every particle by the same delta and clears their
 velocities. Use it to drag a whole soft body without making it spin.
 
-Each particle has its own contact radius. Cloth uses half the grid spacing,
-rope uses half the segment length, blobs use a small 2 px radius, and point
-bodies default to 2 px.
+Each particle has its own contact radius. Cloth uses a quarter of the grid
+spacing, rope uses a quarter of the segment length, blobs use a small 2 px
+radius, and point bodies default to 2 px. Edges carry the rest of the contact
+surface.
 
 ## Demo controls
 
@@ -85,22 +86,31 @@ Step the solver in `scene_fixed_update`:
 
 ```odin
 engine.xpbd_solver_step(&solver, fixed_delta_time)
-engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 2)
-engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 4)
+engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 6)
+engine.xpbd_solver_collide_blobs(&solver)
+engine.xpbd_solver_collide_edges(&solver)
+engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
 ```
 
-- `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
-  `friction` to stop sliding and rolling. Pass 0 as the radius to use each
-  particle's own radius.
 - `xpbd_solver_collide_particles` uses each pair's summed particle radii. The
   radius argument is the largest particle radius, used only for the broad-phase
   query. It also resolves normal velocity. Pass `restitution` to add bounce and
   `correction_factor` to soften positional separation.
+- `xpbd_solver_collide_blobs` treats each closed blob as a circle. Blob to blob
+  contacts use the circle pair. Blob to cloth or rope contacts use the circle
+  against the other body's edges. This keeps wheels from slipping between ring
+  particles.
+- `xpbd_solver_collide_edges` resolves particle-edge and edge-edge contacts for
+  cloth and rope. Blob edges are skipped because the blob circle pass handles
+  them.
+- `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
+  `friction` to stop sliding and rolling. Pass 0 as the radius to use each
+  particle's own radius.
 - A low `correction_factor` reduces the pop when bodies overlap. The demo uses
   `0.2`.
 - Contacts with pinned particles push the free particle.
-- Run particle contacts before tile contacts, so a body push cannot leave a
-  particle inside a wall.
+- Run particle and body contacts before tile contacts, so a body push cannot
+  leave a particle inside a wall.
 - Self-collision is off by default. Pass `self_collision = true` to enable it.
 - The spatial hash must have room for every particle.
 
@@ -111,8 +121,9 @@ its HUD.
 
 ## Limits
 
-- Contacts use particle pushout. There are no edge contacts or contact
-  manifolds.
+- Contacts use particle and edge pushout. There are no contact manifolds.
+- Blob collision uses the body circle, so a strongly deformed blob still
+  collides as a circle.
 - Self-collision is off by default.
 - Compliance values apply at one particle spacing. Retune them when spacing
   changes.

@@ -18,7 +18,7 @@ PHYSICS_BULLET_GRAVITY_SCALE :: 0
 PHYSICS_GRAB_RADIUS :: 24
 PHYSICS_BLOB_GRAB_RADIUS :: 32
 PHYSICS_DRAG_SPEED :: 1000
-PHYSICS_MAX_PARTICLE_RADIUS :: 7
+PHYSICS_MAX_PARTICLE_RADIUS :: 6
 PHYSICS_BULLET_RADIUS :: 6
 PHYSICS_RESTITUTION :: 0.3
 PHYSICS_FRICTION :: 1.0
@@ -144,6 +144,16 @@ physics_scene_fixed_update :: proc(
 		&data.solver,
 		&data.spatial_hash,
 		PHYSICS_MAX_PARTICLE_RADIUS,
+		restitution = PHYSICS_RESTITUTION,
+		correction_factor = 0.2,
+	)
+	engine.xpbd_solver_collide_blobs(
+		&data.solver,
+		restitution = PHYSICS_RESTITUTION,
+		correction_factor = 0.2,
+	)
+	engine.xpbd_solver_collide_edges(
+		&data.solver,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)

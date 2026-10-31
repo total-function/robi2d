@@ -280,6 +280,69 @@ xpbd_blob_keeps_its_ring_shape :: proc(t: ^testing.T) {
 }
 
 @(test)
+xpbd_edge_collision_pushes_a_point_off_a_rope :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	point := xpbd_body_add_point(&solver, {5, 1}, 1, 0, 1)
+
+	// When
+	xpbd_solver_collide_edges(&solver, restitution = 0.3, correction_factor = 0.5)
+
+	// Then
+	position, found := xpbd_body_particle_position(&solver, point, 0)
+	testing.expect_value(t, found, true)
+	testing.expectf(t, position.y > 1.5, "point should move off the rope, got %v", position)
+}
+
+@(test)
+xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	xpbd_body_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 10, 8)
+	body, found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, found, true)
+
+	// When
+	xpbd_solver_collide_blobs(&solver, correction_factor = 0.5)
+
+	// Then
+	center := solver.particles[body.particle_start].position
+	testing.expectf(t, abs(center.y) > 0.1, "blob should move off the rope, got %v", center)
+}
+
+@(test)
+xpbd_edge_collision_separates_overlapping_blobs :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
+	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := xpbd_solver_get_body(&solver, first)
+	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	testing.expect_value(t, first_found, true)
+	testing.expect_value(t, second_found, true)
+
+	// When
+	for _ in 0 ..< 60 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		xpbd_solver_collide_blobs(&solver, restitution = 0.0, correction_factor = 0.2)
+	}
+
+	// Then
+	first_center := solver.particles[first_body.particle_start].position
+	second_center := solver.particles[second_body.particle_start].position
+	distance := math.sqrt_f32(_collision_distance_squared(second_center - first_center))
+	testing.expectf(t, distance > 50, "blob centers are still %v apart", distance)
+}
+
+@(test)
 xpbd_tile_collision_pushes_a_particle_out_of_a_solid_tile :: proc(t: ^testing.T) {
 	// Given
 	world_map: World_Map(Physics_Test_Tile)
@@ -357,6 +420,8 @@ xpbd_overlapping_blobs_do_not_explode :: proc(t: ^testing.T) {
 			restitution = 0.3,
 			correction_factor = 0.2,
 		)
+		xpbd_solver_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.2)
+		xpbd_solver_collide_edges(&solver, restitution = 0.3, correction_factor = 0.2)
 	}
 
 	// Then

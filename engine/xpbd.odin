@@ -34,11 +34,20 @@ XPBD_Constraint :: struct {
 	lambda:     f32,
 }
 
+XPBD_Edge :: struct {
+	a:      int,
+	b:      int,
+	radius: f32,
+}
+
 XPBD_Body :: struct {
 	particle_start:   int,
 	particle_count:   int,
 	constraint_start: int,
 	constraint_count: int,
+	edge_start:       int,
+	edge_count:       int,
+	collision_radius: f32,
 }
 
 XPBD_Body_Handle :: distinct int
@@ -46,6 +55,7 @@ XPBD_Body_Handle :: distinct int
 XPBD_Solver :: struct {
 	particles:       [dynamic]XPBD_Particle,
 	constraints:     [dynamic]XPBD_Constraint,
+	edges:           [dynamic]XPBD_Edge,
 	bodies:          [dynamic]XPBD_Body,
 	gravity:         Vec2,
 	damping:         f32,
@@ -64,6 +74,7 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	}
 	solver.particles = make([dynamic]XPBD_Particle, 0, 0, allocator)
 	solver.constraints = make([dynamic]XPBD_Constraint, 0, 0, allocator)
+	solver.edges = make([dynamic]XPBD_Edge, 0, 0, allocator)
 	solver.bodies = make([dynamic]XPBD_Body, 0, 0, allocator)
 	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
 }
@@ -71,6 +82,7 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	delete(solver.particles)
 	delete(solver.constraints)
+	delete(solver.edges)
 	delete(solver.bodies)
 	delete(solver.contact_scratch)
 	solver^ = {}
@@ -134,7 +146,9 @@ xpbd_body_add_cloth :: proc(
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
-	particle_radius := spacing / 2
+	edge_start := len(solver.edges)
+	particle_radius := spacing / 4
+	edge_radius := spacing / 6
 
 	for row in 0 ..< row_count {
 		for column in 0 ..< column_count {
@@ -201,7 +215,22 @@ xpbd_body_add_cloth :: proc(
 		}
 	}
 
-	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
+	for row in 0 ..< row_count {
+		for column in 0 ..< column_count {
+			index := particle_start + row * column_count + column
+			if column + 1 < column_count {
+				_xpbd_solver_add_edge(solver, index, index + 1, edge_radius)
+			}
+			if row + 1 < row_count {
+				_xpbd_solver_add_edge(solver, index, index + column_count, edge_radius)
+			}
+			if column + 1 < column_count && row + 1 < row_count {
+				_xpbd_solver_add_edge(solver, index, index + column_count + 1, edge_radius)
+			}
+		}
+	}
+
+	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
 xpbd_body_add_rope :: proc(
@@ -217,9 +246,10 @@ xpbd_body_add_rope :: proc(
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
+	edge_start := len(solver.edges)
 	direction := end - start
 	segment_length := math.sqrt_f32(_collision_distance_squared(direction)) / f32(segment_count)
-	particle_radius := segment_length / 2
+	particle_radius := segment_length / 4
 
 	for index in 0 ..= segment_count {
 		position := start + direction * (f32(index) / f32(segment_count))
@@ -238,6 +268,12 @@ xpbd_body_add_rope :: proc(
 			segment_length,
 			compliance,
 		)
+		_xpbd_solver_add_edge(
+			solver,
+			particle_start + index,
+			particle_start + index + 1,
+			particle_radius,
+		)
 	}
 	for index in 0 ..< segment_count - 1 {
 		_xpbd_solver_add_distance_constraint(
@@ -249,7 +285,7 @@ xpbd_body_add_rope :: proc(
 		)
 	}
 
-	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
+	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
 xpbd_body_add_blob :: proc(
@@ -268,6 +304,7 @@ xpbd_body_add_blob :: proc(
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
+	edge_start := len(solver.edges)
 	center_index := _xpbd_solver_add_particle(solver, center, 1, radius = 1)
 
 	for index in 0 ..< segment_count {
@@ -281,6 +318,7 @@ xpbd_body_add_blob :: proc(
 		ring_index := particle_start + 1 + index
 		next_index := particle_start + 1 + (index + 1) % segment_count
 		_xpbd_solver_add_distance_constraint(solver, ring_index, next_index, chord, compliance)
+		_xpbd_solver_add_edge(solver, ring_index, next_index, particle_radius)
 		_xpbd_solver_add_distance_constraint(solver, center_index, ring_index, radius, compliance)
 		area := _xpbd_triangle_area(
 			solver.particles[center_index].position,
@@ -322,7 +360,7 @@ xpbd_body_add_blob :: proc(
 		)
 	}
 
-	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
+	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start, radius)
 }
 
 xpbd_body_add_point :: proc(
@@ -678,6 +716,11 @@ _xpbd_solver_add_distance_constraint :: proc(
 }
 
 @(private)
+_xpbd_solver_add_edge :: proc(solver: ^XPBD_Solver, a: int, b: int, radius: f32) {
+	append(&solver.edges, XPBD_Edge{a = a, b = b, radius = radius})
+}
+
+@(private)
 _xpbd_solver_add_area_constraint :: proc(
 	solver: ^XPBD_Solver,
 	a: int,
@@ -697,8 +740,14 @@ _xpbd_solver_add_body :: proc(
 	solver: ^XPBD_Solver,
 	particle_start: int,
 	constraint_start: int,
+	edge_start: int = -1,
+	collision_radius: f32 = 0,
 ) -> XPBD_Body_Handle {
 	body_index := len(solver.bodies)
+	edge_begin := edge_start
+	if edge_begin < 0 {
+		edge_begin = len(solver.edges)
+	}
 	for index in particle_start ..< len(solver.particles) {
 		solver.particles[index].body_index = body_index
 	}
@@ -709,6 +758,9 @@ _xpbd_solver_add_body :: proc(
 			particle_count = len(solver.particles) - particle_start,
 			constraint_start = constraint_start,
 			constraint_count = len(solver.constraints) - constraint_start,
+			edge_start = edge_begin,
+			edge_count = len(solver.edges) - edge_begin,
+			collision_radius = collision_radius,
 		},
 	)
 	return XPBD_Body_Handle(body_index)
@@ -787,4 +839,492 @@ _xpbd_solver_solve_area :: proc(
 @(private)
 _xpbd_triangle_area :: proc(a, b, c: Vec2) -> f32 {
 	return 0.5 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+}
+
+// Closed blobs also collide as circles. This keeps two wheels apart even
+// when their ring particles are sparse.
+xpbd_solver_collide_blobs :: proc(
+	solver: ^XPBD_Solver,
+	restitution: f32 = 0,
+	correction_factor: f32 = 1,
+) {
+	correction := clamp(correction_factor, 0, 1)
+	for body_index in 0 ..< len(solver.bodies) {
+		body_a := &solver.bodies[body_index]
+		if body_a.collision_radius <= 0 {
+			continue
+		}
+		center_a := _xpbd_solver_body_center(solver, body_index)
+		for other_index in body_index + 1 ..< len(solver.bodies) {
+			body_b := &solver.bodies[other_index]
+			if body_b.collision_radius <= 0 {
+				continue
+			}
+			center_b := _xpbd_solver_body_center(solver, other_index)
+			_xpbd_solver_collide_blob_blob(
+				solver,
+				body_a,
+				body_b,
+				center_a,
+				center_b,
+				restitution,
+				correction,
+			)
+		}
+		for edge_index in 0 ..< len(solver.edges) {
+			edge := &solver.edges[edge_index]
+			edge_body_index := solver.particles[edge.a].body_index
+			if edge_body_index == body_index {
+				continue
+			}
+			if solver.bodies[edge_body_index].collision_radius > 0 {
+				continue
+			}
+			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, correction)
+		}
+	}
+}
+
+@(private)
+_xpbd_solver_body_inverse_mass :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
+	total: f32
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		total += solver.particles[index].inverse_mass
+	}
+	return total
+}
+
+@(private)
+_xpbd_solver_body_velocity :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> Vec2 {
+	total: Vec2
+	count := 0
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		particle := solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		total += particle.velocity
+		count += 1
+	}
+	if count == 0 {
+		return {}
+	}
+	return total / f32(count)
+}
+
+@(private)
+_xpbd_solver_translate_body :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body, delta: Vec2) {
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		solver.particles[index].position += delta
+	}
+}
+
+@(private)
+_xpbd_solver_collide_blob_blob :: proc(
+	solver: ^XPBD_Solver,
+	body_a: ^XPBD_Body,
+	body_b: ^XPBD_Body,
+	center_a: Vec2,
+	center_b: Vec2,
+	restitution: f32,
+	correction: f32,
+) {
+	delta := center_a - center_b
+	distance_squared := _collision_distance_squared(delta)
+	radius_sum := body_a.collision_radius + body_b.collision_radius
+	if distance_squared >= radius_sum * radius_sum {
+		return
+	}
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		normal = {1, 0}
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+
+	weight_a := _xpbd_solver_body_inverse_mass(solver, body_a)
+	weight_b := _xpbd_solver_body_inverse_mass(solver, body_b)
+	total_weight := weight_a + weight_b
+	if total_weight <= 0 {
+		return
+	}
+	overlap := (radius_sum - distance) * correction
+	_xpbd_solver_translate_body(solver, body_a, normal * (overlap * weight_a / total_weight))
+	_xpbd_solver_translate_body(solver, body_b, -normal * (overlap * weight_b / total_weight))
+
+	velocity_a := _xpbd_solver_body_velocity(solver, body_a)
+	velocity_b := _xpbd_solver_body_velocity(solver, body_b)
+	normal_velocity := _collision_dot(velocity_a - velocity_b, normal)
+	if normal_velocity < 0 {
+		change := -normal_velocity * (1 + restitution) * 0.5
+		for index in body_a.particle_start ..< body_a.particle_start + body_a.particle_count {
+			solver.particles[index].velocity += normal * change
+		}
+		for index in body_b.particle_start ..< body_b.particle_start + body_b.particle_count {
+			solver.particles[index].velocity -= normal * change
+		}
+	}
+}
+
+@(private)
+_xpbd_solver_collide_blob_edge :: proc(
+	solver: ^XPBD_Solver,
+	blob: ^XPBD_Body,
+	center: Vec2,
+	edge: ^XPBD_Edge,
+	correction: f32,
+) {
+	edge_a := &solver.particles[edge.a]
+	edge_b := &solver.particles[edge.b]
+	t, closest := _xpbd_closest_point_on_segment(center, edge_a.position, edge_b.position)
+	delta := center - closest
+	distance_squared := _collision_distance_squared(delta)
+	radius_sum := blob.collision_radius + edge.radius
+	if distance_squared >= radius_sum * radius_sum {
+		return
+	}
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		edge_direction := edge_b.position - edge_a.position
+		edge_length := math.sqrt_f32(_collision_distance_squared(edge_direction))
+		if edge_length <= 1e-6 {
+			return
+		}
+		normal = Vec2{-edge_direction.y, edge_direction.x} / edge_length
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+
+	blob_weight := _xpbd_solver_body_inverse_mass(solver, blob)
+	edge_weight := (1 - t) * (1 - t) * edge_a.inverse_mass + t * t * edge_b.inverse_mass
+	total_weight := blob_weight + edge_weight
+	if total_weight <= 0 {
+		return
+	}
+	overlap := (radius_sum - distance) * correction
+	_xpbd_solver_translate_body(solver, blob, normal * (overlap * blob_weight / total_weight))
+	if edge_weight > 0 {
+		edge_delta := -normal * (overlap * edge_weight / total_weight)
+		edge_a.position += edge_delta * ((1 - t) * edge_a.inverse_mass / edge_weight)
+		edge_b.position += edge_delta * (t * edge_b.inverse_mass / edge_weight)
+	}
+
+	blob_velocity := _xpbd_solver_body_velocity(solver, blob)
+	normal_velocity := _collision_dot(blob_velocity, normal)
+	if normal_velocity < 0 {
+		for index in blob.particle_start ..< blob.particle_start + blob.particle_count {
+			solver.particles[index].velocity -= normal * normal_velocity
+		}
+	}
+}
+
+// Resolves particle-edge and edge-edge contacts between different bodies.
+// This is slower than the particle pass, but it keeps a soft-body surface
+// closed between its particles.
+xpbd_solver_collide_edges :: proc(
+	solver: ^XPBD_Solver,
+	restitution: f32 = 0,
+	correction_factor: f32 = 1,
+	self_collision := false,
+) {
+	correction := clamp(correction_factor, 0, 1)
+	for edge_index in 0 ..< len(solver.edges) {
+		edge := &solver.edges[edge_index]
+		body_a := solver.particles[edge.a].body_index
+		if solver.bodies[body_a].collision_radius > 0 {
+			continue
+		}
+		for particle_index in 0 ..< len(solver.particles) {
+			if particle_index == edge.a || particle_index == edge.b {
+				continue
+			}
+			particle := &solver.particles[particle_index]
+			if solver.bodies[particle.body_index].collision_radius > 0 {
+				continue
+			}
+			if !self_collision && particle.body_index == body_a {
+				continue
+			}
+			_xpbd_solver_resolve_edge_particle(
+				solver,
+				edge,
+				particle_index,
+				restitution,
+				correction,
+			)
+		}
+	}
+
+	for edge_index in 0 ..< len(solver.edges) {
+		edge_a := &solver.edges[edge_index]
+		body_a := solver.particles[edge_a.a].body_index
+		if solver.bodies[body_a].collision_radius > 0 {
+			continue
+		}
+		for other_index in edge_index + 1 ..< len(solver.edges) {
+			edge_b := &solver.edges[other_index]
+			body_b := solver.particles[edge_b.a].body_index
+			if solver.bodies[body_b].collision_radius > 0 {
+				continue
+			}
+			if !self_collision && body_a == body_b {
+				continue
+			}
+			if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
+				continue
+			}
+			_xpbd_solver_resolve_edge_edge(solver, edge_a, edge_b, restitution, correction)
+		}
+	}
+}
+
+@(private)
+_xpbd_edge_aabb_overlap :: proc(
+	solver: ^XPBD_Solver,
+	edge_a: ^XPBD_Edge,
+	edge_b: ^XPBD_Edge,
+) -> bool {
+	a0 := solver.particles[edge_a.a].position
+	a1 := solver.particles[edge_a.b].position
+	b0 := solver.particles[edge_b.a].position
+	b1 := solver.particles[edge_b.b].position
+	a_min_x := min(a0.x, a1.x) - edge_a.radius
+	a_max_x := max(a0.x, a1.x) + edge_a.radius
+	a_min_y := min(a0.y, a1.y) - edge_a.radius
+	a_max_y := max(a0.y, a1.y) + edge_a.radius
+	b_min_x := min(b0.x, b1.x) - edge_b.radius
+	b_max_x := max(b0.x, b1.x) + edge_b.radius
+	b_min_y := min(b0.y, b1.y) - edge_b.radius
+	b_max_y := max(b0.y, b1.y) + edge_b.radius
+	return !(a_max_x < b_min_x || a_max_y < b_min_y || b_max_x < a_min_x || b_max_y < a_min_y)
+}
+
+@(private)
+_xpbd_closest_point_on_segment :: proc(point, a, b: Vec2) -> (t: f32, closest: Vec2) {
+	edge := b - a
+	length_squared := _collision_distance_squared(edge)
+	if length_squared <= 1e-12 {
+		return 0, a
+	}
+	t = clamp(_collision_dot(point - a, edge) / length_squared, 0, 1)
+	return t, a + edge * t
+}
+
+@(private)
+_xpbd_segment_closest_points :: proc(
+	a0, a1, b0, b1: Vec2,
+) -> (
+	t: f32,
+	u: f32,
+	point_a: Vec2,
+	point_b: Vec2,
+) {
+	direction_a := a1 - a0
+	direction_b := b1 - b0
+	offset := a0 - b0
+	length_a := _collision_dot(direction_a, direction_a)
+	length_b := _collision_dot(direction_b, direction_b)
+	projection_b := _collision_dot(direction_b, offset)
+	if length_a <= 1e-7 && length_b <= 1e-7 {
+		return 0, 0, a0, b0
+	}
+	if length_a <= 1e-7 {
+		t = 0
+		u = clamp(projection_b / length_b, 0, 1)
+	} else {
+		projection_a := _collision_dot(direction_a, offset)
+		if length_b <= 1e-7 {
+			u = 0
+			t = clamp(-projection_a / length_a, 0, 1)
+		} else {
+			dot_ab := _collision_dot(direction_a, direction_b)
+			denominator := length_a * length_b - dot_ab * dot_ab
+			if denominator != 0 {
+				t = clamp((dot_ab * projection_b - projection_a * length_b) / denominator, 0, 1)
+			} else {
+				t = 0
+			}
+			u = (dot_ab * t + projection_b) / length_b
+			if u < 0 {
+				u = 0
+				t = clamp(-projection_a / length_a, 0, 1)
+			} else if u > 1 {
+				u = 1
+				t = clamp((dot_ab - projection_a) / length_a, 0, 1)
+			}
+		}
+	}
+	return t, u, a0 + direction_a * t, b0 + direction_b * u
+}
+
+@(private)
+_xpbd_solver_resolve_edge_particle :: proc(
+	solver: ^XPBD_Solver,
+	edge: ^XPBD_Edge,
+	particle_index: int,
+	restitution: f32,
+	correction: f32,
+) {
+	particle := &solver.particles[particle_index]
+	edge_a := &solver.particles[edge.a]
+	edge_b := &solver.particles[edge.b]
+	t, closest := _xpbd_closest_point_on_segment(
+		particle.position,
+		edge_a.position,
+		edge_b.position,
+	)
+	delta := particle.position - closest
+	distance_squared := _collision_distance_squared(delta)
+	radius_sum := edge.radius + particle.radius
+	if distance_squared >= radius_sum * radius_sum {
+		return
+	}
+
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		edge_direction := edge_b.position - edge_a.position
+		edge_length := math.sqrt_f32(_collision_distance_squared(edge_direction))
+		if edge_length <= 1e-6 {
+			return
+		}
+		normal = Vec2{-edge_direction.y, edge_direction.x} / edge_length
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+
+	edge_weight := (1 - t) * (1 - t) * edge_a.inverse_mass + t * t * edge_b.inverse_mass
+	total_weight := particle.inverse_mass + edge_weight
+	if total_weight <= 0 {
+		return
+	}
+	overlap := (radius_sum - distance) * correction
+	particle.position += normal * (overlap * particle.inverse_mass / total_weight)
+	if edge_weight > 0 {
+		edge_delta := -normal * (overlap * edge_weight / total_weight)
+		edge_a.position += edge_delta * ((1 - t) * edge_a.inverse_mass / edge_weight)
+		edge_b.position += edge_delta * (t * edge_b.inverse_mass / edge_weight)
+	}
+
+	edge_velocity := edge_a.velocity * (1 - t) + edge_b.velocity * t
+	relative_velocity := particle.velocity - edge_velocity
+	normal_velocity := _collision_dot(relative_velocity, normal)
+	if normal_velocity < 0 {
+		impulse := -(1 + restitution) * normal_velocity / total_weight
+		particle.velocity += normal * (impulse * particle.inverse_mass)
+		if edge_weight > 0 {
+			edge_impulse := -normal * (impulse * edge_weight)
+			edge_a.velocity += edge_impulse * ((1 - t) * edge_a.inverse_mass / edge_weight)
+			edge_b.velocity += edge_impulse * (t * edge_b.inverse_mass / edge_weight)
+		}
+	}
+}
+
+@(private)
+_xpbd_solver_body_center :: proc(solver: ^XPBD_Solver, body_index: int) -> Vec2 {
+	if body_index < 0 || body_index >= len(solver.bodies) {
+		return {}
+	}
+	body := solver.bodies[body_index]
+	if body.particle_count == 0 {
+		return {}
+	}
+	total: Vec2
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		total += solver.particles[index].position
+	}
+	return total / f32(body.particle_count)
+}
+
+@(private)
+_xpbd_solver_resolve_edge_edge :: proc(
+	solver: ^XPBD_Solver,
+	edge_a: ^XPBD_Edge,
+	edge_b: ^XPBD_Edge,
+	restitution: f32,
+	correction: f32,
+) {
+	a0 := &solver.particles[edge_a.a]
+	a1 := &solver.particles[edge_a.b]
+	b0 := &solver.particles[edge_b.a]
+	b1 := &solver.particles[edge_b.b]
+	t, u, point_a, point_b := _xpbd_segment_closest_points(
+		a0.position,
+		a1.position,
+		b0.position,
+		b1.position,
+	)
+	delta := point_a - point_b
+	distance_squared := _collision_distance_squared(delta)
+	radius_sum := edge_a.radius + edge_b.radius
+	if distance_squared >= radius_sum * radius_sum {
+		return
+	}
+
+	normal: Vec2
+	distance: f32
+	if distance_squared <= 1e-12 {
+		body_a_center := _xpbd_solver_body_center(solver, a0.body_index)
+		body_b_center := _xpbd_solver_body_center(solver, b0.body_index)
+		center_delta := body_a_center - body_b_center
+		center_distance := math.sqrt_f32(_collision_distance_squared(center_delta))
+		if center_distance > 1e-6 {
+			normal = center_delta / center_distance
+		} else {
+			direction_a := a1.position - a0.position
+			length_a := math.sqrt_f32(_collision_distance_squared(direction_a))
+			if length_a <= 1e-6 {
+				return
+			}
+			normal = Vec2{-direction_a.y, direction_a.x} / length_a
+		}
+		distance = 0
+	} else {
+		distance = math.sqrt_f32(distance_squared)
+		normal = delta / distance
+	}
+
+	weight_a := (1 - t) * (1 - t) * a0.inverse_mass + t * t * a1.inverse_mass
+	weight_b := (1 - u) * (1 - u) * b0.inverse_mass + u * u * b1.inverse_mass
+	total_weight := weight_a + weight_b
+	if total_weight <= 0 {
+		return
+	}
+	overlap := (radius_sum - distance) * correction
+	if weight_a > 0 {
+		delta_a := normal * (overlap * weight_a / total_weight)
+		a0.position += delta_a * ((1 - t) * a0.inverse_mass / weight_a)
+		a1.position += delta_a * (t * a1.inverse_mass / weight_a)
+	}
+	if weight_b > 0 {
+		delta_b := -normal * (overlap * weight_b / total_weight)
+		b0.position += delta_b * ((1 - u) * b0.inverse_mass / weight_b)
+		b1.position += delta_b * (u * b1.inverse_mass / weight_b)
+	}
+
+	velocity_a := a0.velocity * (1 - t) + a1.velocity * t
+	velocity_b := b0.velocity * (1 - u) + b1.velocity * u
+	relative_velocity := velocity_a - velocity_b
+	normal_velocity := _collision_dot(relative_velocity, normal)
+	if normal_velocity < 0 {
+		impulse := -(1 + restitution) * normal_velocity / total_weight
+		if weight_a > 0 {
+			impulse_a := normal * (impulse * weight_a)
+			a0.velocity += impulse_a * ((1 - t) * a0.inverse_mass / weight_a)
+			a1.velocity += impulse_a * (t * a1.inverse_mass / weight_a)
+		}
+		if weight_b > 0 {
+			impulse_b := -normal * (impulse * weight_b)
+			b0.velocity += impulse_b * ((1 - u) * b0.inverse_mass / weight_b)
+			b1.velocity += impulse_b * (u * b1.inverse_mass / weight_b)
+		}
+	}
 }
