@@ -528,14 +528,20 @@ mac_get_events :: proc(s: ^Mac_State, events: ^[dynamic]Event) {
 		}
 
 		// Forward events to application for default handling
-		// Forward Command shortcuts such as Cmd+Q. Control keys stay in karl2d so
-		// the UI can handle Ctrl+C and Ctrl+V without an AppKit beep.
+		// Forward Command shortcuts such as Cmd+Q. The text shortcuts stay in
+		// karl2d because the UI handles them, and AppKit beeps when it receives
+		// a Command key with no matching menu item.
 		is_key_event := event_type == .KeyDown || event_type == .KeyUp
 		if is_key_event {
 			mods := event->modifierFlags()
 			has_cmd := mods & {.Command} != {}
 			if has_cmd {
-				s.app->sendEvent(event)
+				key := mac_keycode_to_k2key(event->keyCode())
+				is_text_shortcut :=
+					key == .A || key == .C || key == .V || key == .X
+				if !is_text_shortcut {
+					s.app->sendEvent(event)
+				}
 			}
 		} else {
 			s.app->sendEvent(event)
