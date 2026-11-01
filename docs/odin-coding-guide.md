@@ -292,10 +292,10 @@ A non-zero exit means a file was not formatted. The command names the source
 dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build
 must not rewrite them.
 
-`make fmt` runs `odinfmt` on `engine/`, `game/`, and `engine_sdl3/`.
-`tests/` is not in that list yet, and three integration test files are
-unformatted. `docs/roadmap.md` 5.1 adds `tests/` to `make fmt` and to the vet
-gate. The shell scripts in `tools/` follow `shfmt` and `shellcheck`.
+`make fmt` runs `odinfmt` on `engine/`, `game/`, `engine_sdl3/`, and `tests/`.
+`make check` also runs `odin check` on `tests/integration`, so the integration
+tests get the same vet flags as the game. The shell scripts in `tools/` follow
+`shfmt` and `shellcheck`.
 
 `odinfmt.json` holds the defaults except for two deliberate choices:
 `newline_style` is `LF`, because the repo uses Unix line endings, and

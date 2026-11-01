@@ -23,4 +23,14 @@ rm -rf vendor/karl2d
 mkdir -p vendor/karl2d
 tar -xzf "$TMP_DIR/karl2d.tar.gz" -C vendor/karl2d --strip-components=1
 
-echo "vendor/karl2d is now karl2d $TAG"
+# Apply the local patches. They are kept outside vendor/ so a sync keeps them.
+# See docs/karl2d_changes.md.
+shopt -s nullglob
+patches=(tools/patches/*.patch)
+shopt -u nullglob
+for patch_file in "${patches[@]}"; do
+  echo "Applying $patch_file..."
+  patch -p1 --forward --batch < "$patch_file"
+done
+
+echo "vendor/karl2d is now karl2d $TAG with ${#patches[@]} local patch(es)"

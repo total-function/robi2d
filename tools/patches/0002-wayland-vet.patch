@@ -1,0 +1,15 @@
+diff --git a/vendor/karl2d/platform_linux_window_wayland.odin b/vendor/karl2d/platform_linux_window_wayland.odin
+index fcf09dc..40f0742 100644
+--- a/vendor/karl2d/platform_linux_window_wayland.odin
++++ b/vendor/karl2d/platform_linux_window_wayland.odin
+@@ -630,8 +630,8 @@ toplevel_listener := wl.XDG_Toplevel_Listener {
+ 		context = s.odin_ctx
+ 		append(&s.events, Event_Close_Window_Requested{})
+ 	},
+-	configure_bounds = proc "c" (data: rawptr, xdg_toplevel: ^wl.XDG_Toplevel, width: c.int32_t, height: c.int32_t,) {},
+-	wm_capabilities = proc "c" (data: rawptr, xdg_toplevel: ^wl.XDG_Toplevel, capabilities: ^wl.Array,) {},
++	configure_bounds = proc "c" (data: rawptr, xdg_toplevel: ^wl.XDG_Toplevel, width: c.int32_t, height: c.int32_t) {},
++	wm_capabilities = proc "c" (data: rawptr, xdg_toplevel: ^wl.XDG_Toplevel, capabilities: ^wl.Array) {},
+ }
+ 
+ 

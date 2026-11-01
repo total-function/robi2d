@@ -27,7 +27,9 @@ post_process_init_when_render_textures_unavailable_returns_false :: proc(t: ^tes
 	// Given the integration fake cannot create render textures
 	setup_fake_k2(1, {0, 0})
 	previous_logger := context.logger
-	context.logger = {procedure = _post_process_test_quiet_logger}
+	context.logger = {
+		procedure = _post_process_test_quiet_logger,
+	}
 	defer context.logger = previous_logger
 	post_process: under_test.Post_Process
 	defer under_test.post_process_destroy(&post_process)

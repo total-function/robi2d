@@ -23,10 +23,9 @@ Two local changes are needed on top of `beta-4`.
   two commas. This is the only change needed to make `make check` pass with the
   pinned toolchain.
 
-`tools/sync_vendor.sh` replaces `vendor/karl2d` and does not reapply these
-changes. Keep each change in `tools/patches/` and apply it after a sync. The
-script does not do this yet, so a sync currently loses both patches. See
-`docs/roadmap.md` 5.1.
+Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
+after it extracts the tag. The script fails when a patch does not apply, so a
+vendor sync keeps both patches.
 
 Both patches below were needed for the older `karl2d-jam-hotfix-1` sources.
 `beta-4` fixes them upstream, so do not re-apply them.

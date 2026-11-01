@@ -50,7 +50,8 @@ _gamepad_test_axis :: proc(
 }
 
 @(private)
-_gamepad_test_capture :: proc() -> (
+_gamepad_test_capture :: proc(
+) -> (
 	gamepad: under_test.Gamepad_Index,
 	button: under_test.Gamepad_Button,
 	found: bool,
@@ -62,11 +63,7 @@ _gamepad_test_capture :: proc() -> (
 _gamepad_test_vibration: f32
 
 @(private)
-_gamepad_test_set_vibration :: proc(
-	gamepad: under_test.Gamepad_Index,
-	left: f32,
-	right: f32,
-) {
+_gamepad_test_set_vibration :: proc(gamepad: under_test.Gamepad_Index, left: f32, right: f32) {
 	_gamepad_test_vibration = left + right
 }
 
@@ -109,12 +106,7 @@ gamepad_backend_answers_button_axis_and_vibration_queries :: proc(t: ^testing.T)
 	// When/Then
 	testing.expect(
 		t,
-		under_test.gamepad_button_went_down(
-			&input_manager,
-			.Gameplay,
-			0,
-			.Right_Face_Down,
-		),
+		under_test.gamepad_button_went_down(&input_manager, .Gameplay, 0, .Right_Face_Down),
 	)
 	testing.expect(
 		t,
@@ -153,7 +145,11 @@ gamepad_backend_feeds_capture_and_event_flag :: proc(t: ^testing.T) {
 	#partial switch gamepad_binding in binding {
 	case under_test.Input_Gamepad_Button_Binding:
 		testing.expect_value(t, gamepad_binding.gamepad, 2)
-		testing.expect_value(t, gamepad_binding.button, under_test.Gamepad_Button.Middle_Face_Right)
+		testing.expect_value(
+			t,
+			gamepad_binding.button,
+			under_test.Gamepad_Button.Middle_Face_Right,
+		)
 	case:
 		testing.expect(t, false, "expected a gamepad button binding")
 	}

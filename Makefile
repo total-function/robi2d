@@ -57,7 +57,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check test test-unit test-integration fmt clean debug release odin ols
+.PHONY: all build run check check-tests test test-unit test-integration test-sdl3 fmt clean debug release odin ols
 
 all: run
 
@@ -101,10 +101,18 @@ endif
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
-check: odin
+check: odin check-tests
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+
+# The integration tests are a separate package, so `odin check` on the game does
+# not see them. This target keeps them under the same vet flags.
+check-tests: odin
+	$(ODIN) check tests/integration -no-entry-point \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
@@ -133,6 +141,7 @@ fmt: ols
 	$(ODINFMT) -path:game/ -w
 	$(ODINFMT) -path:engine/ -w
 	$(ODINFMT) -path:engine_sdl3/ -w
+	$(ODINFMT) -path:tests/ -w
 
 clean:
 	rm -rf bin/

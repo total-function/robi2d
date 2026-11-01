@@ -2,8 +2,8 @@ package tests_integration
 
 import "core:testing"
 
-import k2 "../../vendor/karl2d"
 import under_test "../../engine"
+import k2 "../../vendor/karl2d"
 
 @(private)
 _shader_with_storage :: proc(storage: []u8) -> under_test.Shader {
@@ -83,10 +83,12 @@ shader_set_texture_writes_the_handle_at_the_bindpoint :: proc(t: ^testing.T) {
 	bindpoints := make([]k2.Texture_Handle, 2)
 	defer delete(bindpoints)
 	shader := under_test.Shader {
-		handle             = k2.Shader_Handle{idx = 1},
+		handle = k2.Shader_Handle{idx = 1},
 		texture_bindpoints = bindpoints,
 	}
-	texture := under_test.Texture{handle = k2.Texture_Handle{idx = 7}}
+	texture := under_test.Texture {
+		handle = k2.Texture_Handle{idx = 7},
+	}
 
 	// When
 	under_test.shader_set_texture(shader, 1, texture)

@@ -13,10 +13,13 @@ debug_tracking_allocator_records_leaks :: proc(t: ^testing.T) {
 	defer context.allocator = prev_allocator
 
 	// When: an allocation that is never freed
-	_ = new(int)
+	leaked := new(int)
 
 	// Then
 	testing.expect(t, len(tracker.allocation_map) >= 1, "unfreed allocation should be recorded")
+
+	// Clean up, so the test run does not report an expected leak.
+	free(leaked)
 }
 
 @(test)
