@@ -16,6 +16,7 @@ value: `{}` for a texture, `TEXTURE_NONE` for a handle, `nil` for a stream.
 | `Out_Of_Memory` | The read ran out of memory |
 | `Invalid_Data` | The bytes are not a valid file for this loader |
 | `Create_Failed` | The render or audio backend rejected the resource |
+| `Option_Mismatch` | The cache holds this path with other load options |
 
 `err.path` names the file that failed and is empty for create failures. It
 points at the string the load call received, so copy it if the error must
@@ -56,10 +57,10 @@ The cache keys entries by path and kind: `Texture`, `Shader`, `Audio_Clip`, and
 `Audio_Sound`. Two loads of the same path increment a reference count and return
 the same handle. The last release frees the resource.
 
-Known limitation: the key does not include load options. A texture loaded with
-`Texture_Load_Options` and the same path loaded without them share one entry, and
-so do two shaders loaded with different vertex layouts. Do not mix option sets
-for one path until `docs/roadmap.md` 5.3 lands.
+The cache stores a hash of the load options with each entry. A texture loaded
+with `Texture_Load_Options` and the same path loaded without them does not share
+the entry: the second load returns `Option_Mismatch`. Shaders compare their
+`layout_formats` the same way. One cache, one option set per path.
 
 - A failed load is not cached, so the next call tries again.
 - Audio streams are not cached, because a stream owns one playback position.

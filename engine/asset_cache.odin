@@ -28,6 +28,9 @@ Asset_Cache_Entry :: struct {
 	key:          Asset_Cache_Key,
 	ref_count:    int,
 	value:        Asset_Value,
+	// Hash of the load options. A load with other options is rejected instead
+	// of returning a resource built the wrong way.
+	options_key:  u64,
 	destroy:      proc(user_data: rawptr, value: Asset_Value),
 	destroy_data: rawptr,
 }
@@ -82,7 +85,9 @@ asset_cache_load_texture :: proc(
 		load_data = &loader_data,
 		destroy   = _asset_cache_destroy_texture,
 	}
-	value, load_err := _asset_cache_acquire(cache, .Texture, path, ops)
+	options_copy := options
+	options_key := _asset_cache_hash(([^]u8)(rawptr(&options_copy))[:size_of(options_copy)])
+	value, load_err := _asset_cache_acquire(cache, .Texture, path, ops, options_key)
 	if !asset_error_ok(load_err) {
 		return {}, load_err
 	}
@@ -113,7 +118,8 @@ asset_cache_load_shader :: proc(
 		load_data = &loader_data,
 		destroy   = _asset_cache_destroy_shader,
 	}
-	value, load_err := _asset_cache_acquire(cache, .Shader, shader_path, ops)
+	options_key := _asset_cache_hash_pixel_formats(layout_formats)
+	value, load_err := _asset_cache_acquire(cache, .Shader, shader_path, ops, options_key)
 	if !asset_error_ok(load_err) {
 		return {}, load_err
 	}
@@ -210,6 +216,7 @@ _asset_cache_acquire :: proc(
 	kind: Asset_Kind,
 	path: string,
 	ops: _Asset_Cache_Ops,
+	options_key: u64 = 0,
 ) -> (
 	value: Asset_Value,
 	err: Asset_Error,
@@ -219,6 +226,10 @@ _asset_cache_acquire :: proc(
 		path = path,
 	}
 	if entry, found := cache.entries[lookup_key]; found {
+		if entry.options_key != options_key {
+			logger_warnf("asset cache: '%s' is already cached with other load options", path)
+			return {}, Asset_Error{kind = .Option_Mismatch, path = path}
+		}
 		entry.ref_count += 1
 		cache.entries[lookup_key] = entry
 		return entry.value, {}
@@ -237,6 +248,7 @@ _asset_cache_acquire :: proc(
 		key          = stored_key,
 		ref_count    = 1,
 		value        = loaded,
+		options_key  = options_key,
 		destroy      = ops.destroy,
 		destroy_data = ops.destroy_data,
 	}
@@ -256,8 +268,10 @@ _asset_cache_release_key :: proc(cache: ^Asset_Cache, key: Asset_Cache_Key) -> (
 		return false
 	}
 	entry.destroy(entry.destroy_data, entry.value)
-	delete(entry.key.path, cache.allocator)
+	// Look the entry up before the key string is freed, because the hash reads
+	// the path bytes. Freeing first can miss the erase and free twice later.
 	delete_key(&cache.entries, entry.key)
+	delete(entry.key.path, cache.allocator)
 	return true
 }
 
@@ -270,6 +284,26 @@ _asset_cache_shader_path :: proc(
 	allocator: runtime.Allocator,
 ) -> string {
 	return strings.concatenate({vertex_path, "\x00", fragment_path}, allocator)
+}
+
+// FNV-1a over the option bytes. The option structs are plain values, so the
+// hash covers every field without a hand-written comparison.
+@(private)
+_asset_cache_hash :: proc(data: []byte) -> u64 {
+	hash: u64 = 0xcbf29ce484222325
+	for byte in data {
+		hash = (hash ~ u64(byte)) * 0x100000001b3
+	}
+	return hash
+}
+
+@(private)
+_asset_cache_hash_pixel_formats :: proc(formats: []Pixel_Format) -> u64 {
+	if len(formats) == 0 {
+		return 0
+	}
+	bytes := ([^]u8)(raw_data(formats))[:len(formats) * size_of(Pixel_Format)]
+	return _asset_cache_hash(bytes) ~ u64(len(formats))
 }
 
 @(private)

@@ -14,6 +14,8 @@ Asset_Error_Kind :: enum {
 	Out_Of_Memory,
 	Invalid_Data,
 	Create_Failed,
+	// Option_Mismatch: the cache already holds this path with other load options.
+	Option_Mismatch,
 }
 
 // A failed load or create. The zero value means success.
@@ -56,6 +58,8 @@ _asset_error_kind_text :: proc(kind: Asset_Error_Kind) -> string {
 		return "invalid file data"
 	case .Create_Failed:
 		return "resource creation failed"
+	case .Option_Mismatch:
+		return "path is cached with other load options"
 	}
 	return "unknown error"
 }

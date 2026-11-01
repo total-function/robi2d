@@ -63,7 +63,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 
 ### Resource / asset manager
 
-- [x] **Asset cache** — `engine/asset_cache.odin` keys entries by path and kind, counts references, and frees at zero. The cache is optional, so a game can keep calling the plain loaders. Shaders key on both files. Tests inject a loader and a destroy callback, so no GPU is needed. See `docs/asset_system.md`.
+- [x] **Asset cache** — `engine/asset_cache.odin` keys entries by path and kind, counts references, and frees at zero. The cache is optional, so a game can keep calling the plain loaders. Shaders key on both files. An entry also records a hash of its load options, and a later load with other options returns `Option_Mismatch` instead of the wrong resource. Tests inject a loader and a destroy callback, so no GPU is needed. See `docs/asset_system.md`.
 - [ ] **Async / background loading** — All loads are blocking. No streaming or background asset loading.
 - [ ] **Asset hot-reload** — No file watcher or mechanism to reload textures/shaders/sounds on disk change.
 - [ ] **Asset manifest / packing** — No manifest file or archive format.

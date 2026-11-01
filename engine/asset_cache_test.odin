@@ -202,3 +202,44 @@ asset_cache_release_when_shader_kind_is_rejected :: proc(t: ^testing.T) {
 	// Then the call is refused so the two shader paths cannot drift apart
 	testing.expect(t, !released, "expected the generic release to refuse a shader")
 }
+
+@(test)
+asset_cache_load_when_options_differ_is_rejected :: proc(t: ^testing.T) {
+	// Given a path cached with one set of load options
+	cache: Asset_Cache
+	asset_cache_init(&cache)
+	defer asset_cache_destroy(&cache)
+	state := Asset_Cache_Test_Loader{}
+	ops := _asset_cache_test_ops(&state)
+	_, first_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops, 1)
+
+	// When the same path loads with other options
+	_, second_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops, 2)
+
+	// Then the load is rejected instead of returning the wrong resource
+	testing.expect(t, asset_error_ok(first_err), "expected the first load to succeed")
+	testing.expect_value(t, second_err.kind, Asset_Error_Kind.Option_Mismatch)
+	testing.expect_value(t, state.load_count, 1)
+	entry := cache.entries[Asset_Cache_Key{kind = .Texture, path = "a.png"}]
+	testing.expect_value(t, entry.ref_count, 1)
+}
+
+@(test)
+asset_cache_release_removes_the_entry_and_its_key :: proc(t: ^testing.T) {
+	// Given one cached entry
+	cache: Asset_Cache
+	asset_cache_init(&cache)
+	defer asset_cache_destroy(&cache)
+	state := Asset_Cache_Test_Loader{}
+	ops := _asset_cache_test_ops(&state)
+	_, load_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	testing.expect(t, asset_error_ok(load_err), "expected the load to succeed")
+
+	// When the only reference is released
+	released := asset_cache_release(&cache, "a.png", .Texture)
+
+	// Then the map no longer holds the freed key
+	testing.expect(t, released, "expected the release to free the resource")
+	testing.expect_value(t, len(cache.entries), 0)
+	testing.expect_value(t, state.destroy_count, 1)
+}

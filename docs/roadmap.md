@@ -27,7 +27,7 @@
 |---|---|---|---|
 | 5.1 | Green gate and vendor hygiene | P0 | done |
 | 5.2 | UI input and layout correctness | P0 | done |
-| 5.3 | Asset cache safety | P0 | planned |
+| 5.3 | Asset cache safety | P0 | done |
 | 5.4 | World map streaming and bounds | P0 | planned |
 | 5.5 | Physics contacts | P1 | planned |
 | 5.6 | Render and audio lifetime | P1 | planned |
