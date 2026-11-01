@@ -191,6 +191,39 @@ ui_anchor_rect_centers_and_uses_the_right_edge :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_anchor_rect_places_every_anchor :: proc(t: ^testing.T) {
+	// Given a 1000x600 screen, a 200x100 panel, and a 10 pixel margin
+	screen := UI_Vec2{1000, 600}
+	size := UI_Vec2{200, 100}
+
+	// When each anchor places the panel
+	expected := [UI_Anchor]UI_Rect {
+		.Top_Left      = {10, 10, 200, 100},
+		.Top_Center    = {400, 10, 200, 100},
+		.Top_Right     = {790, 10, 200, 100},
+		.Middle_Left   = {10, 250, 200, 100},
+		.Middle_Center = {400, 250, 200, 100},
+		.Middle_Right  = {790, 250, 200, 100},
+		.Bottom_Left   = {10, 490, 200, 100},
+		.Bottom_Center = {400, 490, 200, 100},
+		.Bottom_Right  = {790, 490, 200, 100},
+	}
+
+	// Then every anchor lands on its edge or corner
+	for anchor in UI_Anchor {
+		rect := ui_anchor_rect(screen, size, anchor, 10)
+		testing.expectf(
+			t,
+			rect == expected[anchor],
+			"anchor %v: expected %v, got %v",
+			anchor,
+			expected[anchor],
+			rect,
+		)
+	}
+}
+
+@(test)
 ui_window_responsive_takes_the_new_rect_each_frame :: proc(t: ^testing.T) {
 	// Given a responsive window on the first frame
 	ui := new(UI)
