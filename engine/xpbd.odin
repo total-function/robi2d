@@ -89,7 +89,11 @@ xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 }
 
 xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
-	assert(delta_time > 0, "xpbd_solver_step: delta_time must be > 0")
+	// A zero step would divide by zero below and fill the solver with NaN.
+	// `!(> 0)` also rejects NaN.
+	if !(delta_time > 0) {
+		return
+	}
 	assert(solver.substeps > 0, "xpbd_solver_step: substeps must be > 0")
 	assert(solver.iterations > 0, "xpbd_solver_step: iterations must be > 0")
 
@@ -397,6 +401,10 @@ xpbd_body_set_particle_position :: proc(
 		return false
 	}
 	particle := &solver.particles[body.particle_start + index]
+	// A pinned particle must stay where the body builder put it.
+	if particle.inverse_mass <= 0 {
+		return false
+	}
 	particle.position = position
 	particle.previous = position
 	particle.velocity = {}
@@ -474,6 +482,22 @@ xpbd_solver_collide_tiles :: proc(
 	}
 }
 
+// Fills the hash with the bodies that use particle contacts. Blob bodies
+// collide as circles in `xpbd_solver_collide_blobs`, so their particles stay
+// out of this pass.
+@(private)
+_xpbd_solver_fill_particle_hash :: proc(solver: ^XPBD_Solver, spatial_hash: ^Spatial_Hash(int)) {
+	spatial_hash_clear(spatial_hash)
+	for particle, index in solver.particles {
+		if solver.bodies[particle.body_index].collision_radius > 0 {
+			continue
+		}
+		if !spatial_hash_insert(spatial_hash, particle.position, index) {
+			break
+		}
+	}
+}
+
 // Pushes particles from different bodies apart. The caller sizes the spatial
 // hash for the particle count. Self-collision is off by default.
 xpbd_solver_collide_particles :: proc(
@@ -484,12 +508,7 @@ xpbd_solver_collide_particles :: proc(
 	restitution: f32 = 0,
 	correction_factor: f32 = 1,
 ) {
-	spatial_hash_clear(spatial_hash)
-	for particle, index in solver.particles {
-		if !spatial_hash_insert(spatial_hash, particle.position, index) {
-			break
-		}
-	}
+	_xpbd_solver_fill_particle_hash(solver, spatial_hash)
 
 	correction := clamp(correction_factor, 0, 1)
 	for &particle_a, index_a in solver.particles {
@@ -525,6 +544,10 @@ xpbd_solver_collide_particles :: proc(
 			)
 		}
 	}
+
+	// The free particles moved in the first pass. Rebuild the hash so the
+	// pinned pass sees their current positions.
+	_xpbd_solver_fill_particle_hash(solver, spatial_hash)
 
 	for &pinned, pinned_index in solver.particles {
 		if pinned.inverse_mass > 0 {
@@ -985,12 +1008,23 @@ _xpbd_solver_collide_blob_blob :: proc(
 	velocity_b := _xpbd_solver_body_velocity(solver, body_b)
 	normal_velocity := _collision_dot(velocity_a - velocity_b, normal)
 	if normal_velocity < 0 {
-		change := -normal_velocity * (1 + restitution) * 0.5
+		// Split the impulse by inverse mass, the same weight the position
+		// correction uses, so momentum stays conserved when the blobs differ
+		// in size and a pinned body takes none of it.
+		impulse := -(1 + restitution) * normal_velocity / total_weight
 		for index in body_a.particle_start ..< body_a.particle_start + body_a.particle_count {
-			solver.particles[index].velocity += normal * change
+			particle := &solver.particles[index]
+			if particle.inverse_mass <= 0 {
+				continue
+			}
+			particle.velocity += normal * (impulse * weight_a)
 		}
 		for index in body_b.particle_start ..< body_b.particle_start + body_b.particle_count {
-			solver.particles[index].velocity -= normal * change
+			particle := &solver.particles[index]
+			if particle.inverse_mass <= 0 {
+				continue
+			}
+			particle.velocity -= normal * (impulse * weight_b)
 		}
 	}
 }

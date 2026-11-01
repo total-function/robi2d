@@ -606,3 +606,102 @@ xpbd_particle_collision_skips_same_body_by_default :: proc(t: ^testing.T) {
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
 	testing.expectf(t, distance < 0.6, "same body particles should be ignored, got %v", distance)
 }
+
+@(test)
+xpbd_zero_delta_time_leaves_the_solver_unchanged :: proc(t: ^testing.T) {
+	// Given a rope with a moving particle
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 2, true)
+	solver.particles[1].velocity = {50, 0}
+
+	// When
+	xpbd_solver_step(&solver, 0)
+
+	// Then no position or velocity becomes NaN
+	position, found := xpbd_body_particle_position(&solver, rope, 1)
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, position, Vec2{5, 0})
+	testing.expect_value(t, solver.particles[1].velocity, Vec2{50, 0})
+}
+
+@(test)
+xpbd_pinned_particle_cannot_be_moved_by_position_set :: proc(t: ^testing.T) {
+	// Given a cloth with a pinned top row
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	cloth := xpbd_body_add_cloth(&solver, {0, 0}, 2, 2, 10, true)
+
+	// When the pinned anchor is moved
+	moved := xpbd_body_set_particle_position(&solver, cloth, 0, {100, 100})
+
+	// Then the move is rejected
+	testing.expect_value(t, moved, false)
+	position, found := xpbd_body_particle_position(&solver, cloth, 0)
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, position, Vec2{0, 0})
+}
+
+@(test)
+xpbd_blob_collision_conserves_momentum_for_unequal_blobs :: proc(t: ^testing.T) {
+	// Given a small and a large blob moving toward each other
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	small := xpbd_body_add_blob(&solver, {0, 0}, 10, 6)
+	large := xpbd_body_add_blob(&solver, {10, 0}, 20, 12)
+	xpbd_body_set_velocity(&solver, small, {10, 0})
+	xpbd_body_set_velocity(&solver, large, {-10, 0})
+	before := _xpbd_test_total_momentum_x(&solver)
+
+	// When
+	xpbd_solver_collide_blobs(&solver, correction_factor = 0.5)
+
+	// Then the impulse is split by mass, so total momentum does not change
+	after := _xpbd_test_total_momentum_x(&solver)
+	testing.expectf(
+		t,
+		abs(after - before) < 0.001,
+		"momentum changed from %v to %v",
+		before,
+		after,
+	)
+}
+
+@(test)
+xpbd_blob_particles_are_not_resolved_by_the_particle_pass :: proc(t: ^testing.T) {
+	// Given two overlapping blobs, which the blob pass owns
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_blob(&solver, {0, 0}, 10, 6)
+	second := xpbd_body_add_blob(&solver, {5, 0}, 10, 6)
+	first_body, _ := xpbd_solver_get_body(&solver, first)
+	second_body, _ := xpbd_solver_get_body(&solver, second)
+	first_before := solver.particles[first_body.particle_start].position
+	second_before := solver.particles[second_body.particle_start].position
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, len(solver.particles))
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When the particle pass runs
+	xpbd_solver_collide_particles(&solver, &spatial_hash, 2)
+
+	// Then the blob particles stay where they are
+	testing.expect_value(t, solver.particles[first_body.particle_start].position, first_before)
+	testing.expect_value(t, solver.particles[second_body.particle_start].position, second_before)
+}
+
+@(private)
+_xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
+	total: f32
+	for particle in solver.particles {
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		total += particle.velocity.x / particle.inverse_mass
+	}
+	return total
+}

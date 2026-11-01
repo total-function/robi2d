@@ -402,7 +402,12 @@ physics_scene_find_particle :: proc(
 		}
 
 		for index in 0 ..< body_value.particle_count {
-			particle_position := data.solver.particles[body_value.particle_start + index].position
+			particle_state := &data.solver.particles[body_value.particle_start + index]
+			// Pinned particles are anchors, so they cannot be grabbed.
+			if particle_state.inverse_mass <= 0 {
+				continue
+			}
+			particle_position := particle_state.position
 			delta := particle_position - position
 			distance_squared := delta.x * delta.x + delta.y * delta.y
 			if distance_squared > f32(PHYSICS_GRAB_RADIUS * PHYSICS_GRAB_RADIUS) {
@@ -445,13 +450,15 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 		engine.xpbd_body_translate(&data.solver, data.drag_body, delta)
 		return
 	}
-	engine.xpbd_body_set_particle_position(
+	if !engine.xpbd_body_set_particle_position(
 		&data.solver,
 		data.drag_body,
 		data.drag_particle,
 		position + delta,
-	)
-}
+	) {
+		data.dragging = false
+		data.drag_particle = -1
+	}}
 
 @(private)
 physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {

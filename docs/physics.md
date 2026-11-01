@@ -30,6 +30,8 @@ clock:
 
 The defaults are 8 substeps and 1 iteration per substep. Reset the constraint
 multiplier each substep. Compliance is applied as `compliance / dt²`.
+A delta time that is zero or negative returns without stepping, so a paused
+solver cannot divide by zero.
 
 - Distance constraints keep rest lengths.
 - Bending uses a distance between opposite vertices.
@@ -59,8 +61,10 @@ It takes an inverse mass, a gravity scale, and a contact radius. A low inverse
 mass makes a heavy body. A gravity scale of 0 makes a projectile fly straight.
 `xpbd_body_set_velocity` sets the velocity of every particle in a body.
 `xpbd_body_set_particle_position` moves one particle and clears its velocity.
-`xpbd_body_translate` moves every particle by the same delta and clears their
-velocities. Use it to drag a whole soft body without making it spin.
+It returns false for a pinned particle, so an anchor cannot be dragged by
+accident. `xpbd_body_translate` moves every particle by the same delta and
+clears their velocities. Use it to drag a whole soft body without making it
+spin.
 
 Each particle has its own contact radius. Cloth uses a quarter of the grid
 spacing, rope uses a quarter of the segment length, blobs use a small 2 px
@@ -100,9 +104,11 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
 - `xpbd_solver_collide_blobs` treats each closed blob as a circle. Blob to blob
   contacts use the circle pair. Blob to cloth or rope contacts use the circle
   against the other body's edges. This keeps wheels from slipping between ring
-  particles. The blob mass is the sum of its particles, so a wheel pushes a
-  light cloth instead of bouncing off it. Point bodies such as bullets collide
-  with the blob circle, so they cannot slip between ring particles.
+  particles. The blob mass is the sum of its particles, and the velocity impulse
+  is split by inverse mass, so a light cloth or a small blob cannot gain speed
+  from a heavy one. Point bodies such as bullets collide with the blob circle,
+  so they cannot slip between ring particles. Blob particles stay out of the
+  particle pass, so one contact is not resolved twice.
 - `xpbd_solver_collide_edges` resolves particle-edge and edge-edge contacts for
   cloth and rope. Blob edges are skipped because the blob circle pass handles
   them.
