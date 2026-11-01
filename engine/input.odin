@@ -485,9 +485,74 @@ input_action_has_conflict :: proc(
 	return {}, false
 }
 
+// Writes `+Control+Shift` and so on into the builder. The modifier order is
+// fixed, so the encoded text is stable.
+@(private)
+_input_write_modifiers :: proc(
+	builder: ^strings.Builder,
+	modifiers: bit_set[Keyboard_Modifier],
+) -> bool {
+	for modifier in ([4]Keyboard_Modifier{.Control, .Alt, .Shift, .Super}) {
+		if modifier not_in modifiers {
+			continue
+		}
+		modifier_name, modifier_ok := reflect.enum_name_from_value(modifier)
+		if !modifier_ok {
+			return false
+		}
+		strings.write_byte(builder, '+')
+		strings.write_string(builder, modifier_name)
+	}
+	return true
+}
+
+// Splits an optional `:-1` direction suffix from the binding body. A missing
+// suffix means direction 1. A zero direction is rejected.
+@(private)
+_input_split_direction :: proc(text: string) -> (body: string, direction: int, ok: bool) {
+	body = text
+	direction = 1
+	if colon := strings.last_index(text, ":"); colon >= 0 {
+		parsed, parsed_ok := strconv.parse_int(text[colon + 1:])
+		if !parsed_ok || parsed == 0 {
+			return text, 1, false
+		}
+		direction = parsed < 0 ? -1 : 1
+		body = text[:colon]
+	}
+	return body, direction, true
+}
+
+// Splits `Space+Control` into the name and the modifier text.
+@(private)
+_input_split_modifiers :: proc(text: string) -> (name, modifier_text: string) {
+	name = text
+	if plus := strings.index(text, "+"); plus >= 0 {
+		name = text[:plus]
+		modifier_text = text[plus + 1:]
+	}
+	return name, modifier_text
+}
+
+@(private)
+_input_parse_modifiers :: proc(text: string) -> (modifiers: bit_set[Keyboard_Modifier], ok: bool) {
+	modifier_list := text
+	for modifier_name in strings.split_iterator(&modifier_list, "+") {
+		modifier, modifier_ok := reflect.enum_from_name(Keyboard_Modifier, modifier_name)
+		if !modifier_ok {
+			return {}, false
+		}
+		modifiers += {modifier}
+	}
+	return modifiers, true
+}
+
 // Encodes a binding as text, for example `keyboard:Space+Control`,
 // `mouse:Right`, `gamepad_button:1:Right_Face_Down`, or
 // `gamepad_axis:0:Left_Stick_X:-1`.
+//
+// A keyboard or mouse binding adds `:-1` when its direction is negative, and a
+// mouse binding adds its required modifiers after a `+`.
 //
 // Returns false when the key, button, or axis has no enum name. The caller owns
 // the returned string.
@@ -506,22 +571,15 @@ input_binding_to_string :: proc(
 		}
 		modifier_builder := strings.builder_make(allocator)
 		defer strings.builder_destroy(&modifier_builder)
-		modifiers := [4]Keyboard_Modifier{.Control, .Alt, .Shift, .Super}
-		for modifier in modifiers {
-			if modifier not_in source.required_modifiers {
-				continue
-			}
-			modifier_name, modifier_ok := reflect.enum_name_from_value(modifier)
-			if !modifier_ok {
-				return "", false
-			}
-			strings.write_byte(&modifier_builder, '+')
-			strings.write_string(&modifier_builder, modifier_name)
+		if !_input_write_modifiers(&modifier_builder, source.required_modifiers) {
+			return "", false
 		}
+		direction_suffix := source.direction < 0 ? ":-1" : ""
 		return fmt.aprintf(
-				"keyboard:%s%s",
+				"keyboard:%s%s%s",
 				key_name,
 				strings.to_string(modifier_builder),
+				direction_suffix,
 				allocator = allocator,
 			),
 			true
@@ -530,7 +588,20 @@ input_binding_to_string :: proc(
 		if !button_ok {
 			return "", false
 		}
-		return fmt.aprintf("mouse:%s", button_name, allocator = allocator), true
+		modifier_builder := strings.builder_make(allocator)
+		defer strings.builder_destroy(&modifier_builder)
+		if !_input_write_modifiers(&modifier_builder, source.required_modifiers) {
+			return "", false
+		}
+		direction_suffix := source.direction < 0 ? ":-1" : ""
+		return fmt.aprintf(
+				"mouse:%s%s%s",
+				button_name,
+				strings.to_string(modifier_builder),
+				direction_suffix,
+				allocator = allocator,
+			),
+			true
 	case Input_Gamepad_Button_Binding:
 		button_name, button_ok := reflect.enum_name_from_value(source.button)
 		if !button_ok {
@@ -565,39 +636,51 @@ input_binding_to_string :: proc(
 }
 
 // Parses text written by `input_binding_to_string`. Returns false on an unknown
-// prefix, an unknown enum name, or a zero axis direction.
+// prefix, an unknown enum name, or a zero axis direction. Text without a
+// direction suffix parses as direction 1, so older binding files still load.
 input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: bool) {
 	if strings.has_prefix(text, "keyboard:") {
-		rest := text[len("keyboard:"):]
-		key_text := rest
-		modifier_text := ""
-		if plus := strings.index(rest, "+"); plus >= 0 {
-			key_text = rest[:plus]
-			modifier_text = rest[plus + 1:]
+		body, direction, direction_ok := _input_split_direction(text[len("keyboard:"):])
+		if !direction_ok {
+			return {}, false
 		}
+		key_text, modifier_text := _input_split_modifiers(body)
 		key, key_ok := reflect.enum_from_name(Keyboard_Key, key_text)
 		if !key_ok {
 			return {}, false
 		}
-		modifiers: bit_set[Keyboard_Modifier]
-		for modifier_name in strings.split_iterator(&modifier_text, "+") {
-			modifier, modifier_ok := reflect.enum_from_name(Keyboard_Modifier, modifier_name)
-			if !modifier_ok {
-				return {}, false
-			}
-			modifiers += {modifier}
+		modifiers, modifiers_ok := _input_parse_modifiers(modifier_text)
+		if !modifiers_ok {
+			return {}, false
 		}
-		return Input_Keyboard_Binding{key = key, required_modifiers = modifiers, direction = 1},
+		return Input_Keyboard_Binding {
+				key = key,
+				required_modifiers = modifiers,
+				direction = f32(direction),
+			},
 			true
 	}
 
 	if strings.has_prefix(text, "mouse:") {
-		button_text := text[len("mouse:"):]
+		body, direction, direction_ok := _input_split_direction(text[len("mouse:"):])
+		if !direction_ok {
+			return {}, false
+		}
+		button_text, modifier_text := _input_split_modifiers(body)
 		button, button_ok := reflect.enum_from_name(Mouse_Button, button_text)
 		if !button_ok {
 			return {}, false
 		}
-		return Input_Mouse_Binding{button = button, direction = 1}, true
+		modifiers, modifiers_ok := _input_parse_modifiers(modifier_text)
+		if !modifiers_ok {
+			return {}, false
+		}
+		return Input_Mouse_Binding {
+				button = button,
+				required_modifiers = modifiers,
+				direction = f32(direction),
+			},
+			true
 	}
 
 	if strings.has_prefix(text, "gamepad_button:") {

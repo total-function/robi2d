@@ -31,11 +31,19 @@ Game_State :: struct {
 }
 
 // game_state_update refreshes delta_time, elapsed_time, and both mouse positions.
-// mouse_world_position uses the camera as it is at call time.
+// mouse_world_position uses the camera as it is at call time. If the camera moves
+// later in the frame, call `game_state_update_mouse` after `camera_update`.
 game_state_update :: proc(game_state: ^Game_State) {
 	game_state.delta_time = engine_get_frame_time()
 	game_state.elapsed_time = engine_get_time()
 	game_state.mouse_screen_position = mouse_get_physical_position()
+	game_state_update_mouse(game_state)
+}
+
+// game_state_update_mouse converts the current physical mouse position to world
+// space. Call it after camera_update, so a camera that moves this frame is
+// included in the result.
+game_state_update_mouse :: proc(game_state: ^Game_State) {
 	game_state.mouse_world_position = camera_screen_to_world(
 		game_state.camera,
 		game_state.mouse_screen_position,

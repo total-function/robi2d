@@ -381,3 +381,47 @@ input_binding_from_string_rejects_a_zero_axis_direction :: proc(t: ^testing.T) {
 	// Then
 	testing.expect_value(t, ok, false)
 }
+
+@(test)
+input_binding_round_trips_a_keyboard_direction :: proc(t: ^testing.T) {
+	// Given a reversed keyboard binding
+	binding := input_keyboard_binding(.A, {.Control}, direction = -1)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then the direction survives
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "keyboard:A+Control:-1")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_round_trips_a_mouse_modifier_and_direction :: proc(t: ^testing.T) {
+	// Given a mouse binding with a modifier and a reversed direction
+	binding := input_mouse_binding(.Left, {.Shift}, direction = -1)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then both survive the round trip
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "mouse:Left+Shift:-1")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_from_string_accepts_text_without_a_direction :: proc(t: ^testing.T) {
+	// Given text from an older binding file
+	decoded, decoded_ok := input_binding_from_string("keyboard:Space+Control")
+
+	// Then it loads with the default direction
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, decoded, Input_Binding(input_keyboard_binding(.Space, {.Control})))
+}

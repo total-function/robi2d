@@ -12,23 +12,23 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
    audio, and refreshes the frame time. It returns `false` when the user asks to
    close the window.
 2. `game_state_update` copies the frame time and mouse position, then converts
-   the mouse position to world space through the camera. Known issue: this runs
-   before `camera_update`, so a camera that moves this frame leaves the world
-   position stale. See `docs/roadmap.md` 5.7.
+   the mouse position to world space through the camera.
 3. `input_begin` snapshots the events and marks which peripherals produced one.
 4. Game input reads actions and UI layering. Edge-triggered input belongs here.
 5. `ui_begin` starts the immediate-mode UI frame.
 6. `camera_update` applies camera input, animation, and the screen size.
-7. `scene_manager_update_scene` runs pending scene switches, the fixed-step
+7. `game_state_update_mouse` converts the mouse position again, so a camera that
+   moved this frame is included.
+8. `scene_manager_update_scene` runs pending scene switches, the fixed-step
    hook, and `scene_update`.
-8. `post_process_begin` selects the first render texture and clears it, or
+9. `post_process_begin` selects the first render texture and clears it, or
     `screen_clear` clears the screen when post-processing is off.
-9. `scene_manager_draw_scene` draws the current scene.
-10. `post_process_end` and `post_process_draw` run the passes and draw the
+10. `scene_manager_draw_scene` draws the current scene.
+11. `post_process_end` and `post_process_draw` run the passes and draw the
     final texture to the screen.
-11. `ui_end` lays out the frame and `ui_render` draws the UI.
-12. `screen_present` shows the frame.
-13. `free_all(context.temp_allocator)` releases frame data.
+12. `ui_end` lays out the frame and `ui_render` draws the UI.
+13. `screen_present` shows the frame.
+14. `free_all(context.temp_allocator)` releases frame data.
 
 A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw.

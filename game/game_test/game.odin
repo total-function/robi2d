@@ -173,6 +173,7 @@ step :: proc() -> bool {
 
 	engine.ui_begin(&game_state.ui, &game_state.input_manager)
 	engine.camera_update(&game_state.camera, &game_state)
+	engine.game_state_update_mouse(&game_state)
 	engine.scene_manager_update_scene(&game_scene_manager, &game_state)
 
 	if game_post_process.initialized {
