@@ -86,6 +86,9 @@ _ui_draw_control_text :: proc(
 
 @(private)
 _ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
+	if ctx.modal_active && _ui_get_current_container(ctx) != ctx.modal_container {
+		return false
+	}
 	return(
 		_ui_rect_overlaps_vec2(rect, ctx.mouse_pos) &&
 		_ui_rect_overlaps_vec2(_ui_get_clip_rect(ctx), ctx.mouse_pos) &&
@@ -110,6 +113,11 @@ _ui_update_control :: proc(
 	if ctx.disabled_depth > 0 {
 		return
 	}
+	// A modal owns the input while it is open. Widgets in other roots do not
+	// hover, take focus, or submit.
+	if ctx.modal_active && _ui_get_current_container(ctx) != ctx.modal_container {
+		return
+	}
 
 	if ctx.focus_id == id {
 		ctx.updated_focus = true
@@ -117,25 +125,29 @@ _ui_update_control :: proc(
 	if .NO_INTERACT in options {
 		return
 	}
-	if mouse_over && !_ui_mouse_down(ctx) {
+
+	if mouse_over {
 		ctx.hover_id = id
-	}
-
-	if ctx.focus_id == id {
-		if _ui_mouse_pressed(ctx) && !mouse_over {
-			_ui_set_focus(ctx, 0)
-		}
-		if !_ui_mouse_down(ctx) && .HOLD_FOCUS not_in options {
-			_ui_set_focus(ctx, 0)
-		}
-	}
-
-	if ctx.hover_id == id {
 		if _ui_mouse_pressed(ctx) {
 			_ui_set_focus(ctx, id)
-		} else if !mouse_over {
+		}
+	} else {
+		if ctx.hover_id == id {
 			ctx.hover_id = 0
 		}
+		if ctx.focus_id == id && _ui_mouse_pressed(ctx) {
+			_ui_set_focus(ctx, 0)
+		}
+	}
+
+	// Keep focus on the press frame, even when the backend sends only the press
+	// bit. The next frame without a held button clears it unless the widget
+	// asked to hold focus.
+	if ctx.focus_id == id &&
+	   !_ui_mouse_pressed(ctx) &&
+	   !_ui_mouse_down(ctx) &&
+	   .HOLD_FOCUS not_in options {
+		_ui_set_focus(ctx, 0)
 	}
 }
 
@@ -431,7 +443,10 @@ _ui_number_textbox :: proc(
 			{},
 		)
 		if .SUBMIT in inner_result || ctx.focus_id != id {
-			value^, _ = _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]))
+			if parsed, ok := _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]));
+			   ok {
+				value^ = parsed
+			}
 			ctx.number_edit_id = 0
 		} else {
 			return true
@@ -722,13 +737,14 @@ ui_end_disabled :: proc(ctx: ^UI_Context) {
 //==============================================================================
 
 // Adds a toast that lasts `duration_frames`. Copies the text. When the list is
-// full, removes the oldest toast first.
+// full, removes the oldest toast first. Pass `rect` with a zero width to center
+// the toast at the top of the screen.
 ui_toast :: proc(
 	ctx: ^UI_Context,
 	text: string,
 	icon: UI_Icon = .NONE,
 	duration_frames: i32 = 180,
-	rect: UI_Rect = {480, 16, 320, 36},
+	rect: UI_Rect = {},
 	spacing: i32 = 8,
 ) {
 	if len(ctx.toasts) >= UI_MAX_TOASTS {
@@ -763,11 +779,20 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 	}
 
 	for toast, idx in ctx.toasts {
+		toast_rect := toast.rect
+		if toast_rect.w == 0 {
+			// Center the default rect on the logical screen. Keep the old left
+			// edge when the context has no screen size.
+			toast_rect = {480, 16, 320, 36}
+			if ctx.screen_size.x > 0 {
+				toast_rect.x = (i32(ctx.screen_size.x) - toast_rect.w) / 2
+			}
+		}
 		rect := UI_Rect {
-			toast.rect.x,
-			toast.rect.y + i32(idx) * (toast.rect.h + toast.spacing),
-			toast.rect.w,
-			toast.rect.h,
+			toast_rect.x,
+			toast_rect.y + i32(idx) * (toast_rect.h + toast.spacing),
+			toast_rect.w,
+			toast_rect.h,
 		}
 
 		_ui_draw_rect(ctx, rect, ctx.style.roles[.SURFACE])

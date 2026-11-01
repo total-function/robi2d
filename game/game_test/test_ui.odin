@@ -343,5 +343,4 @@ test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Dat
 	test_ui_draw_camera(game_state, &scene_data.bullet_pool)
 	test_ui_draw_settings(game_state)
 	test_ui_draw_widgets(game_state)
-	debug_overlay_draw(game_state)
 }

@@ -9,6 +9,14 @@ _ui_get_layout :: proc(ctx: ^UI_Context) -> ^UI_Layout {
 	return &ctx.layout_stack.items[ctx.layout_stack.idx - 1]
 }
 
+// Returns the gap after the current row item. A row may override the theme
+// spacing, which `ui_layout_grid` does.
+@(private)
+_ui_layout_spacing :: proc(ctx: ^UI_Context) -> i32 {
+	spacing := _ui_get_layout(ctx).spacing
+	return spacing >= 0 ? spacing : ctx.style.spacing
+}
+
 @(private)
 _ui_push_layout :: proc(ctx: ^UI_Context, body: UI_Rect, scroll: UI_Vec2) {
 	layout: UI_Layout
@@ -121,6 +129,7 @@ ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
 	layout.row_y = layout.next_row
 	layout.size.y = height
 	layout.item_index = 0
+	layout.spacing = -1
 }
 
 @(private)
@@ -151,14 +160,16 @@ _ui_layout_set_next :: proc(ctx: ^UI_Context, rect: UI_Rect, relative: bool) {
 }
 
 // Starts a row of `columns` items, each `item_size` wide, with `spacing` between
-// them. Changes the style spacing of the context.
+// them. The spacing applies to this row only, so later rows keep the theme
+// spacing.
 ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: i32) {
-	ctx.style.spacing = spacing
+	column_count := min(columns, i32(UI_MAX_WIDTHS))
 	widths: [UI_MAX_WIDTHS]i32
-	for i in 0 ..< min(int(columns), UI_MAX_WIDTHS) {
+	for i in 0 ..< int(column_count) {
 		widths[i] = item_size
 	}
-	ui_layout_row(ctx, widths[:columns], item_size)
+	ui_layout_row(ctx, widths[:column_count], item_size)
+	_ui_get_layout(ctx).spacing = spacing
 }
 
 // Places the next widget on the current row instead of starting a new one.
@@ -170,7 +181,7 @@ ui_same_line :: proc(ctx: ^UI_Context, spacing: i32 = -1, y_offset: i32 = 0) {
 		layout.items = layout.item_index + 1
 	}
 	if spacing >= 0 {
-		layout.position.x += spacing - ctx.style.spacing
+		layout.position.x += spacing - _ui_layout_spacing(ctx)
 	}
 	layout.position.y = layout.row_y + y_offset
 }
@@ -197,6 +208,7 @@ ui_dummy :: proc(ctx: ^UI_Context, width: i32 = 0, height: i32 = 0) {
 _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 	layout := _ui_get_layout(ctx)
 	style := ctx.style
+	spacing := _ui_layout_spacing(ctx)
 	defer ctx.last_rect = result
 
 	if layout.next_type != .NONE {
@@ -224,8 +236,8 @@ _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 		layout.item_index += 1
 	}
 
-	layout.position.x += result.w + style.spacing
-	layout.next_row = max(layout.next_row, result.y + result.h + style.spacing)
+	layout.position.x += result.w + spacing
+	layout.next_row = max(layout.next_row, result.y + result.h + spacing)
 
 	result.x += layout.body.x
 	result.y += layout.body.y

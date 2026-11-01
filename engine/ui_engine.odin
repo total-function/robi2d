@@ -112,6 +112,8 @@ UI_Input_State :: struct {
 	window_scale:   f32,
 	// Held modifiers, used for the key-to-char fallback.
 	modifiers:      bit_set[Keyboard_Modifier],
+	// Logical size of the drawing area, used to place toasts.
+	screen_size:    Vec2,
 }
 
 // Initializes the context, sets the font, and installs the text callbacks.
@@ -160,7 +162,12 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 	_ui_begin(
 		ui,
 		input_manager,
-		UI_Input_State{mouse_get_position(), window_get_scale(), keyboard_get_held_modifiers()},
+		UI_Input_State {
+			mouse_get_position(),
+			window_get_scale(),
+			keyboard_get_held_modifiers(),
+			screen_get_size(),
+		},
 	)
 }
 
@@ -170,6 +177,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 
 	mouse_position := input_state.mouse_position
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
+	ctx.screen_size = UI_Vec2{i32(input_state.screen_size.x), i32(input_state.screen_size.y)}
 
 	if input_is_layer_active(input_manager^, .UI) {
 		// Typed runes carry the active keyboard layout, so use them when the
@@ -201,7 +209,19 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 					_ui_input_mouse_up(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
 			case Event_Mouse_Wheel:
-				_ui_input_scroll(ctx, 0, i32(event_variant.delta))
+				_ui_input_scroll(ctx, 0, event_variant.delta * UI_WHEEL_SCROLL)
+			case Event_Mouse_Wheel_Horizontal:
+				_ui_input_scroll(ctx, event_variant.delta * UI_WHEEL_SCROLL, 0)
+			case Event_Window_Unfocused:
+				// karl2d clears its held state without sending key-up or
+				// button-up events, so clear the UI bits here or they stick.
+				ctx.key_down_bits = {}
+				ctx.key_pressed_bits = {}
+				ctx.mouse_down_bits = {}
+				ctx.mouse_pressed_bits = {}
+				ctx.mouse_released_bits = {}
+				ctx.hover_id = 0
+				_ui_set_focus(ctx, 0)
 			case Event_Mouse_Move:
 				move_position := event_variant.position / input_state.window_scale
 				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
@@ -239,6 +259,8 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	ctx.inspect_rect = {}
 	ctx.root_list.idx = 0
 	ctx.scroll_target = nil
+	ctx.next_modal_active = false
+	ctx.next_modal_rect = {}
 	ctx.hover_root = ctx.next_hover_root
 	ctx.next_hover_root = nil
 
@@ -285,6 +307,14 @@ _ui_end :: proc(ctx: ^UI_Context) {
 		ctx.focus_id = 0
 	}
 	ctx.updated_focus = false
+
+	// A modal drawn this frame owns the input on the next frame, including the
+	// frames before it is drawn again.
+	ctx.modal_active = ctx.next_modal_active
+	ctx.modal_rect = ctx.next_modal_rect
+	if !ctx.modal_active {
+		ctx.modal_container = nil
+	}
 
 	if _ui_mouse_pressed(ctx) &&
 	   ctx.next_hover_root != nil &&

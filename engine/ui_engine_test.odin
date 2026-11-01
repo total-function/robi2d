@@ -643,7 +643,7 @@ ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 	_ui_begin(ui, &input_manager, input_state)
 
 	// Then
-	testing.expect_value(t, ui.ctx.scroll_delta, UI_Vec2{0, 3})
+	testing.expect_value(t, ui.ctx.scroll_delta, UI_Vec2{0, 3 * UI_WHEEL_SCROLL})
 	testing.expect(
 		t,
 		UI_Mouse.LEFT in ui.ctx.mouse_down_bits,
@@ -1392,4 +1392,46 @@ when ODIN_OS == .Darwin {
 		testing.expect_value(t, clipboard.set_calls, 0)
 		testing.expect_value(t, string(text_buf[:text_len]), "hello")
 	}
+}
+
+@(test)
+ui_begin_clears_held_input_when_the_window_loses_focus :: proc(t: ^testing.T) {
+	// Given held input and then an unfocus event
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event {
+		Event_Key_Went_Down{key = .Left},
+		Event_Mouse_Button_Went_Down{button = .Left},
+		Event_Window_Unfocused{},
+	}
+	_input_begin(&input_manager, events)
+
+	// When
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+
+	// Then no held bit survives
+	testing.expect_value(t, ui.ctx.key_down_bits, UI_Key_Set{})
+	testing.expect_value(t, ui.ctx.mouse_down_bits, UI_Mouse_Set{})
+	testing.expect_value(t, ui.ctx.mouse_pressed_bits, UI_Mouse_Set{})
+}
+
+@(test)
+ui_begin_keeps_fractional_wheel_deltas_across_frames :: proc(t: ^testing.T) {
+	// Given a trackpad delta that is smaller than one pixel per frame
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	events := []Event{Event_Mouse_Wheel{delta = 0.01}}
+	_input_begin(&input_manager, events)
+
+	// When three frames pass
+	for _ in 0 ..< 3 {
+		_ui_begin(ui, &input_manager, UI_Input_State{})
+	}
+
+	// Then the fractions add up instead of being dropped
+	testing.expect_value(t, ui.ctx.scroll_delta, UI_Vec2{0, 1})
 }

@@ -7,7 +7,7 @@
 
 ## Status
 
-- Phase 5 is in progress. Track 5.1 is done.
+- Phase 5 is in progress. Tracks 5.1 and 5.2 are done.
 - Phase 6 is in progress. The first docs sweep landed with this file.
 - `make check`, `make test`, and `make fmt` pass on Linux.
 
@@ -26,7 +26,7 @@
 | Phase | Focus | Priority | Status |
 |---|---|---|---|
 | 5.1 | Green gate and vendor hygiene | P0 | done |
-| 5.2 | UI input and layout correctness | P0 | planned |
+| 5.2 | UI input and layout correctness | P0 | done |
 | 5.3 | Asset cache safety | P0 | planned |
 | 5.4 | World map streaming and bounds | P0 | planned |
 | 5.5 | Physics contacts | P1 | planned |

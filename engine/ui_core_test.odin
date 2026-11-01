@@ -144,3 +144,21 @@ ui_end_records_dropped_commands_and_begin_resets_them :: proc(t: ^testing.T) {
 	testing.expect_value(t, ui.ctx.dropped_commands, i32(0))
 	testing.expect_value(t, ui.ctx.last_dropped_commands, i32(1))
 }
+
+@(test)
+ui_pool_init_when_every_slot_was_used_this_frame_reuses_slot_zero :: proc(t: ^testing.T) {
+	// Given a pool where every entry was touched on the current frame
+	ctx := new(UI_Context)
+	defer free(ctx)
+	ctx.frame = 7
+	items: [2]UI_Pool_Item
+	items[0].last_update = 7
+	items[1].last_update = 7
+
+	// When
+	index := _ui_pool_init(ctx, items[:], 42)
+
+	// Then it picks a valid index instead of writing before the array
+	testing.expect_value(t, index, 0)
+	testing.expect_value(t, items[0].id, UI_Id(42))
+}

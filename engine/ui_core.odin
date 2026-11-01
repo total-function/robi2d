@@ -232,7 +232,11 @@ _ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int
 			oldest_index = item_index
 		}
 	}
-	assert(oldest_index > -1)
+	// Every entry was used this frame. Reuse the first slot instead of writing
+	// before the array. The caller resets the entry's fields.
+	if oldest_index < 0 {
+		oldest_index = 0
+	}
 	items[oldest_index].id = id
 	_ui_pool_update(ctx, &items[oldest_index])
 	return oldest_index
@@ -278,9 +282,17 @@ _ui_input_mouse_up :: proc(ctx: ^UI_Context, x, y: i32, btn: UI_Mouse) {
 }
 
 @(private)
-_ui_input_scroll :: proc(ctx: ^UI_Context, x, y: i32) {
-	ctx.scroll_delta.x += x
-	ctx.scroll_delta.y += y
+_ui_input_scroll :: proc(ctx: ^UI_Context, x, y: f32) {
+	// Keep the fraction for the next frame. A trackpad sends small deltas, and
+	// truncating each event would drop them.
+	ctx.scroll_remainder.x += x
+	ctx.scroll_remainder.y += y
+	scroll_x := i32(ctx.scroll_remainder.x)
+	scroll_y := i32(ctx.scroll_remainder.y)
+	ctx.scroll_remainder.x -= f32(scroll_x)
+	ctx.scroll_remainder.y -= f32(scroll_y)
+	ctx.scroll_delta.x += scroll_x
+	ctx.scroll_delta.y += scroll_y
 }
 
 @(private)

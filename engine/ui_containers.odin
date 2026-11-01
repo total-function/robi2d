@@ -4,6 +4,9 @@ package engine
 _UI_WINDOW_MIN_WIDTH :: 96
 @(private)
 _UI_WINDOW_MIN_HEIGHT :: 64
+// Alpha of the dim layer behind a modal.
+@(private)
+_UI_MODAL_DIM_ALPHA :: 120
 
 //==============================================================================
 // SCROLLBARS
@@ -112,7 +115,10 @@ _ui_begin_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
 		_ui_push(&ctx.root_list, container)
 		if _ui_rect_overlaps_vec2(container.rect, ctx.mouse_pos) &&
 		   (ctx.next_hover_root == nil || container.zindex > ctx.next_hover_root.zindex) {
-			ctx.next_hover_root = container
+			// A modal keeps hover for its own root only.
+			if !ctx.modal_active || container == ctx.modal_container {
+				ctx.next_hover_root = container
+			}
 		}
 	}
 	_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
@@ -155,7 +161,33 @@ _ui_begin_window :: proc(
 	if container.rect.w == 0 {
 		container.rect = window_rect
 	}
+
+	// Apply last frame's drag and resize before the frame is drawn, so the
+	// window follows the mouse in the same frame.
+	if .NO_TITLE not_in options {
+		title_id := _ui_get_id(ctx, "!title")
+		if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
+			container.rect.x += ctx.mouse_delta.x
+			container.rect.y += ctx.mouse_delta.y
+		}
+	}
+	if .NO_RESIZE not_in options {
+		resize_id := _ui_get_id(ctx, "!resize")
+		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
+			container.rect.w = max(_UI_WINDOW_MIN_WIDTH, container.rect.w + ctx.mouse_delta.x)
+			container.rect.h = max(_UI_WINDOW_MIN_HEIGHT, container.rect.h + ctx.mouse_delta.y)
+		}
+	}
+
 	_ui_begin_root_container(ctx, container)
+	if ctx.draw_modal_dim && container == ctx.modal_container {
+		ctx.draw_modal_dim = false
+		dim_rect := _ui_unclipped_rect
+		if ctx.screen_size.x > 0 && ctx.screen_size.y > 0 {
+			dim_rect = {0, 0, i32(ctx.screen_size.x), i32(ctx.screen_size.y)}
+		}
+		_ui_draw_rect(ctx, dim_rect, {0, 0, 0, _UI_MODAL_DIM_ALPHA})
+	}
 	window_rect = container.rect
 	body_rect := container.rect
 
@@ -192,10 +224,6 @@ _ui_begin_window :: proc(
 			title_id := _ui_get_id(ctx, "!title")
 			_ui_update_control(ctx, title_id, title_rect, options, .Window_Title)
 			_ui_draw_control_text(ctx, title, title_rect, .ON_SURFACE_TITLE, options)
-			if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
-				container.rect.x += ctx.mouse_delta.x
-				container.rect.y += ctx.mouse_delta.y
-			}
 			body_rect.y += title_rect.h
 			body_rect.h -= title_rect.h
 		}
@@ -228,10 +256,6 @@ _ui_begin_window :: proc(
 		}
 		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
 		_ui_update_control(ctx, resize_id, resize_rect, options, .Window_Resize)
-		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
-			container.rect.w = max(_UI_WINDOW_MIN_WIDTH, container.rect.w + ctx.mouse_delta.x)
-			container.rect.h = max(_UI_WINDOW_MIN_HEIGHT, container.rect.h + ctx.mouse_delta.y)
-		}
 		body_rect.h -= footer_size
 	}
 
@@ -301,7 +325,8 @@ ui_hud_window :: proc(
 
 // Draws a window with a message and a row of buttons. Returns the index of the
 // button pressed this frame, or `-1` when no button was pressed or the window is
-// closed.
+// closed. The dialog dims the screen and blocks hover, focus, and submit for
+// every other root until it closes.
 ui_modal :: proc(
 	ctx: ^UI_Context,
 	title: string,
@@ -312,16 +337,47 @@ ui_modal :: proc(
 ) -> int {
 	result := -1
 
-	options := UI_Options{.NO_RESIZE}
+	options := UI_Options{.NO_RESIZE, .NO_CLOSE}
 	options += extra_options
+
+	// Register the container before the window call, so the widgets it draws
+	// stay interactive while the other roots are blocked.
+	id := _ui_get_id(ctx, title)
+	container := _ui_internal_get_container(ctx, id, options)
+
+	first_frame := !ctx.modal_active
+	ctx.modal_active = true
+	ctx.modal_container = container
+	ctx.modal_rect = body_rect
+	ctx.next_modal_active = true
+	ctx.next_modal_rect = body_rect
+	ctx.draw_modal_dim = true
+	if first_frame {
+		ctx.focus_id = 0
+		ctx.hover_id = 0
+	}
+	if first_frame && container != nil {
+		_ui_bring_to_front(ctx, container)
+	}
+
 	if ui_window(ctx, title, body_rect, options) {
 		ui_text(ctx, message)
-		ui_layout_row(ctx, {-1})
+		button_count := min(len(buttons), UI_MAX_WIDTHS)
+		widths: [UI_MAX_WIDTHS]i32
+		for i in 0 ..< button_count {
+			widths[i] = -1
+		}
+		ui_layout_row(ctx, widths[:button_count])
 		for button, idx in buttons {
 			if .SUBMIT in ui_button(ctx, button) {
 				result = idx
 			}
 		}
+	}
+	ctx.draw_modal_dim = false
+	if container != nil {
+		ctx.modal_rect = container.rect
+		ctx.next_modal_rect = container.rect
 	}
 
 	return result

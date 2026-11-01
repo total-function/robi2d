@@ -35,6 +35,9 @@ UI_MAX_FMT :: #config(UI_MAX_FMT, 127)
 UI_MAX_TEXT_STORE :: #config(UI_MAX_TEXT_STORE, 1024)
 // Size of the in-process clipboard fallback.
 UI_CLIPBOARD_SIZE :: #config(UI_CLIPBOARD_SIZE, 4096)
+// How far one wheel notch scrolls a UI list, in pixels. A trackpad sends
+// fractional deltas, so the value is multiplied and kept as a float.
+UI_WHEEL_SCROLL :: #config(UI_WHEEL_SCROLL, 40)
 // Maximum live toasts. A new toast past this drops the oldest.
 UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
 
@@ -302,6 +305,9 @@ UI_Layout :: struct {
 	position, size, max:         UI_Vec2,
 	// Column widths for the current row.
 	widths:                      [UI_MAX_WIDTHS]i32,
+	// Gap after each item in the current row. A value below 0 uses the style
+	// spacing. `ui_layout_grid` sets it for its own rows.
+	spacing:                     i32,
 	// Item count, current item index, and the y of the next row.
 	items, item_index, next_row: i32,
 	// y position of the current row.
@@ -407,6 +413,19 @@ UI_Context :: struct {
 	hover_root, next_hover_root:     ^UI_Container,
 	// Container that receives scroll input this frame.
 	scroll_target:                   ^UI_Container,
+	// Active modal. Other roots ignore input while `modal_active` is set, and
+	// `modal_rect` keeps the dimmed area from scrolling. The `next_*` fields are
+	// copied at `_ui_end`, so the state is known before the modal is drawn.
+	modal_container:                 ^UI_Container,
+	modal_rect:                      UI_Rect,
+	modal_active:                    bool,
+	next_modal_rect:                 UI_Rect,
+	next_modal_active:               bool,
+	// Set by `ui_modal` so the window draws the dim layer behind itself, inside
+	// its own command chain.
+	draw_modal_dim:                  bool,
+	// Logical screen size, set by `ui_begin`. Used to center toasts.
+	screen_size:                     UI_Vec2,
 	// Buffer for inline editing of slider and number values.
 	number_edit_buf:                 [UI_MAX_FMT]u8,
 	number_edit_len:                 int,
@@ -425,6 +444,8 @@ UI_Context :: struct {
 	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
 	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
 	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,
+	// Trackpad scroll that does not add up to a whole pixel yet.
+	scroll_remainder:                [2]f32,
 	mouse_pos, last_mouse_pos:       UI_Vec2,
 	mouse_delta, scroll_delta:       UI_Vec2,
 	mouse_down_bits:                 UI_Mouse_Set,

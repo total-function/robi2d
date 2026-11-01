@@ -374,3 +374,135 @@ ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing
 	testing.expect_value(t, ui.ctx.inspect_kind, UI_Widget_Kind.Unknown)
 	testing.expect_value(t, ui.ctx.inspect_rect, UI_Rect{})
 }
+
+@(test)
+ui_button_press_with_held_pointer_takes_focus :: proc(t: ^testing.T) {
+	// Given a real press: both the pressed and the down bits are set
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.mouse_pos = UI_Vec2{10, 10}
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	ui_layout_row(ctx, {-1}, 20)
+
+	// When
+	result := ui_button(ctx, "Click")
+
+	// Then the button submits, even though it was not hovered last frame
+	testing.expect(t, .SUBMIT in result, "expected the pressed button to submit")
+	testing.expect(t, ctx.focus_id != 0, "expected the pressed button to take focus")
+}
+
+@(test)
+ui_button_ignores_a_stale_hover_id_away_from_the_mouse :: proc(t: ^testing.T) {
+	// Given a stale hover id from the previous frame and a press elsewhere
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.mouse_pos = UI_Vec2{300, 300}
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	ctx.hover_id = _ui_get_id(ctx, "Click")
+	ui_layout_row(ctx, {-1}, 20)
+
+	// When
+	result := ui_button(ctx, "Click")
+
+	// Then the press does not reach the button
+	testing.expect(t, result == {}, "expected the stale hover not to submit")
+	testing.expect_value(t, ctx.hover_id, UI_Id(0))
+	testing.expect_value(t, ctx.focus_id, UI_Id(0))
+}
+
+@(test)
+ui_layout_grid_keeps_its_spacing_on_its_own_row :: proc(t: ^testing.T) {
+	// Given a theme spacing and a grid that overrides it
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.style.spacing = 2
+
+	// When
+	ui_layout_grid(ctx, 2, 10, 20)
+
+	// Then the grid uses its own spacing
+	testing.expect_value(t, _ui_layout_spacing(ctx), i32(20))
+	first := _ui_layout_next(ctx)
+	second := _ui_layout_next(ctx)
+	testing.expect_value(t, second.x, first.x + 10 + 20)
+
+	// When a normal row starts
+	ui_layout_row(ctx, {-1})
+
+	// Then the theme spacing is back
+	testing.expect_value(t, _ui_layout_spacing(ctx), i32(2))
+}
+
+@(test)
+ui_layout_grid_clamps_more_columns_than_the_width_array :: proc(t: ^testing.T) {
+	// Given a grid with more columns than UI_MAX_WIDTHS
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+
+	// When
+	ui_layout_grid(ctx, UI_MAX_WIDTHS + 8, 10, 4)
+
+	// Then the row is clamped instead of slicing past the array
+	testing.expect_value(t, _ui_get_layout(ctx).items, i32(UI_MAX_WIDTHS))
+}
+
+@(test)
+ui_modal_blocks_a_control_in_another_root :: proc(t: ^testing.T) {
+	// Given an open modal and a press over a control in another root
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	modal := new(UI_Container)
+	defer free(modal)
+	ctx.modal_active = true
+	ctx.modal_container = modal
+	ctx.mouse_pos = UI_Vec2{10, 10}
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	ui_layout_row(ctx, {-1}, 20)
+
+	// When
+	result := ui_button(ctx, "Background")
+
+	// Then the control does not hover, focus, or submit
+	testing.expect(t, result == {}, "expected the modal to block the submit")
+	testing.expect_value(t, ctx.hover_id, UI_Id(0))
+	testing.expect_value(t, ctx.focus_id, UI_Id(0))
+}
+
+@(test)
+ui_number_keeps_the_value_when_the_edit_does_not_parse :: proc(t: ^testing.T) {
+	// Given an open number edit with invalid text
+	ui := new(UI)
+	defer free(ui)
+	_ui_widget_test_begin(ui)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	value: UI_Real = 42
+	id := UI_Id(9001)
+	ctx.number_edit_id = id
+	ctx.number_edit_len = copy(ctx.number_edit_buf[:], "abc")
+
+	// When the edit ends because focus is elsewhere
+	_ui_number_textbox(ctx, &value, UI_Rect{0, 0, 100, 20}, id, "%.2f")
+
+	// Then the value is unchanged
+	testing.expect_value(t, value, UI_Real(42))
+}

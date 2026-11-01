@@ -192,6 +192,7 @@ step :: proc() -> bool {
 		engine.screen_clear(GAME_DEFAULT_SCREEN_CLEAR_COLOR)
 	}
 	engine.scene_manager_draw_scene(&game_scene_manager, &game_state)
+	debug_overlay_draw(&game_state)
 	if post_process_active {
 		engine.post_process_end(&game_post_process)
 		engine.post_process_draw(&game_post_process)
