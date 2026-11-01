@@ -45,7 +45,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 - [ ] `world_map.odin` — annotate any remaining internal gotchas (`_Tile_Layer` bounds, chunk pooling per layer)
 - [x] `event.odin` — the double iteration issue is fixed: `Input_Manager` owns one event list, and `input_begin` is the single fetch point.
 - [x] `ui_core.odin` — the command overflow is fixed: `_ui_push_command` returns nil, the draw is skipped, and `dropped_commands` counts it.
-- [ ] Add annotations for the defects in `docs/roadmap.md` Phase 5 as each one is confirmed, then remove them with the fix.
+- [x] The Phase 5 defects are fixed, so no in-source annotations were needed. A new defect gets a regression test and a roadmap track, not a comment that outlives it.
 
 ---
 
@@ -53,9 +53,9 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### API signature reference in code
 
-- [ ] **Type-annotated signatures** — Where Odin's `$Type` polymorphism is used, add a comment showing the concrete instantiation pattern (e.g. `// Use: pool := object_pool_init(Bullet, allocator)`)
-- [ ] **Return value documentation** — For functions that return `(T, bool)`, document what the bool means (success/failure, found/not found)
-- [ ] **Allocator convention** — Document which functions take an explicit allocator vs using `context.allocator`
+- [~] **Type-annotated signatures** — The generic types say what they need (`Object_Pool` requires a `handle` field, `Scene` requires a data type). No `// Use:` example with a concrete instantiation exists yet.
+- [~] **Return value documentation** — Most procs that return `(T, bool)` name the condition in the doc comment, for example "returns found = false for a stale handle". A few wrappers still just say "returns true on success".
+- [~] **Allocator convention** — A proc that takes an allocator accepts it as the last parameter and documents who frees the result. `docs/engine_architecture.md` records the rule; a per-proc audit is still missing.
 
 ### Minimal game template
 
@@ -69,7 +69,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc**: `engine/` has 35 `*_test.odin` files with 526 test cases, using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
+- [x] **Engine tests as doc**: `engine/` has 35 `*_test.odin` files with 529 test cases, using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
 - [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 
@@ -82,7 +82,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 ### Error handling for LLM feedback
 
 - [ ] **`@(require_results)` annotations** — Add to functions that return errors so the compiler warns on unused results, catching LLM mistakes
-- [ ] **Better error messages** — Replace `assert(false)` with `assert(condition, "descriptive message: got %v", val)` so failures are self-explanatory
+- [~] **Better error messages** — The engine has no bare `assert(false)`. Most public checks carry a message, but several internal stack invariants are still bare, for example `assert(ctx.clip_stack.idx > 0)`.
 - [ ] **Panic-free defaults** — Where possible, return zero values + false instead of panicking on invalid input, so LLM-generated code fails gracefully
 
 ---
@@ -98,14 +98,14 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 ### IDE / LSP improvements
 
 - [ ] **`package.odin` files** — Ensure each directory has a `package.odin` with doc comment for LSP hover
-- [ ] **Odin `#config` defaults** — Document all `#config` variables at the top of affected files so LSP shows them
+- [x] **Odin `#config` defaults** — All 16 engine `#config` values live at the top of `engine/ui_types.odin`, each with a comment above it. There are no `#config` values outside that file.
 - [ ] **Vet suppression** — Suppress known false positives from `odin check -vet -strict-style` to keep `make check` clean for LLM contributions
 
 ### LLM context optimization
 
 - [ ] **Concise type summary** — Create a single `engine/types.odin` that re-exports all public types with minimal doc, so an LLM can read one file instead of 35
 - [ ] **Concise proc summary** — Create a single `engine/procs.odin` with one-line signatures of all exported procedures
-- [ ] **Import map** — Document the import graph (which files import which) so LLMs understand dependencies
+- [~] **Import map** — `docs/engine_architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine package imports only `vendor/karl2d` and the core library.
 
 ### Documentation format
 

@@ -924,3 +924,5 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
 - 2026-11-01: UI panels use `ui_anchor_rect` and `.RESPONSIVE`. The demo tools
   and world panels are single tabbed windows, so they fit a tiled Omarchy
   window. A responsive window is not dragged or resized by the user.
+- 2026-11-01: Phase 6 done. The tracking docs match the code. The remaining open
+  boxes are the Phase 7 test work and the Phase 8 backlog.

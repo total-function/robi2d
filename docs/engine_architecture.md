@@ -94,6 +94,10 @@ such as `Scene_Manager.scene_map` use the heap for this reason.
 Frame data may use `context.temp_allocator`. The loop frees it at the end of
 every frame.
 
+A proc that takes an allocator puts it last and defaults to `context.allocator`
+when the caller has no reason to choose. The doc comment says who frees the
+result.
+
 ## Input layers
 
 `Input_Layer` keeps one part of the game from reading input that another part

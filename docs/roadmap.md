@@ -8,8 +8,9 @@
 ## Status
 
 - Phase 5 is done. All eight tracks landed.
+- Phase 6 is done. The tracking docs match the code again.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
-- Phase 6 is in progress. The docs sweep for Phase 5 landed with each track.
+- Phase 7 is next: UI widget tests, then the remaining unit gaps.
 
 ## Rules
 
@@ -33,7 +34,7 @@
 | 5.6 | Render and audio lifetime | P1 | done |
 | 5.7 | Input serialization and camera spaces | P1 | done |
 | 5.8 | Demo defects | P2 | done |
-| 6 | Docs truth | P1 | in progress |
+| 6 | Docs truth | P1 | done |
 | 7.1 | UI widget tests | P1 | planned |
 | 7.2 | Engine unit test gaps | P1 | planned |
 | 7.3 | Test harness cleanup | P2 | planned |
@@ -43,6 +44,9 @@ Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
 5.8 are correctness fixes that can land in any order after 5.1.
 
 ## Phase 5: Defects (P0 to P2)
+
+> The line numbers and file refs in this section are from when each track was
+> written. The fixes and tests are in the code.
 
 ### 5.1 Green gate and vendor hygiene (P0)
 
@@ -219,7 +223,8 @@ wrappers call karl2d with a zero handle.
    Clear `texture_atlas.texture` in `texture_atlas_destroy`.
 4. `audio_stream.odin:50`: return early when `stream.handle ==
    AUDIO_STREAM_NONE` in every wrapper.
-5. `engine_sdl3.odin:315`: normalize the trigger axis before the `0.5` compare.
+5. `engine_sdl3/engine_sdl3.odin:315`: normalize the trigger axis before the
+   `0.5` compare.
 6. `world_map_asset.odin:54`: parse into a temporary arena, or destroy the JSON
    value with a `defer`.
 7. Document the unit on the camera helpers, or make them accept logical pixels
@@ -284,13 +289,13 @@ has no despawn. The overlay claims it works in every scene.
 **Done when:** the cannon fires without a cap for a five minute session, and the
 solver particle count stays bounded.
 
-## Phase 6: Docs truth (P1, in progress)
+## Phase 6: Docs truth (P1, done)
 
 **Problem:** The tracking docs list shipped work as open. Line numbers and proc
 names no longer exist. The architecture graph omits the audio files. Test counts
 are stale.
 
-**Landed with this roadmap:**
+**First pass:**
 
 - Marked the shipped Phase 3 and 4 work as done in
   `docs/engine_improvements.md` and `docs/ui_improvements.md`.
@@ -302,18 +307,37 @@ are stale.
   modal claim.
 - Recorded the vendor patch rule in `docs/karl2d_changes.md`.
 
+**Second pass, after Phase 5:**
+
+- Removed the stale DPI note from the screen size entry, because the camera now
+  handles `Event_Window_Scale_Changed`.
+- Marked the frame allocator entry done: `context.temp_allocator` is the
+  per-frame allocator, and the loop frees it.
+- Changed settings persistence to in progress: the demo saves control bindings,
+  but audio, resolution, and graphics settings have no file.
+- Marked the Phase 5 annotation item done. The defects are fixed, so no
+  annotations were needed.
+- Marked the `#config` documentation item done. All 16 values sit at the top of
+  `ui_types.odin` with a comment.
+- Updated the stale line numbers in `ui_improvements.md`, and the shader
+  constant line in `engine_improvements.md`.
+- Recorded the allocator parameter rule in `docs/engine_architecture.md`.
+- Added the responsive panel work to `ui_improvements.md` and the decision log.
+
 **Ongoing rule:** a track that changes a checkbox updates the doc in the same
 commit. A track that changes a public API updates the doc comment at the same
 time.
 
-**Done when:** every `[ ]` in the tracking docs names work that is still
-missing, and every `[x]` names code that exists.
+**Done:** every open box now names work that is still missing, and every done
+box names code that exists. The remaining boxes are Phase 7 tests or Phase 8
+backlog.
 
 ## Phase 7: Test coverage (P1 to P2)
 
 ### 7.1 UI widget tests (P1)
 
-The UI test harness covers 5 of 36 public procs. Add tests in this order:
+The UI test harness covers only a few of the 36 public widget and container
+procs. Add tests in this order:
 `ui_textbox`, `ui_listbox`, `ui_modal`, `ui_dropdown`, `ui_slider`,
 `ui_number`, `ui_checkbox`, `ui_toggle`, `ui_radio`, `ui_progressbar`,
 `ui_tab_bar`, `ui_popup`, `ui_tooltip`, `ui_toast`, `ui_image`, `ui_window`.
@@ -329,20 +353,21 @@ press and modal bugs from 5.2 cannot come back.
 
 ### 7.2 Engine unit test gaps (P1)
 
-Add tests for the pure helpers that need no device:
+Phase 5 covered several gaps already: game state, binding round trip, cache
+options, streaming reload, extent rejection, and zero-step physics. What is
+left:
 
-- `dual_grid.odin`: the 4-corner mask to tileset coordinate mapping.
-- `game_state.odin`: mouse to world under a scaled and rotated camera.
-- `world_map`: chunk reload through the callback, extent rejection.
-- `asset_cache`: option keys and double release.
-- `input`: binding round trip for every kind.
+- `dual_grid.odin`: the 4-corner mask to tileset coordinate mapping, including
+  every mask value and the bit order.
+- `ui_anchor_rect`: already covered. Keep the tests beside new anchors.
+- The compile-check test from 7.3 covers the rest of the public API.
 
 Name the device-bound gaps in `docs/engine_improvements.md` instead of pretending
 they are covered. Those are `window`, `screen`, `texture`, `render_texture`,
 `shader` without the fake, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
 
-**Done when:** the pure helpers have direct tests, and the docs list what still
-needs a real device.
+**Done when:** `dual_grid` has a direct test, and the docs list what still needs
+a real device.
 
 ### 7.3 Test harness cleanup (P2)
 

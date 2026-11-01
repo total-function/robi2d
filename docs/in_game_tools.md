@@ -14,13 +14,16 @@
 
 ## Completed
 
-- [x] **Stats HUD** — `test_ui_draw_stats`: frame time, fps, bullet pool usage,
-  screen size, mouse pos, camera state, textbox, debug spawn button.
-- [x] **Controls / scene-control window** — camera mode buttons, reset, scene switch.
-- [x] **Settings toggles** — fullscreen, mute, show-hitboxes (`test_ui_draw_toggles`).
+- [x] **Stats HUD** — `test_ui_stats`: frame time, fps, UI command drops,
+  bullet pool usage, particle pool usage, camera state, and mouse world
+  position. It sits in the tabbed tools panel.
+- [x] **Controls / scene-control window** — `test_ui_camera`: camera mode
+  buttons, reset, and scene switch.
+- [x] **Settings toggles** — `test_ui_settings`: fullscreen, mute, show-hitboxes,
+  audio buses, difficulty, control bindings, and resolution.
 - [x] **Progress bars** — pool / HP / power readouts.
-- [x] **Widget demos** — tab bar, resolution dropdown (Live screen resize), listbox,
-  modal, toast, tooltip, image preview.
+- [x] **Widget demos** — `test_ui_widgets`: tab bar, resolution dropdown (live
+  screen resize), listbox, modal, toast, tooltip, and image preview.
 - [x] These live in `game/game_test/` as the dogfood surface; promotion to reusable
   engine-backed tools is below.
 
@@ -34,7 +37,8 @@
   camera (zoom/rotation/target), mouse world/screen pos, screen size, and the
   UI command drop count. Lives in `game/game_test/debug_overlay.odin`.
 - [x] `Stats`, `Events`, and `Inspector` tabs, so only one section is drawn at a
-  time and the panel stays short. The title bar drags it anywhere.
+  time and the panel stays short. The panel follows a window resize and sits at
+  the top right.
 - [x] Rolling event log with a two second minimum visible time. Consecutive
   events of one kind collapse into a row with a count, so a held key or a wheel
   spin stays readable. Mouse and touch moves are skipped; the stats block shows
@@ -46,8 +50,8 @@
 - [x] Hover a UI widget to read its id, kind, rect, and focus state. The panel
   keeps the last widget seen, so moving the mouse onto the panel does not clear
   it. There is no click-to-pin, so inspecting never activates a widget.
-- [x] The panel is a normal window with a title bar, so it can be dragged off the
-  window that holds the widget being inspected.
+- [x] The panel is anchored at the top right, so it does not cover the tools
+  panel on the left. It stays inside a small window.
 - [x] Engine side: `UI_Widget_Kind` and `UI_Context.inspect_id`,
   `inspect_kind`, `inspect_rect`, recorded by `_ui_update_control` and cleared
   each frame by `_ui_begin`.
@@ -91,8 +95,9 @@
 
 ### Runtime rebindable input + editor UI
 
-- [ ] Action mapping layer first (tracked in `engine_improvements.md` →
-  "Input action mapping"), then an in-game rebind window.
+- [x] Action mapping layer and an in-game rebind window. The Settings tab has a
+  Controls group with capture, conflict warning, Save, Load, and Reset. The demo
+  writes `input_bindings.txt`.
 
 ### State save / replay
 

@@ -14,8 +14,8 @@
 
 ## Completed
 
-- [x] **Camera configurability** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
-- [x] **Screen size tracking** — `screen_set_size(width, height)` resizes the drawing area. `camera_update` handles `Event_Screen_Resize`: it updates `camera_scale` from `window_get_scale` and re-centers `camera.offset`. Used by the resolution dropdown in the test UI. DPI changes that emit only `Event_Window_Scale_Changed` are still missed; see `docs/roadmap.md` 5.6.
+- [x] **Camera configurability** — `Camera` has fields for move, rotation, and zoom speed, the default zoom, the zoom limits, follow speed, and visibility padding. The old hardcoded constants are gone. `camera_init` sets them from `DEFAULT_CAMERA`.
+- [x] **Screen size tracking** — `screen_set_size(width, height)` resizes the drawing area. `camera_update` handles `Event_Screen_Resize` and `Event_Window_Scale_Changed`: it updates `camera_scale` from `window_get_scale` and re-centers `camera.offset`. Used by the resolution dropdown in the test UI.
 - [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
   - **Frame arena** — `context.temp_allocator` is freed every frame. Do **not** allocate multi-frame data from it (e.g. toast text lives ~180 frames; a temp allocation there would be use-after-free after the first frame wipe).
   - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.). The World scene's `World_Map` is initialized in `world_scene_init` with the scene arena allocator and only its GPU texture is released in `world_scene_destroy`; chunk memory is reclaimed by the arena reset.
@@ -24,11 +24,11 @@
   - Store arena fields on `Game_State` (`game_state.odin`).
   - Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
 - [x] **Delayed scene switch** — `scene_manager_switch_scene_delayed`. Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
-- [x] **Scene manager nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
+- [x] **Scene manager nil-check in update/draw** — `scene_manager_update_scene` and `scene_manager_draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine (XPBD)*.
-- [x] **Double event iteration** — `game_state.odin:25`, `input.odin`, and `ui_engine.odin:29` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
+- [x] **Double event iteration** — `game_state_update`, `input_begin`, and `ui_begin` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
 - [x] **Input layer event consumption** — `input.odin` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
 - [x] **Internal helper naming convention (`_` prefix)**: `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore and `@(private)`. The unit tests in `engine/camera_test.odin` run in the same package, so they still reach the helpers. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
 
@@ -36,10 +36,10 @@
 
 ## Critical bugs
 
-- [x] **`world_map.odin` references undefined type `Size_In_Chunk`**: `world_map.odin:13-14` used `Size_In_Chunk` for width/height fields but the type was never defined anywhere. Replaced as part of the `World_Map` rework: it is now the engine's only public map type: a **pure, layered, chunked tile store** with no rendering state (works headless for pathfinding/save data). Configured via `World_Map_Config(Tile)` (`tile_size`, `layer_count`, `chunk_width`, `chunk_height`, optional `extent`, `allocator`; zero `layer_count` means 1, zero allocator means `context.allocator`). Each `World_Map_Chunk(Tile)` owns a fixed list of layers, each a private dense `_Tile_Layer(Tile)` grid; `world_map_set`/`world_map_get` take a `layer` index (default 0) and assert the range. Chunks are addressed by `Tile_Position` via sorted-array binary search; bounded-or-unbounded via `Maybe(Tile_Position)` extent (`nil` = unbounded); heap/arena-backed so individual chunks can be loaded/dropped. Dropped chunks retire to a `free_chunks` LIFO stack and are recycled (every layer resized and zeroed) on the next `_world_map_ensure_chunk`. A map may set `on_chunk_load`, which runs after a chunk is allocated so a streamed map can refill it. `world_map_set` returns false outside a bounded extent, and `world_map_get` reports not found there. `world_map_pixel_vec_to_tile` floors a float position before the tile conversion, so negative positions land in the right tile. Coordinate conversions use floor division/mod so negative tile/chunk positions resolve correctly. Camera-driven streaming is a single `world_map_update(camera, screen_size, load_ring, unload_ring)` call that loads visible chunks (plus ring) and unloads chunks beyond the visible range + ring (`unload_ring >= load_ring` is asserted); chunk management is `_`-private. The old public `Grid_Map` type and its pixel converters were removed, so users create maps only through `World_Map`. Verified by `engine/world_map_test.odin`.
-- [x] **`grid_map_init` uses `Entity` instead of `Cell`** — `grid_map.odin:18` created `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
-- [x] **`grid_map_add` typo and missing position arg** — `grid_map.odin:29` parameter name was `drid_map_position` (missing 'g'). `grid_map_add` / `grid_map_delete` / `grid_map_get` now pass the position to `grid_map_calculate_index` (previously always index 0). The file was later removed with the `Grid_Map` type.
-- [x] **`grid_map_calculate_index` no bounds checking** — `grid_map.odin:45-50` now asserts that `x/y` are within grid dimensions; out-of-bounds access fails loudly instead of panicking with memory corruption.
+- [x] **`world_map.odin` references undefined type `Size_In_Chunk`**: The old map type used `Size_In_Chunk` for width/height fields but the type was never defined anywhere. Replaced as part of the `World_Map` rework: it is now the engine's only public map type: a **pure, layered, chunked tile store** with no rendering state (works headless for pathfinding/save data). Configured via `World_Map_Config(Tile)` (`tile_size`, `layer_count`, `chunk_width`, `chunk_height`, optional `extent`, `allocator`; zero `layer_count` means 1, zero allocator means `context.allocator`). Each `World_Map_Chunk(Tile)` owns a fixed list of layers, each a private dense `_Tile_Layer(Tile)` grid; `world_map_set`/`world_map_get` take a `layer` index (default 0) and assert the range. Chunks are addressed by `Tile_Position` via sorted-array binary search; bounded-or-unbounded via `Maybe(Tile_Position)` extent (`nil` = unbounded); heap/arena-backed so individual chunks can be loaded/dropped. Dropped chunks retire to a `free_chunks` LIFO stack and are recycled (every layer resized and zeroed) on the next `_world_map_ensure_chunk`. A map may set `on_chunk_load`, which runs after a chunk is allocated so a streamed map can refill it. `world_map_set` returns false outside a bounded extent, and `world_map_get` reports not found there. `world_map_pixel_vec_to_tile` floors a float position before the tile conversion, so negative positions land in the right tile. Coordinate conversions use floor division/mod so negative tile/chunk positions resolve correctly. Camera-driven streaming is a single `world_map_update(camera, screen_size, load_ring, unload_ring)` call that loads visible chunks (plus ring) and unloads chunks beyond the visible range + ring (`unload_ring >= load_ring` is asserted); chunk management is `_`-private. The old public `Grid_Map` type and its pixel converters were removed, so users create maps only through `World_Map`. Verified by `engine/world_map_test.odin`.
+- [x] **`grid_map_init` uses `Entity` instead of `Cell`** — The removed `grid_map.odin` created `make([dynamic]Entity, allocator)` instead of `make([dynamic]Cell, allocator)`, breaking the polymorphic `$Cell` type parameter.
+- [x] **`grid_map_add` typo and missing position arg** — The removed `grid_map.odin` had a parameter named `drid_map_position` (missing 'g'). `grid_map_add` / `grid_map_delete` / `grid_map_get` now pass the position to `grid_map_calculate_index` (previously always index 0). The file was later removed with the `Grid_Map` type.
+- [x] **`grid_map_calculate_index` no bounds checking** — The removed `grid_map.odin` now asserted that `x/y` are within grid dimensions; out-of-bounds access fails loudly instead of panicking with memory corruption.
 - [x] **Odin maps allocated from `Dynamic_Arena` can panic with "allocation not aligned to a cache line"** — Fixed upstream by Odin issue #4195. The pinned toolchain (`dev-2026-10`, commit `93c7cbe`) makes `mem.Dynamic_Arena` respect the requested alignment, so maps allocated from an arena are cache-line aligned, including after `arena_reset`. Regression tests live in `engine/arena_test.odin`. Arena reset still invalidates an existing map, so maps that must outlive a reset use the heap. The old failure hit the texture atlas descriptor on `gameplay_arena`; the atlas now uses the heap because it is process-lifetime data.
 
 ---
@@ -130,12 +130,12 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 
 ### Save / load system
 
-- [ ] **Game state serialization** — No save/load of game state, checkpoint system, or settings persistence.
-- [ ] **Settings persistence** — No way to persist audio volume, resolution, control bindings, or graphics settings.
+- [ ] **Game state serialization** — No save/load of game state or checkpoint system. Settings are partly saved by the demo: `input_bindings.txt` keeps the control bindings.
+- [~] **Settings persistence** — The demo saves and loads control bindings. Audio volume, resolution, and graphics settings have no file and no engine helper. See `docs/roadmap.md` 8.3.
 
 ### Random number generator
 
-- [ ] **Seeded RNG** — No `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`, or seeded PRNG utilities.
+- [ ] **Seeded RNG** — No public `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`, or seeded PRNG helpers. The particle emitter uses its own seeded `rand.Generator` internally.
 
 ---
 
@@ -170,7 +170,7 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 - [ ] **Texture atlas packer** — No runtime bin-packer for atlas packing.
 - [~] **Shader error diagnostics** — karl2d logs compile errors and does not return them, so the engine reports `Invalid_Data` with no log text. A fix needs a vendored patch.
 - [ ] **Shader uniform introspection** — No way to enumerate uniforms or query attributes at runtime.
-- [ ] **`shader_set_constant` uses `any`** — `shader.odin:98-100` loses type safety; wrong types silently produce garbage. The typed setters are the safe path.
+- [ ] **`shader_set_constant` uses `any`** — `shader.odin:100-102` loses type safety; wrong types silently produce garbage. The typed setters are the safe path.
 
 ### Grid map
 
@@ -211,8 +211,8 @@ scene.
 - [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
 - [ ] **`Game_State` extensibility** — `Game_State` has no `user_data` pointer field. Users must build their own state alongside it.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
-- [ ] **Frame allocator exposure** — karl2d uses an internal frame arena, but the engine does not expose it for user allocations.
-- [ ] **Hot-reload support** — karl2d has `set_internal_state()` for hot reload; the engine does not expose it.
+- [x] **Frame allocator exposure** — Use `context.temp_allocator` for per-frame data. The game loop frees it with `free_all` at the end of every frame. karl2d's own frame arena stays private to the vendor code.
+- [ ] **Hot-reload support** — karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.
 
 ### Documentation
 
@@ -224,13 +224,13 @@ scene.
 
 ### Testing
 
-- [x] **Unit tests**: 35 `@(test)`-based files beside the source in `engine/`, with 526 test cases. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, game state, and the three UI files. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. Device-bound modules still need a real window: `window`, `screen`, `texture`, `render_texture`, `mouse`, `keyboard`, and `gamepad`.
+- [x] **Unit tests**: 35 `@(test)`-based files beside the source in `engine/`, with 529 test cases. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, game state, and the three UI files. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. Device-bound modules still need a real window: `window`, `screen`, `texture`, `render_texture`, `mouse`, `keyboard`, and `gamepad`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 
 ### Profiling / debugging
 
-- [~] **Frame time / FPS counter** — `engine_get_frame_time` (`engine.odin:29-31`) exists and the game_test demo displays FPS. No engine-level FPS counter utility yet.
+- [~] **Frame time / FPS counter** — `engine_get_frame_time` (`engine.odin:42`) exists and the game_test demo displays FPS. No engine-level FPS counter utility yet.
 - [ ] **Scoped timers** — No `$scoped_timer` or RAII-style timing instrumentation.
 
 ### Builder / factory patterns

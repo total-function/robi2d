@@ -133,14 +133,14 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 
 ### UI performance
 
-- [ ] **Large stack buffers** — `ui_widgets.odin:498` and `:540`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to a reasonable size or use the arena.
-- [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:845` `fmt.bprintf` runs every frame on a `[64]byte` buffer.
-- [~] **`UI_Real` vs `i32` casting** — `ui_types.odin:180` defines `UI_Real :: f32` as a plain alias, so the `distinct` type that forced constant casting is gone. UI layout still uses `i32`, so casts remain in layout math (for example in `ui_slider` and `ui_number`).
+- [ ] **Large stack buffers** — `ui_widgets.odin:513` and `:555`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to a reasonable size or use the arena.
+- [ ] **Per-frame ID formatting** — `ui_widgets.odin:870` `ui_listbox` and `:966` `ui_tab_bar` call `fmt.bprintf` every frame for IDs. Cache the id string or hash the label directly.
+- [~] **`UI_Real` vs `i32` casting** — `ui_types.odin:187` defines `UI_Real :: f32` as a plain alias, so the `distinct` type that forced constant casting is gone. UI layout still uses `i32`, so casts remain in layout math (for example in `ui_slider` and `ui_number`).
 
 ### UI feature gaps
 
-- [ ] **Dropdown scrolling** — `ui_widgets.odin:878-912` dropdown popup does not scroll; long lists overflow the screen.
-- [ ] **Tab bar fixed width** — `ui_widgets.odin:921-955` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
+- [ ] **Dropdown scrolling** — `ui_widgets.odin:903` dropdown popup does not scroll; long lists overflow the screen.
+- [ ] **Tab bar fixed width** — `ui_widgets.odin:946` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
 - [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:54` silently ignores new `UI_Color_Role` values.
 
 ### Core UI
@@ -148,8 +148,8 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 - [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
 - [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
 - [x] **Toast memory leak** — Toast texts and the `toasts` dynamic array were never freed on shutdown. `ui_destroy` (`ui_engine.odin`) now deletes each toast's text, frees the array, and destroys the text-input builder; called from game shutdown.
-- [ ] **Layout width truncation** — `ui_layout.odin:190` silently clamps extra widths to `UI_MAX_WIDTHS` (16). `ui_layout_grid` slices past the array in `docs/roadmap.md` 5.2.
-- [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
+- [ ] **Layout width truncation** — `ui_layout.odin:238` silently clamps extra widths to `UI_MAX_WIDTHS` (16). `ui_layout_grid` now clamps its column count, so the slice overrun is fixed.
+- [ ] **Container pool stale data** — `ui_layout.odin:47-70` FIFO eviction may silently overwrite active containers.
 
 ### Builder / factory patterns
 
