@@ -322,6 +322,10 @@ are stale.
 - Updated the stale line numbers in `ui_improvements.md`, and the shader
   constant line in `engine_improvements.md`.
 - Recorded the allocator parameter rule in `docs/engine_architecture.md`.
+- Replaced `docs/odin-coding-guide.md`. The old copy carried Gladiator VM
+  sections, `.gla` rules, and `runtime/` examples from another project. The new
+  guide covers this repo: engine, game, tests, tooling, the gate, and the real
+  allocator and pixel units.
 - Added the responsive panel work to `ui_improvements.md` and the decision log.
 
 **Ongoing rule:** a track that changes a checkbox updates the doc in the same

@@ -926,3 +926,6 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   window. A responsive window is not dragged or resized by the user.
 - 2026-11-01: Phase 6 done. The tracking docs match the code. The remaining open
   boxes are the Phase 7 test work and the Phase 8 backlog.
+- 2026-11-01: Replaced `docs/odin-coding-guide.md`. It had Gladiator VM sections,
+  `.gla` rules, and `runtime/` examples from another project. The new guide covers
+  this repo and records the real allocation, error, and pixel-unit rules.

@@ -15,7 +15,8 @@
 
 ### Doc comments on all engine exports
 
-- [x] **Done in Phase 4.1.** Every exported top-level name in the core, input, render, and UI files has a `//` doc comment, and non-obvious struct fields are documented. `odin doc engine` shows the comments. The per-file checklist is gone because the work is complete.
+- [x] **Core, input, render, and UI files.** Every exported top-level name in those files has a `//` doc comment, and non-obvious struct fields are documented. `odin doc engine` shows the comments.
+- [ ] **Gameplay and support files** — `xpbd.odin`, `particles.odin`, `animation.odin`, `collision.odin`, `raycast.odin`, `pathfinding.odin`, `world_map.odin`, `world_map_render.odin`, `world_map_asset.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `shapes.odin`, `rect.odin`, `color.odin`, `vec.odin`, `arena.odin`, `asset.odin`, `asset_cache.odin`, and `audio_*.odin` still have exported names without a comment. Add them as those files change.
 
 ### Package-level architecture doc
 

@@ -1,76 +1,86 @@
 # Odin coding guide
 
-Rules for the Odin implementation: `engine/`, `game/`, `tests/`, and the build
-scripts. Follow them when you write code and when you review it.
+Rules for the Odin code in `engine/`, `engine_sdl3/`, `game/`, `tests/`, and the
+shell scripts in `tools/`. Follow them when you write code and when you review
+it.
 
 ## 1. Scope
 
-This guide covers **Odin only**. It does not cover `.gla` source.
+This guide covers Odin and shell. `vendor/` is a downloaded tree: do not edit it.
+A needed karl2d change lives in `tools/patches/` and is recorded in
+`docs/karl2d_changes.md`.
 
-| Source | Rules |
-|---|---|
-| `engine/`, `game/`, `tests/`, `tools/*.sh` | this guide, with the engine exception in section 2 |
-| `.gla` source, test fixtures | the language spec, and `glad fmt` once it exists ([GLA-128]) |
+The local gate is:
 
-Do not apply these rules to `.gla` files. A reviewer who flags an Odin rule in
-a `.gla` file is wrong.
+```sh
+make check
+make test
+make fmt
+```
 
-Sections 5 and 6 describe the Gladiator VM. They do not apply to `engine/`.
+`make check` checks the game and the integration tests with the vet flags.
+`make test` runs the unit and integration tests. `make fmt` rewrites the source
+and must leave no diff. On a machine with SDL3, `make SDL3=1 check` and
+`make SDL3=1 test` cover the desktop wrapper. CI is not planned.
 
 ## 2. Naming
 
 ### Cases
 
-Adopted from the Odin naming and style convention
-(<https://github.com/odin-lang/examples/wiki/Naming-and-style-convention>),
-without change.
+The cases follow the Odin naming and style convention
+(<https://github.com/odin-lang/examples/wiki/Naming-and-style-convention>).
 
 | Thing | Case | Example |
 |---|---|---|
-| Types and enum values | `Ada_Case` | `Value`, `Choicepoint`, `Status.Ok` |
-| Procedures and local variables | `snake_case` | `arena_alloc_block` |
+| Types and enum values | `Ada_Case` | `World_Map`, `Camera_Mode.Follow` |
+| Procedures and local variables | `snake_case` | `arena_alloc`, `viewport_rect` |
 | Import names | `snake_case`, prefer one word | `import "core:mem"` |
-| Constants | `SCREAMING_SNAKE_CASE` | `MAX_CHOICE_DEPTH` |
+| Constants | `SCREAMING_SNAKE_CASE` | `UI_MAX_TOASTS` |
 
 ### Procedure names carry the file prefix
 
-This is our one delta from the upstream convention, which uses plain
+This is the one delta from the upstream convention, which uses plain
 `snake_case` for procedures.
 
-> Every top-level procedure in a file is named
-> `<file_prefix>_<procedure_name>`.
+> Every top-level procedure in a file is named `<file_prefix>_<procedure_name>`.
 
-**`<file_prefix>` is the file name without its extension.** No list of
-prefixes exists. The file name is the list.
+**`<file_prefix>` is the file name without its extension.** No list of prefixes
+exists. The file name is the list.
 
 ```text
-runtime/arena.odin        prefix `arena`        arena_alloc, _arena_free
-runtime/write_log.odin    prefix `write_log`    _write_log_append
-compiler/lexer.odin       prefix `lexer`        lexer_next_token
+engine/world_map.odin         prefix world_map         world_map_set, world_map_get
+engine/asset_cache.odin       prefix asset_cache       asset_cache_load_texture
+game/game_test/physics_scene.odin
+                              prefix physics_scene     physics_scene_init
 ```
 
-Reason: Odin has no file-scoped namespace inside a package. The prefix gives
-you one, so `arena_alloc` and `state_alloc` can coexist in `package runtime`
+Reason: Odin has no file-scoped namespace inside a package. The prefix gives you
+one, so `world_map_get` and `asset_cache_release` can coexist in `package engine`
 without reading as a family.
 
-One exception: the host operations that D-0060 and spec/15 §The API name
-exactly keep their spec spelling. `load`, `call`, `drain`, `snapshot`, and
-`restore` carry no file prefix, because the embedding contract fixes those
-names. Their helpers still follow the rule, for example
-`api_program_load_destroy`.
+Use the noun that reads best when the file name is plural or a compound.
+`engine/particles.odin` uses `particle_pool_*` and `particle_emitter_*`, because
+`particles_pool_*` reads worse and the file is the only particle module.
+`engine/raycast.odin` uses `ray_rect` and `ray_world_map`, because
+`raycast_rect` is clunky. These are established names; do not rename them to
+match the file.
+
+Private helpers take a leading underscore and keep the same prefix, for example
+`_ui_layout_next` in `engine/ui_layout.odin`.
 
 This applies to top-level procedures only. Types keep `Ada_Case` and are named
-for what they are. A multi-word type name is a compound noun (`Write_Log`,
-`Value_Sequence`, `Arena_Block`): the file prefix is a procedure rule and is
-neither required nor banned in a type name. Pick a name that reads without
-its file: `Arena_Block` yes, `Block` no. Local variables and parameters keep plain `snake_case`.
+for what they are. A multi-word type name is a compound noun (`World_Map`,
+`Asset_Cache`, `XPBD_Solver`): the file prefix is a procedure rule and is neither
+required nor banned in a type name. Pick a name that reads without its file:
+`World_Map` yes, `Map` no. Local variables and parameters keep plain
+`snake_case`.
 
 ### Abbreviations
 
 > A name is spelled out unless the short form is on the list below.
 
-A name that is not on the list is spelled out. The list does not grow to suit
-a new case, because a list that grows on demand settles nothing.
+A name that is not on the list is spelled out. The list does not grow to suit a
+new case, because a list that grows on demand settles nothing.
 
 | Allowed | Means |
 |---|---|
@@ -81,32 +91,39 @@ a new case, because a list that grows on demand settles nothing.
 | `idx` | index |
 | `len` | length |
 | `num` | number |
+| `pos` | position |
+| `ptr` | pointer, in `rawptr` and `uintptr` code |
 | `src` | source |
 | `str` | string |
 | `tmp` | temporary |
-| `vm` | virtual machine |
 
 Words that are not abbreviations are never restricted: `ok`, `value`, `count`,
-`name`, `kind`, `size`.
+`name`, `kind`, `size`, `rect`, `color`.
 
 ```text
-wrong:  tok, ptr, elem, arg, res, cfg, spec, impl
-right:  token, pointer, element, argument, result, config, specification
+wrong:  tok, elem, arg, res, cfg, spec, impl
+right:  token, element, argument, result, config, specification
 ```
 
 ### Engine exception
 
 `engine/` uses a small set of subsystem and graphics terms that predate this
-guide. They are allowed in `engine/` only.
+guide. They are allowed where the type makes the meaning clear.
 
-- The `ui_*.odin` files share one `ui_` subsystem prefix: public names use
-  `ui_`, private names use `_ui_`, and types use `UI_`. Treating each file as
-  its own prefix would rename 107 procedures and break the public API.
-- `Vec2`, `Vec3`, `Vec4`, `Rect`, `ctx`, `id`, and the `k2` import alias are
-  the engine's graphics vocabulary. Spell them out only when a name would
-  otherwise be ambiguous.
+- The `ui_*.odin` files share one `ui_` subsystem prefix: public names use `ui_`,
+  private names use `_ui_`, and types use `UI_`. For example, `ui_button` lives in
+  `ui_widgets.odin` and `_ui_layout_next` lives in `ui_layout.odin`. Treating
+  each file as its own prefix would rename 100 or more procedures and break the
+  public API.
+- `Vec2`, `Vec3`, `Vec4`, `Rect`, `Color`, `ctx` (a `^UI_Context` or a context
+  parameter), `id`, and the `k2` import alias are the engine's graphics
+  vocabulary. Spell them out only when a name would otherwise be ambiguous.
+- `w`, `h`, `r`, `g`, `b`, and `a` are the field names of `Rect` and `Color`.
+  Keep them in those types and do not copy them into unrelated names.
+- `engine_sdl3/engine_sdl3.odin` uses the `sdl3_` prefix (`sdl3_init`,
+  `sdl3_update`), because the package name is already `engine_sdl3`.
 
-Do not use these short forms in new code outside `engine/`.
+Do not use these short forms in new code outside the places above.
 
 ## 3. Visibility
 
@@ -123,43 +140,42 @@ Odin has three states. A name marks the first two with a leading underscore.
 
 That is the whole rule, and a reviewer can check it without reading any code.
 
-Two notes on the spelling. `@(private)` is the same as
-`@(private="package")`. And `@private`, with no parentheses, is not Odin
-syntax and will not compile.
+Two notes on the spelling. `@(private)` is the same as `@(private="package")`.
+And `@private`, with no parentheses, is not Odin syntax and will not compile.
 
-Choose the narrowest state that works. If a file-private name needs a test,
-move it to `@(private)`, which is a one-attribute change and never widens the
-exported surface.
+Choose the narrowest state that works. If a file-private name needs a test, move
+it to `@(private)`, which is a one-attribute change and never widens the exported
+surface.
 
 ## 4. Returns
 
-> Every `return` in a procedure with named results names those results. A
-> naked return is forbidden.
+> Every `return` in a procedure with named results names those results. A naked
+> return is forbidden.
 
 ```odin
 // wrong
-add_scaled :: proc(a, b: int) -> (total: int) {
-	total = a + 2*b
+camera_zoom_by :: proc(camera: ^Camera, steps: f32) -> (zoom: f32) {
+	zoom = camera.zoom + steps * camera.zoom_delta
 	return
 }
 
 // right
-add_scaled :: proc(a, b: int) -> (total: int) {
-	total = a + 2*b
-	return total
+camera_zoom_by :: proc(camera: ^Camera, steps: f32) -> (zoom: f32) {
+	zoom = camera.zoom + steps * camera.zoom_delta
+	return zoom
 }
 ```
 
-Reasons. The value is set far from the `return`, so the reader has to trace
-back. And `defer` cannot change named results in Odin, because it runs after
-the values are returned, so a `defer` that tries to fix a result silently does
-nothing.
+Reasons. The value is set far from the `return`, so the reader has to trace back.
+And `defer` cannot change named results in Odin, because it runs after the values
+are returned, so a `defer` that tries to fix a result silently does nothing.
 
-A `return` in a procedure with no results is not a naked return. Early exits
-in void procedures are fine.
+A `return` in a procedure with no results is not a naked return. Early exits in
+void procedures are fine.
 
 ```odin
-_write_log_discard :: proc(log: ^Write_Log, index: int) {
+@(private)
+_arena_release_if_owned :: proc(arena: ^Arena, index: int) {
 	if index < 0 {
 		return
 	}
@@ -169,97 +185,114 @@ _write_log_discard :: proc(log: ^Write_Log, index: int) {
 
 ## 5. Allocation
 
-The build's memory model is arenas: Gladiator values live in arenas and are
-counted by the memory limit (D-0002, D-0077). The rules follow.
+The engine uses three lifetimes. Pick one before you write an allocation.
 
-> `runtime/` never reads `context.allocator` for Gladiator data. Gladiator
-> data lives in an arena.
+| Lifetime | Allocator | Freed by |
+|---|---|---|
+| One frame | `context.temp_allocator` | the main loop after the frame |
+| One scene | `Game_State.scene_arena` | `scene_manager_switch_scene_instant` |
+| Whole game | `Game_State.gameplay_arena` or the heap | shutdown or the owner |
 
-> VM bookkeeping takes an explicit allocator. It is never implicit.
+Rules:
 
-Bookkeeping means the arena registry, the choice stack, the trace buffer, and
-similar machinery. It is not Gladiator data and is not counted by the memory
-limit (D-0081 keeps the event buffer cap separate).
+> Do not store a pointer past the lifetime of its allocator. A `scene_arena`
+> pointer dies on the next scene switch. A `temp_allocator` pointer dies at the
+> end of the frame.
 
-Pass the allocator, the way `odinfmt` does:
+> A map or other container that grows or frees at run time lives on the heap.
+> `arena_reset` invalidates it, and freeing an arena allocation is a no-op.
+
+> Take the allocator as a parameter when a subsystem allocates. Pass
+> `arena_allocator(&game_state.scene_arena)` from the caller. Do not read
+> `context.allocator` inside a subsystem.
+
+An explicit allocator is the last parameter and defaults to `context.allocator`
+when the caller has no reason to choose. The doc comment says who frees the
+result.
 
 ```odin
-arena: mem.Arena
-mem.arena_init(&arena, make([]byte, 50 * mem.Megabyte))
-arena_allocator := mem.arena_allocator(&arena)
-
-format_file(path, config, arena_allocator)
+world_map_init(
+	&world_map,
+	World_Map_Config(World_Tile) {
+		tile_size = 32,
+		layer_count = 3,
+		chunk_width = 16,
+		chunk_height = 16,
+		allocator = arena_allocator(&game_state.scene_arena),
+	},
+)
 ```
 
-> Arena growth that fails is a recoverable failure, not a panic (D-0078).
+Allocation failure is a recoverable error where the API has one. Do not panic.
+`asset_cache` returns `Asset_Error`, `object_pool_add` returns
+`runtime.Allocator_Error`, and `world_map_set` returns `false` for a rejected
+position.
 
-> A map belongs to the arena that owns its lifetime. `arena_reset` invalidates
-> every map allocated from that arena. A map that grows or frees at runtime
-> belongs on the heap, because arena free is a no-op.
+See `docs/engine_architecture.md` for the arena model and the frame order.
 
-The caller sees `failure` or `exhausted(memory)`. See section 6.
+## 6. Errors and asserts
 
-## 6. Failure and bugs
+Two channels. They are not converted into each other.
 
-Two channels. They are never converted into each other.
-
-| | Language failure | VM bug |
+| Channel | Use for | Form |
 |---|---|---|
-| What it is | the program failed, or a budget ran out | an invariant the VM must hold is broken |
-| How it travels | a return value | the poison status of D-0102 |
-| Example | an index out of bounds, memory exhaustion | a handle resolves to a reallocated block |
-| Spec | D-0016, D-0048, D-0077 | D-0102 |
+| Recoverable failure | a missing file, bad data, a full pool, an invalid position | an error return value, a `found` flag, or `false` |
+| Programmer bug | a broken invariant the caller cannot cause | `assert` with a message |
 
-> A VM bug never becomes `failed` or `exhausted`. A language failure never
-> becomes an `assert`.
+> A recoverable failure never becomes an `assert`. An invariant never becomes a
+> silent `false`.
 
-Turning a bug into `failed` would let a program treat a corrupt VM as an
-ordinary outcome and commit on top of it. Turning a failure into an `assert`
-would kill a host over a divide by zero, and D-0016 says failure is a status
-and never a trap.
+Loaders return `(value, err: Asset_Error)`. Lookups return `(value, found)`. The
+caller decides whether to log, retry, or show a message.
 
-### What to use for a bug
+```odin
+texture, err := texture_load_from_file("player.png")
+if !asset_error_ok(err) {
+	message_buf: [256]u8
+	logger_errorf("player sprite: %s", asset_error_format(err, message_buf[:]))
+}
+```
 
-| Form | Use for |
-|---|---|
-| `assert(cond)` | an invariant the VM must hold |
-| `unreachable()` | control flow the type system makes impossible |
-| `panic(msg)` | never |
+Use `assert` for an invariant, for example a layer index outside the map or a
+scene manager without a current scene. Add a message when the condition is not
+obvious. A few internal stack-depth asserts stay bare, because the condition is
+the whole message.
 
-Do not `panic` with a message. If the condition is an invariant, it is an
-`assert`. If it is impossible, it is `unreachable`. A `panic` with a message
-is an `assert` that forgot its condition.
+Do not call `panic` with a message. If the condition is an invariant, it is an
+`assert`. If the type system makes the branch impossible, it is `unreachable()`.
+The engine has no `unreachable()` today.
 
-### What the host sees
+Do not leave a `TODO` comment in engine code. Open a checkbox in
+`docs/engine_improvements.md` or a track in `docs/roadmap.md` instead.
 
-When a bug is found, the VM sets the poisoned flag of D-0102 and returns that
-status. Every later `call`, `snapshot`, and `drain` on that execution returns
-the same status without running program code. `destroy_execution` still works.
+## 7. Numbers and units
 
-Whether the process dies is the **host's** decision, not the library's.
-`cli/` prints the status and exits 1 on it; it does not core dump. A host that
-links `runtime/` keeps its other sessions.
+| Data | Type | Unit |
+|---|---|---|
+| World position, velocity, acceleration | `f32` (`Vec2`) | world pixels, pixels per second |
+| Time, frame time, fixed step | `f32` | seconds |
+| UI layout and UI mouse coordinates | `i32` (`UI_Rect`, `UI_Vec2`) | logical pixels |
+| Tile and chunk coordinates | `int` | tiles |
+| Color channels | `u8` | 0 to 255 |
 
-## 7. Widths
+Rules:
 
-Gladiator `int` is 64-bit signed on every target (D-0080). Odin `int` is
-register-sized. Both are right in their own layer.
+> Name the space when a value crosses a boundary. `camera_world_to_screen` returns
+> physical pixels. `mouse_get_position` returns logical pixels. Multiply by
+> `window_get_scale` before mixing them.
 
-| Data | Type |
-|---|---|
-| Value lanes, bytecode operands, anything a program can observe | `i64`, `u64`, `f32`, `f64` |
-| Indices, counts, lengths, sizes in VM code | `int` |
+> Physics runs in world pixels, not meters. The demo defines 32 pixels per meter
+> and derives gravity from it. Keep compliance and spacing at the same scale. See
+> `docs/physics.md`.
 
-When a value crosses into the value representation, it is a sized type. When
-it is only used to index or count inside the VM, it is `int`.
+> The fixed step is 1/60 s. Do not divide a frame time by another frame time.
 
 ## 8. Style
 
-Adopted from the Odin naming and style convention, without change.
+The style follows the Odin naming and style convention, with the gate below.
 
-- Compile cleanly with `-vet -strict-style -vet-tabs -disallow-do
-  -warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing -vet-cast
-  -vet-using-param`.
+- Compile cleanly with `-vet -strict-style -vet-tabs -warnings-as-errors
+  -vet-style -vet-shadowing -vet-when-shadowing -vet-cast -vet-using-param`.
 - Opening brace at the end of the line.
 - Prefer `val := Some_Type {` over `val: Some_Type = {`.
 - Prefer type inference.
@@ -268,12 +301,12 @@ Adopted from the Odin naming and style convention, without change.
 - Do not overuse `defer`.
 - Tabs for indentation, spaces for alignment.
 
-The flags do most of the work here. They catch unused variables, shadowing,
-and tab misuse as build failures.
+The flags do most of the work here. They catch unused variables, shadowing, and
+tab misuse as build failures.
 
-`make check` runs the full set except `-disallow-do`. `vendor/karl2d` still
-uses `do`, so the flag fails on the dependency. The engine and game sources
-have no `do`.
+`make check` runs the set above without `-disallow-do`. `vendor/karl2d` still
+uses `do`, so the flag fails on the dependency. The engine and game sources have
+no `do`, and `odinfmt` converts a new one to braces.
 
 ## 9. Formatting
 
@@ -284,32 +317,33 @@ have no `do`.
 `odinfmt` has no check mode. It takes one path per call. The check is:
 
 ```sh
-for dir in engine game tests; do odinfmt -path:"$dir/" -w; done
+for dir in engine engine_sdl3 game tests; do odinfmt -path:"$dir/" -w; done
 git diff --quiet
 ```
 
 A non-zero exit means a file was not formatted. The command names the source
-dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build
-must not rewrite them.
+dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build must
+not rewrite them.
 
-`make fmt` runs `odinfmt` on `engine/`, `game/`, `engine_sdl3/`, and `tests/`.
+`make fmt` runs `odinfmt` on `engine/`, `engine_sdl3/`, `game/`, and `tests/`.
 `make check` also runs `odin check` on `tests/integration`, so the integration
 tests get the same vet flags as the game. The shell scripts in `tools/` follow
-`shfmt` and `shellcheck`.
+`shfmt` and `shellcheck` when those tools are installed.
 
 `odinfmt.json` holds the defaults except for two deliberate choices:
 `newline_style` is `LF`, because the repo uses Unix line endings, and
-`convert_do` is `true`, which matches the `-disallow-do` vet flag.
+`convert_do` is `true`, which matches the style rule.
 
 ## 10. Tests
 
 > Unit tests live beside the source, in the same package.
 
-`engine/camera.odin` gets `engine/camera_test.odin`, both `package engine`.
-Tests reach every name in the package, including `@(private)` names. They do
-not reach `@(private="file")` names declared in another file.
+`engine/camera.odin` gets `engine/camera_test.odin`, both `package engine`. Tests
+reach every name in the package, including `@(private)` names. They do not reach
+a `@(private="file")` name declared in another file.
 
-`tests/` holds end-to-end and integration runs that need their own package.
+`tests/integration/` holds runs that need the karl2d fake. The fake shares global
+state, so the integration target pins one test thread.
 
 A test is an `@(test)` procedure taking `^testing.T`, named
 `<subject>_<behavior>`, with Given-When-Then comments.
@@ -324,33 +358,68 @@ arena_block_is_reclaimed_at_owner_exit :: proc(t: ^testing.T) {
 ```
 
 Test procedures use the subject as their prefix, not the test file's prefix.
-Helpers and types in a test file may do the same, so the test reads as one
-story.
+Helpers and types in a test file may do the same, so the test reads as one story.
 
 Use `testing.expect`, `expect_value`, and `expectf` for the checks. Prefer
-`expect_value` when comparing one value to another, because it builds the
-message for you.
+`expect_value` when comparing one value to another, because it builds the message
+for you.
 
-The runner tracks memory by default and reports leaks and bad frees. That is
-free enforcement of section 5.
+Every fix lands with a regression test in the same commit. If a module needs a
+window, GPU, or audio device, do not fake coverage: name the gap in
+`docs/engine_improvements.md`.
 
-## 11. Review contract
+The runner tracks memory by default and reports leaks and bad frees. That also
+catches an allocation that escaped its lifetime.
+
+## 11. Doc comments
+
+> Every new exported top-level name gets a `//` doc comment. Non-obvious struct
+> fields get one too.
+
+The core, input, and UI files, plus most render files, follow this today. The
+gameplay files (`xpbd`, `particles`, `animation`, `collision`, `raycast`,
+`pathfinding`, `world_map`, `sprite_animation`) are still being filled in. Add a
+comment when you touch a name there; do not widen the gap.
+
+The comment answers what the reader cannot see from the signature:
+
+- the unit, when it is not obvious from the type;
+- who owns a returned buffer or handle;
+- what the zero value, `false`, or `nil` means;
+- the valid range of an index or a value.
+
+```odin
+// camera_screen_to_world converts a physical screen pixel to world coordinates.
+// It is the inverse of camera_world_to_screen. Multiply a logical mouse position
+// by `window_get_scale` before the call.
+camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
+```
+
+When a change alters a documented behavior, update the comment and the doc in the
+same commit. The tracking docs are `docs/engine_improvements.md`,
+`docs/ui_improvements.md`, and `docs/llm_improvements.md`. The architecture and
+frame order live in `docs/engine_architecture.md`.
+
+## 12. Review contract
 
 Rules come in two kinds. A reviewer's job differs for each.
 
-**Mechanical.** A tool settles these. A reviewer runs the tool and does not
-argue with the result.
+**Mechanical.** A tool settles these. A reviewer runs the tool and does not argue
+with the result.
 
 - Section 3 visibility. The underscore and the attribute must agree.
 - Section 8 style. The vet flags catch it.
 - Section 9 formatting. `odinfmt` settles it.
+- Section 10 tests. `make test` settles whether they pass.
 
 **Judgement.** A reviewer decides these and says why.
 
 - Section 2 names, including whether a short form is on the allowlist.
 - Section 4 where a `return` is hard to read.
+- Section 5 whether data has the right lifetime and allocator.
 - Section 6 whether a condition is an invariant or a recoverable failure.
 - Section 10 whether a test proves what it claims.
+- Section 11 whether a doc comment matches the code.
 
 When a review disagrees with a mechanical rule, the tool wins and the rule is
 changed in this file, not in the review.
