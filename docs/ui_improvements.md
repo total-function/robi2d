@@ -1,6 +1,7 @@
 # UI Improvements
 
 > Status tracking for planned UI system enhancements.
+> Open defects and their fix order are in `docs/roadmap.md`.
 
 ## Legend
 
@@ -18,16 +19,16 @@
 - [x] **Radio button** — `ui_radio(ctx, label, &enum_value, option, options) -> UI_Result_Set`. Mutually exclusive options within an enum group. Uses polymorphic `$E` for type safety. Square indicator with `.SURFACE` frame, filled with `ON_SURFACE` when selected. Only flips on click if `selected^ != value`. Example in `test_ui.odin` Settings window.
 - [x] **Toast / notification** — `ui_toast(ctx, text, icon, duration_frames)` draws an overlay message with auto-dismiss. Lifetime tracked via `ctx.toasts: [dynamic]UI_Toast`. Positioned at top-center by default. Icons supported.
 - [x] **`ui_hud_window`** — `ui_hud_window(ctx, id, rect) -> UI_Result_Set`. Wrapper around `ui_window` with `.NO_TITLE, .NO_RESIZE, .NO_SCROLL, .AUTO_SIZE` by default. Optional `opts: UI_Window_Opts` vararg for overrides. Defined in `ui_containers.odin`.
-- [x] **Grid layout** — `ui_layout_grid(ctx, columns, item_size, spacing)`. Arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Calls `ui_layout_push` internally; returns index on click. Defined in `ui_layout.odin`.
+- [x] **Grid layout** — `ui_layout_grid(ctx, columns, item_size, spacing)`. Arranges children in a fixed-column grid. Each cell gets an auto-incrementing ID. Calls `_ui_push_layout` internally; returns index on click. Defined in `ui_layout.odin`.
 - [x] **ListBox** — `ui_listbox(ctx, items: []string, selected: ^int, item_height: i32)`. Scrollable list with single selection. Manages internal scroll; `SURFACE` bg rows, `SELECTION` highlight; click + keyboard nav. Defined in `ui_widgets.odin`.
-- [x] **Modal dialog** — `ui_modal(ctx, title, message, buttons: []string) -> int`. Blocks input to other layers with darkened overlay. Defined in `ui_containers.odin`.
+- [~] **Modal dialog** — `ui_modal(ctx, title, message, buttons: []string) -> int`. Defined in `ui_containers.odin`. It is a plain window today: it does not block input to the background and it draws no darkened overlay. The tests to add and the fix are in `docs/roadmap.md` 5.2. Do not rely on it for a destructive confirm dialog until that track lands.
 - [x] **Named theme constants** — `DARK_THEME` and `LIGHT_THEME` package-level `UI_Style` constants. Usage: `ui_set_theme(ui, LIGHT_THEME)`. Defined in `ui_core.odin`.
 - [x] **Dropdown / ComboBox** — `ui_dropdown(ctx, items: []string, selected: ^int, label: string)`. Button-like display of current selection; click opens popup with clickable rows. Defined in `ui_widgets.odin`.
 - [x] **Tab control** — `ui_tab_bar(ctx, tabs: []string, active: ^int)`. Row of tab headers; content area visibility tied to active tab; active styled with `ACCENT`. Defined in `ui_widgets.odin`.
 - [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
 - [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
 - [x] **Style simplification** — Removed `_style`/`style` pointer indirection from `UI_Context`. `ctx.style` is now a direct `UI_Style` value instead of `^UI_Style`. Eliminated redundant 8-byte pointer field.
-- [x] **DPI scaling** — UI renders in logical units scaled by `window_get_scale()` at draw time (`ui_engine.odin:106-138`, `_ui_rect_to_engine:168-170`); mouse input is converted to logical pixels (`ui_engine.odin:43-45`, `:61`). Hardcoded theme sizes (e.g. `DARK_THEME` in `ui_core.odin`) are logical pixels and auto-scale on HiDPI.
+- [x] **DPI scaling** — UI renders in logical units scaled by `window_get_scale()` at draw time (`ui_render`, `_ui_rect_to_engine`); mouse input is converted to logical pixels in `ui_begin`. Hardcoded theme sizes (e.g. `DARK_THEME` in `ui_core.odin`) are logical pixels and auto-scale on HiDPI.
 
 ---
 
@@ -61,7 +62,7 @@ Framed titled box grouping related widgets together. Title rendered in the top b
 
 ### Minimap widget
 
-Display a scaled-down view of the game world as a texture within a UI panel. Since Karl2D lacks render targets, the minimap texture is composed via CPU pixel buffer → `texture_load_from_bytes_raw`.
+Display a scaled-down view of the game world as a texture within a UI panel. karl2d has render textures, and `post_process.odin` already uses them, so the minimap can draw the world into a small render target. `texture_load_from_bytes_raw` remains an option for a CPU-composed map that changes rarely.
 
 - [ ] `ui_minimap(ctx, texture, camera_world_rect) -> (world_pos: Vec2, clicked: bool)` — draws a framed minimap with a camera viewport indicator overlay.
   - Frame: uses `ui_hud_window` internally (no title, no resize, no scroll)
@@ -73,7 +74,7 @@ Display a scaled-down view of the game world as a texture within a UI panel. Sin
 ### Clipboard support
 
 - [x] **Copy/paste in text fields** — Ctrl+C/V/X run through `textedit.copy` / `paste` / `cut`. `ui_set_clipboard` stores the `set_clipboard`, `get_clipboard`, and user data callbacks that the text field already calls. Tests use fake callbacks for copy, paste, cut, and a rejected write.
-- [ ] **Native clipboard backend** — The engine ships no platform clipboard. The SDL3 input backend in Phase 4 supplies one on desktop, because karl2d has no clipboard. The web build stays on karl2d and has no native clipboard yet.
+- [x] **Native clipboard backend** — `engine_sdl3` supplies copy and paste on desktop through `ui_set_clipboard`. On Linux it prefers SDL's X11 driver when `DISPLAY` is set, because the Wayland clipboard needs a focused SDL window. The web build stays on karl2d and has no native clipboard yet.
 
 ## Medium priority
 
@@ -131,22 +132,22 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 
 ### UI performance
 
-- [ ] **Large stack buffers** — `ui_widgets.odin:465` and `:504`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to reasonable size or use arena.
-- [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:737` `fmt.bprintf` called every frame on a `[64]byte` buffer.
-- [~] **`UI_Real` vs `i32` casting** — `ui_types.odin:127` now defines `UI_Real :: f32` (plain alias — the `distinct` that forced constant casting was removed), but UI layout still uses `i32`, so casts remain in layout math (e.g. `ui_widgets.odin:467`).
+- [ ] **Large stack buffers** — `ui_widgets.odin:498` and `:540`: `text_buf: [4096]byte` on stack in `ui_slider` and `ui_number` each frame. Reduce to a reasonable size or use the arena.
+- [ ] **`ui_listbox` per-frame ID allocation** — `ui_widgets.odin:845` `fmt.bprintf` runs every frame on a `[64]byte` buffer.
+- [~] **`UI_Real` vs `i32` casting** — `ui_types.odin:180` defines `UI_Real :: f32` as a plain alias, so the `distinct` type that forced constant casting is gone. UI layout still uses `i32`, so casts remain in layout math (for example in `ui_slider` and `ui_number`).
 
 ### UI feature gaps
 
-- [ ] **Dropdown scrolling** — `ui_widgets.odin:767-802` dropdown popup does not scroll; long lists overflow the screen.
-- [ ] **Tab bar fixed width** — `ui_widgets.odin:808-841` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
-- [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:111` silently ignores new `UI_Color_Role` values.
+- [ ] **Dropdown scrolling** — `ui_widgets.odin:878-912` dropdown popup does not scroll; long lists overflow the screen.
+- [ ] **Tab bar fixed width** — `ui_widgets.odin:921-955` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
+- [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:54` silently ignores new `UI_Color_Role` values.
 
 ### Core UI
 
 - [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
 - [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
 - [x] **Toast memory leak** — Toast texts and the `toasts` dynamic array were never freed on shutdown. `ui_destroy` (`ui_engine.odin`) now deletes each toast's text, frees the array, and destroys the text-input builder; called from game shutdown.
-- [ ] **Layout width truncation** — `ui_layout.odin:108-118` `UI_MAX_WIDTHS` (16) silently truncates extra widths.
+- [ ] **Layout width truncation** — `ui_layout.odin:190` silently clamps extra widths to `UI_MAX_WIDTHS` (16). `ui_layout_grid` slices past the array in `docs/roadmap.md` 5.2.
 - [ ] **Container pool stale data** — `ui_layout.odin:39-58` FIFO eviction may silently overwrite active containers.
 
 ### Builder / factory patterns

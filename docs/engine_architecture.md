@@ -12,7 +12,9 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
    audio, and refreshes the frame time. It returns `false` when the user asks to
    close the window.
 2. `game_state_update` copies the frame time and mouse position, then converts
-   the mouse position to world space through the camera.
+   the mouse position to world space through the camera. Known issue: this runs
+   before `camera_update`, so a camera that moves this frame leaves the world
+   position stale. See `docs/roadmap.md` 5.7.
 3. `input_begin` snapshots the events and marks which peripherals produced one.
 4. Game input reads actions and UI layering. Edge-triggered input belongs here.
 5. `ui_begin` starts the immediate-mode UI frame.
@@ -42,10 +44,11 @@ before the scene update and UI drawing after the scene draw.
 | Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
 | Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, render targets, shaders, passes, fonts |
+| Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin` | clips, sounds, streams, buses, fades |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
 | Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
-| Gameplay | `xpbd.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `dual_grid.odin` | physics, collision, particles, animation, tile maps |
+| Gameplay | `xpbd.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `world_map_render.odin`, `dual_grid.odin` | physics, collision, particles, animation, tile map storage and rendering |
 | Objects | `object_pool.odin` | handle-based object storage |
 
 The `engine` package does not import another engine package. Files share the

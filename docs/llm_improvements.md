@@ -1,6 +1,7 @@
 # LLM Improvements
 
 > Status tracking for improvements to make the engine more LLM-friendly for small game and prototype creation.
+> Open defects and their fix order are in `docs/roadmap.md`.
 
 ## Legend
 
@@ -14,53 +15,11 @@
 
 ### Doc comments on all engine exports
 
-Zero doc comments exist across all 35 engine files. An LLM must read raw source to infer intent, parameters, and return types for every function. Adding concise `//` doc comments on every exported proc dramatically reduces context needed.
-
-- [ ] **`engine.odin`** — doc comments on `engine_init`, `engine_update`, `engine_shutdown`, `get_frame_time`, `get_time`
-- [ ] **`window.odin`** — doc comments on `Window`, `Window_Mode`, `window_init`, `window_update`, `window_set_position`, `window_set_mode`
-- [ ] **`screen.odin`** — doc comments on `Screen`, `screen_init`, `screen_clear`, `screen_present`, `screen_set_scissor_rect`, `screen_set_blend_mode`, screen size helpers
-- [ ] **`camera.odin`** — doc comments on `Camera`, `camera_init`, `camera_update`, `camera_screen_to_world`, `camera_world_to_screen`, `camera_is_target_visible`
-- [ ] **`vec.odin`** — doc comments on `Vec2`, `Vec3`, `Vec4`, `vec_rotate`
-- [ ] **`rect.odin`** — doc comments on `Rect`, overlap/collision/intersect helpers, cut/shrink/expand
-- [ ] **`color.odin`** — doc comments on `Color` and all color constants
-- [ ] **`texture.odin`** — doc comments on create/load/destroy/draw/update
-- [ ] **`texture_atlas.odin`** — doc comments on atlas load/draw/animation
-- [ ] **`shader.odin`** — doc comments on load/destroy/set/set_constant
-- [ ] **`render_texture.odin`** — doc comments on create/destroy/set
-- [ ] **`text.odin`** — doc comments on font load/destroy/measure/draw
-- [ ] **`shapes.odin`** — doc comments on all shape draw functions
-- [ ] **`audio_clip.odin`** — doc comments on load/destroy
-- [ ] **`audio_sound.odin`** — doc comments on load/create/play/stop/volume/pan/pitch/loop
-- [ ] **`audio_stream.odin`** — doc comments on load/destroy/update/play/stop/pause/volume/pan/pitch/loop
-- [ ] **`input.odin`** — doc comments on `Input_Layer`, `Input_Peripheral_Event`, init/begin/query/consume
-- [ ] **`mouse.odin`** — doc comments on all mouse query functions
-- [ ] **`keyboard.odin`** — doc comments on all keyboard query functions
-- [ ] **`gamepad.odin`** — doc comments on all gamepad query functions
-- [ ] **`event.odin`** — doc comments on `event_get_events` and all event types
-- [ ] **`cursor.odin`** — doc comments on `cursor_set_hidden`
-- [ ] **`object_pool.odin`** — doc comments on generic `Object_Pool(T)` init/add/remove/get/len/valid/iterate
-- [ ] **`world_map.odin`** — doc comments on `World_Map`, `World_Map_Chunk`, `World_Map_Config`, `_Tile_Layer`
-- [ ] **`world_map_render.odin`** — doc comments on the three renderers and their options structs
-- [ ] **`scene.odin`** — doc comments on `Scene(Scene_Data)` struct and init/update/draw/destroy proc type signatures
-- [ ] **`scene_manager.odin`** — doc comments on `Scene_Manager(Scene_Id, Scene_Data)` init/add/switch/update/draw
-- [ ] **`game_state.odin`** — doc comments on `Game_State` and `game_state_update`
-- [ ] **`logger.odin`** — doc comments on all log level functions
-- [ ] **`ui_types.odin`** — doc comments on all UI type definitions
-- [ ] **`ui_core.odin`** — doc comments on core engine lifecycle, themes, command types
-- [ ] **`ui_engine.odin`** — doc comments on `UI` struct, init/begin/end/set_theme/render
-- [ ] **`ui_layout.odin`** — doc comments on all layout functions
-- [ ] **`ui_containers.odin`** — doc comments on all container functions
-- [ ] **`ui_widgets.odin`** — doc comments on all widget functions
+- [x] **Done in Phase 4.1.** Every exported top-level name in the core, input, render, and UI files has a `//` doc comment, and non-obvious struct fields are documented. `odin doc engine` shows the comments. The per-file checklist is gone because the work is complete.
 
 ### Package-level architecture doc
 
-- [ ] Add `engine/package.md` or package-level `///` doc explaining:
-  - Module relationships and dependency graph
-  - How subsystems communicate (e.g. input_manager feeds ui_engine via events)
-  - The frame lifecycle (update order: events → input → camera → UI → scene → draw → present)
-  - How generic types (`Scene`, `Scene_Manager`, `Object_Pool`, `World_Map`) are parameterized
-  - The input layer system and event consumption pattern
-  - Known bugs / files to avoid
+- [x] **Done in Phase 4.1.** `docs/engine_architecture.md` covers the frame order, module graph, arena rules, input layers, and fixed step. The shared `AGENTS.md` holds the writing style.
 
 ### Skill for game prototyping
 
@@ -84,8 +43,9 @@ Create an OpenCode skill `.opencode/skills/make-game.md` that injects concise en
 Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so LLMs immediately see the issue without reading docs.
 
 - [ ] `world_map.odin` — annotate any remaining internal gotchas (`_Tile_Layer` bounds, chunk pooling per layer)
-- [ ] `event.odin` — annotate double iteration issue
-- [ ] `ui_core.odin` — annotate command overflow (release build silent corruption)
+- [x] `event.odin` — the double iteration issue is fixed: `Input_Manager` owns one event list, and `input_begin` is the single fetch point.
+- [x] `ui_core.odin` — the command overflow is fixed: `_ui_push_command` returns nil, the draw is skipped, and `dropped_commands` counts it.
+- [ ] Add annotations for the defects in `docs/roadmap.md` Phase 5 as each one is confirmed, then remove them with the fix.
 
 ---
 
@@ -109,7 +69,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc**: `engine/` has 10 `*_test.odin` files (`camera_test`, `debug_test`, `input_test`, `object_pool_test`, `scene_manager_test`, `texture_atlas_test`, `ui_engine_test`, `world_map_test`, `world_map_asset_test`, `world_map_render_test`) using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends
+- [x] **Engine tests as doc**: `engine/` has 34 `*_test.odin` files with 498 test cases, using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
 - [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
 - [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
 

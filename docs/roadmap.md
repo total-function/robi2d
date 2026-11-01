@@ -1,0 +1,465 @@
+# Repair roadmap
+
+> Phases 0 to 4 are done and live in `docs/phase_plan.md`.
+> This file plans the repair work that follows: phases 5 to 8.
+> Phase 5 fixes defects. Phase 6 keeps the docs true. Phase 7 raises test
+> coverage. Phase 8 is the feature backlog, scheduled by game need.
+
+## Status
+
+- Phase 5 is not started.
+- Phase 6 is in progress. The first docs sweep landed with this file.
+- `make test` and `make fmt` pass. `make check` fails on Linux.
+- The failure is two trailing commas in the vendored karl2d Wayland listener.
+  Removing them makes `make check` pass. See 5.1.
+
+## Rules
+
+- The gate is `make check`, `make test`, and `make fmt`. A track is done when
+  all three pass and the docs match the code.
+- One commit per track sub-item, the same rule as `docs/phase_plan.md`.
+- Put a regression test in the same commit as the fix.
+- Update `docs/engine_improvements.md`, `docs/ui_improvements.md`, or
+  `docs/llm_improvements.md` in the same commit when a checkbox changes.
+- Do not add CI. The gate stays local.
+
+## Summary
+
+| Phase | Focus | Priority | Status |
+|---|---|---|---|
+| 5.1 | Green gate and vendor hygiene | P0 | planned |
+| 5.2 | UI input and layout correctness | P0 | planned |
+| 5.3 | Asset cache safety | P0 | planned |
+| 5.4 | World map streaming and bounds | P0 | planned |
+| 5.5 | Physics contacts | P1 | planned |
+| 5.6 | Render and audio lifetime | P1 | planned |
+| 5.7 | Input serialization and camera spaces | P1 | planned |
+| 5.8 | Demo defects | P2 | planned |
+| 6 | Docs truth | P1 | in progress |
+| 7.1 | UI widget tests | P1 | planned |
+| 7.2 | Engine unit test gaps | P1 | planned |
+| 7.3 | Test harness cleanup | P2 | planned |
+| 8.1 to 8.9 | Backlog by game need | P2 to P3 | on demand |
+
+Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
+5.8 are correctness fixes that can land in any order after 5.1.
+
+## Phase 5: Defects (P0 to P2)
+
+### 5.1 Green gate and vendor hygiene (P0)
+
+**Problem:** `make check` is red on Linux. The vet flags reach
+`vendor/karl2d/platform_linux_window_wayland.odin:633-634`, which has a trailing
+comma before `)`. Fewer gates run on macOS, so the failure stayed hidden. The
+repo also has three unformatted integration test files, `tests/` is outside
+both the fmt and vet gates, the dev container cannot run the SDL3 gate, and
+`tools/sync_vendor.sh` silently drops the local karl2d patch.
+
+**Tasks:**
+
+1. Remove the two trailing commas in the Wayland listener. Keep the change as a
+   patch file under `tools/patches/` and apply it from `tools/sync_vendor.sh`.
+   Record it in `docs/karl2d_changes.md`.
+2. Move the macOS Command-key patch into `tools/patches/` too, so a vendor sync
+   cannot drop it.
+3. Add `tests/` to the `make fmt` paths and format the three test files.
+4. Add a `check-tests` target that runs `odin check tests/integration
+   -no-entry-point` with the same vet flags, and call it from `make check`.
+5. Add `SDL3-devel` and `pkgconf-pkg-config` to `Containerfile.dev`.
+6. Free the intentional allocation in `engine/debug_test.odin` after the
+   assertion, so `make test` stops printing a leak warning.
+
+**Files:** `vendor/karl2d/platform_linux_window_wayland.odin`,
+`vendor/karl2d/platform_mac.odin`, `tools/sync_vendor.sh`, `tools/patches/`,
+`Makefile`, `Containerfile.dev`, `engine/debug_test.odin`,
+`docs/karl2d_changes.md`, `docs/odin-coding-guide.md`.
+
+**Depends on:** none. Start here.
+
+**Done when:** `make check`, `make test`, and `make fmt` pass on Linux. After a
+`tools/sync_vendor.sh` run, the gate still passes and both local patches are
+present. `make SDL3=1 check` passes inside the dev container.
+
+### 5.2 UI input and layout correctness (P0)
+
+**Problem:** The UI drops or misroutes clicks, and several widgets do not match
+their docs.
+
+**Tasks:**
+
+1. `ui_widgets.odin:120`: take focus on `mouse_over && mouse_pressed`, not on
+   the previous frame's `hover_id`. Clear a stale `hover_id` when a widget loses
+   hover. Add a test that presses in the same frame the pointer enters.
+2. `ui_containers.odin:305`: make `ui_modal` really modal. Store the modal
+   container on `UI_Context`, reject hover and focus for other roots, clear
+   focus when it opens, and draw a full-screen dim rect. Add `.NO_CLOSE`.
+3. `ui_containers.odin:320`: lay modal buttons in one row with one `-1` width
+   per button.
+4. `ui_engine.odin:193`: clear `key_down_bits`, `mouse_down_bits`, `focus_id`,
+   and `hover_id` on `Event_Window_Unfocused`, so held input cannot stick.
+5. `ui_engine.odin:203`: keep wheel input in `f32`, multiply by a line height,
+   and handle `Event_Mouse_Wheel_Horizontal`.
+6. `ui_layout.odin:155`: stop writing `ctx.style.spacing` in `ui_layout_grid`.
+   Clamp the widths slice to `UI_MAX_WIDTHS`.
+7. `ui_core.odin:226`: `_ui_pool_init` must not index `-1`. Fall back to index 0
+   or refuse the entry when every slot was used this frame.
+8. `ui_widgets.odin:433`: keep the old value when `_ui_parse_real` fails.
+9. `ui_containers.odin:159`: apply the drag and resize delta before the window
+   rect is copied for drawing, so the window does not trail the cursor.
+10. `ui_widgets.odin:731`: center the default toast rect at draw time.
+11. `game/game_test/debug_overlay.odin:61`: draw the overlay from the game
+    loop, so F12 works in every scene.
+
+**Files:** `engine/ui_widgets.odin`, `engine/ui_containers.odin`,
+`engine/ui_engine.odin`, `engine/ui_layout.odin`, `engine/ui_core.odin`,
+`engine/ui_widgets_test.odin`, `game/game_test/debug_overlay.odin`,
+`game/game_test/game.odin`.
+
+**Depends on:** 5.1.
+
+**Done when:** the new tests pass. By hand, check a fast click on a button, a
+modal over the Settings window, wheel and trackpad scroll, a window drag, an
+800x600 and a 1920x1080 toast, and F12 in the Physics and Start scenes.
+
+### 5.3 Asset cache safety (P0)
+
+**Problem:** `delete_key` hashes a path after the path is freed, so the erase
+can miss. The entry then owns freed memory. A later release or destroy frees it
+again. The cache key also ignores load options, so two loads with different
+options share one resource.
+
+**Tasks:**
+
+1. `asset_cache.odin:258`: call `delete_key` before freeing `entry.key.path`.
+2. Add the load options to `Asset_Cache_Key`, or reject a repeat load whose
+   options differ and log it. Cover texture options and shader layouts.
+3. Add tests for release twice, destroy with live entries, and an
+   option-mismatch load.
+
+**Files:** `engine/asset_cache.odin`, `engine/asset_cache_test.odin`,
+`docs/asset_system.md`.
+
+**Depends on:** 5.1.
+
+**Done when:** a doubled release fails cleanly, a destroy frees each entry once,
+and an option mismatch does not return the wrong resource.
+
+### 5.4 World map streaming and bounds (P0)
+
+**Problem:** A dropped chunk is zeroed on reuse, and the demo loads the JSON map
+only once. Walk past the unload ring and back, and the tiles are gone. A bounded
+map also trusts an assert for its extent, and asset positions skip the check.
+Negative pixel positions truncate toward zero before tile conversion.
+
+**Tasks:**
+
+1. Add a per-chunk load callback that `_world_map_ensure_chunk` calls after it
+   allocates a chunk. Keep dropped chunk contents only if the callback is nil,
+   or document that the callback is required for streaming maps.
+2. Make `world_map_set` reject a position outside `World_Map_Extent` at run
+   time. Make `world_map_asset_load` warn and skip such positions.
+3. Floor `Vec2` positions before `world_map_pixel_to_tile` in the demo, or add a
+   `Vec2` overload that floors inside the engine.
+4. Add a regression test: load a map, stream a chunk out and back, check the
+   tiles. Add an out-of-extent asset test.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_asset.odin`,
+`engine/world_map_test.odin`, `engine/world_map_asset_test.odin`,
+`game/game_test/world_scene.odin`, `docs/engine_improvements.md`.
+
+**Depends on:** 5.1.
+
+**Done when:** the World demo keeps its tiles after a long walk, a bounded map
+cannot allocate an out-of-extent chunk, and negative positions map to the right
+tile.
+
+### 5.5 Physics contacts (P1)
+
+**Problem:** Blob contacts are resolved twice, blob velocity response ignores
+mass, a zero delta time can produce NaN, and the demo can drag pinned particles.
+
+**Tasks:**
+
+1. Weight the blob-to-blob velocity impulse by inverse mass, the same way the
+   position correction is weighted.
+2. Skip blob bodies in `xpbd_solver_collide_particles`, or skip blob pairs and
+   let the circle pass own them. Keep point and cloth contacts unchanged.
+3. Return early from `xpbd_solver_step` when `delta_time <= 0`.
+4. Skip pinned particles (`inverse_mass == 0`) in the demo's particle pick.
+   Reject `inverse_mass == 0` in `xpbd_body_set_particle_position` as well.
+5. Filter broad-phase candidates against the current particle position, and
+   rebuild the hash before the pinned pass, so a pushout in the same call is
+   seen.
+6. Add tests for momentum exchange between two blobs of different size, a zero
+   delta time, and a pinned particle.
+
+**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+`game/game_test/physics_scene.odin`, `docs/physics.md`.
+
+**Depends on:** 5.1.
+
+**Done when:** a large blob pushes a small one without the small one gaining
+speed, a zero step leaves the solver finite, and the pinned cloth row cannot be
+dragged.
+
+### 5.6 Render and audio lifetime (P1)
+
+**Problem:** The shader loader frees the fragment source before the compile
+call. The scene manager can hand out a pointer into a growable map. The texture
+atlas leaks on a second init and accepts a second destroy. Audio stream
+wrappers call karl2d with a zero handle.
+
+**Tasks:**
+
+1. `shader.odin:45`: move the fragment-source `defer` to proc scope, or free
+   both sources after `shader_load_from_bytes`.
+2. `scene_manager.odin:55`: store `current_scene_id` and resolve the pointer at
+   each use, or assert that no scene is added after the first switch. Clear
+   `current_scene`, `pending_scene`, and the accumulator in `destroy`.
+3. `texture_atlas.odin:124`: destroy the old texture in `texture_atlas_init`.
+   Clear `texture_atlas.texture` in `texture_atlas_destroy`.
+4. `audio_stream.odin:50`: return early when `stream.handle ==
+   AUDIO_STREAM_NONE` in every wrapper.
+5. `engine_sdl3.odin:315`: normalize the trigger axis before the `0.5` compare.
+6. `world_map_asset.odin:54`: parse into a temporary arena, or destroy the JSON
+   value with a `defer`.
+7. Document the unit on the camera helpers, or make them accept logical pixels
+   consistently. Handle `Event_Window_Scale_Changed` in
+   `_camera_handle_screen_resize`.
+
+**Files:** `engine/shader.odin`, `engine/scene_manager.odin`,
+`engine/texture_atlas.odin`, `engine/audio_stream.odin`,
+`engine_sdl3/engine_sdl3.odin`, `engine/world_map_asset.odin`,
+`engine/camera.odin`, plus tests.
+
+**Depends on:** 5.1.
+
+**Done when:** the new lifetime tests pass under a real allocator, a second init
+and destroy is safe, and a missing stream logs nothing.
+
+### 5.7 Input serialization and camera spaces (P1)
+
+**Problem:** A saved binding loses `direction` for keyboard and mouse, and mouse
+modifiers. A camera binding saved with `direction = -1` comes back reversed. The
+mouse world position is also computed before the camera moves.
+
+**Tasks:**
+
+1. Encode and parse `direction` for keyboard and mouse in
+   `input_binding_to_string` and `input_binding_from_string`.
+2. Encode and parse mouse `required_modifiers`, the same as keyboard modifiers.
+3. Add a round-trip test with `direction = -1`, mouse modifiers, gamepad axes,
+   and opposite axis directions.
+4. Move the mouse-to-world conversion after `camera_update`, or add
+   `game_state_update_mouse` and call it from the loop. Update
+   `docs/engine_architecture.md` frame order.
+5. Add a test with a scaled and rotated camera.
+
+**Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
+`engine/game_state.odin`, `game/game_test/game.odin`,
+`docs/engine_architecture.md`.
+
+**Depends on:** 5.1.
+
+**Done when:** every binding kind survives a save and load with the same
+behavior, and painting with a zoomed camera lands under the cursor.
+
+### 5.8 Demo defects (P2)
+
+**Problem:** The Physics demo stops firing after 32 bullets, because a bullet
+has no despawn. The overlay claims it works in every scene.
+
+**Tasks:**
+
+1. Cull bullets that leave the floor or the view, remove their solver body and
+   pool entry, and reuse the slot.
+2. Confirm the F12 overlay fix from 5.2 in every scene.
+3. Add a bullet count check to the demo HUD, or remove the counter's cap.
+
+**Files:** `game/game_test/physics_scene.odin`,
+`game/game_test/debug_overlay.odin`.
+
+**Depends on:** 5.2.
+
+**Done when:** the cannon fires without a cap for a five minute session, and the
+solver particle count stays bounded.
+
+## Phase 6: Docs truth (P1, in progress)
+
+**Problem:** The tracking docs list shipped work as open. Line numbers and proc
+names no longer exist. The architecture graph omits the audio files. Test counts
+are stale.
+
+**Landed with this roadmap:**
+
+- Marked the shipped Phase 3 and 4 work as done in
+  `docs/engine_improvements.md` and `docs/ui_improvements.md`.
+- Replaced the stale per-file doc-comment list in `docs/llm_improvements.md`
+  with one done entry.
+- Added the audio files and `world_map_render.odin` to the module graph in
+  `docs/engine_architecture.md`.
+- Corrected the arena helper names, the `screen_set_size` signature, and the
+  modal claim.
+- Recorded the vendor patch rule in `docs/karl2d_changes.md`.
+
+**Ongoing rule:** a track that changes a checkbox updates the doc in the same
+commit. A track that changes a public API updates the doc comment at the same
+time.
+
+**Done when:** every `[ ]` in the tracking docs names work that is still
+missing, and every `[x]` names code that exists.
+
+## Phase 7: Test coverage (P1 to P2)
+
+### 7.1 UI widget tests (P1)
+
+The UI test harness covers 5 of 36 public procs. Add tests in this order:
+`ui_textbox`, `ui_listbox`, `ui_modal`, `ui_dropdown`, `ui_slider`,
+`ui_number`, `ui_checkbox`, `ui_toggle`, `ui_radio`, `ui_progressbar`,
+`ui_tab_bar`, `ui_popup`, `ui_tooltip`, `ui_toast`, `ui_image`, `ui_window`.
+
+Each test covers hover, press, focus, submit, and the disabled path where it
+applies. Modal tests cover blocked background input and cleared focus.
+
+**Files:** `engine/ui_widgets_test.odin`, `engine/ui_engine_test.odin`, new
+`engine/ui_containers_test.odin`.
+
+**Done when:** every exported widget has at least one behavior test, and the
+press and modal bugs from 5.2 cannot come back.
+
+### 7.2 Engine unit test gaps (P1)
+
+Add tests for the pure helpers that need no device:
+
+- `dual_grid.odin`: the 4-corner mask to tileset coordinate mapping.
+- `game_state.odin`: mouse to world under a scaled and rotated camera.
+- `world_map`: chunk reload through the callback, extent rejection.
+- `asset_cache`: option keys and double release.
+- `input`: binding round trip for every kind.
+
+Name the device-bound gaps in `docs/engine_improvements.md` instead of pretending
+they are covered. Those are `window`, `screen`, `texture`, `render_texture`,
+`shader` without the fake, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
+
+**Done when:** the pure helpers have direct tests, and the docs list what still
+needs a real device.
+
+### 7.3 Test harness cleanup (P2)
+
+- Move `_ui_widget_test_begin` and `_ui_widget_test_end` into a shared
+  `engine/ui_test.odin`.
+- Remove the 22 repeated `new(UI)` blocks in `ui_engine_test.odin`.
+- Add a compile-check test file for the public API, so a signature change fails
+  the build.
+
+**Done when:** one helper starts a UI test, and the public API has a compile
+check.
+
+## Phase 8: Backlog by game need (P2 to P3)
+
+These tracks start only when a game needs them or a maintainer picks one. Each
+track keeps its existing checkbox in `docs/engine_improvements.md`,
+`docs/ui_improvements.md`, or `docs/llm_improvements.md`.
+
+### 8.1 Asset pipeline (P2)
+
+- Async loading with a worker and a completion queue.
+- Hot reload with a file watcher.
+- A manifest or pack format.
+
+Entry criterion: a game ships enough assets that a load stall is visible.
+
+### 8.2 Input (P2)
+
+- Key chords in the `Input_Binding` union.
+- Multiple action maps swapped at runtime.
+- SIGINT-safe leak reporting through `core:linux.sigaction` and
+  `SetConsoleCtrlHandler`.
+
+### 8.3 Persistence (P2)
+
+- Save and load of game state, with a version field.
+- Settings persistence for audio, resolution, bindings, and graphics.
+
+### 8.4 Utility (P2)
+
+- Seeded RNG helpers: `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`.
+- Noise: Perlin, simplex, or value noise.
+- `Flat_Index_Table` for arena-backed lookups.
+- Tween scale, rotation, and color on top of `Animation($T)`.
+
+### 8.5 UI features (P2)
+
+- Minimap widget.
+- Spinner.
+- Font size stack.
+- Context menu.
+- Inspector outline and color role display.
+- Widget and text shadows.
+- Dropdown scrolling, variable-width tabs.
+- Theme hot reload.
+
+### 8.6 Rendering (P2)
+
+- Screen shake, fade, and scene transitions.
+- Sprite batching control and a `Sprite` or `SubTexture` type.
+- Runtime atlas packer.
+- Uniform introspection.
+- Typed `shader_set_constant`.
+
+Shader compile diagnostics stay blocked: karl2d logs the error and does not
+return it. A fix needs a vendored patch, so it stays out until a game needs it.
+
+### 8.7 Engine ergonomics (P3)
+
+- `engine_shutdown` nil guard.
+- `window_destroy` and a tracked title string.
+- `Game_State.user_data`.
+- Value-returning constructors and `Draw_Options` structs.
+- `@(require_results)` on error-returning procs.
+- Descriptive asserts.
+- A minimal game template.
+
+### 8.8 LLM tooling (P3)
+
+- A game prototyping skill file.
+- A minimal game template with a `make new` target.
+- Concise type and proc summaries.
+- Codegen scripts.
+- Cross-references and examples in doc comments.
+
+### 8.9 Audio and platform (P3)
+
+- Spatial audio.
+- Built-in DSP effects on top of `audio_bus_set_effect`.
+- Vibration with a duration.
+- Microphone capture.
+- Touch input.
+- Custom input layers.
+
+## Phase 9: Not scheduled
+
+- ECS, prefab, and scene graph. Entry criterion: `Object_Pool` cannot express a
+  real game's queries.
+- Full SDL3 event translation and IME. Entry criterion: karl2d blocks text
+  input or IME.
+- Platform backends beyond the SDL3 input backend.
+- Rigid-body physics and box2d.
+- CI.
+
+## Order
+
+| Order | Track | Depends on | Priority |
+|---|---|---|---|
+| 1 | 5.1 Gate and vendor hygiene | none | P0 |
+| 2 | 5.3 Asset cache safety | 5.1 | P0 |
+| 3 | 5.4 World map streaming | 5.1 | P0 |
+| 4 | 5.2 UI input and layout | 5.1 | P0 |
+| 5 | 5.5 Physics contacts | 5.1 | P1 |
+| 6 | 5.6 Render and audio lifetime | 5.1 | P1 |
+| 7 | 5.7 Input serialization and camera | 5.1 | P1 |
+| 8 | 7.1 UI widget tests | 5.2 | P1 |
+| 9 | 7.2 Engine unit test gaps | 5.1 to 5.7 | P1 |
+| 10 | 5.8 Demo defects | 5.2 | P2 |
+| 11 | 7.3 Test harness cleanup | 7.1 | P2 |
+| 12 | Phase 8 tracks | per track | P2 to P3 |

@@ -56,6 +56,11 @@ The cache keys entries by path and kind: `Texture`, `Shader`, `Audio_Clip`, and
 `Audio_Sound`. Two loads of the same path increment a reference count and return
 the same handle. The last release frees the resource.
 
+Known limitation: the key does not include load options. A texture loaded with
+`Texture_Load_Options` and the same path loaded without them share one entry, and
+so do two shaders loaded with different vertex layouts. Do not mix option sets
+for one path until `docs/roadmap.md` 5.3 lands.
+
 - A failed load is not cached, so the next call tries again.
 - Audio streams are not cached, because a stream owns one playback position.
 - A shader is keyed by both files. Release it with

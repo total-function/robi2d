@@ -10,13 +10,23 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-One local change is needed on top of `beta-4`.
+Two local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
   Forwarding them made AppKit beep because it has no matching menu item.
   Forwarding Control as well made Ctrl+C and Ctrl+V beep, so Control stays in
   karl2d too.
+- `platform_linux_window_wayland.odin:633-634` has a trailing comma before `)`
+  in the `xdg_toplevel_listener` callbacks. `make check` runs `-vet-style` over
+  the whole program, so the gate fails on Linux with a syntax error. Remove the
+  two commas. This is the only change needed to make `make check` pass with the
+  pinned toolchain.
+
+`tools/sync_vendor.sh` replaces `vendor/karl2d` and does not reapply these
+changes. Keep each change in `tools/patches/` and apply it after a sync. The
+script does not do this yet, so a sync currently loses both patches. See
+`docs/roadmap.md` 5.1.
 
 Both patches below were needed for the older `karl2d-jam-hotfix-1` sources.
 `beta-4` fixes them upstream, so do not re-apply them.

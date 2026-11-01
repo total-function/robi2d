@@ -1,6 +1,8 @@
 # Engine Improvements
 
 > Status tracking for planned engine system enhancements.
+> Open defects and their fix order are in `docs/roadmap.md`. This file tracks
+> features, not the bugs found in the 2026-11-01 review.
 
 ## Legend
 
@@ -13,13 +15,13 @@
 ## Completed
 
 - [x] **Camera configurability** — `camera.odin:8` `//TODO: We should be able to set this up from the game`. `CAMERA_MOVE_SPEED`, `CAMERA_ROTATION_SPEED`, etc. are hardcoded package-level constants instead of configurable fields.
-- [x] **Screen size tracking** — `screen_set_size` now accepts `^Game_State`. Automatically re-centers `camera.offset` on resize. Used by the resolution dropdown in the test UI.
+- [x] **Screen size tracking** — `screen_set_size(width, height)` resizes the drawing area. `camera_update` handles `Event_Screen_Resize`: it updates `camera_scale` from `window_get_scale` and re-centers `camera.offset`. Used by the resolution dropdown in the test UI. DPI changes that emit only `Event_Window_Scale_Changed` are still missed; see `docs/roadmap.md` 5.6.
 - [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
   - **Frame arena** — `context.temp_allocator` is freed every frame. Do **not** allocate multi-frame data from it (e.g. toast text lives ~180 frames; a temp allocation there would be use-after-free after the first frame wipe).
   - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.). The World scene's `World_Map` is initialized in `world_scene_init` with the scene arena allocator and only its GPU texture is released in `world_scene_destroy`; chunk memory is reclaimed by the arena reset.
   - **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
-  - Add `arena_init_fixed`, `arena_init_growing`, `arena_reset`, `arena_allocator`, `arena_destroy_growing` helpers wrapping `mem.Arena` / `mem.Dynamic_Arena` (`engine/arena.odin`).
-  - Store arena fields on `Game_State` (`game_state.odin:12-13`).
+  - Add `arena_init`, `arena_reset`, `arena_allocator`, and `arena_destroy` helpers wrapping `mem.Arena` (`engine/arena.odin`). The fixed and growing variants were not needed and are not implemented.
+  - Store arena fields on `Game_State` (`game_state.odin`).
   - Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
 - [x] **Delayed scene switch** — `scene_manager_switch_scene_delayed`. Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
 - [x] **Scene manager nil-check in update/draw** — `scene_manager.odin:31-47` `update_scene` and `draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
@@ -82,15 +84,15 @@ The input system lives in a single file, `engine/input.odin` (manager + bindings
 
 ### Desktop input backend (SDL3)
 
-SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mouse, gamepad, text. The karl2d platform backends (X11/Wayland/Win32/macOS) keep owning windowing and render glue; SDL3 is initialized with `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD` only (`SDL_INIT_GAMEPAD` implies joystick/events; no `SDL_INIT_VIDEO`).
+SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the native clipboard. The karl2d platform backends (X11/Wayland/Win32/macOS) keep owning windowing, rendering, keyboard, mouse, and text. The backend initializes `SDL_INIT_EVENTS | SDL_INIT_GAMEPAD | SDL_INIT_VIDEO`. It needs the video subsystem because its clipboard requires a window, and it opens no SDL window of its own.
 
-- [ ] **Existing `vendor:sdl3` bindings** — Use Odin's bundled package (present in dev-2026-07-nightly: `sdl3_events.odin`, `sdl3_gamepad.odin`, `sdl3_init.odin`, etc.) via `import sdl3 "vendor:sdl3"`. No vendoring required.
-- [ ] **System dependency** — Bindings link against `system:SDL3` (`SDL3.lib` on Windows). Desktop builds need the SDL3 runtime (`libSDL3.so`) installed; build gating needs a decision for systems without it.
-- [ ] **Event translation** — Bridge `SDL_Event` (`SDL_EVENT_KEY_DOWN/UP`, `SDL_EVENT_MOUSE_*`, `SDL_EVENT_GAMEPAD_*`, `SDL_EVENT_TEXT_INPUT`, `SDL_EVENT_JOYSTICK_*`) into karl2d's `Event` union; desktop platforms optionally read events from SDL3 instead of the native loop, feeding the existing `Input_Manager` / `input_begin`.
-- [ ] **Text input event** — Expose SDL3 native text/IME input as `Event_Text_Input` (files the `event.odin` gap listed under *Input action mapping*).
-- [ ] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED/REMOVED` → connect/disconnect events; karl2d currently has no hotplug notification.
-- [ ] **Axes + deadzone** — Normalize axis values with a configurable deadzone via the SDL3 gamepad API (`GetGamepadAxis`, `SDL_EVENT_GAMEPAD_AXIS_MOTION`) instead of raw values (`gamepad.odin:49-51`), and a gamepad count query (`SDL_GAMEPAD_COUNT`).
-- [ ] **Mouse caveat** — Mouse position/delta may still come from the platform backend where SDL requires window-attached events; SDL3 supplies keyboard/gamepad/text where window-free operation suffices. Scope decision documented at implementation time.
+- [x] **Existing `vendor:sdl3` bindings** — `engine_sdl3` imports `vendor:sdl3` from the pinned toolchain. No vendoring is required.
+- [x] **System dependency** — Bindings link against `system:SDL3`. The Makefile reads the link flags from `pkg-config --libs sdl3`, and `make SDL3=1` gates the build. The dev container does not install SDL3 yet; see `docs/roadmap.md` 5.1.
+- [ ] **Event translation** — Phase 4.7 used `Gamepad_Backend` and a clipboard hook instead of translating `SDL_Event` into karl2d's `Event`. A full event bridge is deferred until karl2d blocks keyboard, mouse, or text input.
+- [x] **Text input event** — `Event_Text_Input` wraps karl2d's typed rune event. SDL3 does not supply text input; karl2d stays the source.
+- [x] **Gamepad hotplug** — `SDL_EVENT_GAMEPAD_ADDED` and `SDL_EVENT_GAMEPAD_REMOVED` feed `input_gamepad_connected` and `input_gamepad_count`.
+- [x] **Axes + deadzone** — The SDL3 backend supplies normalized axes, and `Input_Action_Map.deadzone` applies `GAMEPAD_DEFAULT_DEADZONE`.
+- [x] **Mouse caveat** — Mouse position and deltas stay on karl2d. The SDL3 backend covers gamepad and clipboard only.
 
 ### ECS / game object system
 
@@ -118,13 +120,13 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Audio gaps
 
-- [ ] **`audio_sound` getters** — Setters exist for volume/pan/pitch but no getters (`audio_sound_get_volume`, `audio_sound_get_pan`, `audio_sound_get_pitch`).
-- [ ] **Seek / playback position** — No `audio_sound_set_position` or `audio_sound_get_position` for seeking or querying playback time.
-- [ ] **`create_sound_instance` not exposed** — karl2d supports playing the same sound multiple times without duplicating data, but the engine does not wrap this.
+- [x] **`audio_sound` getters** — `audio_sound_get_volume`, `audio_sound_get_pan`, `audio_sound_get_pitch`, `audio_sound_get_loop`, and `audio_sound_get_duration` exist. Streams have the same getters.
+- [x] **Seek / playback position** — `audio_sound_set_time`, `audio_sound_get_time`, and the stream pair exist.
+- [x] **Multiple voices** — `audio_clip_play` plays a clip while other voices keep playing, and `audio_clip_count_instances` reports the voice count. karl2d's `create_sound_instance` stays unwrapped because the clip API covers the case.
 - [ ] **Audio spatialization** — No 2D positional audio (volume falloff, pan based on listener distance).
-- [ ] **Audio mixer groups / buses** — No SFX/Music/Voice/Master buses with independent volume control.
-- [ ] **Audio fade in/out** — `audio_sound_play`/`stop` are instantaneous. No `audio_sound_fade_in(ctx, duration)` / `audio_sound_fade_out(ctx, duration)`.
-- [ ] **Gamepad vibration duration** — `gamepad.odin:53-55` sets vibration level but no way to auto-stop after N ms.
+- [x] **Audio mixer groups / buses** — `Audio_Bus` groups sounds and streams with independent volume and pan. The demo has Music and SFX buses.
+- [x] **Audio fade in/out** — `Audio_Fade` provides `audio_fade_to`, `audio_fade_out`, and `audio_fade_update`. The caller owns the state and advances it each frame.
+- [ ] **Gamepad vibration duration** — `gamepad_set_vibration` sets a level but has no auto-stop after N ms.
 
 ### Save / load system
 
@@ -141,18 +143,18 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Audio / input polish
 
-- [ ] **Audio DSP effects** — No low-pass filter, reverb, or effect chain support.
+- [~] **Audio DSP effects** — `audio_bus_set_effect` runs a custom `Audio_Effect_Proc` on each mixed chunk. Built-in filters, reverb, and an effect chain are not provided.
 - [ ] **Microphone / audio capture** — No recording API.
 - [ ] **Touch input** — No touch/gesture APIs for mobile/tablet builds.
 - [ ] **Custom input layers** — `Input_Layer` is a fixed enum (Cinematic, UI, Dialog, Gameplay, Global). Users cannot define custom layers.
 
 ### Math / utility expansions
 
-- [~] **Tweening / easing** — `animation_apply_ease` (`animation.odin`) covers Linear/EaseOut/SmoothStep; linear lerp via `linalg`. Missing `inverse_lerp`, `remap`, `smoothstep`, `ease_in_out_cubic`, `ease_out_back`.
-- [~] **`Rect` expansions** — `rect.odin` now wraps overlap/intersection (`rect_overlap`), point-in-rect, middle/corner points, `rect_create`, shrink/expand, and the four `rect_cut_*` helpers. Missing `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, `rect_split`.
-- [ ] **`Vec` expansions** — `vec_lerp`, `vec_normalize`, `vec_length`, `vec_distance`, `vec_dot`, `vec_reflect`. Integer vector types (`Vec2i`, `Vec2u`).
-- [ ] **`Color` expansions** — `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`. Missing common constants (`COLOR_CYAN`, `COLOR_PINK`, `COLOR_TRANSPARENT`).
-- [ ] **Shape drawing** — `shapes_draw_rounded_rect`, `shapes_draw_ellipse`, `shapes_draw_arc`, `shapes_draw_polygon`.
+- [~] **Tweening / easing** — `animation.odin` has `Animation($T)`, `Tween_Ease`, `animation_apply_ease`, and the follow and go-to modes. `ease.odin` has the named procs, including `ease_in_out_cubic` and `ease_out_back`. Tweening of scale, rotation, and color is still missing.
+- [x] **`Rect` expansions** — `rect.odin` adds `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, and `rect_split`, on top of overlap, intersection, and the cut helpers.
+- [x] **`Vec` expansions** — `vec.odin` adds `vec_length`, `vec_length_squared`, `vec_distance`, `vec_dot`, `vec_normalize`, `vec_lerp`, `vec_reflect`, `vec_angle`, `vec_from_angle`, `Vec2i`, and `Vec2u`.
+- [x] **`Color` expansions** — `color.odin` adds `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`, `COLOR_CYAN`, `COLOR_PINK`, and `COLOR_TRANSPARENT`.
+- [x] **Shape drawing** — `shapes.odin` adds rounded rects, ellipses, arcs, polygons, and polylines, with outline variants and separate point helpers.
 - [ ] **Noise** — Perlin noise, simplex noise, or value noise functions.
 
 ### Data structures
@@ -161,14 +163,14 @@ SDL3 (Simple DirectMedia Layer 3) for **peripheral input only** — keyboard, mo
 
 ### Rendering / graphics
 
-- [ ] **Post-processing pipeline** — No render passes, bloom, blur, color grading, or render-to-texture chains.
+- [x] **Post-processing pipeline** — `post_process.odin` owns two render textures and a pass list. Built-in vignette and color grade passes ship for GLSL, WebGL, and HLSL.
 - [ ] **Screen-space effects** — No screen shake, fade-to-black, or scene transitions.
 - [ ] **Sprite batching control** — No way to force a batch flush, set batch size, or query batch state.
 - [ ] **Sub-texture / sprite type** — No `Sprite` or `SubTexture` type to hold a texture + source rect pair.
 - [ ] **Texture atlas packer** — No runtime bin-packer for atlas packing.
-- [ ] **Shader error diagnostics** — Compile errors are silently swallowed (`shader.odin:15-29`). Expose log/errors.
+- [~] **Shader error diagnostics** — karl2d logs compile errors and does not return them, so the engine reports `Invalid_Data` with no log text. A fix needs a vendored patch.
 - [ ] **Shader uniform introspection** — No way to enumerate uniforms or query attributes at runtime.
-- [ ] **`shader_set_constant` uses `any`** — `shader.odin:43-45` loses type safety; wrong types silently produce garbage.
+- [ ] **`shader_set_constant` uses `any`** — `shader.odin:98-100` loses type safety; wrong types silently produce garbage. The typed setters are the safe path.
 
 ### Grid map
 
@@ -206,23 +208,23 @@ scene.
 
 ### Engine core
 
-- [~] **`engine_shutdown` nil-guard** — `engine.odin:25-27` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
-- [ ] **`Game_State` extensibility** — `game_state.odin:3-13` has no `user_data` pointer or allocator field. Users must build their own state alongside it.
+- [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
+- [ ] **`Game_State` extensibility** — `Game_State` has no `user_data` pointer field. Users must build their own state alongside it.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
 - [ ] **Frame allocator exposure** — karl2d uses an internal frame arena, but the engine does not expose it for user allocations.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` for hot reload; the engine does not expose it.
 
 ### Documentation
 
-- [ ] **Zero doc comments in engine** — None of the 35 `.odin` files have any doc comments (`///` or `/* */`).
-- [ ] **No package-level docs** — No overview explaining architecture, module relationships, or design philosophy.
-- [ ] **Undocumented camera constants** — `camera.odin:9-19` no units or explanation for speed/rotation/zoom values.
-- [ ] **Undocumented `Input_Manager` model** — The peripheral event consumption pattern is subtle and undocumented.
-- [ ] **Undocumented `Texture_Atlas_Animation_Type`** — No explanation of `Ping_Pong_Forward` vs `Ping_Pong_Backward`.
+- [x] **Doc comments in engine** — Phase 4.1 added `//` doc comments to every exported name in the core, input, render, and UI files. Non-obvious struct fields are documented too.
+- [x] **Package-level docs** — `docs/engine_architecture.md` covers the frame order, module graph, arena rules, input layers, and fixed step.
+- [x] **Camera constants** — The camera values are fields on `Camera`, and each field has a doc comment with its unit and role.
+- [x] **`Input_Manager` model** — The struct fields and `input_begin` document the per-frame event snapshot and the peripheral bits.
+- [x] **`Texture_Atlas_Animation_Type`** — Each enum value has a doc comment that explains the start direction and the reverse points.
 
 ### Testing
 
-- [x] **Unit tests**: 24 `@(test)`-based files beside the source in `engine/`, including `collision_test`, `input_binding_test`, `particles_test`, `pathfinding_test`, `raycast_test`, `spatial_hash_test`, `sprite_animation_test`, `sprite_animation_state_machine_test`, and `xpbd_test`. They use `core:testing` in `package engine`. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends. Run via `make test-unit` / `make test-integration`.
+- [x] **Unit tests**: 34 `@(test)`-based files beside the source in `engine/`, with 498 test cases. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, and the three UI files. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. Device-bound modules still need a real window: `window`, `screen`, `texture`, `render_texture`, `mouse`, `keyboard`, and `gamepad`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 

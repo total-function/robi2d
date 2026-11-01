@@ -3,6 +3,7 @@
 > Roadmap for the Odin engine after the coding-guide cleanup.
 > Phases 0, 1, 2, and 3 are done. Phase 4 tracks 4.1 to 4.7 are done.
 > ECS (4.8) is not scheduled.
+> Repair work after Phase 4 is in `docs/roadmap.md` (phases 5 to 8).
 
 ## Ground rules
 
@@ -769,6 +770,10 @@ helpers, post-process pass handling, and the gamepad backend. Clipboard
 pasting, gamepad hotplug, and the post-process image still need a human check
 on real hardware.
 
+**Known issue (2026-11-01):** `make check` fails on Linux on two trailing commas
+in `vendor/karl2d/platform_linux_window_wayland.odin`. `make test` and
+`make fmt` still pass. The fix is `docs/roadmap.md` 5.1.
+
 ## Order and dependencies
 
 ### Done
@@ -910,3 +915,6 @@ on real hardware.
   `DISPLAY` is set. SDL's Wayland clipboard needs a focused SDL window, which
   this integration does not have. An explicit `SDL_VIDEODRIVER` wins, and a
   failed X11 init falls back to the default driver.
+- 2026-11-01: Added `docs/roadmap.md` for phases 5 to 8. Phase 5 fixes the
+  defects from the code review. Phase 6 keeps the tracking docs true. Phase 7
+  raises test coverage. Phase 8 is the backlog, scheduled by game need.
