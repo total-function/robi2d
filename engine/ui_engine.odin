@@ -155,6 +155,13 @@ _ui_init :: proc(ctx: ^UI_Context) {
 	ctx.textbox_state.clipboard_user_data = rawptr(ctx)
 }
 
+// ui_screen_size returns the logical drawing area in UI pixels. Use it with
+// `ui_anchor_rect` to place a panel that follows a window resize.
+ui_screen_size :: proc() -> UI_Vec2 {
+	size := screen_get_size()
+	return {i32(size.x), i32(size.y)}
+}
+
 // Starts a frame. Reads UI layer input and resets per-frame state: the command
 // list, the dropped count, the inspector, the root list, and the scroll target.
 // Sets `hover_root` from the previous frame and increases the frame counter.

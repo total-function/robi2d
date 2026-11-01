@@ -33,6 +33,26 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
 A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw.
 
+## Responsive UI
+
+The UI draws in logical pixels, and the drawing area changes when the user or a
+tiling window manager resizes the window. Do not place a panel at a fixed x for a
+1280 px screen.
+
+- `ui_screen_size` returns the logical drawing area as `UI_Vec2`.
+- `ui_anchor_rect(screen, size, anchor, margin)` places the size at a screen edge
+  or corner, keeps the margin, and clamps the size to the screen. A panel stays
+  visible in a small tiled window.
+- Pass that rect to `ui_window` with `.RESPONSIVE`. The window takes the rect on
+  every frame, and the user cannot drag or resize it because the game owns it.
+- Do not combine `.RESPONSIVE` with `.AUTO_SIZE`. Pick one. A responsive panel
+  keeps its size and scrolls its content.
+- Use `-1` widths, `ui_tab_bar`, and the window scrollbar for content that does
+  not fit. One tabbed panel fits a narrow window better than two columns.
+
+The demo tools panel and world panel use this pattern. Start, End, Physics, and
+the debug overlay place their panels with `ui_anchor_rect` too.
+
 ## Module graph
 
 | Group | Files | Role |

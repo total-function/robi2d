@@ -133,6 +133,10 @@ UI_Opt :: enum u32 {
 	POPUP,
 	CLOSED,
 	EXPANDED,
+	// RESPONSIVE makes the window use the rect passed to `ui_window` every
+	// frame. Use it for a rect computed from the screen size. The window is not
+	// dragged or resized by the user.
+	RESPONSIVE,
 }
 // Set of `UI_Opt` flags.
 UI_Options :: distinct bit_set[UI_Opt;u32]
@@ -194,6 +198,19 @@ UI_Rect :: struct {
 // RGBA color with 8 bits per channel.
 UI_Color :: struct {
 	r, g, b, a: u8,
+}
+
+// UI_Anchor names the screen edge or corner for `ui_anchor_rect`.
+UI_Anchor :: enum {
+	Top_Left,
+	Top_Center,
+	Top_Right,
+	Middle_Left,
+	Middle_Center,
+	Middle_Right,
+	Bottom_Left,
+	Bottom_Center,
+	Bottom_Right,
 }
 
 // Frame counter used to age pooled items.

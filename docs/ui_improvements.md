@@ -28,6 +28,7 @@
 - [x] **Tooltip** — `ui_tooltip(ctx, text, hover_id)`. Small popup near cursor when hovered widget matches. Optional frame delay. Defined in `ui_widgets.odin`.
 - [x] **Image rendering in UI** — `ui_image(ctx, texture, source, tint)` via `UI_Command_Image` struct. Renders textures within UI layout. Defined in `ui_widgets.odin`.
 - [x] **Style simplification** — Removed `_style`/`style` pointer indirection from `UI_Context`. `ctx.style` is now a direct `UI_Style` value instead of `^UI_Style`. Eliminated redundant 8-byte pointer field.
+- [x] **Responsive panel layout** — `ui_screen_size`, `ui_anchor_rect`, and the `.RESPONSIVE` window option let a panel follow a window resize and stay inside a small screen. The Test and World demos merged their right column into one tabbed, scrollable panel, so they fit a tiled window instead of running off the right edge. See `docs/engine_architecture.md`.
 - [x] **DPI scaling** — UI renders in logical units scaled by `window_get_scale()` at draw time (`ui_render`, `_ui_rect_to_engine`); mouse input is converted to logical pixels in `ui_begin`. Hardcoded theme sizes (e.g. `DARK_THEME` in `ui_core.odin`) are logical pixels and auto-scale on HiDPI.
 
 ---

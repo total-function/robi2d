@@ -115,6 +115,43 @@ ui_layout_column :: proc(ctx: ^UI_Context) -> bool {
 	return true
 }
 
+// Places `size` at `anchor` inside the screen, keeping `margin` clear on every
+// side. A size larger than the screen is clamped to fit, so a panel stays
+// visible in a small tiled window.
+ui_anchor_rect :: proc(
+	screen_size: UI_Vec2,
+	size: UI_Vec2,
+	anchor: UI_Anchor,
+	margin: i32 = 0,
+) -> UI_Rect {
+	max_width := max(screen_size.x - margin * 2, 0)
+	max_height := max(screen_size.y - margin * 2, 0)
+	width := min(size.x, max_width)
+	height := min(size.y, max_height)
+
+	rect := UI_Rect {
+		w = width,
+		h = height,
+	}
+	switch anchor {
+	case .Top_Left, .Middle_Left, .Bottom_Left:
+		rect.x = margin
+	case .Top_Center, .Middle_Center, .Bottom_Center:
+		rect.x = (screen_size.x - width) / 2
+	case .Top_Right, .Middle_Right, .Bottom_Right:
+		rect.x = screen_size.x - width - margin
+	}
+	switch anchor {
+	case .Top_Left, .Top_Center, .Top_Right:
+		rect.y = margin
+	case .Middle_Left, .Middle_Center, .Middle_Right:
+		rect.y = (screen_size.y - height) / 2
+	case .Bottom_Left, .Bottom_Center, .Bottom_Right:
+		rect.y = screen_size.y - height - margin
+	}
+	return rect
+}
+
 // Starts a row with one width per column. A width of `-1` fills the space left
 // in the row. A width of `0` uses the default widget size. A `height` of `0`
 // uses the default widget height.

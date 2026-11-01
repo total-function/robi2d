@@ -162,3 +162,54 @@ ui_pool_init_when_every_slot_was_used_this_frame_reuses_slot_zero :: proc(t: ^te
 	testing.expect_value(t, index, 0)
 	testing.expect_value(t, items[0].id, UI_Id(42))
 }
+
+@(test)
+ui_anchor_rect_places_and_clamps_a_panel :: proc(t: ^testing.T) {
+	// Given a small screen and a panel that is wider than it
+	screen := UI_Vec2{300, 200}
+
+	// When the panel is anchored to the top left
+	rect := ui_anchor_rect(screen, {380, 500}, .Top_Left, 10)
+
+	// Then it fits inside the margins
+	testing.expect_value(t, rect, UI_Rect{10, 10, 280, 180})
+}
+
+@(test)
+ui_anchor_rect_centers_and_uses_the_right_edge :: proc(t: ^testing.T) {
+	// Given a large screen and a small panel
+	screen := UI_Vec2{1280, 720}
+	size := UI_Vec2{400, 200}
+
+	// When
+	center := ui_anchor_rect(screen, size, .Middle_Center, 10)
+	right := ui_anchor_rect(screen, size, .Top_Right, 10)
+
+	// Then the center and right placements are exact
+	testing.expect_value(t, center, UI_Rect{440, 260, 400, 200})
+	testing.expect_value(t, right, UI_Rect{870, 10, 400, 200})
+}
+
+@(test)
+ui_window_responsive_takes_the_new_rect_each_frame :: proc(t: ^testing.T) {
+	// Given a responsive window on the first frame
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+	panel_id := _ui_get_id(&ui.ctx, "Panel")
+	if ui_window(&ui.ctx, "Panel", {10, 10, 100, 100}, {.RESPONSIVE, .NO_TITLE, .NO_RESIZE}) {}
+	index, found := _ui_pool_get(&ui.ctx, ui.ctx.container_pool[:], panel_id)
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, ui.ctx.containers[index].rect, UI_Rect{10, 10, 100, 100})
+	_ui_end(&ui.ctx)
+
+	// When the next frame passes a larger rect
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+	if ui_window(&ui.ctx, "Panel", {20, 20, 300, 200}, {.RESPONSIVE, .NO_TITLE, .NO_RESIZE}) {}
+
+	// Then the window follows it instead of keeping the first rect
+	testing.expect_value(t, ui.ctx.containers[index].rect, UI_Rect{20, 20, 300, 200})
+	_ui_end(&ui.ctx)
+}

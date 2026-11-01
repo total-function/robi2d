@@ -3,7 +3,6 @@ package game_test
 import "../../engine"
 import "core:fmt"
 
-DEBUG_OVERLAY_RECT :: engine.UI_Rect{10, 10, 380, 440}
 DEBUG_OVERLAY_EVENT_LOG_SIZE :: 8
 DEBUG_OVERLAY_EVENT_MIN_SECONDS :: 2.0
 DEBUG_OVERLAY_EVENT_TEXT_SIZE :: 96
@@ -88,7 +87,12 @@ debug_overlay_draw :: proc(game_state: ^engine.Game_State) {
 
 	// A title bar makes the panel draggable, so it can move off the window that
 	// holds the widget being inspected.
-	if engine.ui_window(ctx, "Debug", DEBUG_OVERLAY_RECT, {.NO_CLOSE, .NO_RESIZE, .AUTO_SIZE}) {
+	if engine.ui_window(
+		ctx,
+		"Debug",
+		engine.ui_anchor_rect(engine.ui_screen_size(), {380, 440}, .Top_Right, DEMO_PANEL_MARGIN),
+		{.NO_CLOSE, .NO_RESIZE, .RESPONSIVE},
+	) {
 		engine.ui_tab_bar(ctx, debug_overlay_tab_items, &debug_overlay_tab)
 
 		switch debug_overlay_tab {

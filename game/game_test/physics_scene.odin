@@ -351,7 +351,13 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 }
 
 physics_scene_draw_ui :: proc(game_state: ^engine.Game_State, data: ^Physics_Scene_Data) {
-	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", {10, 10, 320, 200}, {.AUTO_SIZE}) {
+	panel_rect := engine.ui_anchor_rect(
+		engine.ui_screen_size(),
+		{340, 230},
+		.Top_Left,
+		DEMO_PANEL_MARGIN,
+	)
+	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", panel_rect, {.RESPONSIVE}) {
 		ctx := &game_state.ui.ctx
 		engine.ui_label(ctx, fmt.tprintf("particles: %d", len(data.solver.particles)))
 		engine.ui_label(

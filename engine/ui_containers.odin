@@ -158,20 +158,21 @@ _ui_begin_window :: proc(
 	_ui_push(&ctx.id_stack, id)
 	window_rect := initial_rect
 
-	if container.rect.w == 0 {
+	if container.rect.w == 0 || .RESPONSIVE in options {
 		container.rect = window_rect
 	}
 
 	// Apply last frame's drag and resize before the frame is drawn, so the
-	// window follows the mouse in the same frame.
-	if .NO_TITLE not_in options {
+	// window follows the mouse in the same frame. A responsive window gets its
+	// rect from the game, so the user cannot move or resize it.
+	if .RESPONSIVE not_in options && .NO_TITLE not_in options {
 		title_id := _ui_get_id(ctx, "!title")
 		if title_id == ctx.focus_id && ctx.mouse_down_bits == {.LEFT} {
 			container.rect.x += ctx.mouse_delta.x
 			container.rect.y += ctx.mouse_delta.y
 		}
 	}
-	if .NO_RESIZE not_in options {
+	if .RESPONSIVE not_in options && .NO_RESIZE not_in options {
 		resize_id := _ui_get_id(ctx, "!resize")
 		if resize_id == ctx.focus_id && .LEFT in ctx.mouse_down_bits {
 			container.rect.w = max(_UI_WINDOW_MIN_WIDTH, container.rect.w + ctx.mouse_delta.x)
@@ -245,7 +246,7 @@ _ui_begin_window :: proc(
 		}
 	}
 
-	if .NO_RESIZE not_in options {
+	if .NO_RESIZE not_in options && .RESPONSIVE not_in options {
 		footer_size := ctx.style.footer_height
 		resize_id := _ui_get_id(ctx, "!resize")
 		resize_rect := UI_Rect {

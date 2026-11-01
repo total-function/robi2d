@@ -919,5 +919,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   defects from the code review. Phase 6 keeps the tracking docs true. Phase 7
   raises test coverage. Phase 8 is the backlog, scheduled by game need.
 - 2026-11-01: Phase 5 done. All eight repair tracks landed with one commit each.
-  The gate is green on Linux, including the SDL3 check. The demo checks that
-  need a screen were not run here.
+  The gate is green on Linux, including the SDL3 check. The Start menu and the
+  merged tools panel were checked on a tiled Wayland window.
+- 2026-11-01: UI panels use `ui_anchor_rect` and `.RESPONSIVE`. The demo tools
+  and world panels are single tabbed windows, so they fit a tiled Omarchy
+  window. A responsive window is not dragged or resized by the user.
