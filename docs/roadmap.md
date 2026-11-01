@@ -9,8 +9,9 @@
 
 - Phase 5 is done. All eight tracks landed.
 - Phase 6 is done. The tracking docs match the code again.
+- Phase 7 is done. All three test tracks landed.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
-- Phase 7 is next: UI widget tests, then the remaining unit gaps.
+- Phase 8 starts when a game needs a track.
 
 ## Rules
 
@@ -35,9 +36,9 @@
 | 5.7 | Input serialization and camera spaces | P1 | done |
 | 5.8 | Demo defects | P2 | done |
 | 6 | Docs truth | P1 | done |
-| 7.1 | UI widget tests | P1 | planned |
-| 7.2 | Engine unit test gaps | P1 | planned |
-| 7.3 | Test harness cleanup | P2 | planned |
+| 7.1 | UI widget tests | P1 | done |
+| 7.2 | Engine unit test gaps | P1 | done |
+| 7.3 | Test harness cleanup | P2 | done |
 | 8.1 to 8.9 | Backlog by game need | P2 to P3 | on demand |
 
 Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
@@ -333,15 +334,14 @@ commit. A track that changes a public API updates the doc comment at the same
 time.
 
 **Done:** every open box now names work that is still missing, and every done
-box names code that exists. The remaining boxes are Phase 7 tests or Phase 8
-backlog.
+box names code that exists. The remaining boxes are Phase 8 backlog.
 
-## Phase 7: Test coverage (P1 to P2)
+## Phase 7: Test coverage (P1 to P2, done)
 
 ### 7.1 UI widget tests (P1)
 
-The UI test harness covers only a few of the 36 public widget and container
-procs. Add tests in this order:
+At the start, the UI test harness covered only a few of the 36 public widget
+and container procs. Add tests in this order:
 `ui_textbox`, `ui_listbox`, `ui_modal`, `ui_dropdown`, `ui_slider`,
 `ui_number`, `ui_checkbox`, `ui_toggle`, `ui_radio`, `ui_progressbar`,
 `ui_tab_bar`, `ui_popup`, `ui_tooltip`, `ui_toast`, `ui_image`, `ui_window`.
@@ -354,6 +354,11 @@ applies. Modal tests cover blocked background input and cleared focus.
 
 **Done when:** every exported widget has at least one behavior test, and the
 press and modal bugs from 5.2 cannot come back.
+
+**Done:** `ui_widgets_test.odin`, `ui_containers_test.odin`, and
+`ui_engine_test.odin` cover every widget in the list: hover, press, focus,
+submit, the disabled path, modal blocking and focus clearing, popup open and
+close, and window drag, resize, and close.
 
 ### 7.2 Engine unit test gaps (P1)
 
@@ -373,6 +378,11 @@ they are covered. Those are `window`, `screen`, `texture`, `render_texture`,
 **Done when:** `dual_grid` has a direct test, and the docs list what still needs
 a real device.
 
+**Done:** `engine/dual_grid_test.odin` checks all 16 mask values, the 4x4
+bijection, and the TL/TR/BR/BL bit order. `ui_anchor_rect_places_every_anchor`
+covers all nine anchors, and `docs/engine_improvements.md` lists the
+device-bound modules.
+
 ### 7.3 Test harness cleanup (P2)
 
 - Move `_ui_widget_test_begin` and `_ui_widget_test_end` into a shared
@@ -383,6 +393,11 @@ a real device.
 
 **Done when:** one helper starts a UI test, and the public API has a compile
 check.
+
+**Done:** `engine/ui_test.odin` owns the frame helper and the shared mouse,
+command, and allocation helpers. The repeated `new(UI)` blocks in
+`ui_engine_test.odin` call `_ui_test_create`. `engine/ui_api_test.odin` pins the
+public UI API, so a signature change fails `make test`.
 
 ## Phase 8: Backlog by game need (P2 to P3)
 

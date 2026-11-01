@@ -70,9 +70,9 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc**: `engine/` has 37 `*_test.odin` files with 582 test cases, using `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
+- [x] **Engine tests as doc**: `engine/` has 39 `*_test.odin` files: 37 hold 582 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
 - [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
-- [ ] **Compile-check only tests** — Add tests that just verify types/API compiles, even if they don't do runtime assertions
+- [x] **Compile-check only tests** — `engine/ui_api_test.odin` assigns every public UI proc to a typed field and names every public UI type, so a renamed or reshaped export fails `make test` before a test runs. Deferred and generic procs are called from an uncalled proc, which is type-checked.
 
 ### Naming consistency
 

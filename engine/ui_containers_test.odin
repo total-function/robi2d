@@ -2,15 +2,6 @@ package engine
 
 import "core:testing"
 
-// Initializes a UI with deterministic text metrics, so the tests need no
-// renderer or font backend.
-@(private)
-_ui_container_test_init :: proc(ui: ^UI) {
-	ui_init(ui)
-	ui.ctx.text_width = _ui_widget_test_text_width
-	ui.ctx.text_height = _ui_widget_test_text_height
-}
-
 // Starts one UI frame with the pointer at `mouse` and a fixed logical screen.
 // Containers keep their state across frames, so a test can drive a window over
 // several calls.
@@ -47,9 +38,9 @@ _ui_container_test_find :: proc(
 @(test)
 ui_window_draws_and_closes_through_the_close_button :: proc(t: ^testing.T) {
 	// Given a window with the pointer over its close button
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {198, 22})
 	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {
@@ -87,9 +78,9 @@ ui_window_draws_and_closes_through_the_close_button :: proc(t: ^testing.T) {
 @(test)
 ui_window_press_on_the_title_takes_focus :: proc(t: ^testing.T) {
 	// Given a window with the pointer already over its title
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {30, 20})
 	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {}
@@ -110,9 +101,9 @@ ui_window_press_on_the_title_takes_focus :: proc(t: ^testing.T) {
 @(test)
 ui_window_drag_moves_the_window_by_the_pointer_delta :: proc(t: ^testing.T) {
 	// Given a window with the pointer over its title
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {30, 20})
 	if ui_window(ctx, "Drag", {10, 10, 200, 150}, {.NO_RESIZE}) {}
@@ -142,9 +133,9 @@ ui_window_drag_moves_the_window_by_the_pointer_delta :: proc(t: ^testing.T) {
 @(test)
 ui_window_resize_changes_the_size_by_the_pointer_delta :: proc(t: ^testing.T) {
 	// Given a window with the pointer over its resize grip
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {200, 150})
 	if ui_window(ctx, "Resize", {10, 10, 200, 150}) {}
@@ -175,9 +166,9 @@ ui_window_resize_changes_the_size_by_the_pointer_delta :: proc(t: ^testing.T) {
 ui_modal_clears_focus_and_blocks_a_background_window :: proc(t: ^testing.T) {
 	// Given a Settings window whose button is under the pointer, and a modal
 	// opened on the same frame
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	buttons := []string{"Yes", "No"}
 	_ui_container_test_begin(ui, {450, 45})
@@ -221,9 +212,9 @@ ui_modal_clears_focus_and_blocks_a_background_window :: proc(t: ^testing.T) {
 @(test)
 ui_modal_returns_the_pressed_button_index :: proc(t: ^testing.T) {
 	// Given a modal with the pointer over its first button
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	buttons := []string{"Yes", "No"}
 	_ui_container_test_begin(ui, {250, 159})
@@ -247,9 +238,9 @@ ui_modal_returns_the_pressed_button_index :: proc(t: ^testing.T) {
 @(test)
 ui_popup_opens_and_closes_on_a_press_outside :: proc(t: ^testing.T) {
 	// Given an open popup at a known rect
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {120, 120})
 	ui_open_popup(ctx, "Menu")
@@ -295,9 +286,9 @@ ui_popup_opens_and_closes_on_a_press_outside :: proc(t: ^testing.T) {
 @(test)
 ui_popup_click_on_an_item_stays_inside_the_popup :: proc(t: ^testing.T) {
 	// Given an open popup with one button under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_container_test_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	_ui_container_test_begin(ui, {110, 110})
 	ui_open_popup(ctx, "Menu")

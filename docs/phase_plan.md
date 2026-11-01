@@ -929,3 +929,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
 - 2026-11-01: Replaced `docs/odin-coding-guide.md`. It had Gladiator VM sections,
   `.gla` rules, and `runtime/` examples from another project. The new guide covers
   this repo and records the real allocation, error, and pixel-unit rules.
+- 2026-11-01: Phase 7 done. Every UI widget and container has a behavior test,
+  `dual_grid` has a direct mask test, and the UI tests share one frame helper.
+  `engine/ui_api_test.odin` pins the public UI API, so a signature change fails
+  `make test`.

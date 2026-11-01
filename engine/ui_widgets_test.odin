@@ -3,124 +3,10 @@ package engine
 import "core:strings"
 import "core:testing"
 
-@(private)
-UI_WIDGET_TEST_TEXT_WIDTH :: 8
-@(private)
-UI_WIDGET_TEST_TEXT_HEIGHT :: 16
-
-@(private)
-_ui_widget_test_text_width :: proc(_: UI_Font, str: string) -> i32 {
-	return i32(len(str)) * UI_WIDGET_TEST_TEXT_WIDTH
-}
-
-@(private)
-_ui_widget_test_text_height :: proc(_: UI_Font) -> i32 {
-	return UI_WIDGET_TEST_TEXT_HEIGHT
-}
-
-// Starts a UI frame with deterministic text metrics, one layout to draw in, and
-// one hovered root container so widgets react to the mouse.
-@(private)
-_ui_widget_test_begin :: proc(ui: ^UI, width: i32 = 400, height: i32 = 400) {
-	ui_init(ui)
-	ui.ctx.text_width = _ui_widget_test_text_width
-	ui.ctx.text_height = _ui_widget_test_text_height
-
-	container := new(UI_Container)
-	container.rect = UI_Rect{0, 0, width, height}
-	_ui_push(&ui.ctx.container_stack, container)
-	ui.ctx.hover_root = container
-	ui.ctx.next_hover_root = container
-
-	_ui_push(&ui.ctx.clip_stack, _ui_unclipped_rect)
-	_ui_push_layout(&ui.ctx, UI_Rect{0, 0, width, height}, UI_Vec2{})
-}
-
-@(private)
-_ui_widget_test_end :: proc(ui: ^UI) {
-	_ui_pop(&ui.ctx.clip_stack)
-	_ui_pop(&ui.ctx.layout_stack)
-	container := ui.ctx.container_stack.items[ui.ctx.container_stack.idx - 1]
-	_ui_pop(&ui.ctx.container_stack)
-	free(container)
-}
-
-// Moves the pointer into a known position without pressing a button.
-@(private)
-_ui_test_hover :: proc(ctx: ^UI_Context, position: UI_Vec2) {
-	ctx.mouse_pos = position
-}
-
-// Sends a left press and hold at `position`.
-@(private)
-_ui_test_press :: proc(ctx: ^UI_Context, position: UI_Vec2) {
-	ctx.mouse_pos = position
-	ctx.mouse_pressed_bits = {.LEFT}
-	ctx.mouse_down_bits = {.LEFT}
-}
-
-// Sends a left release at `position`.
-@(private)
-_ui_test_release :: proc(ctx: ^UI_Context, position: UI_Vec2) {
-	ctx.mouse_pos = position
-	ctx.mouse_released_bits = {.LEFT}
-}
-
-// Sends a fast left click at `position`: press and release in one frame.
-@(private)
-_ui_test_click :: proc(ctx: ^UI_Context, position: UI_Vec2) {
-	ctx.mouse_pos = position
-	ctx.mouse_pressed_bits = {.LEFT}
-	ctx.mouse_released_bits = {.LEFT}
-	ctx.mouse_down_bits = {.LEFT}
-}
-
-// Clears the left button state between two frames in one test.
-@(private)
-_ui_test_clear_mouse :: proc(ctx: ^UI_Context) {
-	ctx.mouse_pressed_bits = {}
-	ctx.mouse_released_bits = {}
-	ctx.mouse_down_bits = {}
-}
-
-// Counts the draw commands of one kind in the command list.
-@(private)
-_ui_test_command_count :: proc(ctx: ^UI_Context, $Type: typeid) -> int {
-	count: int
-	command: ^UI_Command
-	for _ui_next_command(ctx, &command) {
-		if _, ok := command.variant.(^Type); ok {
-			count += 1
-		}
-	}
-	return count
-}
-
-// Returns the last filled rect command drawn with `color`.
-@(private)
-_ui_test_last_rect_with_color :: proc(
-	ctx: ^UI_Context,
-	color: UI_Color,
-) -> (
-	result: UI_Command_Rect,
-	found: bool,
-) {
-	command: ^UI_Command
-	for _ui_next_command(ctx, &command) {
-		if rect, ok := command.variant.(^UI_Command_Rect); ok && rect.color == color {
-			result = rect^
-			found = true
-		}
-	}
-	return result, found
-}
-
 @(test)
 ui_separator_draws_a_line_and_advances_the_row :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	commands_before := ctx.command_list.idx
@@ -136,9 +22,7 @@ ui_separator_draws_a_line_and_advances_the_row :: proc(t: ^testing.T) {
 @(test)
 ui_separator_text_draws_two_lines_and_a_label :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	commands_before := ctx.command_list.idx
@@ -154,9 +38,7 @@ ui_separator_text_draws_two_lines_and_a_label :: proc(t: ^testing.T) {
 @(test)
 ui_button_when_enabled_takes_focus_and_submits :: proc(t: ^testing.T) {
 	// Given a button under the mouse and a fresh left press
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{10, 10}
@@ -174,9 +56,7 @@ ui_button_when_enabled_takes_focus_and_submits :: proc(t: ^testing.T) {
 @(test)
 ui_button_when_disabled_ignores_the_press :: proc(t: ^testing.T) {
 	// Given a button under the mouse and a fresh left press
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{10, 10}
@@ -198,9 +78,7 @@ ui_button_when_disabled_ignores_the_press :: proc(t: ^testing.T) {
 @(test)
 ui_disabled_color_halves_the_alpha :: proc(t: ^testing.T) {
 	// Given a context inside a disabled block
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.disabled_depth = 1
@@ -227,9 +105,7 @@ ui_disabled_color_when_enabled_keeps_the_color :: proc(t: ^testing.T) {
 @(test)
 ui_same_line_puts_the_next_widget_on_the_same_row :: proc(t: ^testing.T) {
 	// Given a row with room for one widget
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {100}, 20)
@@ -247,9 +123,7 @@ ui_same_line_puts_the_next_widget_on_the_same_row :: proc(t: ^testing.T) {
 @(test)
 ui_same_line_when_spacing_is_set_overrides_the_style_spacing :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {100}, 20)
@@ -266,9 +140,7 @@ ui_same_line_when_spacing_is_set_overrides_the_style_spacing :: proc(t: ^testing
 @(test)
 ui_same_line_when_y_offset_is_set_shifts_the_next_widget :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {100}, 20)
@@ -285,9 +157,7 @@ ui_same_line_when_y_offset_is_set_shifts_the_next_widget :: proc(t: ^testing.T) 
 @(test)
 ui_layout_next_when_the_row_is_full_starts_a_new_row :: proc(t: ^testing.T) {
 	// Given a row with one slot
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {100}, 20)
@@ -303,9 +173,7 @@ ui_layout_next_when_the_row_is_full_starts_a_new_row :: proc(t: ^testing.T) {
 @(test)
 ui_dummy_reserves_the_requested_height :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -323,9 +191,7 @@ ui_dummy_reserves_the_requested_height :: proc(t: ^testing.T) {
 @(test)
 ui_dummy_reserves_the_requested_width :: proc(t: ^testing.T) {
 	// Given a row with two slots
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {100, -1}, 20)
@@ -341,9 +207,7 @@ ui_dummy_reserves_the_requested_width :: proc(t: ^testing.T) {
 @(test)
 ui_groupbox_wraps_content_and_restores_the_layout :: proc(t: ^testing.T) {
 	// Given a layout
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	layout := _ui_get_layout(ctx)
@@ -370,9 +234,7 @@ ui_groupbox_wraps_content_and_restores_the_layout :: proc(t: ^testing.T) {
 @(test)
 ui_groupbox_when_nested_balances_both_boxes :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 
@@ -391,9 +253,7 @@ ui_groupbox_when_nested_balances_both_boxes :: proc(t: ^testing.T) {
 @(test)
 ui_groupbox_draws_the_frame_and_the_title :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	commands_before := ctx.command_list.idx
@@ -410,9 +270,7 @@ ui_groupbox_draws_the_frame_and_the_title :: proc(t: ^testing.T) {
 @(test)
 ui_update_control_when_hovered_records_the_inspected_widget :: proc(t: ^testing.T) {
 	// Given a button under the mouse
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{10, 10}
@@ -430,9 +288,8 @@ ui_update_control_when_hovered_records_the_inspected_widget :: proc(t: ^testing.
 @(test)
 ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing.T) {
 	// Given a context with an inspected widget from an earlier frame
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	ui.ctx.inspect_id = 42
 	ui.ctx.inspect_kind = .Button
 	input_manager: Input_Manager
@@ -449,9 +306,7 @@ ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing
 @(test)
 ui_button_press_with_held_pointer_takes_focus :: proc(t: ^testing.T) {
 	// Given a real press: both the pressed and the down bits are set
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{10, 10}
@@ -470,9 +325,7 @@ ui_button_press_with_held_pointer_takes_focus :: proc(t: ^testing.T) {
 @(test)
 ui_button_ignores_a_stale_hover_id_away_from_the_mouse :: proc(t: ^testing.T) {
 	// Given a stale hover id from the previous frame and a press elsewhere
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{300, 300}
@@ -493,9 +346,7 @@ ui_button_ignores_a_stale_hover_id_away_from_the_mouse :: proc(t: ^testing.T) {
 @(test)
 ui_layout_grid_keeps_its_spacing_on_its_own_row :: proc(t: ^testing.T) {
 	// Given a theme spacing and a grid that overrides it
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.style.spacing = 2
@@ -519,9 +370,7 @@ ui_layout_grid_keeps_its_spacing_on_its_own_row :: proc(t: ^testing.T) {
 @(test)
 ui_layout_grid_clamps_more_columns_than_the_width_array :: proc(t: ^testing.T) {
 	// Given a grid with more columns than UI_MAX_WIDTHS
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 
@@ -535,9 +384,7 @@ ui_layout_grid_clamps_more_columns_than_the_width_array :: proc(t: ^testing.T) {
 @(test)
 ui_modal_blocks_a_control_in_another_root :: proc(t: ^testing.T) {
 	// Given an open modal and a press over a control in another root
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	modal := new(UI_Container)
@@ -561,9 +408,7 @@ ui_modal_blocks_a_control_in_another_root :: proc(t: ^testing.T) {
 @(test)
 ui_number_keeps_the_value_when_the_edit_does_not_parse :: proc(t: ^testing.T) {
 	// Given an open number edit with invalid text
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real = 42
@@ -585,9 +430,7 @@ ui_number_keeps_the_value_when_the_edit_does_not_parse :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_press_takes_focus :: proc(t: ^testing.T) {
 	// Given a text box under the pointer and a fresh press
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	text_buf: [16]u8
@@ -607,9 +450,7 @@ ui_textbox_press_takes_focus :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_typing_changes_the_buffer :: proc(t: ^testing.T) {
 	// Given a focused text box
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	text_buf: [16]u8
@@ -633,9 +474,7 @@ ui_textbox_typing_changes_the_buffer :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_return_submits_and_clears_focus :: proc(t: ^testing.T) {
 	// Given a focused text box with text
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	text_buf: [16]u8
@@ -658,9 +497,7 @@ ui_textbox_return_submits_and_clears_focus :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_when_disabled_ignores_press_and_typing :: proc(t: ^testing.T) {
 	// Given a disabled text box and a click with typed text
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	text_buf: [16]u8
@@ -687,9 +524,7 @@ ui_textbox_when_disabled_ignores_press_and_typing :: proc(t: ^testing.T) {
 @(test)
 ui_listbox_click_selects_an_item :: proc(t: ^testing.T) {
 	// Given a list with the second item under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -708,9 +543,7 @@ ui_listbox_click_selects_an_item :: proc(t: ^testing.T) {
 @(test)
 ui_listbox_click_on_the_selected_item_reports_no_change :: proc(t: ^testing.T) {
 	// Given a list whose clicked item is already selected
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -729,9 +562,7 @@ ui_listbox_click_on_the_selected_item_reports_no_change :: proc(t: ^testing.T) {
 @(test)
 ui_listbox_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 	// Given a disabled list under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -756,9 +587,7 @@ ui_listbox_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 @(test)
 ui_dropdown_press_opens_the_popup :: proc(t: ^testing.T) {
 	// Given a dropdown under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -779,9 +608,7 @@ ui_dropdown_press_opens_the_popup :: proc(t: ^testing.T) {
 @(test)
 ui_dropdown_click_on_an_item_closes_the_popup :: proc(t: ^testing.T) {
 	// Given an open dropdown popup with an item under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -809,9 +636,7 @@ ui_dropdown_click_on_an_item_closes_the_popup :: proc(t: ^testing.T) {
 @(test)
 ui_dropdown_when_disabled_does_not_open :: proc(t: ^testing.T) {
 	// Given a disabled dropdown under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	items := []string{"Low", "High"}
@@ -839,9 +664,7 @@ ui_dropdown_when_disabled_does_not_open :: proc(t: ^testing.T) {
 @(test)
 ui_slider_press_sets_the_value_under_the_pointer :: proc(t: ^testing.T) {
 	// Given a slider under the pointer with the left button held
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -860,9 +683,7 @@ ui_slider_press_sets_the_value_under_the_pointer :: proc(t: ^testing.T) {
 @(test)
 ui_slider_rounds_the_value_to_the_step :: proc(t: ^testing.T) {
 	// Given a slider with a 25 unit step and the pointer at 53
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -879,9 +700,7 @@ ui_slider_rounds_the_value_to_the_step :: proc(t: ^testing.T) {
 @(test)
 ui_slider_clamps_the_value_to_the_range :: proc(t: ^testing.T) {
 	// Given a value above the range
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real = 500
@@ -898,9 +717,7 @@ ui_slider_clamps_the_value_to_the_range :: proc(t: ^testing.T) {
 @(test)
 ui_slider_when_disabled_ignores_the_pointer :: proc(t: ^testing.T) {
 	// Given a disabled slider under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -925,9 +742,7 @@ ui_slider_when_disabled_ignores_the_pointer :: proc(t: ^testing.T) {
 @(test)
 ui_number_drag_changes_the_value_by_the_step :: proc(t: ^testing.T) {
 	// Given a number field focused with the pointer moving right
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -947,9 +762,7 @@ ui_number_drag_changes_the_value_by_the_step :: proc(t: ^testing.T) {
 @(test)
 ui_number_hover_does_not_change_the_value :: proc(t: ^testing.T) {
 	// Given a number field under the pointer without a press
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -968,9 +781,7 @@ ui_number_hover_does_not_change_the_value :: proc(t: ^testing.T) {
 @(test)
 ui_number_when_disabled_ignores_the_drag :: proc(t: ^testing.T) {
 	// Given a disabled number field with the pointer held
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	value: UI_Real
@@ -995,9 +806,7 @@ ui_number_when_disabled_ignores_the_drag :: proc(t: ^testing.T) {
 @(test)
 ui_checkbox_click_toggles_the_state :: proc(t: ^testing.T) {
 	// Given an unchecked box under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	state: bool
@@ -1016,9 +825,7 @@ ui_checkbox_click_toggles_the_state :: proc(t: ^testing.T) {
 @(test)
 ui_checkbox_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 	// Given a disabled box under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	state: bool
@@ -1043,9 +850,7 @@ ui_checkbox_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 @(test)
 ui_toggle_click_flips_the_state :: proc(t: ^testing.T) {
 	// Given a toggle in the off state under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	state: bool
@@ -1064,9 +869,7 @@ ui_toggle_click_flips_the_state :: proc(t: ^testing.T) {
 @(test)
 ui_toggle_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 	// Given a disabled toggle under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	state: bool
@@ -1097,9 +900,7 @@ _UI_Test_Mode :: enum {
 @(test)
 ui_radio_click_selects_another_option :: proc(t: ^testing.T) {
 	// Given a radio group on Low with the High option under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	mode := _UI_Test_Mode.Low
@@ -1118,9 +919,7 @@ ui_radio_click_selects_another_option :: proc(t: ^testing.T) {
 @(test)
 ui_radio_click_on_the_selected_option_reports_no_change :: proc(t: ^testing.T) {
 	// Given a radio group already on High
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	mode := _UI_Test_Mode.High
@@ -1138,9 +937,7 @@ ui_radio_click_on_the_selected_option_reports_no_change :: proc(t: ^testing.T) {
 @(test)
 ui_radio_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 	// Given a disabled radio group under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	mode := _UI_Test_Mode.Low
@@ -1165,9 +962,7 @@ ui_radio_when_disabled_ignores_the_click :: proc(t: ^testing.T) {
 @(test)
 ui_progressbar_draws_a_fill_for_the_value :: proc(t: ^testing.T) {
 	// Given an empty command list and a half full bar
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1184,9 +979,7 @@ ui_progressbar_draws_a_fill_for_the_value :: proc(t: ^testing.T) {
 @(test)
 ui_progressbar_when_empty_draws_no_fill :: proc(t: ^testing.T) {
 	// Given a bar at zero
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1202,9 +995,7 @@ ui_progressbar_when_empty_draws_no_fill :: proc(t: ^testing.T) {
 @(test)
 ui_progressbar_when_over_max_clamps_the_fill :: proc(t: ^testing.T) {
 	// Given a value above the maximum
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1221,9 +1012,7 @@ ui_progressbar_when_over_max_clamps_the_fill :: proc(t: ^testing.T) {
 @(test)
 ui_progressbar_draws_the_overlay_text :: proc(t: ^testing.T) {
 	// Given a bar with an overlay
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1243,9 +1032,7 @@ ui_progressbar_draws_the_overlay_text :: proc(t: ^testing.T) {
 @(test)
 ui_tab_bar_click_switches_the_active_tab :: proc(t: ^testing.T) {
 	// Given a tab bar with the second tab under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	tabs := []string{"One", "Two"}
@@ -1262,9 +1049,7 @@ ui_tab_bar_click_switches_the_active_tab :: proc(t: ^testing.T) {
 @(test)
 ui_tab_bar_when_disabled_keeps_the_active_tab :: proc(t: ^testing.T) {
 	// Given a disabled tab bar with the second tab under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	tabs := []string{"One", "Two"}
@@ -1287,9 +1072,7 @@ ui_tab_bar_when_disabled_keeps_the_active_tab :: proc(t: ^testing.T) {
 @(test)
 ui_tooltip_draws_when_the_widget_is_hovered :: proc(t: ^testing.T) {
 	// Given a hovered widget
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.mouse_pos = UI_Vec2{40, 50}
@@ -1306,9 +1089,7 @@ ui_tooltip_draws_when_the_widget_is_hovered :: proc(t: ^testing.T) {
 @(test)
 ui_tooltip_draws_nothing_for_another_widget :: proc(t: ^testing.T) {
 	// Given a hovered widget with a different id
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.hover_id = 77
@@ -1328,10 +1109,7 @@ ui_tooltip_draws_nothing_for_another_widget :: proc(t: ^testing.T) {
 @(test)
 ui_toast_copies_the_text_and_counts_down :: proc(t: ^testing.T) {
 	// Given an empty toast list
-	ui := new(UI)
-	defer free(ui)
-	defer ui_destroy(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 
@@ -1359,10 +1137,7 @@ ui_toast_copies_the_text_and_counts_down :: proc(t: ^testing.T) {
 @(test)
 ui_toast_when_full_drops_the_oldest :: proc(t: ^testing.T) {
 	// Given a full toast list
-	ui := new(UI)
-	defer free(ui)
-	defer ui_destroy(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	texts := [UI_MAX_TOASTS + 1]string{"one", "two", "three", "four", "five"}
@@ -1378,10 +1153,7 @@ ui_toast_when_full_drops_the_oldest :: proc(t: ^testing.T) {
 @(test)
 ui_toast_centers_the_default_rect_on_the_screen :: proc(t: ^testing.T) {
 	// Given a screen and a toast with the default rect
-	ui := new(UI)
-	defer free(ui)
-	defer ui_destroy(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ctx.screen_size = UI_Vec2{800, 600}
@@ -1404,9 +1176,7 @@ ui_toast_centers_the_default_rect_on_the_screen :: proc(t: ^testing.T) {
 @(test)
 ui_image_draws_the_texture_in_the_layout_slot :: proc(t: ^testing.T) {
 	// Given an image in the next layout slot
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 40)
@@ -1422,9 +1192,7 @@ ui_image_draws_the_texture_in_the_layout_slot :: proc(t: ^testing.T) {
 @(test)
 ui_image_when_disabled_halves_the_tint_alpha :: proc(t: ^testing.T) {
 	// Given a disabled image block
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 40)
@@ -1455,9 +1223,7 @@ ui_image_when_disabled_halves_the_tint_alpha :: proc(t: ^testing.T) {
 @(test)
 ui_header_click_toggles_the_open_state :: proc(t: ^testing.T) {
 	// Given a header under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1489,9 +1255,7 @@ ui_header_click_toggles_the_open_state :: proc(t: ^testing.T) {
 @(test)
 ui_treenode_indents_its_content_while_open :: proc(t: ^testing.T) {
 	// Given a treenode under the pointer
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	ui_layout_row(ctx, {-1}, 20)
@@ -1516,9 +1280,7 @@ ui_treenode_indents_its_content_while_open :: proc(t: ^testing.T) {
 @(test)
 ui_hud_window_draws_its_content_without_a_title :: proc(t: ^testing.T) {
 	// Given a HUD window
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	commands_before := ctx.command_list.idx

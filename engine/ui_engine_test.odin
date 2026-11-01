@@ -409,12 +409,9 @@ ui_mouse_button_to_ui_when_unsupported_button_returns_none :: proc(t: ^testing.T
 
 @(test)
 ui_init_sets_default_font_and_context :: proc(t: ^testing.T) {
-	// Given
-	ui := new(UI)
-	defer free(ui)
-
-	// When
-	ui_init(ui)
+	// Given a UI created with the default font
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 
 	// Then
 	testing.expect(t, ui.font == TEXT_FONT_DEFAULT, "expected default font to be assigned")
@@ -428,13 +425,10 @@ ui_init_sets_default_font_and_context :: proc(t: ^testing.T) {
 
 @(test)
 ui_init_applies_custom_font :: proc(t: ^testing.T) {
-	// Given
-	ui := new(UI)
-	defer free(ui)
+	// Given a UI created with a custom font
 	custom_font := Text_Font(7)
-
-	// When
-	ui_init(ui, custom_font, 24)
+	ui := _ui_test_create(custom_font, 24)
+	defer _ui_test_destroy(ui)
 
 	// Then
 	testing.expect(t, ui.font == custom_font, "expected custom font to be assigned")
@@ -448,9 +442,8 @@ ui_init_applies_custom_font :: proc(t: ^testing.T) {
 @(test)
 ui_set_theme_applies_light_theme :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 
 	// When
 	ui_set_theme(ui, LIGHT_THEME)
@@ -462,9 +455,8 @@ ui_set_theme_applies_light_theme :: proc(t: ^testing.T) {
 @(test)
 ui_set_theme_applies_custom_style :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	custom_style := UI_Style {
 		size    = {10, 20},
 		padding = 3,
@@ -482,9 +474,8 @@ ui_set_theme_applies_custom_style :: proc(t: ^testing.T) {
 @(test)
 ui_end_without_begin_does_not_crash :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 
 	// When
 	ui_end(ui)
@@ -594,9 +585,8 @@ ui_icon_lines_resize :: proc(t: ^testing.T) {
 @(test)
 ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	input_state := UI_Input_State {
 		mouse_position = {20, 10},
@@ -621,9 +611,8 @@ ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 @(test)
 ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event {
 		Event_Mouse_Wheel{delta = 3},
@@ -677,9 +666,8 @@ ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 @(test)
 ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Key_Went_Down{key = .A}, Event_Key_Went_Down{key = .N1}}
 	_input_begin(&input_manager, events)
@@ -699,9 +687,8 @@ ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 @(test)
 ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Mouse_Wheel{delta = 3}, Event_Key_Went_Down{key = .A}}
 	_input_begin(&input_manager, events)
@@ -729,9 +716,8 @@ ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 @(test)
 ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Mouse_Button_Went_Down{button = .Left}, Event_Key_Went_Down{key = .A}}
 	_input_begin(&input_manager, events)
@@ -767,9 +753,8 @@ ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: proc(t: 
 @(test)
 ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	// Given
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event {
 		Event_Mouse_Wheel{delta = 5},
@@ -846,9 +831,8 @@ _ui_test_clipboard_get :: proc(user_data: rawptr) -> (text: string, ok: bool) {
 @(test)
 ui_begin_text_input_uses_typed_runes :: proc(t: ^testing.T) {
 	// Given a frame with typed runes from the keyboard layout
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'é'}, Event_Text_Input{typed = 'A'}}
 	_input_begin(&input_manager, events)
@@ -867,9 +851,8 @@ ui_begin_text_input_uses_typed_runes :: proc(t: ^testing.T) {
 @(test)
 ui_begin_text_input_ignores_typed_runes_while_control_is_held :: proc(t: ^testing.T) {
 	// Given Ctrl is held and the backend sends the shortcut as a typed rune
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'c'}}
 	_input_begin(&input_manager, events)
@@ -889,9 +872,8 @@ ui_begin_text_input_ignores_typed_runes_while_control_is_held :: proc(t: ^testin
 @(test)
 ui_begin_text_input_ignores_typed_runes_while_super_is_held :: proc(t: ^testing.T) {
 	// Given Command is held on macOS
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'v'}}
 	_input_begin(&input_manager, events)
@@ -911,9 +893,8 @@ ui_begin_text_input_ignores_typed_runes_while_super_is_held :: proc(t: ^testing.
 @(test)
 ui_begin_text_input_allows_alt_gr_runes :: proc(t: ^testing.T) {
 	// Given AltGr, which some layouts report as Ctrl plus Alt
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'é'}}
 	_input_begin(&input_manager, events)
@@ -933,9 +914,8 @@ ui_begin_text_input_allows_alt_gr_runes :: proc(t: ^testing.T) {
 @(test)
 ui_begin_text_input_ignores_key_code_fallback_while_shortcut_is_held :: proc(t: ^testing.T) {
 	// Given a backend without typed runes and Ctrl held
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Key_Went_Down{key = .C}}
 	_input_begin(&input_manager, events)
@@ -955,9 +935,7 @@ ui_begin_text_input_ignores_key_code_fallback_while_shortcut_is_held :: proc(t: 
 @(test)
 ui_textbox_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
 	// Given a focused textbox and a real Ctrl+C frame
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -999,9 +977,7 @@ ui_textbox_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
 	// Given a focused textbox, clipboard text, and a real Ctrl+V frame
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1044,9 +1020,8 @@ ui_textbox_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
 @(test)
 ui_begin_text_input_typed_runes_win_over_key_codes :: proc(t: ^testing.T) {
 	// Given a frame with both a typed rune and a key code for another letter
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'q'}, Event_Key_Went_Down{key = .A}}
 	_input_begin(&input_manager, events)
@@ -1065,9 +1040,8 @@ ui_begin_text_input_typed_runes_win_over_key_codes :: proc(t: ^testing.T) {
 @(test)
 ui_begin_text_input_ignores_typed_runes_when_ui_layer_blocked :: proc(t: ^testing.T) {
 	// Given a blocked UI layer and a typed rune
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Text_Input{typed = 'q'}}
 	_input_begin(&input_manager, events)
@@ -1087,9 +1061,8 @@ ui_begin_text_input_ignores_typed_runes_when_ui_layer_blocked :: proc(t: ^testin
 @(test)
 ui_set_clipboard_stores_the_callbacks :: proc(t: ^testing.T) {
 	// Given a UI and a clipboard state
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	clipboard: _UI_Test_Clipboard
 
 	// When
@@ -1131,9 +1104,8 @@ ui_set_clipboard_stores_the_callbacks :: proc(t: ^testing.T) {
 @(test)
 ui_clipboard_uses_the_platform_text_before_a_local_copy :: proc(t: ^testing.T) {
 	// Given a platform clipboard with text and no local copy
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	clipboard: _UI_Test_Clipboard
 	clipboard.text = "from the OS"
 	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
@@ -1150,9 +1122,8 @@ ui_clipboard_uses_the_platform_text_before_a_local_copy :: proc(t: ^testing.T) {
 @(test)
 ui_clipboard_falls_back_when_the_platform_set_rejects :: proc(t: ^testing.T) {
 	// Given a platform clipboard that refuses writes
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	clipboard := _UI_Test_Clipboard {
 		reject = true,
 	}
@@ -1173,9 +1144,8 @@ ui_clipboard_falls_back_when_the_platform_set_rejects :: proc(t: ^testing.T) {
 @(test)
 ui_clipboard_falls_back_when_the_platform_read_is_empty :: proc(t: ^testing.T) {
 	// Given a platform write that succeeds but reads back empty
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	clipboard: _UI_Test_Clipboard
 	ui_set_clipboard(ui, _ui_test_clipboard_set, _ui_test_clipboard_get, &clipboard)
 	_ui_clipboard_set(rawptr(&ui.ctx), "hello")
@@ -1192,9 +1162,7 @@ ui_clipboard_falls_back_when_the_platform_read_is_empty :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_copy_sends_the_selection_to_the_clipboard :: proc(t: ^testing.T) {
 	// Given a focused textbox with all text selected
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1220,9 +1188,7 @@ ui_textbox_copy_sends_the_selection_to_the_clipboard :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_paste_inserts_the_clipboard_text :: proc(t: ^testing.T) {
 	// Given a focused textbox and clipboard text
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1250,9 +1216,7 @@ ui_textbox_paste_inserts_the_clipboard_text :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_super_copies_the_selection :: proc(t: ^testing.T) {
 	// Given Command is held on macOS
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1278,9 +1242,7 @@ ui_textbox_super_copies_the_selection :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_super_pastes_the_clipboard_text :: proc(t: ^testing.T) {
 	// Given a focused textbox and clipboard text, with Command held
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1308,9 +1270,7 @@ ui_textbox_super_pastes_the_clipboard_text :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_cut_removes_the_selection_and_copies_it :: proc(t: ^testing.T) {
 	// Given a focused textbox with the first two characters selected
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard: _UI_Test_Clipboard
@@ -1336,9 +1296,7 @@ ui_textbox_cut_removes_the_selection_and_copies_it :: proc(t: ^testing.T) {
 @(test)
 ui_textbox_copy_when_the_clipboard_rejects_keeps_the_text :: proc(t: ^testing.T) {
 	// Given a clipboard that refuses writes
-	ui := new(UI)
-	defer free(ui)
-	_ui_widget_test_begin(ui)
+	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
 	ctx := &ui.ctx
 	clipboard := _UI_Test_Clipboard {
@@ -1368,9 +1326,7 @@ when ODIN_OS == .Darwin {
 	@(test)
 	ui_textbox_control_does_not_copy_on_macos :: proc(t: ^testing.T) {
 		// Given Ctrl is held on macOS
-		ui := new(UI)
-		defer free(ui)
-		_ui_widget_test_begin(ui)
+		ui := _ui_widget_test_begin()
 		defer _ui_widget_test_end(ui)
 		ctx := &ui.ctx
 		clipboard: _UI_Test_Clipboard
@@ -1397,9 +1353,8 @@ when ODIN_OS == .Darwin {
 @(test)
 ui_begin_clears_held_input_when_the_window_loses_focus :: proc(t: ^testing.T) {
 	// Given held input and then an unfocus event
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event {
 		Event_Key_Went_Down{key = .Left},
@@ -1420,9 +1375,8 @@ ui_begin_clears_held_input_when_the_window_loses_focus :: proc(t: ^testing.T) {
 @(test)
 ui_begin_keeps_fractional_wheel_deltas_across_frames :: proc(t: ^testing.T) {
 	// Given a trackpad delta that is smaller than one pixel per frame
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	events := []Event{Event_Mouse_Wheel{delta = 0.01}}
 	_input_begin(&input_manager, events)
@@ -1439,9 +1393,8 @@ ui_begin_keeps_fractional_wheel_deltas_across_frames :: proc(t: ^testing.T) {
 @(test)
 ui_end_copies_the_modal_state_for_the_next_frame :: proc(t: ^testing.T) {
 	// Given a frame that drew a modal
-	ui := new(UI)
-	defer free(ui)
-	ui_init(ui)
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
 	input_manager: Input_Manager
 	_ui_begin(ui, &input_manager, UI_Input_State{})
 	ui.ctx.next_modal_active = true
