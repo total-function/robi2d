@@ -120,10 +120,14 @@ _texture_atlas_animation_entry_search_order :: proc(
 
 // texture_atlas_init loads only the atlas image. It does not read a descriptor, so tile_entries and
 // animation_entries stay as they are. If image_bytes is empty, it sets texture to zero.
-// A load failure logs a warning and leaves a zero texture.
+// A load failure logs a warning and leaves a zero texture. A texture already in the atlas is
+// destroyed first, so calling init twice does not leak the first texture.
 texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
-	if len(image_bytes) == 0 {
+	if texture_atlas.texture != {} {
+		texture_destroy(texture_atlas.texture)
 		texture_atlas.texture = {}
+	}
+	if len(image_bytes) == 0 {
 		return
 	}
 	texture, texture_err := texture_load_from_bytes(image_bytes)
@@ -362,11 +366,11 @@ texture_atlas_get_animation :: proc(
 }
 
 // texture_atlas_destroy frees the GPU texture, entry names, and frame arrays.
-// It clears the entry slices and allocator, but leaves the texture field unchanged.
-// Do not destroy the same atlas twice.
+// It clears the texture and entry slices, so a second destroy is safe.
 texture_atlas_destroy :: proc(texture_atlas: ^Texture_Atlas) {
 	if texture_atlas.texture != {} {
 		texture_destroy(texture_atlas.texture)
+		texture_atlas.texture = {}
 	}
 	_texture_atlas_tile_entries_destroy(&texture_atlas.tile_entries, texture_atlas.allocator)
 	_texture_atlas_animation_entries_destroy(

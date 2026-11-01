@@ -545,3 +545,36 @@ scene_manager_switch_resets_the_fixed_accumulator :: proc(t: ^testing.T) {
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).fixed_updates, 1)
 }
+
+@(test)
+scene_manager_update_resolves_the_current_scene_from_its_id :: proc(t: ^testing.T) {
+	// Given a running scene and a lost pointer, as a map rehash would leave it
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager.current_scene = nil
+
+	// When
+	scene_manager_update_scene(&manager, game_state)
+
+	// Then update runs the scene named by current_scene_id
+	testing.expect_value(t, manager.current_scene_id.?, Test_Scene_Id.A)
+	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
+}
+
+@(test)
+scene_manager_destroy_resets_the_manager_fields :: proc(t: ^testing.T) {
+	// Given a running scene
+	manager, game_state := test_scene_manager_new()
+	defer test_scene_manager_teardown(game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+
+	// When
+	scene_manager_destroy(&manager)
+
+	// Then the manager holds no pointer into the freed map
+	testing.expect_value(t, manager.current_scene, nil)
+	testing.expect(t, manager.current_scene_id == nil, "expected the scene id to clear")
+	testing.expect(t, manager.pending_scene == nil, "expected the pending switch to clear")
+	testing.expect_value(t, manager.fixed_accumulator, f32(0))
+}

@@ -42,13 +42,15 @@ shader_load_from_file :: proc(
 	defer delete(vertex_source, context.temp_allocator)
 
 	fragment_source := vertex_source
+	fragment_read: []byte
 	if fragment_filename != vertex_filename {
-		fragment_read, fragment_err := _asset_read_file(fragment_filename)
+		read, fragment_err := _asset_read_file(fragment_filename)
 		if !asset_error_ok(fragment_err) {
 			return {}, fragment_err
 		}
-		defer delete(fragment_read, context.temp_allocator)
+		fragment_read = read
 		fragment_source = fragment_read
+		defer delete(fragment_read, context.temp_allocator)
 	}
 	return shader_load_from_bytes(vertex_source, fragment_source, layout_formats)
 }

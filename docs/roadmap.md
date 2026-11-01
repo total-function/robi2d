@@ -7,7 +7,7 @@
 
 ## Status
 
-- Phase 5 is in progress. Tracks 5.1 to 5.5 are done.
+- Phase 5 is in progress. Tracks 5.1 to 5.6 are done.
 - Phase 6 is in progress. The first docs sweep landed with this file.
 - `make check`, `make test`, and `make fmt` pass on Linux.
 
@@ -30,7 +30,7 @@
 | 5.3 | Asset cache safety | P0 | done |
 | 5.4 | World map streaming and bounds | P0 | done |
 | 5.5 | Physics contacts | P1 | done |
-| 5.6 | Render and audio lifetime | P1 | planned |
+| 5.6 | Render and audio lifetime | P1 | done |
 | 5.7 | Input serialization and camera spaces | P1 | planned |
 | 5.8 | Demo defects | P2 | planned |
 | 6 | Docs truth | P1 | in progress |

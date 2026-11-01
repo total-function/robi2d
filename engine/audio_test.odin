@@ -171,3 +171,24 @@ audio_stream_getters_return_the_tracked_settings :: proc(t: ^testing.T) {
 	testing.expect_value(t, audio_stream_get_loop(stream), true)
 	testing.expect_value(t, audio_stream_get_bus(stream), AUDIO_BUS_MASTER)
 }
+
+@(test)
+audio_stream_none_wrappers_are_no_ops :: proc(t: ^testing.T) {
+	// Given the zero stream
+	stream := Audio_Stream_None
+
+	// When every wrapper runs
+	audio_stream_update(stream)
+	audio_stream_play(stream)
+	audio_stream_pause(stream)
+	audio_stream_stop(stream)
+	audio_stream_destroy(stream)
+	audio_stream_set_time(&stream, 1)
+	audio_stream_set_bus(&stream, AUDIO_BUS_MASTER)
+
+	// Then the queries report a silent stream and nothing reached karl2d
+	testing.expect_value(t, audio_stream_is_playing(stream), false)
+	testing.expect_value(t, audio_stream_is_paused(stream), false)
+	testing.expect_value(t, audio_stream_get_time(stream), f32(0))
+	testing.expect_value(t, audio_stream_get_duration(stream), f32(0))
+}

@@ -11,17 +11,34 @@ SCENE_MANAGER_MAX_FRAME_TIME :: 0.25
 // Scene_Id is the type used as the scene key. Scene_Data is shared by all scenes.
 Scene_Manager :: struct($Scene_Id, $Scene_Data: typeid) {
 	// current_scene points to the running scene in scene_map. It is nil before the first switch.
-	current_scene:     ^Scene(Scene_Data),
+	current_scene:      ^Scene(Scene_Data),
+	// current_scene_id is the key of the running scene. The pointer is refreshed
+	// from it at every public entry, because adding a scene can rehash the map.
+	current_scene_id:   Maybe(Scene_Id),
+	// initializing_scene is set while scene_init runs. Adding a scene then would
+	// move the data the init call is using.
+	initializing_scene: bool,
 	// scene_map holds registered scenes. scene_manager_add_scene overwrites an existing id.
-	scene_map:         map[Scene_Id]Scene(Scene_Data),
+	scene_map:          map[Scene_Id]Scene(Scene_Data),
 	// pending_scene is a queued switch. nil means no switch is queued.
-	pending_scene:     Maybe(Scene_Id),
+	pending_scene:      Maybe(Scene_Id),
 	// fixed_delta_time is the length of one fixed update step in seconds.
-	fixed_delta_time:  f32,
+	fixed_delta_time:   f32,
 	// max_fixed_steps caps fixed update steps per frame.
-	max_fixed_steps:   int,
+	max_fixed_steps:    int,
 	// fixed_accumulator holds unprocessed frame time in seconds.
-	fixed_accumulator: f32,
+	fixed_accumulator:  f32,
+}
+
+// Points current_scene at the scene map entry for current_scene_id. Call it at
+// every public entry, because map growth moves the values.
+@(private)
+_scene_manager_refresh_current :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
+	if scene_id, has_scene := scene_manager.current_scene_id.?; has_scene {
+		scene_manager.current_scene = &scene_manager.scene_map[scene_id]
+	} else {
+		scene_manager.current_scene = nil
+	}
 }
 
 // `allocator` must outlive the scene manager. Use the heap or a never-reset
@@ -34,24 +51,39 @@ scene_manager_init :: proc(
 	scene_manager.scene_map = make(map[Scene_Id]Scene(Scene_Data), allocator)
 	scene_manager.fixed_delta_time = SCENE_MANAGER_FIXED_DELTA_TIME
 	scene_manager.max_fixed_steps = SCENE_MANAGER_MAX_FIXED_STEPS
+	scene_manager.current_scene = nil
+	scene_manager.current_scene_id = nil
+	scene_manager.pending_scene = nil
+	scene_manager.fixed_accumulator = 0
+	scene_manager.initializing_scene = false
 }
 
 // scene_manager_destroy destroys the current scene when one is set, then frees the scene map.
 // It does not reset the scene arena.
 scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data)) {
+	_scene_manager_refresh_current(scene_manager)
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
 	}
 	delete(scene_manager.scene_map)
+	scene_manager.current_scene = nil
+	scene_manager.current_scene_id = nil
+	scene_manager.pending_scene = nil
+	scene_manager.fixed_accumulator = 0
+	scene_manager.initializing_scene = false
 }
 
 // scene_manager_add_scene registers scene under scene_id and replaces any scene with that id.
-// The scene is not initialized until you switch to it.
+// The scene is not initialized until you switch to it. Do not call it from scene_init.
 scene_manager_add_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,
 	scene: Scene(Scene_Data),
 ) {
+	assert(
+		!scene_manager.initializing_scene,
+		"scene_manager_add_scene: cannot add a scene while scene_init runs",
+	)
 	scene_manager.scene_map[scene_id] = scene
 }
 
@@ -61,6 +93,7 @@ scene_manager_update_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: ^Game_State,
 ) {
+	_scene_manager_refresh_current(scene_manager)
 	if scene_manager.pending_scene != nil {
 		scene_id := scene_manager.pending_scene.?
 		scene_manager_switch_scene_instant(scene_manager, scene_id, game_state)
@@ -112,6 +145,7 @@ scene_manager_draw_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	game_state: ^Game_State,
 ) {
+	_scene_manager_refresh_current(scene_manager)
 	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, game_state)
 }
 
@@ -128,17 +162,24 @@ scene_manager_switch_scene_instant :: proc(
 		"scene_manager_switch_scene_instant: unregistered scene id",
 	)
 	scene_manager.pending_scene = nil
+	_scene_manager_refresh_current(scene_manager)
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
 	}
 	arena_reset(&game_state.scene_arena)
 	scene_manager.fixed_accumulator = 0
 	game_state.fixed_alpha = 0
-	scene_manager.current_scene = &scene_manager.scene_map[scene_id]
+	scene_manager.current_scene_id = scene_id
+	_scene_manager_refresh_current(scene_manager)
+	scene_manager.initializing_scene = true
 	scene_manager.current_scene.scene_init(
 		&scene_manager.current_scene.scene_data,
 		arena_allocator(&game_state.scene_arena),
 	)
+	scene_manager.initializing_scene = false
+	// The map did not grow during init, but refresh anyway so the invariant is
+	// kept in one place.
+	_scene_manager_refresh_current(scene_manager)
 }
 
 // scene_manager_switch_scene_delayed queues a switch to scene_id for the next

@@ -212,7 +212,7 @@ _camera_apply_resize :: proc(camera: ^Camera, scale: f32, screen_physical_size: 
 _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
-		case Event_Screen_Resize:
+		case Event_Screen_Resize, Event_Window_Scale_Changed:
 			_camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
 		}
 	}
@@ -282,6 +282,7 @@ camera_reset :: proc(camera: ^Camera) {
 
 // camera_visible_half_extents returns half the width and height of the visible world area.
 // It divides screen_size by zoom, adds visibility_padding, and expands the box to cover rotation.
+// Pass a logical screen size such as `screen_get_size`, not the physical size.
 camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2 {
 	visible_size := screen_size / camera.zoom
 	half_width := visible_size.x / 2 + camera.visibility_padding
@@ -332,14 +333,16 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 	)
 }
 
-// camera_world_to_screen converts a world point to screen coordinates.
-// It applies target, offset, rotation, zoom, and camera_scale.
+// camera_world_to_screen converts a world point to physical screen pixels.
+// It applies target, offset, rotation, zoom, and camera_scale. Mouse input is
+// logical, so divide the result by `window_get_scale` to compare with it.
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
 	return k2.camera_to_screen(world_pos, _camera_as_k2(camera))
 }
 
-// camera_screen_to_world converts a screen point to world coordinates.
-// It is the inverse of camera_world_to_screen.
+// camera_screen_to_world converts a physical screen pixel to world coordinates.
+// It is the inverse of camera_world_to_screen. Multiply a logical mouse position
+// by `window_get_scale` before the call.
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 	return k2.screen_to_camera(screen_pos, _camera_as_k2(camera))
 }

@@ -313,10 +313,10 @@ _button_is_held :: proc(gamepad: engine.Gamepad_Index, button: engine.Gamepad_Bu
 		return false
 	}
 	if button == .Left_Trigger {
-		return _axis_raw(gamepad, .Left_Trigger) > 0.5
+		return _gamepad_get_axis(gamepad, .Left_Trigger) > 0.5
 	}
 	if button == .Right_Trigger {
-		return _axis_raw(gamepad, .Right_Trigger) > 0.5
+		return _gamepad_get_axis(gamepad, .Right_Trigger) > 0.5
 	}
 
 	sdl_button, found := _sdl_button(button)

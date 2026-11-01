@@ -2,6 +2,7 @@ package engine
 
 import "base:runtime"
 import "core:encoding/json"
+import "core:mem"
 
 World_Map_Asset_Tile_Name :: struct($Tile: typeid) {
 	name: string,
@@ -56,9 +57,18 @@ world_map_asset_load :: proc(
 		allocator = context.allocator
 	}
 
+	// Parse into an arena, so the strings and position slices are freed when the
+	// load returns instead of leaking into the caller's allocator.
+	parse_arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&parse_arena, allocator, allocator)
+	defer mem.dynamic_arena_destroy(&parse_arena)
+
 	file: _World_Map_Asset_File
-	if unmarshal_error := json.unmarshal(bytes, &file, allocator = allocator);
-	   unmarshal_error != nil {
+	if unmarshal_error := json.unmarshal(
+		bytes,
+		&file,
+		allocator = mem.dynamic_arena_allocator(&parse_arena),
+	); unmarshal_error != nil {
 		logger_warnf("world map asset: failed to parse: %v", unmarshal_error)
 		return false
 	}
