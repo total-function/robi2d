@@ -7,9 +7,9 @@
 
 ## Status
 
-- Phase 5 is in progress. Tracks 5.1 to 5.7 are done.
-- Phase 6 is in progress. The first docs sweep landed with this file.
-- `make check`, `make test`, and `make fmt` pass on Linux.
+- Phase 5 is done. All eight tracks landed.
+- `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
+- Phase 6 is in progress. The docs sweep for Phase 5 landed with each track.
 
 ## Rules
 
@@ -32,7 +32,7 @@
 | 5.5 | Physics contacts | P1 | done |
 | 5.6 | Render and audio lifetime | P1 | done |
 | 5.7 | Input serialization and camera spaces | P1 | done |
-| 5.8 | Demo defects | P2 | planned |
+| 5.8 | Demo defects | P2 | done |
 | 6 | Docs truth | P1 | in progress |
 | 7.1 | UI widget tests | P1 | planned |
 | 7.2 | Engine unit test gaps | P1 | planned |
@@ -270,8 +270,9 @@ has no despawn. The overlay claims it works in every scene.
 
 **Tasks:**
 
-1. Cull bullets that leave the floor or the view, remove their solver body and
-   pool entry, and reuse the slot.
+1. Recycle the oldest bullet once the pool is full. The solver has no body
+   removal, so the demo moves an existing point body back to the cannon instead
+   of freeing it. The bullet count and the particle count stay bounded.
 2. Confirm the F12 overlay fix from 5.2 in every scene.
 3. Add a bullet count check to the demo HUD, or remove the counter's cap.
 

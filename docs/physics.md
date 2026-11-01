@@ -80,6 +80,9 @@ The Physics demo has three controls:
 - **Right click or Space**: fire a point body from the cannon.
 - **Reset**: rebuild the solver in a dedicated arena.
 
+The cannon keeps 32 bullets. When the pool is full, the next shot moves the
+oldest bullet back to the cannon, because the solver has no body removal.
+
 Set `Show solver` to see the particle and constraint view. The default view
 draws filled cloth, rope, and blobs.
 

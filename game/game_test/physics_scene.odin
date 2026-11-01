@@ -63,6 +63,7 @@ Physics_Scene_Data :: struct {
 	blob_drop:          engine.Object_Handle,
 	bullets:            [PHYSICS_MAX_BULLETS]engine.Object_Handle,
 	bullet_count:       int,
+	bullet_recycle:     int,
 	drag_body:          engine.XPBD_Body_Handle,
 	drag_particle:      int,
 	drag_whole_body:    bool,
@@ -184,6 +185,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		physics_allocator,
 	)
 	data.bullet_count = 0
+	data.bullet_recycle = 0
 	data.drag_particle = -1
 	data.drag_whole_body = false
 	data.dragging = false
@@ -462,15 +464,38 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 
 @(private)
 physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
-	if data.bullet_count >= PHYSICS_MAX_BULLETS {
-		return
-	}
 	direction := target - PHYSICS_CANNON_POSITION
 	distance := math.sqrt_f32(direction.x * direction.x + direction.y * direction.y)
 	if distance <= 0 {
 		return
 	}
 	velocity := direction / distance * PHYSICS_BULLET_SPEED
+
+	// The solver has no body removal, so the newest shot reuses the oldest
+	// bullet once the pool is full. The bullet count and memory stay bounded.
+	slot: int
+	reuse := data.bullet_count >= PHYSICS_MAX_BULLETS
+	if reuse {
+		slot = data.bullet_recycle
+		data.bullet_recycle = (data.bullet_recycle + 1) % PHYSICS_MAX_BULLETS
+		handle, object_found := physics_scene_body(data, data.bullets[slot])
+		if !object_found {
+			return
+		}
+		if !engine.xpbd_body_set_particle_position(
+			&data.solver,
+			handle,
+			0,
+			PHYSICS_CANNON_POSITION,
+		) {
+			return
+		}
+		engine.xpbd_body_set_velocity(&data.solver, handle, velocity)
+		return
+	}
+
+	slot = data.bullet_count
+	data.bullet_count += 1
 	bullet_body := engine.xpbd_body_add_point(
 		&data.solver,
 		PHYSICS_CANNON_POSITION,
@@ -479,8 +504,7 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 		PHYSICS_BULLET_RADIUS,
 	)
 	engine.xpbd_body_set_velocity(&data.solver, bullet_body, velocity)
-	data.bullets[data.bullet_count] = physics_scene_add_body(data, bullet_body, .Bullet)
-	data.bullet_count += 1
+	data.bullets[slot] = physics_scene_add_body(data, bullet_body, .Bullet)
 }
 
 @(private)
