@@ -1435,3 +1435,30 @@ ui_begin_keeps_fractional_wheel_deltas_across_frames :: proc(t: ^testing.T) {
 	// Then the fractions add up instead of being dropped
 	testing.expect_value(t, ui.ctx.scroll_delta, UI_Vec2{0, 1})
 }
+
+@(test)
+ui_end_copies_the_modal_state_for_the_next_frame :: proc(t: ^testing.T) {
+	// Given a frame that drew a modal
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	input_manager: Input_Manager
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+	ui.ctx.next_modal_active = true
+	ui.ctx.next_modal_rect = UI_Rect{10, 20, 30, 40}
+
+	// When the frame ends
+	ui_end(ui)
+
+	// Then the modal state is live for the next frame
+	testing.expect(t, ui.ctx.modal_active, "expected the modal state to carry over")
+	testing.expect_value(t, ui.ctx.modal_rect, UI_Rect{10, 20, 30, 40})
+
+	// When the next frame draws no modal
+	_ui_begin(ui, &input_manager, UI_Input_State{})
+	ui_end(ui)
+
+	// Then the modal state is cleared
+	testing.expect(t, !ui.ctx.modal_active, "expected the missing modal to clear the state")
+	testing.expect(t, ui.ctx.modal_container == nil, "expected the modal container to clear")
+}

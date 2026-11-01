@@ -1,0 +1,331 @@
+package engine
+
+import "core:testing"
+
+// Initializes a UI with deterministic text metrics, so the tests need no
+// renderer or font backend.
+@(private)
+_ui_container_test_init :: proc(ui: ^UI) {
+	ui_init(ui)
+	ui.ctx.text_width = _ui_widget_test_text_width
+	ui.ctx.text_height = _ui_widget_test_text_height
+}
+
+// Starts one UI frame with the pointer at `mouse` and a fixed logical screen.
+// Containers keep their state across frames, so a test can drive a window over
+// several calls.
+@(private)
+_ui_container_test_begin :: proc(ui: ^UI, mouse: UI_Vec2) {
+	input_manager: Input_Manager
+	_ui_begin(
+		ui,
+		&input_manager,
+		UI_Input_State {
+			mouse_position = Vec2{f32(mouse.x), f32(mouse.y)},
+			window_scale = 1,
+			screen_size = Vec2{800, 600},
+		},
+	)
+}
+
+// Returns the pooled container for `title`.
+@(private)
+_ui_container_test_find :: proc(
+	ctx: ^UI_Context,
+	title: string,
+) -> (
+	container: ^UI_Container,
+	found: bool,
+) {
+	index, ok := _ui_pool_get(ctx, ctx.container_pool[:], _ui_get_id(ctx, title))
+	if !ok {
+		return nil, false
+	}
+	return &ctx.containers[index], true
+}
+
+@(test)
+ui_window_draws_and_closes_through_the_close_button :: proc(t: ^testing.T) {
+	// Given a window with the pointer over its close button
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {198, 22})
+	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {
+		ui_layout_row(ctx, {-1}, 20)
+		ui_label(ctx, "Body")
+	}
+	ui_end(ui)
+
+	container, found := _ui_container_test_find(ctx, "Panel")
+	testing.expect(t, found, "expected the window container to exist")
+	if !found {
+		return
+	}
+	testing.expect(t, bool(container.open), "expected the window to be open")
+	testing.expect_value(t, container.rect, UI_Rect{10, 10, 200, 150})
+
+	// When the pointer releases over the close button
+	_ui_container_test_begin(ui, {198, 22})
+	ctx.mouse_released_bits = {.LEFT}
+	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// Then the window closes
+	testing.expect(t, !bool(container.open), "expected the close button to close the window")
+
+	// When the next frame draws the window
+	_ui_container_test_begin(ui, {0, 0})
+	drawn := ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE})
+	ui_end(ui)
+
+	// Then the window body is skipped
+	testing.expect(t, !drawn, "expected a closed window not to draw")
+}
+
+@(test)
+ui_window_press_on_the_title_takes_focus :: proc(t: ^testing.T) {
+	// Given a window with the pointer already over its title
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {30, 20})
+	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// When the pointer presses the title
+	_ui_container_test_begin(ui, {30, 20})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Panel", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// Then the title holds focus
+	testing.expect(t, ctx.focus_id != 0, "expected the title to take focus")
+	testing.expect_value(t, ctx.inspect_kind, UI_Widget_Kind.Window_Title)
+}
+
+@(test)
+ui_window_drag_moves_the_window_by_the_pointer_delta :: proc(t: ^testing.T) {
+	// Given a window with the pointer over its title
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {30, 20})
+	if ui_window(ctx, "Drag", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// And the pointer pressed the title
+	_ui_container_test_begin(ui, {30, 20})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Drag", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// When the pointer moves 20 pixels right and down while held
+	_ui_container_test_begin(ui, {50, 40})
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Drag", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// Then the window follows the pointer in the same frame
+	container, found := _ui_container_test_find(ctx, "Drag")
+	testing.expect(t, found, "expected the window container to exist")
+	if found {
+		testing.expect_value(t, container.rect, UI_Rect{30, 30, 200, 150})
+	}
+}
+
+@(test)
+ui_window_resize_changes_the_size_by_the_pointer_delta :: proc(t: ^testing.T) {
+	// Given a window with the pointer over its resize grip
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {200, 150})
+	if ui_window(ctx, "Resize", {10, 10, 200, 150}) {}
+	ui_end(ui)
+
+	// And the pointer pressed the grip
+	_ui_container_test_begin(ui, {200, 150})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Resize", {10, 10, 200, 150}) {}
+	ui_end(ui)
+
+	// When the pointer moves 20 pixels right and down while held
+	_ui_container_test_begin(ui, {220, 170})
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Resize", {10, 10, 200, 150}) {}
+	ui_end(ui)
+
+	// Then the window grows by the delta
+	container, found := _ui_container_test_find(ctx, "Resize")
+	testing.expect(t, found, "expected the window container to exist")
+	if found {
+		testing.expect_value(t, container.rect, UI_Rect{10, 10, 220, 170})
+	}
+}
+
+@(test)
+ui_modal_clears_focus_and_blocks_a_background_window :: proc(t: ^testing.T) {
+	// Given a Settings window whose button is under the pointer, and a modal
+	// opened on the same frame
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	buttons := []string{"Yes", "No"}
+	_ui_container_test_begin(ui, {450, 45})
+	alert_result: UI_Result_Set
+	if ui_window(ctx, "Settings", {400, 10, 300, 200}, {.NO_RESIZE}) {
+		ui_layout_row(ctx, {-1}, 20)
+		alert_result = ui_button(ctx, "Alert")
+	}
+	ctx.focus_id = UI_Id(1234)
+	modal_result := ui_modal(ctx, "Quit", "Quit now?", buttons, {10, 10, 300, 200})
+	focus_after_modal := ctx.focus_id
+	ui_end(ui)
+
+	testing.expect(t, alert_result == {}, "expected no press before the modal")
+	testing.expect_value(t, modal_result, -1)
+	testing.expect_value(t, focus_after_modal, UI_Id(0))
+
+	// When the pointer presses the background button while the modal is open
+	_ui_container_test_begin(ui, {450, 45})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_window(ctx, "Settings", {400, 10, 300, 200}, {.NO_RESIZE}) {
+		ui_layout_row(ctx, {-1}, 20)
+		alert_result = ui_button(ctx, "Alert")
+	}
+	modal_result = ui_modal(ctx, "Quit", "Quit now?", buttons, {10, 10, 300, 200})
+	ui_end(ui)
+
+	// Then the background button does not hover, focus, or submit
+	testing.expect(t, alert_result == {}, "expected the modal to block the background button")
+	testing.expect_value(t, modal_result, -1)
+
+	// And the dim layer covers the screen
+	dim, found := _ui_test_last_rect_with_color(ctx, UI_Color{0, 0, 0, _UI_MODAL_DIM_ALPHA})
+	testing.expect(t, found, "expected the modal to draw a dim layer")
+	if found {
+		testing.expect_value(t, dim.rect, UI_Rect{0, 0, 800, 600})
+	}
+}
+
+@(test)
+ui_modal_returns_the_pressed_button_index :: proc(t: ^testing.T) {
+	// Given a modal with the pointer over its first button
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	buttons := []string{"Yes", "No"}
+	_ui_container_test_begin(ui, {250, 159})
+	result := ui_modal(ctx, "Quit", "Quit now?", buttons, {100, 100, 300, 200})
+	ui_end(ui)
+
+	// Then no button is pressed without a click
+	testing.expect_value(t, result, -1)
+
+	// When the pointer presses the first button
+	_ui_container_test_begin(ui, {250, 159})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	result = ui_modal(ctx, "Quit", "Quit now?", buttons, {100, 100, 300, 200})
+	ui_end(ui)
+
+	// Then the first button index comes back
+	testing.expect_value(t, result, 0)
+}
+
+@(test)
+ui_popup_opens_and_closes_on_a_press_outside :: proc(t: ^testing.T) {
+	// Given an open popup at a known rect
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {120, 120})
+	ui_open_popup(ctx, "Menu")
+	container, found := _ui_container_test_find(ctx, "Menu")
+	testing.expect(t, found, "expected the popup container to exist")
+	if !found {
+		ui_end(ui)
+		return
+	}
+	container.rect = {100, 100, 150, 80}
+	drawn := false
+	if ui_popup(ctx, "Menu") {
+		drawn = true
+	}
+	ui_end(ui)
+
+	testing.expect(t, drawn, "expected the popup to draw while open")
+	testing.expect(t, bool(container.open), "expected the popup to stay open")
+
+	// When the pointer presses outside the popup
+	_ui_container_test_begin(ui, {400, 400})
+	ctx.hover_root = nil
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	if ui_popup(ctx, "Menu") {}
+	ui_end(ui)
+
+	// Then the popup closes
+	testing.expect(t, !bool(container.open), "expected the outside press to close the popup")
+
+	// When the next frame draws the popup
+	_ui_container_test_begin(ui, {400, 400})
+	drawn = false
+	if ui_popup(ctx, "Menu") {
+		drawn = true
+	}
+	ui_end(ui)
+
+	// Then nothing is drawn
+	testing.expect(t, !drawn, "expected a closed popup not to draw")
+}
+
+@(test)
+ui_popup_click_on_an_item_stays_inside_the_popup :: proc(t: ^testing.T) {
+	// Given an open popup with one button under the pointer
+	ui := new(UI)
+	defer free(ui)
+	_ui_container_test_init(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {110, 110})
+	ui_open_popup(ctx, "Menu")
+	container, found := _ui_container_test_find(ctx, "Menu")
+	testing.expect(t, found, "expected the popup container to exist")
+	if !found {
+		ui_end(ui)
+		return
+	}
+	container.rect = {100, 100, 150, 80}
+	if ui_popup(ctx, "Menu") {
+		ui_layout_row(ctx, {-1}, 20)
+		ui_button(ctx, "Copy")
+	}
+	ui_end(ui)
+
+	// When the pointer clicks the item and the popup is drawn again
+	_ui_container_test_begin(ui, {110, 110})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	submitted: UI_Result_Set
+	if ui_popup(ctx, "Menu") {
+		ui_layout_row(ctx, {-1}, 20)
+		submitted = ui_button(ctx, "Copy")
+	}
+	ui_end(ui)
+
+	// Then the item submits and the popup stays open
+	testing.expect(t, .SUBMIT in submitted, "expected the popup item to submit")
+	testing.expect(t, bool(container.open), "expected the popup to stay open")
+}
