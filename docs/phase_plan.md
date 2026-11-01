@@ -770,9 +770,9 @@ helpers, post-process pass handling, and the gamepad backend. Clipboard
 pasting, gamepad hotplug, and the post-process image still need a human check
 on real hardware.
 
-**Known issue (2026-11-01):** `make check` fails on Linux on two trailing commas
-in `vendor/karl2d/platform_linux_window_wayland.odin`. `make test` and
-`make fmt` still pass. The fix is `docs/roadmap.md` 5.1.
+**Known issue (2026-11-01):** `make check` failed on Linux on two trailing commas
+in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
+`docs/roadmap.md` patched it, and the gate is green again.
 
 ## Order and dependencies
 
@@ -918,3 +918,6 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. `make test` and
 - 2026-11-01: Added `docs/roadmap.md` for phases 5 to 8. Phase 5 fixes the
   defects from the code review. Phase 6 keeps the tracking docs true. Phase 7
   raises test coverage. Phase 8 is the backlog, scheduled by game need.
+- 2026-11-01: Phase 5 done. All eight repair tracks landed with one commit each.
+  The gate is green on Linux, including the SDL3 check. The demo checks that
+  need a screen were not run here.
