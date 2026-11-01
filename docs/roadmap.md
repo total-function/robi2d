@@ -7,7 +7,7 @@
 
 ## Status
 
-- Phase 5 is in progress. Tracks 5.1 and 5.2 are done.
+- Phase 5 is in progress. Tracks 5.1 to 5.4 are done.
 - Phase 6 is in progress. The first docs sweep landed with this file.
 - `make check`, `make test`, and `make fmt` pass on Linux.
 
@@ -28,7 +28,7 @@
 | 5.1 | Green gate and vendor hygiene | P0 | done |
 | 5.2 | UI input and layout correctness | P0 | done |
 | 5.3 | Asset cache safety | P0 | done |
-| 5.4 | World map streaming and bounds | P0 | planned |
+| 5.4 | World map streaming and bounds | P0 | done |
 | 5.5 | Physics contacts | P1 | planned |
 | 5.6 | Render and audio lifetime | P1 | planned |
 | 5.7 | Input serialization and camera spaces | P1 | planned |
@@ -152,8 +152,9 @@ Negative pixel positions truncate toward zero before tile conversion.
 **Tasks:**
 
 1. Add a per-chunk load callback that `_world_map_ensure_chunk` calls after it
-   allocates a chunk. Keep dropped chunk contents only if the callback is nil,
-   or document that the callback is required for streaming maps.
+   allocates a chunk. A reused chunk stays cleared, so the callback owns the
+   contents. Add a `chunk_filter` option to the asset loader, so the demo can
+   refill one chunk from the JSON.
 2. Make `world_map_set` reject a position outside `World_Map_Extent` at run
    time. Make `world_map_asset_load` warn and skip such positions.
 3. Floor `Vec2` positions before `world_map_pixel_to_tile` in the demo, or add a

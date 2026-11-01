@@ -534,3 +534,94 @@ world_map_update_respects_unload_ring :: proc(t: ^testing.T) {
 	_, found = _world_map_get_chunk(&world_map, {-11, 0})
 	testing.expect_value(t, found, false)
 }
+
+@(private)
+World_Map_Load_Test :: struct {
+	world_map: ^Test_World_Map,
+	calls:     int,
+	position:  Tile_Position,
+}
+
+@(private)
+_world_map_load_test_callback :: proc(user_data: rawptr, position: Tile_Position) {
+	state := (^World_Map_Load_Test)(user_data)
+	state.calls += 1
+	state.position = position
+	world_map_set(state.world_map, {position.x * 4 + 1, position.y * 4 + 1}, Test_Tile{type = 99})
+}
+
+@(test)
+world_map_set_outside_extent_is_rejected :: proc(t: ^testing.T) {
+	// Given a map that allows only the chunk at 0,0
+	extent: Tile_Position = {1, 1}
+	world_map := test_world_map_make(extent = extent)
+	defer world_map_destroy(&world_map)
+
+	// When a tile in chunk 1,0 is written
+	stored := world_map_set(&world_map, {4, 0}, Test_Tile{type = 42})
+
+	// Then it is rejected without allocating a chunk
+	testing.expect(t, !stored, "expected the out-of-extent write to be rejected")
+	testing.expect_value(t, len(world_map.chunks), 0)
+	_, found := world_map_get(&world_map, {4, 0})
+	testing.expect_value(t, found, false)
+}
+
+@(test)
+world_map_pixel_vec_to_tile_floors_negative_positions :: proc(t: ^testing.T) {
+	// Given a map with 16 px tiles
+	world_map := test_world_map_make()
+	defer world_map_destroy(&world_map)
+
+	// When the float position is just left of zero
+	tile := world_map_pixel_vec_to_tile(world_map, {-1.5, -0.5})
+
+	// Then it maps to tile -1, not tile 0
+	testing.expect_value(t, tile, Tile_Position{-1, -1})
+}
+
+@(test)
+world_map_chunk_callback_fills_a_new_chunk :: proc(t: ^testing.T) {
+	// Given a map with a load callback
+	world_map := test_world_map_make()
+	defer world_map_destroy(&world_map)
+	state := World_Map_Load_Test {
+		world_map = &world_map,
+	}
+	world_map.on_chunk_load = _world_map_load_test_callback
+	world_map.chunk_load_data = &state
+
+	// When a chunk is created by the first set
+	world_map_set(&world_map, {0, 0}, Test_Tile{type = 1})
+
+	// Then the callback ran once and filled its own tile
+	testing.expect_value(t, state.calls, 1)
+	testing.expect_value(t, state.position, Tile_Position{0, 0})
+	callback_tile, callback_found := world_map_get(&world_map, {1, 1})
+	testing.expect_value(t, callback_found, true)
+	testing.expect_value(t, callback_tile.type, 99)
+}
+
+@(test)
+world_map_chunk_callback_clears_a_reused_chunk :: proc(t: ^testing.T) {
+	// Given a chunk filled through the callback, then dropped
+	world_map := test_world_map_make()
+	defer world_map_destroy(&world_map)
+	state := World_Map_Load_Test {
+		world_map = &world_map,
+	}
+	world_map.on_chunk_load = _world_map_load_test_callback
+	world_map.chunk_load_data = &state
+	world_map_set(&world_map, {0, 0}, Test_Tile{type = 7})
+	_world_map_drop_chunk(&world_map, {0, 0})
+
+	// When the chunk is reused
+	_world_map_ensure_chunk(&world_map, {0, 0})
+
+	// Then the old tile is gone and the callback filled the chunk again
+	testing.expect_value(t, state.calls, 2)
+	old_tile, _ := world_map_get(&world_map, {0, 0})
+	testing.expect_value(t, old_tile.type, 0)
+	callback_tile, _ := world_map_get(&world_map, {1, 1})
+	testing.expect_value(t, callback_tile.type, 99)
+}

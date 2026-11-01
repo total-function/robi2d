@@ -26,18 +26,15 @@ world_ui_draw_world :: proc(game_state: ^engine.Game_State, data: ^World_Scene_D
 			fmt.tprintf("ui drops: %d", game_state.ui.ctx.last_dropped_commands),
 		)
 
-		player_tile := engine.world_map_pixel_to_tile(
-			data.world_map,
-			{int(data.player.position.x), int(data.player.position.y)},
-		)
+		player_tile := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
 		draw_label_size_to_text(
 			ctx,
 			fmt.tprintf("player: %.0f tile %v", data.player.position, player_tile),
 		)
 
-		hover_tile := engine.world_map_pixel_to_tile(
+		hover_tile := engine.world_map_pixel_vec_to_tile(
 			data.world_map,
-			{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
+			game_state.mouse_world_position,
 		)
 		hover_chunk := engine.world_map_tile_to_chunk(data.world_map, hover_tile)
 		draw_label_size_to_text(

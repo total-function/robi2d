@@ -1,6 +1,7 @@
 package engine
 
 import "base:runtime"
+import "core:math"
 import "core:slice"
 
 Tile_Position :: [2]int
@@ -25,14 +26,20 @@ World_Map_Chunk_Entry :: struct($Tile: typeid) {
 }
 
 World_Map :: struct($Tile: typeid) {
-	tile_size:    int,
-	chunk_width:  int,
-	chunk_height: int,
-	layer_count:  int,
-	world_extent: Maybe(Tile_Position),
-	chunks:       [dynamic]World_Map_Chunk_Entry(Tile),
-	free_chunks:  [dynamic]World_Map_Chunk(Tile),
-	allocator:    runtime.Allocator,
+	tile_size:       int,
+	chunk_width:     int,
+	chunk_height:    int,
+	layer_count:     int,
+	world_extent:    Maybe(Tile_Position),
+	chunks:          [dynamic]World_Map_Chunk_Entry(Tile),
+	free_chunks:     [dynamic]World_Map_Chunk(Tile),
+	allocator:       runtime.Allocator,
+	// on_chunk_load runs after a chunk is allocated, including a chunk reused
+	// from the free list. A reused chunk is cleared before the call, so a
+	// streamed map can fill every tile it needs. With no callback, a dropped
+	// chunk is still cleared when it comes back.
+	on_chunk_load:   proc(user_data: rawptr, position: Tile_Position),
+	chunk_load_data: rawptr,
 }
 
 @(private)
@@ -192,6 +199,7 @@ _world_map_chunk_destroy :: proc(chunk: World_Map_Chunk($Tile)) {
 	delete(chunk.layers)
 }
 
+// world_map_pixel_to_tile converts an integer pixel position to a tile position.
 world_map_pixel_to_tile :: proc(
 	world_map: World_Map($Tile),
 	pixel_position: Pixel_Position,
@@ -200,6 +208,22 @@ world_map_pixel_to_tile :: proc(
 		_world_map_floor_div(pixel_position.x, world_map.tile_size),
 		_world_map_floor_div(pixel_position.y, world_map.tile_size),
 	}
+}
+
+// world_map_pixel_vec_to_tile converts a float pixel position to a tile
+// position. It floors before the conversion, so a negative position maps to the
+// tile that contains it, not the tile toward zero.
+world_map_pixel_vec_to_tile :: proc(
+	world_map: World_Map($Tile),
+	pixel_position: Vec2,
+) -> Tile_Position {
+	return world_map_pixel_to_tile(
+		world_map,
+		Pixel_Position {
+			int(math.floor_f32(pixel_position.x)),
+			int(math.floor_f32(pixel_position.y)),
+		},
+	)
 }
 
 world_map_tile_to_chunk :: proc(
@@ -311,7 +335,11 @@ _world_map_ensure_chunk :: proc(
 		return &world_map.chunks[index].chunk
 	}
 	chunk := _world_map_allocate_chunk(world_map)
-	return _world_map_insert_chunk_sorted(world_map, chunk_position, chunk, index)
+	result := _world_map_insert_chunk_sorted(world_map, chunk_position, chunk, index)
+	if world_map.on_chunk_load != nil {
+		world_map.on_chunk_load(world_map.chunk_load_data, chunk_position)
+	}
+	return result
 }
 
 @(private)
@@ -361,19 +389,27 @@ _world_map_get_chunk :: proc(
 	return &world_map.chunks[index].chunk, true
 }
 
+// world_map_set stores a tile in a layer. It returns false when the position is
+// outside a bounded map's extent, and no chunk is allocated.
 world_map_set :: proc(
 	world_map: ^World_Map($Tile),
 	tile_position: Tile_Position,
 	tile: Tile,
 	layer: int = 0,
-) {
+) -> bool {
 	_world_map_assert_layer(world_map^, layer)
 	chunk_position := world_map_tile_to_chunk(world_map^, tile_position)
+	if !_world_map_chunk_in_extent(world_map^, chunk_position) {
+		return false
+	}
 	local_position := _world_map_tile_to_local(world_map^, tile_position)
 	chunk := _world_map_ensure_chunk(world_map, chunk_position)
 	_world_map_tile_layer_set(&chunk.layers[layer], local_position, tile)
+	return true
 }
 
+// world_map_get returns a tile and whether its chunk is loaded. A position
+// outside a bounded map's extent returns false without a lookup.
 world_map_get :: proc(
 	world_map: ^World_Map($Tile),
 	tile_position: Tile_Position,
@@ -384,6 +420,9 @@ world_map_get :: proc(
 ) {
 	_world_map_assert_layer(world_map^, layer)
 	chunk_position := world_map_tile_to_chunk(world_map^, tile_position)
+	if !_world_map_chunk_in_extent(world_map^, chunk_position) {
+		return {}, false
+	}
 	local_position := _world_map_tile_to_local(world_map^, tile_position)
 	chunk, chunk_found := _world_map_get_chunk(world_map, chunk_position)
 	if !chunk_found {

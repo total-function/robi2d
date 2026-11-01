@@ -16,11 +16,14 @@ World_Map_Asset_Layer_Name :: struct {
 World_Map_Asset_Config :: struct($Tile: typeid) {
 	// Translates the JSON `tile` names into the map's tile type. Empty means every tile name is
 	// unknown, so no tile is painted.
-	tile_names:  []World_Map_Asset_Tile_Name(Tile),
+	tile_names:   []World_Map_Asset_Tile_Name(Tile),
 	// Translates the JSON `layer` names into layer indices. Empty means every layer name is
 	// unknown, so no tile is painted.
-	layer_names: []World_Map_Asset_Layer_Name,
-	allocator:   runtime.Allocator, // zero value means context.allocator
+	layer_names:  []World_Map_Asset_Layer_Name,
+	// chunk_filter limits the load to one chunk. The zero value paints every
+	// position. Use it from `World_Map.on_chunk_load` to refill a streamed chunk.
+	chunk_filter: Maybe(Tile_Position),
+	allocator:    runtime.Allocator, // zero value means context.allocator
 }
 
 @(private)
@@ -39,8 +42,10 @@ _World_Map_Asset_File_Group :: struct {
 // lists the tile positions to set. `config.tile_names` and `config.layer_names` translate those
 // names into the map's tile type and layer indices.
 //
-// Positions are `[x, y]` tile coordinates. Unknown names and out of range layer indices are
-// skipped with a warning, so one bad group cannot discard the rest of the file.
+// Positions are `[x, y]` tile coordinates. Unknown names, out of range layer
+// indices, and positions outside a bounded map's extent are skipped with a
+// warning, so one bad group cannot discard the rest of the file. Set
+// `config.chunk_filter` to paint only the positions that belong to one chunk.
 world_map_asset_load :: proc(
 	world_map: ^World_Map($Tile),
 	bytes: []u8,
@@ -81,8 +86,22 @@ world_map_asset_load :: proc(
 			continue
 		}
 
+		skipped_positions := 0
 		for position in group.positions {
-			world_map_set(world_map, position, tile, layer)
+			if chunk_filter, has_filter := config.chunk_filter.?; has_filter {
+				if world_map_tile_to_chunk(world_map^, position) != chunk_filter {
+					continue
+				}
+			}
+			if !world_map_set(world_map, position, tile, layer) {
+				skipped_positions += 1
+			}
+		}
+		if skipped_positions > 0 {
+			logger_warnf(
+				"world map asset: skipped %d position(s) outside the map extent",
+				skipped_positions,
+			)
 		}
 	}
 

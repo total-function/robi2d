@@ -32,3 +32,23 @@ world_initial_map_load :: proc(
 		},
 	)
 }
+
+// Paints only the positions that belong to one chunk. The world scene uses it
+// from `World_Map.on_chunk_load`, so a chunk that streams back in is refilled
+// from the same JSON instead of coming back empty.
+world_initial_map_load_chunk :: proc(
+	world_map: ^engine.World_Map(World_Tile),
+	chunk_position: engine.Tile_Position,
+	allocator: runtime.Allocator,
+) -> bool {
+	return engine.world_map_asset_load(
+		world_map,
+		#load(WORLD_MAP_ASSET_RELATIVE_FILE_PATH),
+		engine.World_Map_Asset_Config(World_Tile) {
+			tile_names = world_initial_tile_names[:],
+			layer_names = world_initial_layer_names[:],
+			chunk_filter = chunk_position,
+			allocator = allocator,
+		},
+	)
+}

@@ -109,10 +109,7 @@ bullet_pool_cull_solid_tiles :: proc(
 ) {
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet, bullet_handle in engine.object_pool_iterate(&it) {
-		tile_position := engine.world_map_pixel_to_tile(
-			world_map^,
-			{int(bullet.position.x), int(bullet.position.y)},
-		)
+		tile_position := engine.world_map_pixel_vec_to_tile(world_map^, bullet.position)
 		tile, found := engine.world_map_get(world_map, tile_position, layer)
 		if found && is_solid(tile) {
 			engine.object_pool_remove(bullet_pool, bullet_handle)

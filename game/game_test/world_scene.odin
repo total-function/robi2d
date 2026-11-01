@@ -180,10 +180,7 @@ world_position_is_solid :: proc(
 		{position.x - radius, position.y + radius},
 	}
 	for corner in corners {
-		tile_position := engine.world_map_pixel_to_tile(
-			world_map^,
-			{int(math.floor_f32(corner.x)), int(math.floor_f32(corner.y))},
-		)
+		tile_position := engine.world_map_pixel_vec_to_tile(world_map^, corner)
 		if world_tile_position_is_solid(world_map, tile_position) {return true}
 	}
 	return false
@@ -314,6 +311,22 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 	world_scene_data.camera_initialized = false
 
 	world_scene_paint_initial(&world_scene_data.world_map, allocator)
+	// From now on, a dropped chunk is refilled from the map asset when it
+	// streams back in. The parse uses the frame allocator, which is valid
+	// because `world_map_update` runs from the scene update.
+	world_scene_data.world_map.on_chunk_load = world_scene_chunk_load
+	world_scene_data.world_map.chunk_load_data = world_scene_data
+}
+
+world_scene_chunk_load :: proc(user_data: rawptr, chunk_position: engine.Tile_Position) {
+	world_scene_data := (^World_Scene_Data)(user_data)
+	if !world_initial_map_load_chunk(
+		&world_scene_data.world_map,
+		chunk_position,
+		context.temp_allocator,
+	) {
+		engine.logger_error("world scene: chunk load failed")
+	}
 }
 
 world_scene_paint_initial :: proc(
@@ -345,9 +358,7 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 
 	moved := world_scene_player_move(world_scene_data, game_state)
 
-	stream_camera := game_state.camera
-	stream_camera.target = world_scene_data.player.position
-	engine.world_map_update(&world_scene_data.world_map, stream_camera, screen_size)
+	engine.world_map_update(&world_scene_data.world_map, game_state.camera, screen_size)
 	world_scene_path_update(world_scene_data, game_state)
 
 	world_scene_bullets_update(world_scene_data, game_state)
@@ -505,14 +516,8 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 		return
 	}
 
-	start := engine.world_map_pixel_to_tile(
-		data.world_map,
-		{int(data.player.position.x), int(data.player.position.y)},
-	)
-	goal := engine.world_map_pixel_to_tile(
-		data.world_map,
-		{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
-	)
+	start := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
+	goal := engine.world_map_pixel_vec_to_tile(data.world_map, game_state.mouse_world_position)
 	if !data.path_valid || data.path_start != start || data.path_goal != goal {
 		world_scene_path_clear(data)
 		path_bounds := engine.Path_Bounds {
@@ -551,9 +556,9 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 }
 
 world_scene_editor_paint :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
-	hover_tile := engine.world_map_pixel_to_tile(
+	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
+		game_state.mouse_world_position,
 	)
 	layer := int(data.paint_layer)
 	if engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
@@ -692,9 +697,9 @@ world_scene_draw_chunk_debug :: proc(data: ^World_Scene_Data) {
 }
 
 world_scene_draw_hover_tile :: proc(game_state: ^engine.Game_State, data: ^World_Scene_Data) {
-	hover_tile := engine.world_map_pixel_to_tile(
+	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		{int(game_state.mouse_world_position.x), int(game_state.mouse_world_position.y)},
+		game_state.mouse_world_position,
 	)
 	hover_origin := engine.Vec2 {
 		f32(hover_tile.x * data.world_map.tile_size),
