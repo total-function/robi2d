@@ -4,7 +4,7 @@ import "../../engine"
 
 // SETTINGS_FILE is the game-owned path for the demo settings. Bindings use
 // INPUT_BINDINGS_FILE instead, because they have their own text format.
-SETTINGS_FILE :: "game/game_test/settings.json"
+SETTINGS_FILE :: "settings.json"
 
 // SETTINGS_VERSION is the layout version written to settings.json. Bump it
 // when a field changes meaning, and migrate older data on load.

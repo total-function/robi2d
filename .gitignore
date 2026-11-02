@@ -5,4 +5,4 @@ build
 .worktrees
 **/.DS_Store
 input_bindings.txt
-game/game_test/settings.json
+settings.json
