@@ -253,6 +253,7 @@ shutdown :: proc() {
 	if game_platform.shutdown != nil {
 		game_platform.shutdown()
 	}
+	engine.window_destroy(&engine_state.window)
 	engine.engine_shutdown()
 }
 

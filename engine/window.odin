@@ -1,5 +1,8 @@
 package engine
 
+import "base:runtime"
+import "core:strings"
+
 import k2 "../vendor/karl2d"
 
 // Window_Mode selects windowed, resizable windowed, or borderless fullscreen.
@@ -16,19 +19,42 @@ Window_Position :: struct {
 // Window records the window title, mode, and position.
 // The engine does not read these fields back from the OS window.
 Window :: struct {
-	// title is stored by window_init. No procedure applies it to the OS window.
-	title:    string,
+	// title is a copy that window_init allocates. window_destroy frees it.
+	// No procedure applies it to the OS window.
+	title:     string,
 	// mode is the last mode passed to window_init or window_set_mode.
-	mode:     Window_Mode,
+	mode:      Window_Mode,
 	// position is the last position passed to window_set_position.
-	position: Window_Position,
+	position:  Window_Position,
+	// allocator frees title. window_init stores it, and window_destroy uses it.
+	allocator: runtime.Allocator,
 }
 
-// window_init stores the title and mode in window. It does not change the OS window.
+// window_init copies title and stores the mode in window. It does not change the OS window.
+// allocator serves the title copy and defaults to context.allocator.
+// Call window_destroy when done to free the copy.
 // Use window_set_mode or window_set_position to apply changes.
-window_init :: proc(window: ^Window, title: string, window_mode: Window_Mode) {
-	window.title = title
+window_init :: proc(
+	window: ^Window,
+	title: string,
+	window_mode: Window_Mode,
+	allocator := context.allocator,
+) {
+	if window.title != "" {
+		delete(window.title, window.allocator)
+	}
+	window.title = strings.clone(title, allocator)
 	window.mode = window_mode
+	window.allocator = allocator
+}
+
+// window_destroy frees the title copy and zeroes window.
+// A zero-value window and a second destroy are safe.
+window_destroy :: proc(window: ^Window) {
+	if window.title != "" {
+		delete(window.title, window.allocator)
+	}
+	window^ = {}
 }
 
 // window_get_scale returns the OS scale of the window.
