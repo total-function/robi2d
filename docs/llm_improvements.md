@@ -28,18 +28,19 @@ An agent needs fast, accurate answers from the repo. Do not add an OpenCode
 skill that copies the API into `.opencode/skills/`: the copy drifts from the
 code and hides stale advice. Keep one source and generate the index from it.
 
-- [ ] **Generated API index** — `docs/api_index.md` from the generator in
-  "Code generation / scaffolding tooling". Group procs by task (scene, sprite,
-  input, UI, audio, physics) and show one-line signatures with a short intent.
-  `make api-index` writes it and `make check` fails when it is stale.
-- [ ] **Task recipes** — Short recipes for scene, sprite, UI panel, input
-  action, asset load, physics body, and save file. Each recipe points at a
-  compiled test or the template, so the example cannot rot.
-- [ ] **Start-here guide** — One page for the gate commands, the scene
-  lifecycle, the engine state and game state split, and the first example. The
-  minimal game template below is the first runnable example.
-- [ ] **Cross-references and `@(example)` snippets** — Link related procs and
-  show the common call shape in the doc comment.
+- [x] **Generated API index** — `docs/api_index.md` comes from
+  `tools/generate_api_index.odin`. It groups procs by task and shows one-line
+  signatures with a short intent. `make api-index` writes it and `make check`
+  fails when it is stale.
+- [x] **Task recipes** — `docs/recipes/` has a short file for scene, sprite, UI
+  panel, input action, asset load, physics body, and save file. Each recipe
+  points at a compiled test or the demo.
+- [x] **Start-here guide** — `docs/start_here.md` covers the gate commands, the
+  scene lifecycle, the engine state and game state split, and the first
+  example. The minimal game template is the first runnable example.
+- [x] **Cross-references and examples** — The main entry procs link to the
+  recipes and show a short `Example:` line in the doc comment. This uses a
+  plain comment convention; Odin has no example attribute.
 - [x] **Rejected: skill file** — `.opencode/skills/make-game.md` would duplicate
   the API index and the recipes. The repo is the source.
 
@@ -65,13 +66,15 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### Minimal game template
 
-- [ ] **`game/_template/`** — Minimal skeleton that compiles and runs:
+- [x] **`game/_template/`** — Minimal skeleton that compiles and runs:
   - `main.odin` with init/step/shutdown lifecycle
   - Empty scene with update/draw
   - Empty UI window
   - Camera setup
   - Import paths adjusted for the template location
-- [ ] **Template Makefile target** — `make new GAME=my_game` copies template and adds a Makefile target
+- [x] **Template Makefile target** — `make new GAME=my_game` copies the
+  template. `make run GAME=my_game` builds and runs the copy. `make check`
+  also checks that the template still compiles.
 
 ### Test-based documentation
 
@@ -97,8 +100,9 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### Code generation / scaffolding tooling
 
-- [ ] **API index generator** — `tools/generate_api_index.odin`, used by
-  `make api-index`. It reads the engine package and writes `docs/api_index.md`.
+- [x] **API index generator** — `tools/generate_api_index.odin`, used by
+  `make api-index`. It parses the engine package and writes
+  `docs/api_index.md`.
 - [ ] **Odin codegen script** — `tools/generate_scene.odin` that prints a scene boilerplate
 - [ ] **Odin codegen script** — `tools/generate_game.odin` that creates the full game directory structure
 - [ ] **Entity generator** — Generate entity boilerplate from a struct definition
@@ -111,11 +115,11 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### LLM context optimization
 
-- [ ] **Generated API index in the docs** — `docs/api_index.md` replaces a second `engine/types.odin` or `engine/procs.odin`. Keep the index in `docs/`, so it cannot conflict with the engine package.
+- [x] **Generated API index in the docs** — `docs/api_index.md` replaces a second `engine/types.odin` or `engine/procs.odin`. The index stays in `docs/`, so it cannot conflict with the engine package.
 - [~] **Import map** — `docs/engine_architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine package imports only `vendor/karl2d` and the core library.
 
 ### Documentation format
 
-- [ ] **Cross-reference links** — In doc comments, reference related functions with `See: some_other_proc`
-- [ ] **`@(example)` annotations** — Add code examples in doc comments for the most common patterns (scene, sprite, input, UI)
+- [x] **Cross-reference links** — The main entry procs name their recipe with `See docs/recipes/<name>.md`.
+- [x] **Examples in doc comments** — The scene, sprite, UI window, and input bind comments carry a short `Example:` line. This is a plain comment convention, not a compiler attribute.
 - [ ] **ASCII art diagrams** — For complex systems (input layer model, UI command pipeline), add ASCII diagrams

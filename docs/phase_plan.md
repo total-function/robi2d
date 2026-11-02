@@ -959,3 +959,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   scrolling, and text-sized tabs. Each item has a behavior test and a demo use.
   A minimap stays a game widget until a second game needs it, and theme hot
   reload keeps file IO in the game.
+- 2026-11-02: 8.8 agent docs generates `docs/api_index.md` from the engine AST.
+  The index is grouped by task, and `make check` fails when it is stale. Recipes
+  point at compiled tests or the demo, and the minimal game template plus
+  `make new` is the first runnable example. No `.opencode/skills` file exists;
+  the repo is the source.

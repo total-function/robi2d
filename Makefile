@@ -57,7 +57,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check check-tests check-api-index test test-unit test-integration test-sdl3 fmt clean debug release odin ols api-index
+.PHONY: all build run check check-tests check-api-index check-template test test-unit test-integration test-sdl3 fmt clean debug release odin ols api-index new
 
 all: run
 
@@ -101,7 +101,7 @@ endif
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
-check: odin check-tests check-api-index
+check: odin check-tests check-api-index check-template
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
@@ -116,6 +116,30 @@ api-index: odin
 
 check-api-index: odin
 	$(ODIN) run tools/generate_api_index.odin -file -- -check
+
+# The minimal game template must keep compiling, so a copy of it works.
+check-template: odin
+	$(ODIN) check game/_template \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+
+# Copies game/_template to game/$(GAME). It refuses to replace an existing game.
+new: odin
+	@if [ "$(GAME)" = "game_test" ]; then \
+		echo "usage: make new GAME=my_game"; \
+		exit 1; \
+	fi
+	@if [ -e "game/$(GAME)" ]; then \
+		echo "game/$(GAME) already exists; pick another GAME name"; \
+		exit 1; \
+	fi
+	cp -r game/_template "game/$(GAME)"
+	@echo "Created game/$(GAME)."
+	@echo "Build it with: make build GAME=$(GAME)"
+	@echo "Run it with:   make run GAME=$(GAME)"
 
 # The integration tests are a separate package, so `odin check` on the game does
 # not see them. This target keeps them under the same vet flags.
