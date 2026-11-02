@@ -694,6 +694,44 @@ xpbd_blob_particles_are_not_resolved_by_the_particle_pass :: proc(t: ^testing.T)
 	testing.expect_value(t, solver.particles[second_body.particle_start].position, second_before)
 }
 
+@(test)
+xpbd_body_handle_unknown_is_rejected :: proc(t: ^testing.T) {
+	// Given a solver with one live body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	point := xpbd_body_add_point(&solver, {0, 0})
+
+	// When three invalid handles are looked up
+	_, none_found := xpbd_solver_get_body(&solver, XPBD_BODY_HANDLE_NONE)
+	_, high_found := xpbd_solver_get_body(&solver, XPBD_Body_Handle{index = 99, generation = 0})
+	_, zero_found := xpbd_solver_get_body(&solver, XPBD_Body_Handle{})
+
+	// Then each lookup fails and the live handle still works
+	testing.expect_value(t, none_found, false)
+	testing.expect_value(t, high_found, false)
+	testing.expect_value(t, zero_found, false)
+	_, live_found := xpbd_solver_get_body(&solver, point)
+	testing.expect_value(t, live_found, true)
+}
+
+@(test)
+xpbd_solver_body_handle_matches_the_creation_handle :: proc(t: ^testing.T) {
+	// Given a solver with one live body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	point := xpbd_body_add_point(&solver, {0, 0})
+
+	// When the handle is derived from the dense body index
+	derived := xpbd_solver_body_handle(&solver, 0)
+	missing := xpbd_solver_body_handle(&solver, 1)
+
+	// Then the derived handle matches the creation handle
+	testing.expect_value(t, derived, point)
+	testing.expect_value(t, missing, XPBD_BODY_HANDLE_NONE)
+}
+
 @(private)
 _xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
 	total: f32

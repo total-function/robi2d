@@ -123,7 +123,7 @@ physics_scene_body :: proc(
 ) {
 	body_object, object_found := engine.object_pool_get(&data.body_pool, object)
 	if !object_found {
-		return {}, false
+		return engine.XPBD_BODY_HANDLE_NONE, false
 	}
 	return body_object.body, true
 }
@@ -401,7 +401,7 @@ physics_scene_find_particle :: proc(
 ) {
 	best_distance_squared: f32 = 1e30
 	for body_value, body_index in data.solver.bodies {
-		handle := engine.XPBD_Body_Handle(body_index)
+		handle := engine.xpbd_solver_body_handle(&data.solver, body_index)
 		if body_value.collision_radius > 0 {
 			center := data.solver.particles[body_value.particle_start].position
 			delta := center - position

@@ -50,19 +50,42 @@ XPBD_Body :: struct {
 	collision_radius: f32,
 }
 
-XPBD_Body_Handle :: distinct int
+// XPBD_Body_Handle identifies one body in a solver. The slot index stays
+// stable while the body lives. The generation rejects a handle whose slot was
+// reused after the body was removed. Copy the value; do not rebuild it.
+XPBD_Body_Handle :: struct {
+	index:      int,
+	generation: u32,
+}
+
+// XPBD_BODY_HANDLE_NONE is the invalid body handle. It matches no body.
+XPBD_BODY_HANDLE_NONE :: XPBD_Body_Handle {
+	index      = -1,
+	generation = 0,
+}
+
+// XPBD_Body_Slot is one entry in the solver's handle table. One live body owns
+// one slot. A removal marks the slot dead and raises its generation.
+XPBD_Body_Slot :: struct {
+	generation: u32,
+	body_index: int,
+	alive:      bool,
+}
 
 XPBD_Solver :: struct {
 	particles:       [dynamic]XPBD_Particle,
 	constraints:     [dynamic]XPBD_Constraint,
 	edges:           [dynamic]XPBD_Edge,
 	bodies:          [dynamic]XPBD_Body,
+	body_slots:      [dynamic]XPBD_Body_Slot,
+	free_slots:      [dynamic]int,
 	gravity:         Vec2,
 	damping:         f32,
 	substeps:        int,
 	iterations:      int,
 	contact_scratch: [dynamic]int,
 	allocator:       runtime.Allocator,
+	stepping:        bool,
 }
 
 xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
@@ -76,6 +99,8 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	solver.constraints = make([dynamic]XPBD_Constraint, 0, 0, allocator)
 	solver.edges = make([dynamic]XPBD_Edge, 0, 0, allocator)
 	solver.bodies = make([dynamic]XPBD_Body, 0, 0, allocator)
+	solver.body_slots = make([dynamic]XPBD_Body_Slot, 0, 0, allocator)
+	solver.free_slots = make([dynamic]int, 0, 0, allocator)
 	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
 }
 
@@ -84,6 +109,8 @@ xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	delete(solver.constraints)
 	delete(solver.edges)
 	delete(solver.bodies)
+	delete(solver.body_slots)
+	delete(solver.free_slots)
 	delete(solver.contact_scratch)
 	solver^ = {}
 }
@@ -631,11 +658,32 @@ xpbd_solver_get_body :: proc(
 	body: ^XPBD_Body,
 	found: bool,
 ) {
-	index := int(handle)
-	if index < 0 || index >= len(solver.bodies) {
+	if handle.index < 0 || handle.index >= len(solver.body_slots) {
 		return nil, false
 	}
-	return &solver.bodies[index], true
+	slot := solver.body_slots[handle.index]
+	if !slot.alive || slot.generation != handle.generation {
+		return nil, false
+	}
+	if slot.body_index < 0 || slot.body_index >= len(solver.bodies) {
+		return nil, false
+	}
+	return &solver.bodies[slot.body_index], true
+}
+
+// xpbd_solver_body_handle returns the stable handle for a dense body index.
+// It returns XPBD_BODY_HANDLE_NONE when the index is out of range. Keep the
+// handle from body creation when one is available.
+xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_Body_Handle {
+	if body_index < 0 || body_index >= len(solver.bodies) {
+		return XPBD_BODY_HANDLE_NONE
+	}
+	for slot, index in solver.body_slots {
+		if slot.alive && slot.body_index == body_index {
+			return XPBD_Body_Handle{index = index, generation = slot.generation}
+		}
+	}
+	return XPBD_BODY_HANDLE_NONE
 }
 
 xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int {
@@ -786,7 +834,19 @@ _xpbd_solver_add_body :: proc(
 			collision_radius = collision_radius,
 		},
 	)
-	return XPBD_Body_Handle(body_index)
+
+	slot_index: int
+	if len(solver.free_slots) > 0 {
+		slot_index = pop(&solver.free_slots)
+	} else {
+		slot_index = len(solver.body_slots)
+		append(&solver.body_slots, XPBD_Body_Slot{})
+	}
+	slot := &solver.body_slots[slot_index]
+	slot.generation += 1
+	slot.body_index = body_index
+	slot.alive = true
+	return XPBD_Body_Handle{index = slot_index, generation = slot.generation}
 }
 
 @(private)
