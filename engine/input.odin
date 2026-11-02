@@ -8,13 +8,27 @@ import "core:strconv"
 import "core:strings"
 
 // An input context. A blocked layer ignores its input.
+//
+// `Custom_1` to `Custom_4` are free slots. Call `input_layer_add` to claim one.
+// The engine never claims a custom slot on its own.
 Input_Layer :: enum {
 	Cinematic,
 	UI,
 	Dialog,
 	Gameplay,
 	Global,
+	Custom_1,
+	Custom_2,
+	Custom_3,
+	Custom_4,
 }
+
+// INPUT_CUSTOM_LAYER_COUNT is the number of custom input layer slots.
+INPUT_CUSTOM_LAYER_COUNT :: 4
+
+// INPUT_CUSTOM_LAYER_NAME_MAX is the longest custom layer name that
+// `input_layer_add` stores. A longer name is rejected.
+INPUT_CUSTOM_LAYER_NAME_MAX :: 32
 
 // A device that produced input events in the current frame.
 Input_Peripheral_Event :: enum {
@@ -35,6 +49,12 @@ Input_Manager :: struct {
 	input_layer_block_set:        bit_set[Input_Layer],
 	// Peripherals with an unread event this frame.
 	peripheral_events_to_process: bit_set[Input_Peripheral_Event],
+	// Names of the claimed custom layers. Slot 0 is `Custom_1`.
+	custom_layer_names:           [INPUT_CUSTOM_LAYER_COUNT][INPUT_CUSTOM_LAYER_NAME_MAX]u8,
+	// Length of each stored custom layer name, in bytes.
+	custom_layer_name_lengths:    [INPUT_CUSTOM_LAYER_COUNT]int,
+	// Which custom slots `input_layer_add` handed out.
+	custom_layer_used:            [INPUT_CUSTOM_LAYER_COUNT]bool,
 }
 
 // Starts a frame. It copies the held modifiers and the open event list into the
@@ -93,6 +113,64 @@ input_clear_layer_blocks :: proc(input_manager: ^Input_Manager) {
 // Returns true when `input_layer` is not blocked.
 input_is_layer_active :: proc(input_manager: Input_Manager, input_layer: Input_Layer) -> bool {
 	return !(input_layer in input_manager.input_layer_block_set)
+}
+
+// input_layer_add claims one free custom layer slot and stores `name`. It
+// returns the layer and true. It returns false when all four custom slots are
+// taken or when the name is longer than `INPUT_CUSTOM_LAYER_NAME_MAX`.
+//
+// The name is copied into the manager, so the caller's string can be freed. A
+// zero `Input_Manager` has every custom slot free. The engine never claims a
+// custom slot on its own.
+input_layer_add :: proc(
+	input_manager: ^Input_Manager,
+	name: string,
+) -> (
+	layer: Input_Layer,
+	added: bool,
+) {
+	if len(name) > INPUT_CUSTOM_LAYER_NAME_MAX {
+		return {}, false
+	}
+
+	for slot in 0 ..< INPUT_CUSTOM_LAYER_COUNT {
+		if input_manager.custom_layer_used[slot] {
+			continue
+		}
+		input_manager.custom_layer_used[slot] = true
+		input_manager.custom_layer_name_lengths[slot] = len(name)
+		copy(input_manager.custom_layer_names[slot][:], name)
+		return Input_Layer(int(Input_Layer.Custom_1) + slot), true
+	}
+	return {}, false
+}
+
+// input_layer_name returns the name of one layer. A built-in layer uses its enum
+// name, for example `Gameplay`. A claimed custom layer returns the name passed to
+// `input_layer_add`. It returns false for a custom slot that is still free. The
+// returned string points into the manager, so do not store it past the manager's
+// lifetime.
+input_layer_name :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+) -> (
+	name: string,
+	found: bool,
+) {
+	if int(input_layer) < int(Input_Layer.Custom_1) {
+		return reflect.enum_name_from_value(input_layer)
+	}
+
+	slot := int(input_layer) - int(Input_Layer.Custom_1)
+	if slot < 0 || slot >= INPUT_CUSTOM_LAYER_COUNT {
+		return "", false
+	}
+	if !input_manager.custom_layer_used[slot] {
+		return "", false
+	}
+
+	length := input_manager.custom_layer_name_lengths[slot]
+	return string(input_manager.custom_layer_names[slot][:length]), true
 }
 
 // Marks a peripheral as handled for this frame. Event reads for that peripheral

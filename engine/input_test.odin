@@ -725,3 +725,75 @@ input_camera_map_bind_defaults_restores_after_clear :: proc(t: ^testing.T) {
 	bindings := input_get_bindings(camera_action_map, Input_Camera_Action.Rotate)
 	testing.expect(t, len(bindings) == 3, "Rotate should have its defaults restored")
 }
+
+@(test)
+input_layer_add_hands_out_different_custom_slots :: proc(t: ^testing.T) {
+	// Given an empty input manager
+	input_manager: Input_Manager
+
+	// When two custom layers are added
+	first, first_added := input_layer_add(&input_manager, "HUD")
+	second, second_added := input_layer_add(&input_manager, "Minimap")
+
+	// Then both adds succeed and use different slots
+	testing.expect_value(t, first_added, true)
+	testing.expect_value(t, second_added, true)
+	testing.expect_value(t, first, Input_Layer.Custom_1)
+	testing.expect_value(t, second, Input_Layer.Custom_2)
+}
+
+@(test)
+input_layer_name_round_trips_custom_names :: proc(t: ^testing.T) {
+	// Given a manager with one custom layer
+	input_manager: Input_Manager
+	layer, added := input_layer_add(&input_manager, "HUD")
+	testing.expect_value(t, added, true)
+
+	// When the name is read back with a built-in layer name
+	name, found := input_layer_name(&input_manager, layer)
+	builtin_name, builtin_found := input_layer_name(&input_manager, .Gameplay)
+
+	// Then both names match
+	testing.expect_value(t, found, true)
+	testing.expect_value(t, name, "HUD")
+	testing.expect_value(t, builtin_found, true)
+	testing.expect_value(t, builtin_name, "Gameplay")
+}
+
+@(test)
+input_layer_blocked_custom_layer_is_inactive :: proc(t: ^testing.T) {
+	// Given a manager with a custom layer
+	input_manager: Input_Manager
+	layer, added := input_layer_add(&input_manager, "Cutscene")
+	testing.expect_value(t, added, true)
+
+	// When that layer is blocked
+	input_block_layers(&input_manager, {layer})
+
+	// Then the custom layer is inactive and the others stay active
+	testing.expect_value(t, input_is_layer_active(input_manager, layer), false)
+	testing.expect_value(t, input_is_layer_active(input_manager, .Gameplay), true)
+
+	// When it is unblocked again
+	input_unblock_layers(&input_manager, {layer})
+
+	// Then it is active
+	testing.expect_value(t, input_is_layer_active(input_manager, layer), true)
+}
+
+@(test)
+input_layer_add_returns_false_when_the_table_is_full :: proc(t: ^testing.T) {
+	// Given a manager with every custom slot claimed
+	input_manager: Input_Manager
+	for slot in 0 ..< INPUT_CUSTOM_LAYER_COUNT {
+		_, added := input_layer_add(&input_manager, "Layer")
+		testing.expectf(t, added, "slot %d should be available", slot)
+	}
+
+	// When one more layer is added
+	layer, added := input_layer_add(&input_manager, "Overflow")
+
+	// Then the add fails and hands out no layer
+	testing.expect_value(t, added, false)
+	testing.expect_value(t, layer, Input_Layer.Cinematic)
+}
