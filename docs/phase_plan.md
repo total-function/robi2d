@@ -4,6 +4,8 @@
 > Phases 0, 1, 2, and 3 are done. Phase 4 tracks 4.1 to 4.7 are done.
 > ECS (4.8) is not scheduled.
 > Repair work after Phase 4 is in `docs/roadmap.md` (phases 5 to 8).
+> Phase 8 has a readiness table, a start order, and per-track files and done
+> conditions.
 
 ## Ground rules
 

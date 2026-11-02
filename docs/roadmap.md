@@ -15,8 +15,10 @@
 
 ## Rules
 
-- The gate is `make check`, `make test`, and `make fmt`. A track is done when
-  all three pass and the docs match the code.
+- The gate is `make check`, `make test`, and `make fmt`. A track is ready to
+  start when it names its files, its dependencies, and a done condition with a
+  test. A track is done when all three commands pass and the docs match the
+  code.
 - One commit per track sub-item, the same rule as `docs/phase_plan.md`.
 - Put a regression test in the same commit as the fix.
 - Update `docs/engine_improvements.md`, `docs/ui_improvements.md`, or
@@ -405,6 +407,46 @@ These tracks start only when a game needs them or a maintainer picks one. Each
 track keeps its existing checkbox in `docs/engine_improvements.md`,
 `docs/ui_improvements.md`, or `docs/llm_improvements.md`.
 
+### Readiness
+
+A track is ready to start when it has a `Files` list, a `Depends on` line, and a
+`Done when` line with at least one test. The table records the state today.
+
+| Track | Ready? | Decision or blocker |
+|---|---|---|
+| 8.1 Asset pipeline | Ready | Worker decode and main-thread upload are recorded. The pack format is deferred. |
+| 8.2 Input | Ready | Key chords, map swaps, and SIGINT reporting have no open design question. |
+| 8.3 Persistence | Ready after 8.11 | JSON with a version field is recorded. It depends on the state split. |
+| 8.4 Utility | Ready | Small, independent procs. |
+| 8.5 UI features | Ready | Each widget is independent. The Phase 7 harness exists. |
+| 8.6 Rendering | Partly ready | Shake, fade, batch control, and typed constants are ready. Uniform introspection is blocked by karl2d. |
+| 8.7 Ergonomics | Ready | Small mechanical items. |
+| 8.8 Agent docs | Ready after 8.11 | The AST index and `docs/recipes/` are recorded. It depends on the new names. |
+| 8.9 Audio and platform | Partly ready | Pan, DSP, touch, and custom layers are ready. Microphone is blocked by karl2d. |
+| 8.10 XPBD physics | Ready after 8.11 | The slot table with generation is recorded. Do it after the state split. |
+| 8.11 State split | Ready | The rename and `user_data` shape are recorded. It touches many files, so land it first. |
+
+### Start order
+
+1. **8.11.** The rename touches every scene, the demo, and the tests. Land it
+   before 8.10, 8.8, 8.3, and 8.6.
+2. **8.10 body removal.** After 8.11. Contact stability stays a later sub-item.
+3. **8.7 and 8.4.** Small and independent.
+4. **8.5.** Independent UI work.
+5. **8.8.** After the API names settle.
+6. **8.1, 8.3, 8.6, and 8.9.** After each design decision or game need.
+
+Use one branch and one agent per track, named `phase8/<track>`. Do not run 8.11
+and a track that edits the same scene or demo files at the same time. One commit
+per sub-item.
+
+### Blocked by karl2d
+
+- **Shader uniform introspection** (8.6): karl2d looks up a named constant. It
+  does not enumerate uniforms. A vendor patch is needed.
+- **Microphone capture** (8.9): karl2d has no recording API. A platform backend
+  would be needed, and that is out of scope.
+
 ### 8.1 Asset pipeline (P2)
 
 - Async loading with a worker and a completion queue.
@@ -413,6 +455,20 @@ track keeps its existing checkbox in `docs/engine_improvements.md`,
 
 Entry criterion: a game ships enough assets that a load stall is visible.
 
+**Design decision:** Decode on a worker and upload on the main thread. karl2d
+GPU calls are not thread-safe. Keep the pack format out until a game needs it.
+
+**Files:** `engine/asset_cache.odin`, `engine/texture.odin`,
+`engine/shader.odin`, `engine/audio_clip.odin`, `engine/audio_sound.odin`, new
+`engine/async_loader.odin`, `engine/asset_cache_test.odin`,
+`docs/asset_system.md`.
+
+**Depends on:** none.
+
+**Done when:** a fake loader runs on the worker and a texture is created on the
+main thread; a second load returns the cached handle; a hot reload frees the old
+resource once; the queue, completion, and cancel paths have tests.
+
 ### 8.2 Input (P2)
 
 - Key chords in the `Input_Binding` union.
@@ -420,10 +476,34 @@ Entry criterion: a game ships enough assets that a load stall is visible.
 - SIGINT-safe leak reporting through `core:linux.sigaction` and
   `SetConsoleCtrlHandler`.
 
+**Design decision:** Action maps stay game-owned. The engine gets no global
+active map. A chord is one new `Input_Binding` variant.
+
+**Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
+`engine/input_test.odin`, `docs/engine_architecture.md`.
+
+**Depends on:** none.
+
+**Done when:** a chord fires only when every key is held; two maps can be
+swapped at runtime without rebinding; a SIGINT prints each leak once and exits;
+tests cover chord order, map swap, and the leak report.
+
 ### 8.3 Persistence (P2)
 
 - Save and load of game state, with a version field.
 - Settings persistence for audio, resolution, bindings, and graphics.
+
+**Design decision:** Use JSON with a `version` field. The engine encodes and
+decodes; the game owns the file path and the save data. Settings use the same
+format.
+
+**Files:** new `engine/save.odin`, new `engine/save_test.odin`,
+`game/game_test/game.odin`, `docs/engine_architecture.md`.
+
+**Depends on:** 8.11. The split decides what is game state.
+
+**Done when:** a save round-trips; a newer version is rejected with a clear
+error; a missing file returns a zero value; settings survive a restart.
 
 ### 8.4 Utility (P2)
 
@@ -431,6 +511,16 @@ Entry criterion: a game ships enough assets that a load stall is visible.
 - Noise: Perlin, simplex, or value noise.
 - `Flat_Index_Table` for arena-backed lookups.
 - Tween scale, rotation, and color on top of `Animation($T)`.
+
+**Files:** new `engine/rand.odin`, new `engine/noise.odin`, new
+`engine/flat_index_table.odin` with a test each, `engine/animation.odin`,
+`engine/ease.odin`, `engine/animation_test.odin`.
+
+**Depends on:** none.
+
+**Done when:** the RNG is deterministic for a seed; noise stays in range; the
+table supports insert, get, remove, and grow; scale, rotation, and color tweens
+have tests.
 
 ### 8.5 UI features (P2)
 
@@ -443,16 +533,46 @@ Entry criterion: a game ships enough assets that a load stall is visible.
 - Dropdown scrolling, variable-width tabs.
 - Theme hot reload.
 
+**Design decision:** One widget per commit. A minimap is a game widget until a
+second game needs it. Theme hot reload keeps file IO in the game.
+
+**Files:** `engine/ui_widgets.odin`, `engine/ui_containers.odin`,
+`engine/ui_types.odin`, `engine/ui_widgets_test.odin`,
+`engine/ui_containers_test.odin`, `game/game_test/test_ui.odin`,
+`docs/ui_improvements.md`.
+
+**Depends on:** none.
+
+**Done when:** each new widget has a behavior test and a demo use; the test
+counts in the docs match.
+
 ### 8.6 Rendering (P2)
 
 - Screen shake, fade, and scene transitions.
 - Sprite batching control and a `Sprite` or `SubTexture` type.
 - Runtime atlas packer.
-- Uniform introspection.
 - Typed `shader_set_constant`.
+- Uniform introspection.
 
 Shader compile diagnostics stay blocked: karl2d logs the error and does not
 return it. A fix needs a vendored patch, so it stays out until a game needs it.
+
+**Design decision:** Screen shake is a camera offset with decay. Fade is a
+full-screen rect or a post-process pass. Batch control calls
+`karl2d.draw_current_batch`. A typed `shader_set_constant` uses overloads or a
+tagged union.
+
+**Files:** `engine/camera.odin`, `engine/shapes.odin`, new
+`engine/effects.odin`, `engine/shader.odin`, `engine/shader_test.odin`, new
+`engine/sprite.odin`, `engine/texture_atlas.odin`, `engine/post_process.odin`,
+tests.
+
+**Depends on:** none for shake, fade, batch, and typed constants. Land 8.11
+before changing `engine/camera.odin`.
+
+**Done when:** a shake decays to zero; a fade covers the frame; a forced flush
+empties the batch; a wrong-type constant fails at compile time. Uniform
+introspection stays blocked.
 
 ### 8.7 Engine ergonomics (P3)
 
@@ -461,6 +581,14 @@ return it. A fix needs a vendored patch, so it stays out until a game needs it.
 - Value-returning constructors and `Draw_Options` structs.
 - `@(require_results)` on error-returning procs.
 - Descriptive asserts.
+
+**Files:** `engine/engine.odin`, `engine/window.odin`, `engine/*_test.odin`.
+
+**Depends on:** none.
+
+**Done when:** `engine_shutdown` on a zero value is safe; `window_destroy` frees
+the title and clears it; every error-returning proc has `@(require_results)`;
+each assert names its invariant.
 
 ### 8.8 Agent-facing docs (P3)
 
@@ -486,14 +614,40 @@ be the only source.
 Entry criterion: an agent or a new user asks the same "how do I..." question
 twice.
 
+**Design decision:** Generate the index from an Odin AST script, not by parsing
+`odin doc` text. Recipes live in `docs/recipes/` and each points at a compiled
+test or the template.
+
+**Files:** new `tools/generate_api_index.odin`, new `docs/api_index.md`, new
+`docs/start_here.md`, new `docs/recipes/`, `Makefile`, `game/_template/`,
+`docs/llm_improvements.md`.
+
+**Depends on:** 8.11.
+
+**Done when:** `make check` fails on a stale index; every public proc appears
+once; each recipe compiles; a new game can be created with `make new` and run;
+no `.opencode/skills` file exists.
+
 ### 8.9 Audio and platform (P3)
 
 - Spatial audio.
 - Built-in DSP effects on top of `audio_bus_set_effect`.
 - Vibration with a duration.
-- Microphone capture.
 - Touch input.
 - Custom input layers.
+
+**Design decision:** Spatial audio is pan plus distance attenuation. karl2d has
+pan but no 3D listener. DSP effects build on `audio_bus_set_effect`. Touch
+exposes karl2d's touch events. Microphone stays blocked.
+
+**Files:** `engine/audio_sound.odin`, `engine/audio_stream.odin`,
+`engine/audio_bus.odin`, `engine/event.odin`, `engine/input.odin`,
+`engine/audio_test.odin`, `engine_sdl3/engine_sdl3.odin`, docs.
+
+**Depends on:** none.
+
+**Done when:** a sound follows a listener position; an effect changes the mix; a
+touch generates an event; custom layers can be added; microphone stays blocked.
 
 ### 8.10 XPBD physics issues (P2)
 
@@ -518,6 +672,22 @@ or warm starting. Blobs collide as circles, and self-collision is off.
 Entry criterion: a game needs to despawn a body, or resting contacts jitter
 enough to see.
 
+**Design decision:** Use a slot table with a generation for stable handles.
+Bodies stay dense; the table maps handle to body index. On removal, swap-remove
+the body, compact the particle, constraint, and edge ranges, remap every
+constraint, edge, and body index after the removed range, and remove only
+between steps.
+
+**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+`game/game_test/physics_scene.odin`, `game/game_test/bullet_pool.odin`,
+`docs/physics.md`.
+
+**Depends on:** 8.11 for a clean demo diff.
+
+**Done when:** `xpbd_body_remove` frees a body; a stale handle returns false;
+repeated removal is safe; particle indices stay valid after compaction; the
+demo despawns bullets and keeps the solver count bounded.
+
 ### 8.11 Engine state and game state split (P2)
 
 **Problem:** `Game_State` is passed to every scene and holds the window, UI,
@@ -540,6 +710,22 @@ input, camera, timing, and arenas. That is engine state. Game data lives in
 
 Entry criterion: a game needs shared state outside one scene, or a new user
 puts game data in `Game_State`.
+
+**Design decision:** Rename, no alias. `Engine_State` holds engine services.
+`Scene_Data` holds per-scene game data. `Engine_State.user_data` holds the
+game's top-level struct. The game casts it once in `main`.
+
+**Files:** `engine/game_state.odin` -> `engine/engine_state.odin`,
+`engine/game_state_test.odin` -> `engine/engine_state_test.odin`,
+`engine/scene.odin`, `engine/scene_manager.odin`, `engine/camera.odin`,
+`engine/camera_test.odin`, `engine/scene_manager_test.odin`,
+`game/game_test/*.odin`, `docs/engine_architecture.md`,
+`docs/odin-coding-guide.md`, `docs/in_game_tools.md`.
+
+**Depends on:** none. Land it first.
+
+**Done when:** the engine and game use `Engine_State`; `Game_State` appears only
+in historical docs; scenes read game data from `Scene_Data`; the gate passes.
 
 ## Phase 9: Not scheduled
 
