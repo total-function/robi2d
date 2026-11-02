@@ -498,6 +498,12 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rect_top_middle_point :: proc(rect: Rect) -> Vec2` |  |
 | `rect_top_right_point :: proc(rect: Rect) -> Vec2` |  |
 | `rect_union :: proc(rect_a, rect_b: Rect) -> Rect` | rect_union returns the smallest rectangle that contains both inputs. |
+| `save_decode :: proc( bytes: []byte, dst: ^$T, current_version: u32, allocator := context.allocator, ) -> ( saved_version: u32, err: Save_Error, )` | save_decode reads a Save_Envelope from `bytes` and copies its data into `dst`. |
+| `save_encode :: proc( data: $T, version: u32, allocator := context.allocator, ) -> ( bytes: []byte, err: Save_Error, )` | save_encode wraps `data` in a Save_Envelope with `version` and returns the JSON bytes. |
+| `save_error_format :: proc(err: Save_Error, buf: []u8) -> string` | save_error_format writes a one-line message such as `save "settings.json": file does not exist` into `buf` and returns the written slice. |
+| `save_error_ok :: proc(err: Save_Error) -> bool` | save_error_ok returns true when the save or load succeeded. |
+| `save_read_file :: proc( path: string, dst: ^$T, current_version: u32, allocator := context.allocator, ) -> ( saved_version: u32, err: Save_Error, )` | save_read_file reads `path` and decodes it into `dst`. |
+| `save_write_file :: proc( path: string, data: $T, version: u32, allocator := context.allocator, ) -> ( err: Save_Error, )` | save_write_file encodes `data` with `version` and writes it to `path`. |
 | `vec_angle :: proc(vector: Vec2) -> f32` | vec_angle returns the angle in radians from the positive x axis. |
 | `vec_distance :: proc(a, b: Vec2) -> f32` | vec_distance returns the distance between two points. |
 | `vec_dot :: proc(a, b: Vec2) -> f32` | vec_dot returns the dot product of two vectors. |

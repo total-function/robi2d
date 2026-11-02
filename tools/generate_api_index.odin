@@ -105,6 +105,7 @@ FILE_GROUPS := []File_Group {
 	{"pathfinding.odin", .World},
 	{"asset.odin", .Assets},
 	{"asset_cache.odin", .Assets},
+	{"save.odin", .Utility},
 	{"arena.odin", .Utility},
 	{"animation.odin", .Utility},
 	{"ease.odin", .Utility},
