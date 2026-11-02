@@ -37,6 +37,8 @@ texture_create :: proc(
 // texture_load_from_file reads a file, decodes the image, and uploads it to the GPU.
 // It returns a file read error or .Invalid_Data when decoding or upload fails.
 // options can enable premultiplied alpha.
+//
+// See docs/recipes/asset_load.md for the error check shape.
 @(require_results)
 texture_load_from_file :: proc(
 	filename: string,
@@ -124,6 +126,8 @@ texture_set_filter_ex :: proc(
 // texture_draw draws the whole texture at position. origin shifts the position and is the rotation
 // point. rotation is in radians. tint multiplies the texture colors. COLOR_WHITE leaves them
 // unchanged. A zero texture draws nothing.
+//
+// See docs/recipes/sprite.md for the atlas draw shape.
 texture_draw :: proc(
 	texture: Texture,
 	position: Vec2,

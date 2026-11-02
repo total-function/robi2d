@@ -266,6 +266,15 @@ xpbd_body_add_cloth :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
+// xpbd_body_add_rope adds a rope body from start to end. The rope has
+// segment_count segments, and pin_start fixes the first particle in place.
+// It returns a handle for xpbd_solver_get_body and the other body procs.
+//
+// Example:
+//
+//	rope := xpbd_body_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+//
+// See docs/recipes/physics_body.md for the solver setup.
 xpbd_body_add_rope :: proc(
 	solver: ^XPBD_Solver,
 	start: Vec2,

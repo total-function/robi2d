@@ -285,6 +285,14 @@ _ui_end_window :: proc(ctx: ^UI_Context) {
 // disable them. Returns false when the window is closed, so guard the content
 // with `if ui_window(...)`. Pushes an id scope, a root container, a layout, and a
 // clip rect. The deferred end call pops them and closes the container.
+//
+// Example:
+//
+//	if ui_window(ctx, "Panel", {16, 16, 320, 200}) {
+//		ui_label(ctx, "Hello")
+//	}
+//
+// See docs/recipes/ui_panel.md for the panel shape.
 @(deferred_in_out = _ui_scoped_end_window)
 ui_window :: proc(
 	ctx: ^UI_Context,

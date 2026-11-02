@@ -381,7 +381,7 @@ Each public procedure appears once. The intent column is the first line of its d
 | `xpbd_body_add_blob :: proc( solver: ^XPBD_Solver, center: Vec2, radius: f32, segment_count: int, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, area_compliance: f32 = 0.00001, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` |  |
 | `xpbd_body_add_cloth :: proc( solver: ^XPBD_Solver, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` |  |
 | `xpbd_body_add_point :: proc( solver: ^XPBD_Solver, position: Vec2, inverse_mass: f32 = 1, gravity_scale: f32 = 1, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` |  |
-| `xpbd_body_add_rope :: proc( solver: ^XPBD_Solver, start: Vec2, end: Vec2, segment_count: int, pin_start: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` |  |
+| `xpbd_body_add_rope :: proc( solver: ^XPBD_Solver, start: Vec2, end: Vec2, segment_count: int, pin_start: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` | xpbd_body_add_rope adds a rope body from start to end. The rope has |
 | `xpbd_body_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, ) -> ( position: Vec2, found: bool, )` |  |
 | `xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool` | xpbd_body_remove frees a body's particles, constraints, and edges, then |
 | `xpbd_body_set_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, position: Vec2, ) -> bool` |  |
@@ -426,7 +426,7 @@ Each public procedure appears once. The intent column is the first line of its d
 | `asset_cache_load_audio_clip :: proc( cache: ^Asset_Cache, path: string, ) -> ( clip: Audio_Clip, err: Asset_Error, )` |  |
 | `asset_cache_load_audio_sound :: proc( cache: ^Asset_Cache, path: string, ) -> ( sound: Audio_Sound, err: Asset_Error, )` |  |
 | `asset_cache_load_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` |  |
-| `asset_cache_load_texture :: proc( cache: ^Asset_Cache, path: string, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` |  |
+| `asset_cache_load_texture :: proc( cache: ^Asset_Cache, path: string, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | asset_cache_load_texture loads a texture through the cache. A path that is |
 | `asset_cache_release :: proc( cache: ^Asset_Cache, path: string, kind: Asset_Kind, ) -> ( released: bool, )` | Drops one reference. Returns true when this release freed the resource. |
 | `asset_cache_release_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, ) -> ( released: bool, )` |  |
 | `asset_error_format :: proc(err: Asset_Error, buf: []u8) -> string` | Writes a one-line message such as `load "player.png": file does not exist` |

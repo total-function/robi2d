@@ -400,6 +400,12 @@ input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action)) {
 
 // Adds a binding to an action and creates the action entry when it is missing.
 // The map owns the binding list, so do not free it yourself.
+//
+// Example:
+//
+//	input_bind(&action_map, Game_Action.Fire, input_keyboard_binding(.Space))
+//
+// See docs/recipes/input_action.md for the map and the read call.
 input_bind :: proc(
 	input_action_map: ^Input_Action_Map($Action),
 	action: Action,
@@ -556,6 +562,8 @@ _input_parse_modifiers :: proc(text: string) -> (modifiers: bit_set[Keyboard_Mod
 //
 // Returns false when the key, button, or axis has no enum name. The caller owns
 // the returned string.
+//
+// See docs/recipes/save_file.md for the demo's plain file save pattern.
 input_binding_to_string :: proc(
 	binding: Input_Binding,
 	allocator := context.allocator,

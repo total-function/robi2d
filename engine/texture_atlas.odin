@@ -414,6 +414,12 @@ _texture_atlas_animation_entries_destroy :: proc(
 
 // texture_atlas_draw_tile draws one tile at position. tile.origin is the draw offset and rotation
 // point. rotation is in radians, and tint multiplies the colors.
+//
+// Example:
+//
+//	texture_atlas_draw_tile(atlas, tile, {100, 50})
+//
+// See docs/recipes/sprite.md for the full draw shape.
 texture_atlas_draw_tile :: proc(
 	texture_atlas: Texture_Atlas,
 	tile: Texture_Atlas_Tile,

@@ -75,6 +75,12 @@ scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Da
 
 // scene_manager_add_scene registers scene under scene_id and replaces any scene with that id.
 // The scene is not initialized until you switch to it. Do not call it from scene_init.
+//
+// Example:
+//
+//	scene_manager_add_scene(&manager, .Main, main_scene_create())
+//
+// See docs/recipes/scene.md for the scene value and the switch call.
 scene_manager_add_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,

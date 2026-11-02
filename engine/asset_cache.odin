@@ -69,6 +69,11 @@ asset_cache_destroy :: proc(cache: ^Asset_Cache) {
 	cache.allocator = {}
 }
 
+// asset_cache_load_texture loads a texture through the cache. A path that is
+// already cached returns the same texture and adds one reference. Release it
+// with asset_cache_release when you are done.
+//
+// See docs/recipes/asset_load.md for the direct load shape.
 @(require_results)
 asset_cache_load_texture :: proc(
 	cache: ^Asset_Cache,
