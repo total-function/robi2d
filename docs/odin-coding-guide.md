@@ -23,6 +23,11 @@ make fmt
 and must leave no diff. On a machine with SDL3, `make SDL3=1 check` and
 `make SDL3=1 test` cover the desktop wrapper. CI is not planned.
 
+`make check-leaks` is an optional local check. It builds a debug demo, runs it
+for five seconds, sends SIGINT, and fails when the tracking allocator reports
+unfreed memory. It needs a display and an audio device, so it is not part of
+`make check`.
+
 ## 2. Naming
 
 ### Cases

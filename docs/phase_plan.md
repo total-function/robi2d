@@ -979,6 +979,11 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   karl2d touch wrappers, and four custom input layer slots. Spatial audio is
   pan plus attenuation because karl2d has no 3D listener. Microphone capture
   stays blocked: karl2d has no recording API.
+- 2026-11-02: Vendor patch 0003 fixes a karl2d shutdown leak. The public
+  `destroy_font` refused the default font, and `delete(s.fonts)` freed only the
+  array, so the default font data and kerning map leaked on every run. Shutdown
+  now destroys every font through a private helper. `make check-leaks` runs the
+  debug demo and fails on the tracking allocator leak report.
 - 2026-11-02: 8.2 input adds a four-key chord binding, keeps action maps
   game-owned with an `input_map_swap` helper, and turns Ctrl+C into an atomic
   flag that the game loop handles. The signal handler only sets the flag, so the
