@@ -11,7 +11,11 @@
 - Phase 6 is done. The tracking docs match the code again.
 - Phase 7 is done. All three test tracks landed.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
-- Phase 8 starts when a game needs a track.
+- Phase 8 is mostly done. Tracks 8.3 to 8.11 landed. Track 8.1 waits for a
+  game need, and track 8.2 is ready but was not in the start order.
+- Open Phase 8 sub-items: the 8.6 runtime atlas packer and uniform
+  introspection, the 8.9 microphone, 8.10 contact stability, 8.7 `Draw_Options`,
+  and the 8.5 minimap and theme hot reload.
 
 ## Rules
 
@@ -41,7 +45,7 @@
 | 7.1 | UI widget tests | P1 | done |
 | 7.2 | Engine unit test gaps | P1 | done |
 | 7.3 | Test harness cleanup | P2 | done |
-| 8.1 to 8.11 | Backlog by game need | P2 to P3 | on demand |
+| 8.1 to 8.11 | Backlog by game need | P2 to P3 | 8.3 to 8.11 done or partly done; 8.1 and 8.2 open |
 
 Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
 5.8 are correctness fixes that can land in any order after 5.1.
@@ -414,17 +418,17 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 
 | Track | Ready? | Decision or blocker |
 |---|---|---|
-| 8.1 Asset pipeline | Ready | Worker decode and main-thread upload are recorded. The pack format is deferred. |
-| 8.2 Input | Ready | Key chords, map swaps, and SIGINT reporting have no open design question. |
-| 8.3 Persistence | Ready after 8.11 | JSON with a version field is recorded. It depends on the state split. |
-| 8.4 Utility | Ready | Small, independent procs. |
-| 8.5 UI features | Ready | Each widget is independent. The Phase 7 harness exists. |
+| 8.1 Asset pipeline | Not started | The entry criterion is not met. A game must first show a visible load stall. |
+| 8.2 Input | Ready | Key chords, map swaps, and SIGINT reporting have no open design question. Not in the start order yet. |
+| 8.3 Persistence | Done | Versioned JSON save helpers and demo settings landed. |
+| 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
+| 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. Minimap, theme hot reload, and nested submenus stay open. |
 | 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
-| 8.7 Ergonomics | Ready | Small mechanical items. |
-| 8.8 Agent docs | Ready after 8.11 | The AST index and `docs/recipes/` are recorded. It depends on the new names. |
-| 8.9 Audio and platform | Partly ready | Pan, DSP, touch, and custom layers are ready. Microphone is blocked by karl2d. |
-| 8.10 XPBD physics | Ready after 8.11 | The slot table with generation is recorded. Do it after the state split. |
-| 8.11 State split | Ready | The rename and `user_data` shape are recorded. It touches many files, so land it first. |
+| 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, and descriptive asserts landed. `Draw_Options` and value-returning constructors stay open. |
+| 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
+| 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
+| 8.10 XPBD physics | Partly done | Stable handles and body removal landed. Contact stability, self-collision, polygon blobs, and fixed-alpha drawing stay open. |
+| 8.11 State split | Done | `Engine_State`, `Scene_Data`, and `user_data` landed with no alias. |
 
 ### Start order
 
@@ -435,6 +439,9 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 4. **8.5.** Independent UI work.
 5. **8.8.** After the API names settle.
 6. **8.1, 8.3, 8.6, and 8.9.** After each design decision or game need.
+
+Track 8.2 Input is ready and independent. It was missing from the original
+start order, so it can run at any point.
 
 Use one branch and one agent per track, named `phase8/<track>`. Do not run 8.11
 and a track that edits the same scene or demo files at the same time. One commit
