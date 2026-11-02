@@ -7,8 +7,8 @@ Pixel_Format :: k2.Pixel_Format
 
 // Engine_Init_Options holds the options for engine_init, such as window mode and FPS limit.
 Engine_Init_Options :: k2.Init_Options
-// Engine_State is the engine's internal state. engine_init returns a pointer to it.
-Engine_State :: k2.State
+// Engine_Runtime_State is the karl2d runtime state. engine_init returns a pointer to it.
+Engine_Runtime_State :: k2.State
 
 // engine_init opens a window and starts the renderer and audio.
 // screen_width and screen_height size the drawable area. options defaults to a normal window.
@@ -21,7 +21,7 @@ engine_init :: proc(
 	options := Engine_Init_Options{},
 	allocator := context.allocator,
 	loc := #caller_location,
-) -> ^Engine_State {
+) -> ^Engine_Runtime_State {
 	return k2.init(screen_width, screen_height, window_title, options, allocator, loc)
 }
 

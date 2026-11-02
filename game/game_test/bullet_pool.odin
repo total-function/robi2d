@@ -64,9 +64,9 @@ bullet_pool_spawn_to_target :: proc(
 	return bullet_handle
 }
 
-bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, game_state: ^engine.Game_State) {
-	bullet_pool_update_position(bullet_pool, game_state.delta_time)
-	bullet_pool_cull_bullets(bullet_pool, game_state, engine.screen_get_size())
+bullet_pool_update :: proc(bullet_pool: ^Bullet_Pool, engine_state: ^engine.Engine_State) {
+	bullet_pool_update_position(bullet_pool, engine_state.delta_time)
+	bullet_pool_cull_bullets(bullet_pool, engine_state, engine.screen_get_size())
 }
 
 bullet_pool_draw :: proc(bullet_pool: ^Bullet_Pool, texture_atlas: engine.Texture_Atlas) {
@@ -90,12 +90,12 @@ bullet_pool_update_position :: proc(bullet_pool: ^Bullet_Pool, delta_time: f32) 
 
 bullet_pool_cull_bullets :: proc(
 	bullet_pool: ^Bullet_Pool,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	screen_size: engine.Vec2,
 ) {
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet, bullet_handle in engine.object_pool_iterate(&it) {
-		if !engine.camera_is_target_visible(game_state.camera, bullet.position, screen_size) {
+		if !engine.camera_is_target_visible(engine_state.camera, bullet.position, screen_size) {
 			engine.object_pool_remove(bullet_pool, bullet_handle)
 		}
 	}

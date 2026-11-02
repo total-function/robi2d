@@ -190,8 +190,8 @@ The engine uses three lifetimes. Pick one before you write an allocation.
 | Lifetime | Allocator | Freed by |
 |---|---|---|
 | One frame | `context.temp_allocator` | the main loop after the frame |
-| One scene | `Game_State.scene_arena` | `scene_manager_switch_scene_instant` |
-| Whole game | `Game_State.gameplay_arena` or the heap | shutdown or the owner |
+| One scene | `Engine_State.scene_arena` | `scene_manager_switch_scene_instant` |
+| Whole game | `Engine_State.gameplay_arena` or the heap | shutdown or the owner |
 
 Rules:
 
@@ -203,7 +203,7 @@ Rules:
 > `arena_reset` invalidates it, and freeing an arena allocation is a no-op.
 
 > Take the allocator as a parameter when a subsystem allocates. Pass
-> `arena_allocator(&game_state.scene_arena)` from the caller. Do not read
+> `arena_allocator(&engine_state.scene_arena)` from the caller. Do not read
 > `context.allocator` inside a subsystem.
 
 An explicit allocator is the last parameter and defaults to `context.allocator`
@@ -218,7 +218,7 @@ world_map_init(
 		layer_count = 3,
 		chunk_width = 16,
 		chunk_height = 16,
-		allocator = arena_allocator(&game_state.scene_arena),
+		allocator = arena_allocator(&engine_state.scene_arena),
 	},
 )
 ```

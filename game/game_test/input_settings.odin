@@ -17,12 +17,12 @@ input_settings_is_rebinding :: proc() -> bool {
 	return input_settings_rebind_action != nil
 }
 
-input_settings_update :: proc(game_state: ^engine.Game_State) {
+input_settings_update :: proc(engine_state: ^engine.Engine_State) {
 	if input_settings_rebind_action == nil {
 		return
 	}
 	action := input_settings_rebind_action.?
-	binding, captured := engine.input_capture_binding(&game_state.input_manager)
+	binding, captured := engine.input_capture_binding(&engine_state.input_manager)
 	if !captured {
 		return
 	}

@@ -338,60 +338,60 @@ world_scene_paint_initial :: proc(
 	}
 }
 
-world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
 	screen_size := engine.screen_get_size()
 
 	if !world_scene_data.camera_initialized {
-		engine.camera_follow(&game_state.camera, world_scene_data.player.position, zoom = 2)
+		engine.camera_follow(&engine_state.camera, world_scene_data.player.position, zoom = 2)
 		world_scene_data.camera_initialized = true
 	}
 
 	if engine.input_action_went_down(
 		world_action_map,
-		&game_state.input_manager,
+		&engine_state.input_manager,
 		.Gameplay,
 		World_Action.Toggle_Editor,
 	) {
 		world_scene_data.editor_enabled = !world_scene_data.editor_enabled
 	}
 
-	moved := world_scene_player_move(world_scene_data, game_state)
+	moved := world_scene_player_move(world_scene_data, engine_state)
 
-	engine.world_map_update(&world_scene_data.world_map, game_state.camera, screen_size)
-	world_scene_path_update(world_scene_data, game_state)
+	engine.world_map_update(&world_scene_data.world_map, engine_state.camera, screen_size)
+	world_scene_path_update(world_scene_data, engine_state)
 
-	world_scene_bullets_update(world_scene_data, game_state)
+	world_scene_bullets_update(world_scene_data, engine_state)
 
 	fired := false
 	if world_scene_data.editor_enabled {
-		world_scene_editor_paint(world_scene_data, game_state)
+		world_scene_editor_paint(world_scene_data, engine_state)
 	} else {
-		fired = world_scene_player_fire(world_scene_data, game_state)
+		fired = world_scene_player_fire(world_scene_data, engine_state)
 	}
-	world_scene_player_animate(world_scene_data, game_state, moved, fired)
+	world_scene_player_animate(world_scene_data, engine_state, moved, fired)
 
-	if game_state.camera.mode == .Follow {
-		game_state.camera.animation_target.end = world_scene_data.player.position
+	if engine_state.camera.mode == .Follow {
+		engine_state.camera.animation_target.end = world_scene_data.player.position
 	}
 }
 
 world_scene_player_move :: proc(
 	data: ^World_Scene_Data,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 ) -> (
 	moved: bool,
 ) {
 	move := engine.Vec2 {
 		engine.input_action_axis(
 			world_action_map,
-			&game_state.input_manager,
+			&engine_state.input_manager,
 			.Gameplay,
 			World_Action.Move_X,
 		),
 		engine.input_action_axis(
 			world_action_map,
-			&game_state.input_manager,
+			&engine_state.input_manager,
 			.Gameplay,
 			World_Action.Move_Y,
 		),
@@ -400,7 +400,7 @@ world_scene_player_move :: proc(
 	if move_length <= 0 {return false}
 	if move_length > 1 {move /= move_length}
 
-	delta := move * WORLD_PLAYER_SPEED * game_state.delta_time
+	delta := move * WORLD_PLAYER_SPEED * engine_state.delta_time
 
 	candidate := data.player.position
 	candidate.x += delta.x
@@ -418,21 +418,21 @@ world_scene_player_move :: proc(
 
 world_scene_player_fire :: proc(
 	data: ^World_Scene_Data,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 ) -> (
 	fired: bool,
 ) {
 	if !engine.input_action_went_down(
 		world_action_map,
-		&game_state.input_manager,
+		&engine_state.input_manager,
 		.Gameplay,
 		World_Action.Fire,
 	) {
 		return false
 	}
 	direction := math.atan2_f32(
-		game_state.mouse_world_position.y - data.player.position.y,
-		game_state.mouse_world_position.x - data.player.position.x,
+		engine_state.mouse_world_position.y - data.player.position.y,
+		engine_state.mouse_world_position.x - data.player.position.x,
 	)
 	bullet_pool_spawn_to_direction(
 		&data.bullet_pool,
@@ -446,13 +446,13 @@ world_scene_player_fire :: proc(
 
 world_scene_player_animate :: proc(
 	data: ^World_Scene_Data,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	moved: bool,
 	fired: bool,
 ) {
 	machine := &data.player.state_machine
 	engine.sprite_animation_state_machine_clear_events(machine)
-	engine.sprite_animation_state_machine_update(machine, game_state.delta_time)
+	engine.sprite_animation_state_machine_update(machine, engine_state.delta_time)
 
 	current := engine.sprite_animation_state_machine_current(machine)
 	finished := false
@@ -481,8 +481,8 @@ world_scene_player_animate :: proc(
 	}
 }
 
-world_scene_bullets_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
-	bullet_pool_update(&data.bullet_pool, game_state)
+world_scene_bullets_update :: proc(data: ^World_Scene_Data, engine_state: ^engine.Engine_State) {
+	bullet_pool_update(&data.bullet_pool, engine_state)
 	bullet_pool_cull_solid_tiles(
 		&data.bullet_pool,
 		&data.world_map,
@@ -509,15 +509,15 @@ world_scene_path_clear :: proc(data: ^World_Scene_Data) {
 }
 
 @(private)
-world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_path_update :: proc(data: ^World_Scene_Data, engine_state: ^engine.Engine_State) {
 	if data.editor_enabled ||
-	   !engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Right) {
+	   !engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Right) {
 		world_scene_path_clear(data)
 		return
 	}
 
 	start := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
-	goal := engine.world_map_pixel_vec_to_tile(data.world_map, game_state.mouse_world_position)
+	goal := engine.world_map_pixel_vec_to_tile(data.world_map, engine_state.mouse_world_position)
 	if !data.path_valid || data.path_start != start || data.path_goal != goal {
 		world_scene_path_clear(data)
 		path_bounds := engine.Path_Bounds {
@@ -543,7 +543,7 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 		data.path_valid = true
 	}
 
-	delta := game_state.mouse_world_position - data.player.position
+	delta := engine_state.mouse_world_position - data.player.position
 	distance := math.sqrt_f32(delta.x * delta.x + delta.y * delta.y)
 	ray := engine.Ray {
 		origin       = data.player.position,
@@ -555,13 +555,13 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, game_state: ^engine.Gam
 	data.path_ray_tile = tile
 }
 
-world_scene_editor_paint :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_editor_paint :: proc(data: ^World_Scene_Data, engine_state: ^engine.Engine_State) {
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		game_state.mouse_world_position,
+		engine_state.mouse_world_position,
 	)
 	layer := int(data.paint_layer)
-	if engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
+	if engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
 		engine.world_map_set(
 			&data.world_map,
 			hover_tile,
@@ -569,16 +569,16 @@ world_scene_editor_paint :: proc(data: ^World_Scene_Data, game_state: ^engine.Ga
 			layer,
 		)
 	}
-	if engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Right) {
+	if engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Right) {
 		engine.world_map_set(&data.world_map, hover_tile, World_Tile.None, layer)
 	}
 }
 
-world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
 	screen_size := engine.screen_get_size()
 
-	engine.camera_begin(game_state.camera)
+	engine.camera_begin(engine_state.camera)
 
 	engine.world_map_render_draw_dual_grid(
 		&world_scene_data.world_map,
@@ -587,7 +587,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 			texture = world_scene_data.path_texture,
 			active_type = World_Tile.Path,
 		},
-		game_state.camera,
+		engine_state.camera,
 		screen_size,
 	)
 	engine.world_map_render_draw_plain(
@@ -597,7 +597,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 			atlas = game_texture_atlas,
 			tiles = world_scene_data.plain_tiles,
 		},
-		game_state.camera,
+		engine_state.camera,
 		screen_size,
 	)
 	engine.world_map_render_draw_animated(
@@ -607,13 +607,13 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 			atlas = game_texture_atlas,
 			animations = world_scene_data.tile_animations,
 		},
-		game_state.camera,
+		engine_state.camera,
 		screen_size,
-		game_state.elapsed_time,
+		engine_state.elapsed_time,
 	)
 
 	if world_scene_data.path_valid {
-		world_scene_draw_path(world_scene_data, game_state)
+		world_scene_draw_path(world_scene_data, engine_state)
 	}
 
 	bullet_pool_draw(&world_scene_data.bullet_pool, game_texture_atlas)
@@ -624,7 +624,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 	)
 
 	if world_scene_data.editor_enabled {
-		world_scene_draw_hover_tile(game_state, world_scene_data)
+		world_scene_draw_hover_tile(engine_state, world_scene_data)
 	}
 	if world_scene_data.show_chunk_borders {
 		world_scene_draw_chunk_debug(world_scene_data)
@@ -632,7 +632,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.
 
 	engine.camera_end()
 
-	world_ui_draw(game_state, world_scene_data)
+	world_ui_draw(engine_state, world_scene_data)
 }
 
 @(private)
@@ -645,12 +645,12 @@ world_scene_tile_center :: proc(
 }
 
 @(private)
-world_scene_draw_path :: proc(data: ^World_Scene_Data, game_state: ^engine.Game_State) {
+world_scene_draw_path :: proc(data: ^World_Scene_Data, engine_state: ^engine.Engine_State) {
 	ray_color := engine.COLOR_LIGHT_GREEN
 	if data.path_ray_hit {
 		ray_color = engine.COLOR_RED
 	}
-	engine.shapes_draw_line(data.player.position, game_state.mouse_world_position, 2, ray_color)
+	engine.shapes_draw_line(data.player.position, engine_state.mouse_world_position, 2, ray_color)
 	if data.path_ray_hit {
 		engine.shapes_draw_circle(
 			world_scene_tile_center(data, data.path_ray_tile),
@@ -696,10 +696,10 @@ world_scene_draw_chunk_debug :: proc(data: ^World_Scene_Data) {
 	}
 }
 
-world_scene_draw_hover_tile :: proc(game_state: ^engine.Game_State, data: ^World_Scene_Data) {
+world_scene_draw_hover_tile :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Data) {
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		game_state.mouse_world_position,
+		engine_state.mouse_world_position,
 	)
 	hover_origin := engine.Vec2 {
 		f32(hover_tile.x * data.world_map.tile_size),

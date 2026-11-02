@@ -18,17 +18,17 @@
 - [x] **Screen size tracking** — `screen_set_size(width, height)` resizes the drawing area. `camera_update` handles `Event_Screen_Resize` and `Event_Window_Scale_Changed`: it updates `camera_scale` from `window_get_scale` and re-centers `camera.offset`. Used by the resolution dropdown in the test UI.
 - [x] **VM arena allocators** — Replaced scattered per-frame and per-scene allocations with dedicated arena regions. Dramatically reduces allocator pressure, GC overhead, and memory fragmentation.
   - **Frame arena** — `context.temp_allocator` is freed every frame. Do **not** allocate multi-frame data from it (e.g. toast text lives ~180 frames; a temp allocation there would be use-after-free after the first frame wipe).
-  - **Scene arena** — `Game_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.). The World scene's `World_Map` is initialized in `world_scene_init` with the scene arena allocator and only its GPU texture is released in `world_scene_destroy`; chunk memory is reclaimed by the arena reset.
-  - **Gameplay arena** — `Game_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
+  - **Scene arena** — `Engine_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.). The World scene's `World_Map` is initialized in `world_scene_init` with the scene arena allocator and only its GPU texture is released in `world_scene_destroy`; chunk memory is reclaimed by the arena reset.
+  - **Gameplay arena** — `Engine_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
   - Add `arena_init`, `arena_reset`, `arena_allocator`, and `arena_destroy` helpers wrapping `mem.Arena` (`engine/arena.odin`). The fixed and growing variants were not needed and are not implemented.
-  - Store arena fields on `Game_State` (`game_state.odin`).
+  - Store arena fields on `Engine_State` (`engine_state.odin`).
   - Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
 - [x] **Delayed scene switch** — `scene_manager_switch_scene_delayed`. Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
 - [x] **Scene manager nil-check in update/draw** — `scene_manager_update_scene` and `scene_manager_draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
 - [x] **Scene key type safety** — `scene_manager_switch_scene_instant` asserts (debug builds) that `scene_id` is registered before touching the map, so a missing ID no longer silently inserts a zero-value scene; the failure surfaces at the point of the bad switch. Release builds still fail on the nil scene procs.
 - [x] **`object_pool_clear`** — Batch removal. Resets the pool while retaining capacity.
 - [x] **Scene / lifecycle scope** — Removed the planned lifecycle hooks (pause/resume, handle_event), scene stacking, and scene preloading from the roadmap. Overlays (pause/inventory) are handled by the UI layer + draw order + input-layer blocking; `fixed_update` is deferred to *Physics engine (XPBD)*.
-- [x] **Double event iteration** — `game_state_update`, `input_begin`, and `ui_begin` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
+- [x] **Double event iteration** — `engine_state_update`, `input_begin`, and `ui_begin` each called `event_get_events()` independently, re-fetching and re-iterating the event list. `Input_Manager` now owns `events: []Event`; `input_begin` is the single per-frame fetch point, and `ui_begin` / `camera_update` read `input_manager.events`.
 - [x] **Input layer event consumption** — `input.odin` used a per-peripheral bit-set that was consumed one-per-query (`keyboard.odin`, `mouse.odin`, `gamepad.odin`), so the first `*_went_down` query for a peripheral dropped all other events for that peripheral in the frame. Consumption now happens only at the UI-grab boundary (`ui_begin`: consume `.Mouse` when hovered, `.Keyboard` when focused); game-layer queries broadcast against karl2d state. Per-layer blocking (cutscenes, etc.) is unaffected — it goes through the `input_layer_block_set` gate.
 - [x] **Internal helper naming convention (`_` prefix)**: `camera.odin` internal procs (`_camera_handle_*` input wrappers and `_camera_apply_*` pure helpers) use a leading underscore and `@(private)`. The unit tests in `engine/camera_test.odin` run in the same package, so they still reach the helpers. Public API stays `camera_init`, `camera_update`, `camera_begin`/`camera_end`, `camera_is_target_visible`, `camera_world_to_screen`, `camera_screen_to_world`, `camera_follow`, `camera_go_to`.
 
@@ -73,7 +73,7 @@ Binary tile transition system using a 4-corner neighbor mask and half-tile offse
 The input system lives in a single file, `engine/input.odin` (manager + bindings + action maps). Its internal sections (manager / bindings / action map / action queries) are the intended split lines if the action layer ever grows into its own subsystem.
 
 - [x] **Action-based input** — `Input_Action_Map($Action)` with `input_bind`/`input_unbind`, plus `input_action_is_held` / `went_down` / `went_up` / `axis` queries. See `game/game_test/game.odin` for usage.
-- [x] **Engine-provided camera actions** — `Input_Camera_Action` enum + `Input_Action_Map` on `Game_State` (`camera_action_map`). `input_camera_map_init` applies default bindings (`input_camera_map_bind_defaults` re-applies after clearing); `camera_update` consumes the map in Interactive mode: WASD/arrows/left stick move, Z/X/right stick rotate, wheel/±/shoulders zoom, R/Back reset. Games override or extend via the normal `input_bind` / `input_unbind` / `input_clear_bindings` procs. Mouse-drag pan and wheel zoom stay raw (no binding types for motion/wheel).
+- [x] **Engine-provided camera actions** — `Input_Camera_Action` enum + `Input_Action_Map` on `Engine_State` (`camera_action_map`). `input_camera_map_init` applies default bindings (`input_camera_map_bind_defaults` re-applies after clearing); `camera_update` consumes the map in Interactive mode: WASD/arrows/left stick move, Z/X/right stick rotate, wheel/±/shoulders zoom, R/Back reset. Games override or extend via the normal `input_bind` / `input_unbind` / `input_clear_bindings` procs. Mouse-drag pan and wheel zoom stay raw (no binding types for motion/wheel).
 - [x] **Input rebinding UI** — `input_bindings_conflict`, `input_action_has_conflict`, and `input_capture_binding` exist. The Settings window has a Controls group with capture, Save, Load, and Reset. `input_capture_binding` handles key, mouse, and gamepad buttons from events, and polls gamepad axes because karl2d has no axis event.
 - [x] **Gamepad deadzone** — `_gamepad_apply_deadzone` in `gamepad.odin`; per-map configurable via `Input_Action_Map.deadzone` (`input_map_init` defaults to `GAMEPAD_DEFAULT_DEADZONE`).
 - [ ] **Key chords / combinations** — No ergonomic way to detect combinations like Ctrl+Shift+S. Landing spot: additive `Chord_Binding` variant in the `Input_Binding` union (one new case per query switch); `required_modifiers` on keyboard/mouse bindings is the existing mini-version.
@@ -184,7 +184,7 @@ cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the
 scene.
 
 - [x] **Fixed-timestep loop**: `Scene.scene_fixed_update` runs from a 1/60 s
-  accumulator with a 5-step cap and a 0.25 s frame clamp. `Game_State` exposes
+  accumulator with a 5-step cap and a 0.25 s frame clamp. `Engine_State` exposes
   `fixed_alpha`; render interpolation remains a game choice.
 - [x] **Solver core**: `engine/xpbd.odin` runs position-based projection with
   inverse-mass-complemented Lagrange multipliers in the fixed update.
@@ -215,7 +215,7 @@ scene.
 ### Engine core
 
 - [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
-- [ ] **Engine state and game state split** — `Game_State` is really engine state: it holds the window, UI, input, camera, timing, and arenas. Rename it `Engine_State`, keep game data in `Scene_Data` and game-owned structs, and add `Engine_State.user_data` for the top-level game state. See roadmap 8.11.
+- [ ] **Engine state and game state split** — The old `Game_State` was really engine state: it held the window, UI, input, camera, timing, and arenas. It is now `Engine_State`. Keep game data in `Scene_Data` and game-owned structs, and add `Engine_State.user_data` for the top-level game state. See roadmap 8.11.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
 - [x] **Frame allocator exposure** — Use `context.temp_allocator` for per-frame data. The game loop frees it with `free_all` at the end of every frame. karl2d's own frame arena stays private to the vendor code.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.

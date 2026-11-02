@@ -59,8 +59,8 @@ debug_overlay_tab_items := []string{"Stats", "Events", "Inspector"}
 
 // F12 toggles the overlay. It runs in the game loop, so it works in every
 // scene, even when a scene has no UI of its own.
-debug_overlay_toggle_on_key :: proc(game_state: ^engine.Game_State) {
-	for event in game_state.input_manager.events {
+debug_overlay_toggle_on_key :: proc(engine_state: ^engine.Engine_State) {
+	for event in engine_state.input_manager.events {
 		#partial switch event_variant in event {
 		case engine.Event_Key_Went_Down:
 			if event_variant.key == engine.Keyboard_Key.F12 {
@@ -71,14 +71,14 @@ debug_overlay_toggle_on_key :: proc(game_state: ^engine.Game_State) {
 }
 
 // Draws the overlay last, after the scene's own UI.
-debug_overlay_draw :: proc(game_state: ^engine.Game_State) {
+debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
 	if !debug_overlay_visible {return}
 
-	debug_overlay_log_events(game_state)
+	debug_overlay_log_events(engine_state)
 
 	// The record still describes the scene widget under the mouse, because the
 	// overlay has not drawn a widget of its own yet this frame.
-	ctx := &game_state.ui.ctx
+	ctx := &engine_state.ui.ctx
 	if ctx.inspect_id != 0 {
 		debug_overlay_inspected_id = ctx.inspect_id
 		debug_overlay_inspected_kind = ctx.inspect_kind
@@ -97,9 +97,9 @@ debug_overlay_draw :: proc(game_state: ^engine.Game_State) {
 
 		switch debug_overlay_tab {
 		case 0:
-			debug_overlay_draw_stats(game_state)
+			debug_overlay_draw_stats(engine_state)
 		case 1:
-			debug_overlay_draw_events(game_state)
+			debug_overlay_draw_events(engine_state)
 		case 2:
 			debug_overlay_draw_inspector(ctx)
 		}
@@ -157,9 +157,9 @@ debug_overlay_event_kind :: proc(
 }
 
 @(private)
-debug_overlay_log_events :: proc(game_state: ^engine.Game_State) {
-	now := game_state.elapsed_time
-	for event in game_state.input_manager.events {
+debug_overlay_log_events :: proc(engine_state: ^engine.Engine_State) {
+	now := engine_state.elapsed_time
+	for event in engine_state.input_manager.events {
 		kind, log_event := debug_overlay_event_kind(event)
 		if !log_event {
 			continue
@@ -208,30 +208,33 @@ debug_overlay_shift_event_rows :: proc() {
 }
 
 @(private)
-debug_overlay_draw_stats :: proc(game_state: ^engine.Game_State) {
-	ctx := &game_state.ui.ctx
+debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
 	fps: f32 = 0
-	if game_state.delta_time > 0 {
-		fps = 1 / game_state.delta_time
+	if engine_state.delta_time > 0 {
+		fps = 1 / engine_state.delta_time
 	}
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("fps: %.0f (%.2f ms)", fps, game_state.delta_time * 1000),
+		fmt.tprintf("fps: %.0f (%.2f ms)", fps, engine_state.delta_time * 1000),
 	)
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
 			"camera: %.0f zoom x%.2f rot %.2f",
-			game_state.camera.target,
-			game_state.camera.zoom,
-			game_state.camera.rotation,
+			engine_state.camera.target,
+			engine_state.camera.zoom,
+			engine_state.camera.rotation,
 		),
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("mouse screen: %.0f", game_state.mouse_screen_position),
+		fmt.tprintf("mouse screen: %.0f", engine_state.mouse_screen_position),
 	)
-	draw_label_size_to_text(ctx, fmt.tprintf("mouse world: %.0f", game_state.mouse_world_position))
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf("mouse world: %.0f", engine_state.mouse_world_position),
+	)
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
@@ -246,14 +249,14 @@ debug_overlay_draw_stats :: proc(game_state: ^engine.Game_State) {
 }
 
 @(private)
-debug_overlay_draw_events :: proc(game_state: ^engine.Game_State) {
-	ctx := &game_state.ui.ctx
+debug_overlay_draw_events :: proc(engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
 	engine.ui_separator_text(ctx, "Events")
 
 	if debug_overlay_event_row_count == 0 {
 		draw_label_size_to_text(ctx, "none")
 	}
-	now := game_state.elapsed_time
+	now := engine_state.elapsed_time
 	for index := debug_overlay_event_row_count - 1; index >= 0; index -= 1 {
 		row := debug_overlay_event_rows[index]
 		text := string(row.text[:row.text_len])
@@ -267,7 +270,7 @@ debug_overlay_draw_events :: proc(game_state: ^engine.Game_State) {
 
 	engine.ui_separator_text(ctx, "Input layers")
 	for layer in engine.Input_Layer {
-		blocked := !engine.input_is_layer_active(game_state.input_manager, layer)
+		blocked := !engine.input_is_layer_active(engine_state.input_manager, layer)
 		draw_label_size_to_text(ctx, fmt.tprintf("%v: %s", layer, blocked ? "blocked" : "active"))
 	}
 }

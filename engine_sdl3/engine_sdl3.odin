@@ -115,7 +115,7 @@ sdl3_shutdown :: proc() {
 
 // sdl3_update pumps SDL events for gamepad hotplug and refreshes the button
 // edges. Call it once per frame before the game reads input.
-sdl3_update :: proc(_: ^engine.Game_State) {
+sdl3_update :: proc(_: ^engine.Engine_State) {
 	if !_initialized {
 		return
 	}

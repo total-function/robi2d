@@ -1,7 +1,7 @@
 package engine
 
-// Game_State is the shared state that scenes, the camera, and input read each frame.
-Game_State :: struct {
+// Engine_State is the shared state that scenes, the camera, and input read each frame.
+Engine_State :: struct {
 	// delta_time is the previous frame time in seconds.
 	delta_time:            f32,
 	// fixed_delta_time is the current fixed step length in seconds. The scene manager sets it.
@@ -30,22 +30,22 @@ Game_State :: struct {
 	gameplay_arena:        Arena,
 }
 
-// game_state_update refreshes delta_time, elapsed_time, and both mouse positions.
+// engine_state_update refreshes delta_time, elapsed_time, and both mouse positions.
 // mouse_world_position uses the camera as it is at call time. If the camera moves
-// later in the frame, call `game_state_update_mouse` after `camera_update`.
-game_state_update :: proc(game_state: ^Game_State) {
-	game_state.delta_time = engine_get_frame_time()
-	game_state.elapsed_time = engine_get_time()
-	game_state.mouse_screen_position = mouse_get_physical_position()
-	game_state_update_mouse(game_state)
+// later in the frame, call `engine_state_update_mouse` after `camera_update`.
+engine_state_update :: proc(engine_state: ^Engine_State) {
+	engine_state.delta_time = engine_get_frame_time()
+	engine_state.elapsed_time = engine_get_time()
+	engine_state.mouse_screen_position = mouse_get_physical_position()
+	engine_state_update_mouse(engine_state)
 }
 
-// game_state_update_mouse converts the current physical mouse position to world
+// engine_state_update_mouse converts the current physical mouse position to world
 // space. Call it after camera_update, so a camera that moves this frame is
 // included in the result.
-game_state_update_mouse :: proc(game_state: ^Game_State) {
-	game_state.mouse_world_position = camera_screen_to_world(
-		game_state.camera,
-		game_state.mouse_screen_position,
+engine_state_update_mouse :: proc(engine_state: ^Engine_State) {
+	engine_state.mouse_world_position = camera_screen_to_world(
+		engine_state.camera,
+		engine_state.mouse_screen_position,
 	)
 }

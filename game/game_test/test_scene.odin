@@ -96,51 +96,51 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 	bullet_pool_spawn_to_target(&test_scene_data.bullet_pool, {90, 90}, 250, {0, 0}, bullet_tile)
 }
 
-test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
-	input_settings_update(game_state)
+	input_settings_update(engine_state)
 	if !input_settings_is_rebinding() &&
 	   engine.input_action_went_down(
 		   game_action_map,
-		   &game_state.input_manager,
+		   &engine_state.input_manager,
 		   .Gameplay,
 		   Game_Action.Fire,
 	   ) {
 		direction := math.atan2_f32(
-			game_state.mouse_world_position.y - game_state.camera.target.y,
-			game_state.mouse_world_position.x - game_state.camera.target.x,
+			engine_state.mouse_world_position.y - engine_state.camera.target.y,
+			engine_state.mouse_world_position.x - engine_state.camera.target.x,
 		)
 		bullet_pool_spawn_to_direction(
 			&test_scene_data.bullet_pool,
-			game_state.camera.target,
+			engine_state.camera.target,
 			100,
 			direction,
 			bullet_tile,
 		)
-		test_scene_data.particle_emitter.position = game_state.camera.target
+		test_scene_data.particle_emitter.position = engine_state.camera.target
 		engine.particle_emitter_burst(
 			&test_scene_data.particle_emitter,
 			&test_scene_data.particle_pool,
 			24,
 		)
 	}
-	bullet_pool_update(&test_scene_data.bullet_pool, game_state)
-	engine.particle_pool_update(&test_scene_data.particle_pool, game_state.delta_time)
+	bullet_pool_update(&test_scene_data.bullet_pool, engine_state)
+	engine.particle_pool_update(&test_scene_data.particle_pool, engine_state.delta_time)
 
-	test_scene_data.camera_demo_angle += game_state.delta_time * 0.5
+	test_scene_data.camera_demo_angle += engine_state.delta_time * 0.5
 	camera_demo_target = engine.Vec2 {
 		math.cos_f32(test_scene_data.camera_demo_angle) * 200,
 		math.sin_f32(test_scene_data.camera_demo_angle) * 200,
 	}
 
-	if game_state.camera.mode == .Follow {
-		game_state.camera.animation_target.end = camera_demo_target
+	if engine_state.camera.mode == .Follow {
+		engine_state.camera.animation_target.end = camera_demo_target
 	}
 }
 
-test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
-	engine.camera_begin(game_state.camera)
+	engine.camera_begin(engine_state.camera)
 	engine.particle_pool_draw(&test_scene_data.particle_pool, game_texture_atlas)
 	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
 	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
@@ -149,14 +149,14 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 		game_texture_atlas,
 		imp_animation,
 		{50, 50},
-		game_state.elapsed_time,
+		engine_state.elapsed_time,
 	)
 	if animation, ok := spinner_animation.?; ok {
 		engine.texture_atlas_draw_animation(
 			game_texture_atlas,
 			animation,
 			{100, 50},
-			game_state.elapsed_time,
+			engine_state.elapsed_time,
 		)
 	}
 	if animation, ok := flag_animation.?; ok {
@@ -164,7 +164,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 			game_texture_atlas,
 			animation,
 			{150, 50},
-			game_state.elapsed_time,
+			engine_state.elapsed_time,
 		)
 	}
 	if animation, ok := drop_animation.?; ok {
@@ -172,13 +172,13 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.G
 			game_texture_atlas,
 			animation,
 			{200, 50},
-			game_state.elapsed_time,
+			engine_state.elapsed_time,
 		)
 	}
 
 	engine.camera_end()
 
-	test_ui_draw(game_state, test_scene_data)
+	test_ui_draw(engine_state, test_scene_data)
 
 }
 

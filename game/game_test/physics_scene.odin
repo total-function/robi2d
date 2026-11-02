@@ -193,12 +193,12 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 
 physics_scene_fixed_update :: proc(
 	game_scene_data: ^Game_Scene_Data,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	fixed_delta_time: f32,
 ) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	if data.dragging {
-		physics_scene_drag(data, game_state.mouse_world_position, fixed_delta_time)
+		physics_scene_drag(data, engine_state.mouse_world_position, fixed_delta_time)
 	}
 	engine.xpbd_solver_step(&data.solver, fixed_delta_time)
 	engine.xpbd_solver_collide_particles(
@@ -227,22 +227,29 @@ physics_scene_fixed_update :: proc(
 	)
 }
 
-physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+physics_scene_update :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	engine_state: ^engine.Engine_State,
+) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	if !data.camera_initialized {
-		game_state.camera.target = {}
-		game_state.camera.zoom = 1
-		game_state.camera.mode = .Static
+		engine_state.camera.target = {}
+		engine_state.camera.zoom = 1
+		engine_state.camera.mode = .Static
 		data.camera_initialized = true
 	}
 
-	if data.dragging && !engine.mouse_button_is_held(&game_state.input_manager, .Gameplay, .Left) {
+	if data.dragging &&
+	   !engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
-	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Left) {
-		body, particle, found := physics_scene_find_particle(data, game_state.mouse_world_position)
+	if engine.mouse_button_went_down(&engine_state.input_manager, .Gameplay, .Left) {
+		body, particle, found := physics_scene_find_particle(
+			data,
+			engine_state.mouse_world_position,
+		)
 		data.drag_body = body
 		data.drag_particle = particle
 		data.drag_whole_body = false
@@ -254,20 +261,20 @@ physics_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^eng
 		}
 		data.dragging = found
 	}
-	if engine.mouse_button_went_up(&game_state.input_manager, .Gameplay, .Left) {
+	if engine.mouse_button_went_up(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
-	if engine.mouse_button_went_down(&game_state.input_manager, .Gameplay, .Right) ||
-	   engine.keyboard_key_went_down(&game_state.input_manager, .Gameplay, .Space) {
-		physics_scene_shoot(data, game_state.mouse_world_position)
+	if engine.mouse_button_went_down(&engine_state.input_manager, .Gameplay, .Right) ||
+	   engine.keyboard_key_went_down(&engine_state.input_manager, .Gameplay, .Space) {
+		physics_scene_shoot(data, engine_state.mouse_world_position)
 	}
 }
 
-physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	data := &game_scene_data.(Physics_Scene_Data)
-	engine.camera_begin(game_state.camera)
+	engine.camera_begin(engine_state.camera)
 
 	for tile_x in PHYSICS_FLOOR_TILE_MIN ..= PHYSICS_FLOOR_TILE_MAX {
 		tile, found := engine.world_map_get(&data.world_map, {tile_x, PHYSICS_FLOOR_ROW})
@@ -287,7 +294,7 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 
 	engine.shapes_draw_line(
 		PHYSICS_CANNON_POSITION,
-		game_state.mouse_world_position,
+		engine_state.mouse_world_position,
 		1,
 		engine.COLOR_GRAY,
 	)
@@ -347,18 +354,18 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engin
 	}
 
 	engine.camera_end()
-	physics_scene_draw_ui(game_state, data)
+	physics_scene_draw_ui(engine_state, data)
 }
 
-physics_scene_draw_ui :: proc(game_state: ^engine.Game_State, data: ^Physics_Scene_Data) {
+physics_scene_draw_ui :: proc(engine_state: ^engine.Engine_State, data: ^Physics_Scene_Data) {
 	panel_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{340, 230},
 		.Top_Left,
 		DEMO_PANEL_MARGIN,
 	)
-	if engine.ui_hud_window(&game_state.ui.ctx, "Physics", panel_rect, {.RESPONSIVE}) {
-		ctx := &game_state.ui.ctx
+	if engine.ui_hud_window(&engine_state.ui.ctx, "Physics", panel_rect, {.RESPONSIVE}) {
+		ctx := &engine_state.ui.ctx
 		engine.ui_label(ctx, fmt.tprintf("particles: %d", len(data.solver.particles)))
 		engine.ui_label(
 			ctx,

@@ -42,7 +42,7 @@ _scene_manager_refresh_current :: proc(scene_manager: ^Scene_Manager($Scene_Id, 
 }
 
 // `allocator` must outlive the scene manager. Use the heap or a never-reset
-// arena. Do not use `game_state.scene_arena`: a scene switch resets it.
+// arena. Do not use `engine_state.scene_arena`: a scene switch resets it.
 // It creates an empty scene map and uses the default fixed-step settings.
 scene_manager_init :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
@@ -91,25 +91,25 @@ scene_manager_add_scene :: proc(
 // The manager must have a current scene.
 scene_manager_update_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	_scene_manager_refresh_current(scene_manager)
 	if scene_manager.pending_scene != nil {
 		scene_id := scene_manager.pending_scene.?
-		scene_manager_switch_scene_instant(scene_manager, scene_id, game_state)
+		scene_manager_switch_scene_instant(scene_manager, scene_id, engine_state)
 	}
-	_scene_manager_run_fixed_updates(scene_manager, game_state)
-	scene_manager.current_scene.scene_update(&scene_manager.current_scene.scene_data, game_state)
+	_scene_manager_run_fixed_updates(scene_manager, engine_state)
+	scene_manager.current_scene.scene_update(&scene_manager.current_scene.scene_data, engine_state)
 }
 
 @(private)
 _scene_manager_run_fixed_updates :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	scene := scene_manager.current_scene
-	game_state.fixed_delta_time = scene_manager.fixed_delta_time
-	game_state.fixed_alpha = 0
+	engine_state.fixed_delta_time = scene_manager.fixed_delta_time
+	engine_state.fixed_alpha = 0
 	if scene.scene_fixed_update == nil {
 		return
 	}
@@ -123,12 +123,12 @@ _scene_manager_run_fixed_updates :: proc(
 		"_scene_manager_run_fixed_updates: max_fixed_steps must be > 0",
 	)
 
-	frame_time := clamp(game_state.delta_time, 0, SCENE_MANAGER_MAX_FRAME_TIME)
+	frame_time := clamp(engine_state.delta_time, 0, SCENE_MANAGER_MAX_FRAME_TIME)
 	scene_manager.fixed_accumulator += frame_time
 	steps := 0
 	for scene_manager.fixed_accumulator >= scene_manager.fixed_delta_time &&
 	    steps < scene_manager.max_fixed_steps {
-		scene.scene_fixed_update(&scene.scene_data, game_state, scene_manager.fixed_delta_time)
+		scene.scene_fixed_update(&scene.scene_data, engine_state, scene_manager.fixed_delta_time)
 		scene_manager.fixed_accumulator -= scene_manager.fixed_delta_time
 		steps += 1
 	}
@@ -136,26 +136,26 @@ _scene_manager_run_fixed_updates :: proc(
 	   scene_manager.fixed_accumulator >= scene_manager.fixed_delta_time {
 		scene_manager.fixed_accumulator = 0
 	}
-	game_state.fixed_alpha = scene_manager.fixed_accumulator / scene_manager.fixed_delta_time
+	engine_state.fixed_alpha = scene_manager.fixed_accumulator / scene_manager.fixed_delta_time
 }
 
 // scene_manager_draw_scene runs scene_draw on the current scene.
 // It ignores pending switches.
 scene_manager_draw_scene :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	_scene_manager_refresh_current(scene_manager)
-	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, game_state)
+	scene_manager.current_scene.scene_draw(&scene_manager.current_scene.scene_data, engine_state)
 }
 
-// scene_manager_switch_scene_instant destroys the current scene, resets game_state.scene_arena,
+// scene_manager_switch_scene_instant destroys the current scene, resets engine_state.scene_arena,
 // and switches to scene_id now. It asserts when scene_id is not registered.
 // The new scene's scene_init runs with the scene arena.
 scene_manager_switch_scene_instant :: proc(
 	scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data),
 	scene_id: Scene_Id,
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	assert(
 		scene_id in scene_manager.scene_map,
@@ -166,15 +166,15 @@ scene_manager_switch_scene_instant :: proc(
 	if scene_manager.current_scene != nil {
 		scene_manager.current_scene.scene_destroy(&scene_manager.current_scene.scene_data)
 	}
-	arena_reset(&game_state.scene_arena)
+	arena_reset(&engine_state.scene_arena)
 	scene_manager.fixed_accumulator = 0
-	game_state.fixed_alpha = 0
+	engine_state.fixed_alpha = 0
 	scene_manager.current_scene_id = scene_id
 	_scene_manager_refresh_current(scene_manager)
 	scene_manager.initializing_scene = true
 	scene_manager.current_scene.scene_init(
 		&scene_manager.current_scene.scene_data,
-		arena_allocator(&game_state.scene_arena),
+		arena_allocator(&engine_state.scene_arena),
 	)
 	scene_manager.initializing_scene = false
 	// The map did not grow during init, but refresh anyway so the invariant is

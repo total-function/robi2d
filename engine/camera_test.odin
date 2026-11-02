@@ -184,12 +184,12 @@ camera_update_go_to_animates_zoom :: proc(t: ^testing.T) {
 	camera := DEFAULT_CAMERA
 	camera_go_to(&camera, {0, 0}, 1, zoom = 2, ease = .Linear)
 
-	game_state := new(Game_State)
-	defer free(game_state)
-	game_state.delta_time = 1
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 1
 
 	// When
-	camera_update(&camera, game_state)
+	camera_update(&camera, engine_state)
 
 	// Then
 	testing.expect_value(t, camera.mode, Camera_Mode.GoTo)
@@ -444,12 +444,12 @@ camera_update_follow_animates_target :: proc(t: ^testing.T) {
 	camera.follow_speed = 5
 	camera_follow(&camera, {10, 0}, zoom = 1)
 
-	game_state := new(Game_State)
-	defer free(game_state)
-	game_state.delta_time = 0.1
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0.1
 
 	// When
-	camera_update(&camera, game_state)
+	camera_update(&camera, engine_state)
 
 	// Then: target := current + (end - current) * speed * dt = 0 + 10 * 5 * 0.1
 	testing.expectf(
@@ -469,12 +469,12 @@ camera_update_static_is_no_op :: proc(t: ^testing.T) {
 	camera.zoom = 2
 	camera.rotation = 1
 
-	game_state := new(Game_State)
-	defer free(game_state)
-	game_state.delta_time = 1
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 1
 
 	// When
-	camera_update(&camera, game_state)
+	camera_update(&camera, engine_state)
 
 	// Then
 	testing.expect_value(t, camera.target, Vec2{50, 50})
@@ -588,13 +588,13 @@ camera_update_interactive_with_empty_action_map_is_no_op :: proc(t: ^testing.T) 
 	camera.rotation = 1
 	camera.zoom = 2
 
-	game_state := new(Game_State)
-	defer free(game_state)
-	game_state.delta_time = 1
-	game_state.input_manager.input_layer_block_set = {.Gameplay}
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 1
+	engine_state.input_manager.input_layer_block_set = {.Gameplay}
 
 	// When
-	camera_update(&camera, game_state)
+	camera_update(&camera, engine_state)
 
 	// Then
 	testing.expect_value(t, camera.target, Vec2{50, 50})

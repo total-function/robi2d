@@ -22,9 +22,9 @@ main :: proc() {
 
 // desktop_platform_init connects the OS clipboard to the UI text fields.
 @(private)
-desktop_platform_init :: proc(game_state: ^engine.Game_State) {
+desktop_platform_init :: proc(engine_state: ^engine.Engine_State) {
 	engine.ui_set_clipboard(
-		&game_state.ui,
+		&engine_state.ui,
 		engine_sdl3.sdl3_set_clipboard,
 		engine_sdl3.sdl3_get_clipboard,
 	)

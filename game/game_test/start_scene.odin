@@ -8,18 +8,18 @@ Start_Scene_Data :: struct {}
 start_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
 }
 
-start_scene_update :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+start_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 }
 
-start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, game_state: ^engine.Game_State) {
+start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	menu_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{400, 320},
 		.Middle_Center,
 		DEMO_PANEL_MARGIN,
 	)
-	if engine.ui_hud_window(&game_state.ui.ctx, "Main Menu", menu_rect, {.RESPONSIVE}) {
-		ctx := &game_state.ui.ctx
+	if engine.ui_hud_window(&engine_state.ui.ctx, "Main Menu", menu_rect, {.RESPONSIVE}) {
+		ctx := &engine_state.ui.ctx
 
 		engine.ui_layout_row(ctx, {-1}, 40)
 		engine.ui_label(ctx, "Welcome to Robi2D!")

@@ -10,16 +10,16 @@ Scene :: struct($Scene_Data: typeid) {
 	// scene_init runs on every switch into this scene. Allocate from allocator.
 	scene_init:         proc(scene_data: ^Scene_Data, allocator: runtime.Allocator),
 	// scene_update runs once per frame while this scene is current.
-	scene_update:       proc(scene_data: ^Scene_Data, game_state: ^Game_State),
+	scene_update:       proc(scene_data: ^Scene_Data, engine_state: ^Engine_State),
 	// scene_fixed_update runs at fixed_delta_time intervals.
 	// The manager skips this callback when it is nil.
 	scene_fixed_update: proc(
 		scene_data: ^Scene_Data,
-		game_state: ^Game_State,
+		engine_state: ^Engine_State,
 		fixed_delta_time: f32,
 	),
 	// scene_draw runs once per frame after scene_update.
-	scene_draw:         proc(scene_data: ^Scene_Data, game_state: ^Game_State),
+	scene_draw:         proc(scene_data: ^Scene_Data, engine_state: ^Engine_State),
 	// scene_destroy runs when the scene is replaced or the manager is destroyed.
 	// Release non-memory resources only (sockets, GPU handles, file descriptors).
 	scene_destroy:      proc(scene_data: ^Scene_Data),

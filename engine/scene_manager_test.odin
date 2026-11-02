@@ -55,17 +55,17 @@ test_scene_init :: proc(scene_data: ^Test_Scenes_Data, allocator: runtime.Alloca
 
 test_scene_fixed_update :: proc(
 	scene_data: ^Test_Scenes_Data,
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 	fixed_delta_time: f32,
 ) {
 	test_scene_counter(scene_data).fixed_updates += 1
 }
 
-test_scene_update :: proc(scene_data: ^Test_Scenes_Data, game_state: ^Game_State) {
+test_scene_update :: proc(scene_data: ^Test_Scenes_Data, engine_state: ^Engine_State) {
 	test_scene_counter(scene_data).updates += 1
 }
 
-test_scene_draw :: proc(scene_data: ^Test_Scenes_Data, game_state: ^Game_State) {
+test_scene_draw :: proc(scene_data: ^Test_Scenes_Data, engine_state: ^Engine_State) {
 	test_scene_counter(scene_data).draws += 1
 }
 
@@ -100,27 +100,27 @@ test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data) {
 test_scene_manager_new :: proc(
 ) -> (
 	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	scene_manager_init(&manager)
 	scene_manager_add_scene(&manager, Test_Scene_Id.A, test_scene_create(.A))
 	scene_manager_add_scene(&manager, Test_Scene_Id.B, test_scene_create(.B))
-	game_state = new(Game_State)
-	arena_init(&game_state.scene_arena)
-	return manager, game_state
+	engine_state = new(Engine_State)
+	arena_init(&engine_state.scene_arena)
+	return manager, engine_state
 }
 
 test_scene_manager_cleanup :: proc(
 	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
-	game_state: ^Game_State,
+	engine_state: ^Engine_State,
 ) {
 	scene_manager_destroy(manager)
-	test_scene_manager_teardown(game_state)
+	test_scene_manager_teardown(engine_state)
 }
 
-test_scene_manager_teardown :: proc(game_state: ^Game_State) {
-	arena_destroy(&game_state.scene_arena)
-	free(game_state)
+test_scene_manager_teardown :: proc(engine_state: ^Engine_State) {
+	arena_destroy(&engine_state.scene_arena)
+	free(engine_state)
 }
 
 test_scene_manager_counter :: proc(
@@ -167,11 +167,11 @@ scene_manager_init_creates_empty_scene_map :: proc(t: ^testing.T) {
 @(test)
 scene_manager_add_scene_registers_scene :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, engine_state)
 
 	// Then
 	testing.expect(
@@ -186,10 +186,10 @@ scene_manager_add_scene_registers_scene :: proc(t: ^testing.T) {
 @(test)
 scene_manager_add_scene_overwrites_existing :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, engine_state)
 
 	// When
 	scene_manager_add_scene(&manager, Test_Scene_Id.A, test_scene_create(.A))
@@ -203,7 +203,7 @@ scene_manager_add_scene_overwrites_existing :: proc(t: ^testing.T) {
 	)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// Then
 	testing.expect(
@@ -217,9 +217,9 @@ scene_manager_add_scene_overwrites_existing :: proc(t: ^testing.T) {
 @(test)
 scene_manager_destroy_destroys_current_scene :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_teardown(game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_teardown(engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	counter := test_scene_manager_counter(&manager, .A)
 
 	// When
@@ -232,8 +232,8 @@ scene_manager_destroy_destroys_current_scene :: proc(t: ^testing.T) {
 @(test)
 scene_manager_destroy_without_current_scene_is_safe :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_teardown(game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_teardown(engine_state)
 
 	// When
 	scene_manager_destroy(&manager)
@@ -245,12 +245,12 @@ scene_manager_destroy_without_current_scene_is_safe :: proc(t: ^testing.T) {
 @(test)
 scene_manager_switch_scene_instant_destroys_previous_scene :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, engine_state)
 
 	// Then
 	testing.expect(t, test_scene_manager_is_scene(&manager, .B), "current scene should be B")
@@ -261,12 +261,12 @@ scene_manager_switch_scene_instant_destroys_previous_scene :: proc(t: ^testing.T
 @(test)
 scene_manager_switch_scene_instant_same_scene_reinits :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// Then
 	testing.expect(t, test_scene_manager_is_scene(&manager, .A), "current scene should be A")
@@ -277,13 +277,13 @@ scene_manager_switch_scene_instant_same_scene_reinits :: proc(t: ^testing.T) {
 @(test)
 scene_manager_update_scene_runs_current_scene_when_no_pending :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 2)
@@ -293,12 +293,12 @@ scene_manager_update_scene_runs_current_scene_when_no_pending :: proc(t: ^testin
 @(test)
 scene_manager_draw_scene_runs_current_scene :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
-	scene_manager_draw_scene(&manager, game_state)
+	scene_manager_draw_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).draws, 1)
@@ -308,9 +308,9 @@ scene_manager_draw_scene_runs_current_scene :: proc(t: ^testing.T) {
 @(test)
 switch_scene_delayed_does_not_switch_immediately :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
@@ -329,13 +329,13 @@ switch_scene_delayed_does_not_switch_immediately :: proc(t: ^testing.T) {
 @(test)
 switch_scene_delayed_processes_at_next_update :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect(t, test_scene_manager_is_scene(&manager, .B), "current scene should now be B")
@@ -346,14 +346,14 @@ switch_scene_delayed_processes_at_next_update :: proc(t: ^testing.T) {
 @(test)
 switch_scene_delayed_updates_new_scene_before_draw :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// When
-	scene_manager_draw_scene(&manager, game_state)
+	scene_manager_draw_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).updates, 1)
@@ -363,14 +363,14 @@ switch_scene_delayed_updates_new_scene_before_draw :: proc(t: ^testing.T) {
 @(test)
 switch_scene_instant_clears_pending :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect(
@@ -390,14 +390,14 @@ switch_scene_instant_clears_pending :: proc(t: ^testing.T) {
 @(test)
 switch_scene_delayed_last_request_wins :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.A)
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect(t, test_scene_manager_is_scene(&manager, .A), "last queued request should win")
@@ -412,13 +412,13 @@ switch_scene_delayed_last_request_wins :: proc(t: ^testing.T) {
 @(test)
 switch_scene_delayed_runs_lifecycle :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
 	scene_manager_switch_scene_delayed(&manager, Test_Scene_Id.B)
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect(t, test_scene_manager_is_scene(&manager, .B), "current scene should be B")
@@ -430,56 +430,56 @@ switch_scene_delayed_runs_lifecycle :: proc(t: ^testing.T) {
 @(test)
 scene_manager_fixed_update_runs_one_step_for_one_step_of_time :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	game_state.delta_time = manager.fixed_delta_time
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	engine_state.delta_time = manager.fixed_delta_time
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 1)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
 	testing.expectf(
 		t,
-		abs(game_state.fixed_alpha) < 0.001,
+		abs(engine_state.fixed_alpha) < 0.001,
 		"fixed_alpha should be near 0, got %v",
-		game_state.fixed_alpha,
+		engine_state.fixed_alpha,
 	)
 }
 
 @(test)
 scene_manager_fixed_update_keeps_remainder_between_frames :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	game_state.delta_time = manager.fixed_delta_time / 2
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	engine_state.delta_time = manager.fixed_delta_time / 2
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
 	testing.expectf(
 		t,
-		abs(game_state.fixed_alpha - 0.5) < 0.001,
+		abs(engine_state.fixed_alpha - 0.5) < 0.001,
 		"fixed_alpha should be near 0.5, got %v",
-		game_state.fixed_alpha,
+		engine_state.fixed_alpha,
 	)
 }
 
 @(test)
 scene_manager_fixed_update_runs_multiple_steps_for_one_frame :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	game_state.delta_time = manager.fixed_delta_time * 3
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	engine_state.delta_time = manager.fixed_delta_time * 3
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 3)
@@ -489,13 +489,13 @@ scene_manager_fixed_update_runs_multiple_steps_for_one_frame :: proc(t: ^testing
 @(test)
 scene_manager_fixed_update_drops_time_at_the_step_cap :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	game_state.delta_time = 1
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	engine_state.delta_time = 1
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(
@@ -504,43 +504,43 @@ scene_manager_fixed_update_drops_time_at_the_step_cap :: proc(t: ^testing.T) {
 		manager.max_fixed_steps,
 	)
 	testing.expect_value(t, manager.fixed_accumulator, f32(0))
-	testing.expect_value(t, game_state.fixed_alpha, f32(0))
+	testing.expect_value(t, engine_state.fixed_alpha, f32(0))
 }
 
 @(test)
 scene_manager_fixed_update_skips_a_scene_without_a_hook :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	scene := &manager.scene_map[Test_Scene_Id.A]
 	scene.scene_fixed_update = nil
-	game_state.delta_time = 1
+	engine_state.delta_time = 1
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
 	testing.expect_value(t, manager.fixed_accumulator, f32(0))
-	testing.expect_value(t, game_state.fixed_delta_time, manager.fixed_delta_time)
-	testing.expect_value(t, game_state.fixed_alpha, f32(0))
+	testing.expect_value(t, engine_state.fixed_delta_time, manager.fixed_delta_time)
+	testing.expect_value(t, engine_state.fixed_alpha, f32(0))
 }
 
 @(test)
 scene_manager_switch_resets_the_fixed_accumulator :: proc(t: ^testing.T) {
 	// Given
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
-	game_state.delta_time = manager.fixed_delta_time / 2
-	scene_manager_update_scene(&manager, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	engine_state.delta_time = manager.fixed_delta_time / 2
+	scene_manager_update_scene(&manager, engine_state)
 
 	// When
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, game_state)
-	game_state.delta_time = manager.fixed_delta_time
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, engine_state)
+	engine_state.delta_time = manager.fixed_delta_time
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then
 	testing.expect_value(t, test_scene_manager_counter(&manager, .B).fixed_updates, 1)
@@ -549,13 +549,13 @@ scene_manager_switch_resets_the_fixed_accumulator :: proc(t: ^testing.T) {
 @(test)
 scene_manager_update_resolves_the_current_scene_from_its_id :: proc(t: ^testing.T) {
 	// Given a running scene and a lost pointer, as a map rehash would leave it
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_cleanup(&manager, game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_cleanup(&manager, engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	manager.current_scene = nil
 
 	// When
-	scene_manager_update_scene(&manager, game_state)
+	scene_manager_update_scene(&manager, engine_state)
 
 	// Then update runs the scene named by current_scene_id
 	testing.expect_value(t, manager.current_scene_id.?, Test_Scene_Id.A)
@@ -565,9 +565,9 @@ scene_manager_update_resolves_the_current_scene_from_its_id :: proc(t: ^testing.
 @(test)
 scene_manager_destroy_resets_the_manager_fields :: proc(t: ^testing.T) {
 	// Given a running scene
-	manager, game_state := test_scene_manager_new()
-	defer test_scene_manager_teardown(game_state)
-	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, game_state)
+	manager, engine_state := test_scene_manager_new()
+	defer test_scene_manager_teardown(engine_state)
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 
 	// When
 	scene_manager_destroy(&manager)

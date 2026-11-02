@@ -41,7 +41,7 @@ draw_label_size_to_text :: proc(ctx: ^engine.UI_Context, text: string) {
 @(private)
 test_ui_stats :: proc(
 	ctx: ^engine.UI_Context,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	bullet_pool: ^Bullet_Pool,
 	particle_pool: ^engine.Particle_Pool,
 ) {
@@ -49,13 +49,13 @@ test_ui_stats :: proc(
 		ctx,
 		fmt.tprintf(
 			"fps: %.0f (%.3f ms)",
-			1 / game_state.delta_time,
-			game_state.delta_time * 1000,
+			1 / engine_state.delta_time,
+			engine_state.delta_time * 1000,
 		),
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("ui drops: %d", game_state.ui.ctx.last_dropped_commands),
+		fmt.tprintf("ui drops: %d", engine_state.ui.ctx.last_dropped_commands),
 	)
 
 	pool_cap := f32(engine.object_pool_cap(bullet_pool^))
@@ -82,18 +82,21 @@ test_ui_stats :: proc(
 		ctx,
 		fmt.tprintf(
 			"camera: %.0f zoom x%.1f rot %.2f",
-			game_state.camera.target,
-			game_state.camera.zoom,
-			game_state.camera.rotation,
+			engine_state.camera.target,
+			engine_state.camera.zoom,
+			engine_state.camera.rotation,
 		),
 	)
-	draw_label_size_to_text(ctx, fmt.tprintf("mouse world: %.0f", game_state.mouse_world_position))
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf("mouse world: %.0f", engine_state.mouse_world_position),
+	)
 }
 
 @(private)
 test_ui_camera :: proc(
 	ctx: ^engine.UI_Context,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	bullet_pool: ^Bullet_Pool,
 ) {
 
@@ -101,26 +104,26 @@ test_ui_camera :: proc(
 
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {
-		game_state.camera.mode = .Interactive
+		engine_state.camera.mode = .Interactive
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Camera: Follow") {
-		engine.camera_follow(&game_state.camera, camera_demo_target)
+		engine.camera_follow(&engine_state.camera, camera_demo_target)
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Camera: GoTo Target") {
-		engine.camera_go_to(&game_state.camera, camera_demo_target, 1)
+		engine.camera_go_to(&engine_state.camera, camera_demo_target, 1)
 	}
 
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Shoot Bullet") {
 		direction := math.atan2_f32(
-			game_state.mouse_world_position.y - game_state.camera.target.y,
-			game_state.mouse_world_position.x - game_state.camera.target.x,
+			engine_state.mouse_world_position.y - engine_state.camera.target.y,
+			engine_state.mouse_world_position.x - engine_state.camera.target.x,
 		)
 		bullet_pool_spawn_to_direction(
 			bullet_pool,
-			game_state.camera.target,
+			engine_state.camera.target,
 			200,
 			direction,
 			engine.Texture_Atlas_Tile{source = {0, 0, 32, 32}},
@@ -133,16 +136,16 @@ test_ui_camera :: proc(
 }
 
 @(private)
-test_ui_settings :: proc(ctx: ^engine.UI_Context, game_state: ^engine.Game_State) {
+test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
 
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Fullscreen", &toggle_fullscreen)
 	if toggle_fullscreen != prev_toggle_fullscreen {
 		prev_toggle_fullscreen = toggle_fullscreen
 		if toggle_fullscreen {
-			engine.window_set_mode(&game_state.window, .Borderless_Fullscreen)
+			engine.window_set_mode(&engine_state.window, .Borderless_Fullscreen)
 		} else {
-			engine.window_set_mode(&game_state.window, GAME_DEFAULT_WINDOW_MODE)
+			engine.window_set_mode(&engine_state.window, GAME_DEFAULT_WINDOW_MODE)
 		}
 	}
 
@@ -197,7 +200,7 @@ test_ui_settings :: proc(ctx: ^engine.UI_Context, game_state: ^engine.Game_State
 		dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
 		resolution := dropdown_resolutions[dropdown_selected_resolution_index]
 		engine.screen_set_size(resolution.w, resolution.h)
-		game_state.camera.offset = engine.screen_get_physical_size() / 2
+		engine_state.camera.offset = engine.screen_get_physical_size() / 2
 	}
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_textbox(ctx, textbox_buf[:], &textbox_len)
@@ -257,7 +260,7 @@ test_panel_tab: int
 @(private)
 test_panel_tabs := []string{"Stats", "Camera", "Settings", "Widgets"}
 @(private)
-test_ui_widgets :: proc(ctx: ^engine.UI_Context, game_state: ^engine.Game_State) {
+test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
 	engine.ui_tab_bar(ctx, widget_tab_items, &widget_tab_active)
 
 	switch widget_tab_active {
@@ -288,16 +291,16 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, game_state: ^engine.Game_State)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
 		engine.ui_layout_row(ctx, {-1}, 20)
-		health := f32(math.sin_f32(f32(game_state.elapsed_time) * 1.5)) * 0.5 + 0.5
+		health := f32(math.sin_f32(f32(engine_state.elapsed_time) * 1.5)) * 0.5 + 0.5
 		engine.ui_progressbar(ctx, health, 1, fmt.tprintf("HP: %.0f%%", health * 100))
 		engine.ui_layout_row(ctx, {-1}, 20)
-		power := f32(math.sin_f32(f32(game_state.elapsed_time) * 0.75)) * 0.5 + 0.5
+		power := f32(math.sin_f32(f32(engine_state.elapsed_time) * 0.75)) * 0.5 + 0.5
 		engine.ui_progressbar(ctx, power, 1, fmt.tprintf("Power: %.0f%%", power * 100))
 	}
 }
 
-test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Data) {
-	ctx := &game_state.ui.ctx
+test_ui_draw :: proc(engine_state: ^engine.Engine_State, scene_data: ^Test_Scene_Data) {
+	ctx := &engine_state.ui.ctx
 	screen := engine.ui_screen_size()
 	panel_rect := engine.ui_anchor_rect(
 		screen,
@@ -309,13 +312,13 @@ test_ui_draw :: proc(game_state: ^engine.Game_State, scene_data: ^Test_Scene_Dat
 		engine.ui_tab_bar(ctx, test_panel_tabs, &test_panel_tab)
 		switch test_panel_tab {
 		case 0:
-			test_ui_stats(ctx, game_state, &scene_data.bullet_pool, &scene_data.particle_pool)
+			test_ui_stats(ctx, engine_state, &scene_data.bullet_pool, &scene_data.particle_pool)
 		case 1:
-			test_ui_camera(ctx, game_state, &scene_data.bullet_pool)
+			test_ui_camera(ctx, engine_state, &scene_data.bullet_pool)
 		case 2:
-			test_ui_settings(ctx, game_state)
+			test_ui_settings(ctx, engine_state)
 		case 3:
-			test_ui_widgets(ctx, game_state)
+			test_ui_widgets(ctx, engine_state)
 		}
 	}
 

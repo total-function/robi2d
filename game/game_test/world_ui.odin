@@ -6,20 +6,20 @@ import "core:fmt"
 @(private)
 world_ui_world :: proc(
 	ctx: ^engine.UI_Context,
-	game_state: ^engine.Game_State,
+	engine_state: ^engine.Engine_State,
 	data: ^World_Scene_Data,
 ) {
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
 			"fps: %.0f (%.3f ms)",
-			1 / game_state.delta_time,
-			game_state.delta_time * 1000,
+			1 / engine_state.delta_time,
+			engine_state.delta_time * 1000,
 		),
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("ui drops: %d", game_state.ui.ctx.last_dropped_commands),
+		fmt.tprintf("ui drops: %d", engine_state.ui.ctx.last_dropped_commands),
 	)
 
 	player_tile := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
@@ -30,7 +30,7 @@ world_ui_world :: proc(
 
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		game_state.mouse_world_position,
+		engine_state.mouse_world_position,
 	)
 	hover_chunk := engine.world_map_tile_to_chunk(data.world_map, hover_tile)
 	draw_label_size_to_text(ctx, fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk))
@@ -46,8 +46,8 @@ world_ui_world :: proc(
 		ctx,
 		fmt.tprintf(
 			"camera: zoom x%.1f rot %.2f",
-			game_state.camera.zoom,
-			game_state.camera.rotation,
+			engine_state.camera.zoom,
+			engine_state.camera.rotation,
 		),
 	)
 	draw_label_size_to_text(ctx, "WASD / arrows move, LMB / Space fire")
@@ -66,11 +66,11 @@ world_ui_world :: proc(
 
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Camera: Interactive") {
-		game_state.camera.mode = .Interactive
+		engine_state.camera.mode = .Interactive
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Camera: Follow") {
-		engine.camera_follow(&game_state.camera, data.player.position, zoom = 2)
+		engine.camera_follow(&engine_state.camera, data.player.position, zoom = 2)
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "End Scene") {
@@ -101,8 +101,8 @@ world_panel_tab: int
 @(private)
 world_panel_tabs := []string{"World", "Editor"}
 
-world_ui_draw :: proc(game_state: ^engine.Game_State, data: ^World_Scene_Data) {
-	ctx := &game_state.ui.ctx
+world_ui_draw :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Data) {
+	ctx := &engine_state.ui.ctx
 	screen := engine.ui_screen_size()
 	panel_rect := engine.ui_anchor_rect(
 		screen,
@@ -114,7 +114,7 @@ world_ui_draw :: proc(game_state: ^engine.Game_State, data: ^World_Scene_Data) {
 		engine.ui_tab_bar(ctx, world_panel_tabs, &world_panel_tab)
 		switch world_panel_tab {
 		case 0:
-			world_ui_world(ctx, game_state, data)
+			world_ui_world(ctx, engine_state, data)
 		case 1:
 			world_ui_editor(ctx, data)
 		}

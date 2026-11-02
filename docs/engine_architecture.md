@@ -11,13 +11,13 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
 1. `engine_update` resets the frame allocator, polls platform events, updates
    audio, and refreshes the frame time. It returns `false` when the user asks to
    close the window.
-2. `game_state_update` copies the frame time and mouse position, then converts
+2. `engine_state_update` copies the frame time and mouse position, then converts
    the mouse position to world space through the camera.
 3. `input_begin` snapshots the events and marks which peripherals produced one.
 4. Game input reads actions and UI layering. Edge-triggered input belongs here.
 5. `ui_begin` starts the immediate-mode UI frame.
 6. `camera_update` applies camera input, animation, and the screen size.
-7. `game_state_update_mouse` converts the mouse position again, so a camera that
+7. `engine_state_update_mouse` converts the mouse position again, so a camera that
    moved this frame is included.
 8. `scene_manager_update_scene` runs pending scene switches, the fixed-step
    hook, and `scene_update`.
@@ -58,7 +58,7 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Group | Files | Role |
 |---|---|---|
 | Core loop | `engine.odin`, `window.odin`, `screen.odin` | karl2d init, update, shutdown, screen size, clear, present |
-| Scenes | `scene.odin`, `scene_manager.odin`, `game_state.odin` | scene callbacks, scene map, fixed step, shared frame state |
+| Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, shared frame state |
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
 | Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
 | Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
@@ -79,7 +79,7 @@ common game does not import it.
 
 ## Arena rules
 
-`Game_State` owns two arenas.
+`Engine_State` owns two arenas.
 
 - `scene_arena` is reset on every scene switch. Allocate scene-local data from
   it. A scene callback must not keep a pointer into it after the switch.
@@ -135,7 +135,7 @@ the default driver and keeps the in-process clipboard fallback.
 - If `scene_fixed_update` is nil, the manager skips the clock and leaves
   `fixed_alpha` at zero.
 
-`Game_State.fixed_delta_time` holds the step length. `fixed_alpha` holds the
+`Engine_State.fixed_delta_time` holds the step length. `fixed_alpha` holds the
 fraction from 0 to 1 between the last step and the next one. A scene may use
 `fixed_alpha` to interpolate drawing between steps.
 
