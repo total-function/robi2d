@@ -517,6 +517,19 @@ input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action)) {
 	delete(input_action_map.actions)
 }
 
+// Exchanges the contents of two action maps. A game can prebuild two maps and
+// swap them at run time instead of rebinding. The caller keeps ownership of both
+// maps and must destroy both as usual.
+//
+// Both maps must use compatible allocators and outlive the bindings they hold.
+// The swap moves the allocator field too, so each map keeps the allocator that
+// built its lists.
+input_map_swap :: proc(map_a, map_b: ^Input_Action_Map($Action)) {
+	previous := map_a^
+	map_a^ = map_b^
+	map_b^ = previous
+}
+
 // Adds a binding to an action and creates the action entry when it is missing.
 // The map owns the binding list, so do not free it yourself.
 //

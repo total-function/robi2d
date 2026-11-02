@@ -996,3 +996,37 @@ input_chord_contributes_no_axis_value :: proc(t: ^testing.T) {
 	// Then the chord adds no direction
 	testing.expect_value(t, axis, 0)
 }
+
+@(test)
+input_map_swap_exchanges_two_maps :: proc(t: ^testing.T) {
+	// Given two maps that bind the same action to different keys
+	map_a: Input_Action_Map(Test_Action)
+	input_map_init(&map_a)
+	defer input_map_destroy(&map_a)
+	map_b: Input_Action_Map(Test_Action)
+	input_map_init(&map_b)
+	defer input_map_destroy(&map_b)
+
+	input_bind(&map_a, Test_Action.Fire, input_keyboard_binding(.Space))
+	input_bind(&map_b, Test_Action.Fire, input_keyboard_binding(.Enter))
+
+	// When the maps are swapped
+	input_map_swap(&map_a, &map_b)
+
+	// Then each map holds the other map's binding
+	a_bindings := input_get_bindings(map_a, Test_Action.Fire)
+	b_bindings := input_get_bindings(map_b, Test_Action.Fire)
+	testing.expect_value(t, len(a_bindings), 1)
+	testing.expect_value(t, len(b_bindings), 1)
+	testing.expect_value(t, a_bindings[0], Input_Binding(input_keyboard_binding(.Enter)))
+	testing.expect_value(t, b_bindings[0], Input_Binding(input_keyboard_binding(.Space)))
+
+	// When the maps are swapped back
+	input_map_swap(&map_a, &map_b)
+
+	// Then the original bindings return
+	a_bindings = input_get_bindings(map_a, Test_Action.Fire)
+	b_bindings = input_get_bindings(map_b, Test_Action.Fire)
+	testing.expect_value(t, a_bindings[0], Input_Binding(input_keyboard_binding(.Space)))
+	testing.expect_value(t, b_bindings[0], Input_Binding(input_keyboard_binding(.Enter)))
+}
