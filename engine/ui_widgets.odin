@@ -70,6 +70,11 @@ _ui_draw_control_frame :: proc(
 			}
 		}
 	}
+	if ctx.style.shadow_offset > 0 {
+		offset := ctx.style.shadow_offset
+		shadow_rect := UI_Rect{rect.x + offset, rect.y + offset, rect.w, rect.h}
+		_ui_draw_rect(ctx, shadow_rect, ctx.style.roles[ctx.style.shadow_color])
+	}
 	ctx.draw_frame(ctx, rect, role)
 }
 
@@ -93,6 +98,18 @@ _ui_draw_control_text :: proc(
 		pos.x = rect.x + rect.w - text_width - ctx.style.padding
 	} else {
 		pos.x = rect.x + ctx.style.padding
+	}
+	if ctx.style.text_shadow_offset > 0 {
+		offset := ctx.style.text_shadow_offset
+		shadow_pos := UI_Vec2{pos.x + offset, pos.y + offset}
+		_ui_draw_text(
+			ctx,
+			font,
+			size,
+			str,
+			shadow_pos,
+			ctx.style.roles[ctx.style.text_shadow_color],
+		)
 	}
 	_ui_draw_text(ctx, font, size, str, pos, ctx.style.roles[role])
 	_ui_pop_clip_rect(ctx)

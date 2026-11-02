@@ -78,6 +78,8 @@ UI_Color_Role :: enum u32 {
 	ON_SURFACE_TITLE,
 	ON_BACKGROUND,
 	ON_ERROR,
+	// SHADOW backs widget and text drop shadows.
+	SHADOW,
 }
 
 // Identifies a widget for the debug inspector. Only widgets that call
@@ -395,25 +397,33 @@ UI_Groupbox :: struct {
 // Sizes and colors used to draw widgets.
 UI_Style :: struct {
 	// Default widget size.
-	size:           UI_Vec2,
+	size:               UI_Vec2,
 	// Space between the widget edge and its content.
-	padding:        i32,
+	padding:            i32,
 	// Space between widgets.
-	spacing:        i32,
+	spacing:            i32,
 	// Left indent for nested rows.
-	indent:         i32,
+	indent:             i32,
 	// Height of a window title bar.
-	title_height:   i32,
+	title_height:       i32,
 	// Height of the window resize footer.
-	footer_height:  i32,
+	footer_height:      i32,
 	// Width of a scrollbar.
-	scrollbar_size: i32,
+	scrollbar_size:     i32,
 	// Minimum thumb size for scrollbars and sliders.
-	thumb_size:     i32,
+	thumb_size:         i32,
 	// Width of the outline drawn around frames.
-	border_width:   i32,
+	border_width:       i32,
+	// Offset of the widget drop shadow in UI pixels. `0` disables it.
+	shadow_offset:      i32,
+	// Color role of the widget drop shadow.
+	shadow_color:       UI_Color_Role,
+	// Offset of the text drop shadow in UI pixels. `0` disables it.
+	text_shadow_offset: i32,
+	// Color role of the text drop shadow.
+	text_shadow_color:  UI_Color_Role,
 	// Colors by role. An outline alpha of `0` disables outlines.
-	roles:          [UI_Color_Role]UI_Color,
+	roles:              [UI_Color_Role]UI_Color,
 }
 
 //==============================================================================

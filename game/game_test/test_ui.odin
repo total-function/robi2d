@@ -22,6 +22,8 @@ toggle_mute: bool
 volume: engine.UI_Real = 0.5
 @(private)
 toggle_hitboxes: bool = true
+@(private)
+toggle_shadows: bool
 
 @(private)
 Difficulty :: enum {
@@ -175,6 +177,11 @@ test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_S
 
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Show Hitboxes", &toggle_hitboxes)
+
+	engine.ui_layout_row(ctx, {-1})
+	engine.ui_toggle(ctx, "Shadows", &toggle_shadows)
+	ctx.style.shadow_offset = toggle_shadows ? 3 : 0
+	ctx.style.text_shadow_offset = toggle_shadows ? 1 : 0
 
 	engine.ui_separator_text(ctx, "Difficulty")
 	engine.ui_layout_row(ctx, {-1})

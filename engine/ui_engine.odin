@@ -33,6 +33,10 @@ DARK_THEME := UI_Style {
 	scrollbar_size = 12,
 	thumb_size = 8,
 	border_width = 1,
+	shadow_offset = 0,
+	shadow_color = .SHADOW,
+	text_shadow_offset = 0,
+	text_shadow_color = .SHADOW,
 	roles = {
 		.ACCENT = {75, 75, 75, 255},
 		.ACCENT_HOVER = {95, 95, 95, 255},
@@ -56,6 +60,7 @@ DARK_THEME := UI_Style {
 		.ON_SURFACE_TITLE = {240, 240, 240, 255},
 		.ON_BACKGROUND = {200, 200, 200, 255},
 		.ON_ERROR = {255, 255, 255, 255},
+		.SHADOW = {0, 0, 0, 100},
 	},
 }
 
@@ -70,6 +75,10 @@ LIGHT_THEME := UI_Style {
 	scrollbar_size = 12,
 	thumb_size = 8,
 	border_width = 1,
+	shadow_offset = 0,
+	shadow_color = .SHADOW,
+	text_shadow_offset = 0,
+	text_shadow_color = .SHADOW,
 	roles = {
 		.ACCENT = {50, 120, 220, 255},
 		.ACCENT_HOVER = {70, 140, 240, 255},
@@ -93,6 +102,7 @@ LIGHT_THEME := UI_Style {
 		.ON_SURFACE_TITLE = {20, 20, 20, 255},
 		.ON_BACKGROUND = {60, 60, 60, 255},
 		.ON_ERROR = {255, 255, 255, 255},
+		.SHADOW = {0, 0, 0, 80},
 	},
 }
 

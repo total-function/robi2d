@@ -141,7 +141,7 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 
 - [ ] **Dropdown scrolling** — `ui_widgets.odin:903` dropdown popup does not scroll; long lists overflow the screen.
 - [ ] **Tab bar fixed width** — `ui_widgets.odin:946` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
-- [ ] **`_ui_default_draw_frame` `#partial switch`** — `ui_core.odin:54` silently ignores new `UI_Color_Role` values.
+- [x] **`_ui_default_draw_frame` `#partial switch`** — The switch is now exhaustive, so a new `UI_Color_Role` value fails the build until it is handled.
 
 ### Core UI
 
@@ -167,9 +167,9 @@ Drop shadow behind widgets for visual depth. No built-in blur support, so implem
 - **Shadow color** (easy): new role `SHADOW` — defaults to `rgba(0,0,0,100)` in dark theme.
 - **Soft shadow** (harder): requires a 9-patch texture or shader blur. Skip for now unless needed.
 
-- [ ] Add `UI_Style.shadow_offset: i32` (0 = disabled)
-- [ ] Add `UI_Style.shadow_color: UI_Color_Role` (maps to `.SHADOW`)
-- [ ] In `_ui_draw_control_frame`: if `shadow_offset > 0`, draw shadow rect before fill rect
+- [x] Add `UI_Style.shadow_offset: i32` (0 = disabled)
+- [x] Add `UI_Style.shadow_color: UI_Color_Role` (maps to `.SHADOW`)
+- [x] In `_ui_draw_control_frame`: if `shadow_offset > 0`, draw the shadow rect before the fill rect. The Settings tab has a Shadows toggle. Covered by `ui_draw_control_frame_draws_the_widget_shadow_before_the_frame`.
 
 ### Text shadow
 
@@ -177,7 +177,7 @@ Drop shadow behind text for readability over noisy backgrounds (bullets, particl
 
 Implementation: in `_ui_draw_control_text`, draw the text string twice — first offset by `text_shadow_offset` in `text_shadow_color`, then at origin in the actual text color.
 
-- [ ] Add `UI_Style.text_shadow_offset: i32` (0 = disabled)
-- [ ] Add `UI_Style.text_shadow_color: UI_Color_Role` (maps to same `.SHADOW` role, or separate `.TEXT_SHADOW`)
-- [ ] In `_ui_draw_control_text`: if `text_shadow_offset > 0`, draw text at `pos + offset` in shadow color before actual text
-- [ ] Pairs with `.NO_FRAME` windows: overlay text over gameplay without an opaque background box
+- [x] Add `UI_Style.text_shadow_offset: i32` (0 = disabled)
+- [x] Add `UI_Style.text_shadow_color: UI_Color_Role` (uses the `.SHADOW` role)
+- [x] In `_ui_draw_control_text`: if `text_shadow_offset > 0`, draw text at `pos + offset` in the shadow color before the actual text. Covered by `ui_draw_control_text_draws_the_text_shadow_first`.
+- [x] Pairs with `.NO_FRAME` windows: overlay text over gameplay without an opaque background box

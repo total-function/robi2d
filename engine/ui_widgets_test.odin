@@ -83,6 +83,60 @@ ui_text_width_grows_with_the_requested_size :: proc(t: ^testing.T) {
 	testing.expect_value(t, large, small * 2)
 }
 
+//==============================================================================
+// SHADOWS
+//==============================================================================
+
+@(test)
+ui_draw_control_frame_draws_the_widget_shadow_before_the_frame :: proc(t: ^testing.T) {
+	// Given a style with a three pixel shadow
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	shadow_color := UI_Color{1, 2, 3, 128}
+	ctx.style.roles[.SHADOW] = shadow_color
+	ctx.style.shadow_color = .SHADOW
+	ctx.style.shadow_offset = 3
+	ui_layout_row(ctx, {-1}, 20)
+
+	// When
+	ui_button(ctx, "Shadow")
+
+	// Then the shadow rect sits behind and below the button frame
+	shadow, found := _ui_test_last_rect_with_color(ctx, shadow_color)
+	testing.expect(t, found, "expected a widget shadow")
+	testing.expect_value(t, shadow.rect.x, ctx.last_rect.x + 3)
+	testing.expect_value(t, shadow.rect.y, ctx.last_rect.y + 3)
+}
+
+@(test)
+ui_draw_control_text_draws_the_text_shadow_first :: proc(t: ^testing.T) {
+	// Given a style with a two pixel text shadow
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	shadow_color := UI_Color{4, 5, 6, 128}
+	ctx.style.roles[.SHADOW] = shadow_color
+	ctx.style.text_shadow_color = .SHADOW
+	ctx.style.text_shadow_offset = 2
+	ui_layout_row(ctx, {-1}, 20)
+	texts_before := _ui_test_command_count(ctx, UI_Command_Text)
+
+	// When
+	ui_label(ctx, "Shadow")
+
+	// Then the string is drawn twice, once in the shadow color
+	testing.expect_value(t, _ui_test_command_count(ctx, UI_Command_Text), texts_before + 2)
+	shadow_found: bool
+	command: ^UI_Command
+	for _ui_next_command(ctx, &command) {
+		if text, ok := command.variant.(^UI_Command_Text); ok && text.color == shadow_color {
+			shadow_found = true
+		}
+	}
+	testing.expect(t, shadow_found, "expected one text command in the shadow color")
+}
+
 @(test)
 ui_button_when_enabled_takes_focus_and_submits :: proc(t: ^testing.T) {
 	// Given a button under the mouse and a fresh left press

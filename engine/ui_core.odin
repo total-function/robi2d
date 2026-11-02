@@ -51,9 +51,33 @@ _ui_disabled_color :: proc(ctx: ^UI_Context, color: UI_Color) -> UI_Color {
 @(private)
 _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role) {
 	_ui_draw_rect(ctx, rect, ctx.style.roles[role])
-	#partial switch role {
-	case .SCROLL_TRACK, .SCROLL_THUMB, .SURFACE_TITLE, .SURFACE_TITLE_HOVER, .SURFACE_TITLE_ACTIVE:
+	// A full switch makes a new role a compile error here, so no role can be
+	// added and silently skipped. The roles that return draw no outline.
+	switch role {
+	case .SCROLL_TRACK,
+	     .SCROLL_THUMB,
+	     .SURFACE_TITLE,
+	     .SURFACE_TITLE_HOVER,
+	     .SURFACE_TITLE_ACTIVE,
+	     .SHADOW:
 		return
+	case .ACCENT,
+	     .ACCENT_HOVER,
+	     .ACCENT_FOCUS,
+	     .ACCENT_ACTIVE,
+	     .SURFACE,
+	     .SURFACE_HOVER,
+	     .SURFACE_FOCUS,
+	     .SURFACE_ACTIVE,
+	     .BACKGROUND,
+	     .ERROR,
+	     .OUTLINE,
+	     .SELECTION,
+	     .ON_ACCENT,
+	     .ON_SURFACE,
+	     .ON_SURFACE_TITLE,
+	     .ON_BACKGROUND,
+	     .ON_ERROR:
 	}
 	if ctx.style.roles[.OUTLINE].a != 0 {
 		_ui_draw_box(ctx, _ui_expand_rect(rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
