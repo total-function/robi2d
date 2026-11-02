@@ -103,14 +103,14 @@ Explicit blank space for layout control. Useful for pushing widgets apart or res
 
 Per-widget font and font size overrides. Add a font state stack to `UI_Context` so nested widgets can push/pop custom fonts and sizes.
 
-- [ ] Add `UI_Font_State` struct (`font: UI_Font, size: f32`) and stack to `UI_Context`
-- [ ] Add `ui_push_font(ctx, font, size)` / `ui_pop_font(ctx)` API
-- [ ] Add `size: f32` field to `UI_Command_Text` so each draw command carries its own size
-- [ ] Update `_ui_draw_text` to accept and store `size` in command
-- [ ] Update `_ui_text_width`/`_ui_text_height` signatures to accept `size` param
-- [ ] Update `ui_render` to read `size` from command instead of global `_ui_font_size`
-- [ ] Update `test_ui.odin` direct `text_width` call to pass size
-- [ ] Remove global `_ui_font_size`, store current size on context
+- [x] Add `UI_Font_State` struct (`font: UI_Font, size: f32`) and stack to `UI_Context`
+- [x] Add `ui_push_font(ctx, font, size)` / `ui_pop_font(ctx)` API. `_ui_end` asserts the stack is balanced.
+- [x] Add `size: f32` field to `UI_Command_Text` so each draw command carries its own size
+- [x] Update `_ui_draw_text` to accept and store `size` in the command
+- [x] Update `_ui_text_width`/`_ui_text_height` and the `ctx.text_width`/`ctx.text_height` callbacks to take `size`
+- [x] Update `ui_render` to read `size` from the command instead of a global
+- [x] Update `test_ui.odin` and the integration test to pass the current size
+- [x] Remove global `_ui_font_size`. The current size lives in `UI_Context.font_size`.
 
 ### Context menu
 

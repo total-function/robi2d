@@ -80,9 +80,10 @@ _ui_draw_control_text :: proc(
 ) {
 	pos: UI_Vec2
 	font := ctx.font
-	text_width := ctx.text_width(font, str)
+	size := ctx.font_size
+	text_width := ctx.text_width(font, str, size)
 	_ui_push_clip_rect(ctx, rect)
-	pos.y = rect.y + (rect.h - ctx.text_height(font)) / 2
+	pos.y = rect.y + (rect.h - ctx.text_height(font, size)) / 2
 	if .ALIGN_CENTER in options {
 		pos.x = rect.x + (rect.w - text_width) / 2
 	} else if .ALIGN_RIGHT in options {
@@ -90,7 +91,7 @@ _ui_draw_control_text :: proc(
 	} else {
 		pos.x = rect.x + ctx.style.padding
 	}
-	_ui_draw_text(ctx, font, str, pos, ctx.style.roles[role])
+	_ui_draw_text(ctx, font, size, str, pos, ctx.style.roles[role])
 	_ui_pop_clip_rect(ctx)
 }
 
@@ -170,9 +171,10 @@ _ui_update_control :: proc(
 ui_text :: proc(ctx: ^UI_Context, text: string) {
 	text := text
 	font := ctx.font
+	size := ctx.font_size
 	color := ctx.style.roles[.ON_SURFACE]
 	_ui_layout_begin_column(ctx)
-	ui_layout_row(ctx, {-1}, ctx.text_height(font))
+	ui_layout_row(ctx, {-1}, ctx.text_height(font, size))
 	for len(text) > 0 {
 		word_width: i32
 		start: int
@@ -181,12 +183,12 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 		for ch, char_index in text {
 			if ch == ' ' || ch == '\n' {
 				word := text[start:char_index]
-				word_width += ctx.text_width(font, word)
+				word_width += ctx.text_width(font, word, size)
 				if word_width > rect.w && start != 0 {
 					end = start
 					break
 				}
-				word_width += ctx.text_width(font, text[char_index:char_index + 1])
+				word_width += ctx.text_width(font, text[char_index:char_index + 1], size)
 				if ch == '\n' {
 					end = char_index + 1
 					break
@@ -194,7 +196,7 @@ ui_text :: proc(ctx: ^UI_Context, text: string) {
 				start = char_index + 1
 			}
 		}
-		_ui_draw_text(ctx, font, text[:end], UI_Vec2{rect.x, rect.y}, color)
+		_ui_draw_text(ctx, font, size, text[:end], UI_Vec2{rect.x, rect.y}, color)
 		text = text[end:]
 	}
 	_ui_layout_end_column(ctx)
@@ -279,6 +281,7 @@ _ui_textbox_raw :: proc(
 	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS}, .Textbox)
 
 	font := ctx.font
+	size := ctx.font_size
 
 	if ctx.focus_id == id && ctx.disabled_depth == 0 {
 		builder := strings.builder_from_bytes(textbuf)
@@ -381,7 +384,7 @@ _ui_textbox_raw :: proc(
 				if ctx.mouse_pos.x <
 				   base_rect.x +
 					   ctx.textbox_offset +
-					   ctx.text_width(font, string(textbuf[:char_index])) {
+					   ctx.text_width(font, string(textbuf[:char_index]), size) {
 					cursor_index = char_index
 					break
 				}
@@ -399,10 +402,10 @@ _ui_textbox_raw :: proc(
 	if ctx.focus_id == id {
 		text_color := ctx.style.roles[.ON_SURFACE]
 		selection_color := ctx.style.roles[.SELECTION]
-		text_width := ctx.text_width(font, text_string)
-		text_height := ctx.text_height(font)
-		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]])
-		tail_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[1]])
+		text_width := ctx.text_width(font, text_string, size)
+		text_height := ctx.text_height(font, size)
+		head_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[0]], size)
+		tail_x := ctx.text_width(font, text_string[:ctx.textbox_state.selection[1]], size)
 		offset_min := max(ctx.style.padding - head_x, base_rect.w - text_width - ctx.style.padding)
 		offset_max := min(base_rect.w - head_x - ctx.style.padding, ctx.style.padding)
 		ctx.textbox_offset = clamp(ctx.textbox_offset, offset_min, offset_max)
@@ -414,7 +417,7 @@ _ui_textbox_raw :: proc(
 			UI_Rect{text_x + min(head_x, tail_x), text_y, abs(head_x - tail_x), text_height},
 			selection_color,
 		)
-		_ui_draw_text(ctx, font, text_string, UI_Vec2{text_x, text_y}, text_color)
+		_ui_draw_text(ctx, font, size, text_string, UI_Vec2{text_x, text_y}, text_color)
 		_ui_draw_rect(ctx, UI_Rect{text_x + head_x, text_y, 1, text_height}, text_color)
 		_ui_pop_clip_rect(ctx)
 	} else {
@@ -744,9 +747,10 @@ ui_separator :: proc(ctx: ^UI_Context) {
 // Draws a horizontal line with a centered label, such as `--- Audio ---`.
 ui_separator_text :: proc(ctx: ^UI_Context, text: string) {
 	font := ctx.font
+	size := ctx.font_size
 	padding := ctx.style.padding
-	text_width := ctx.text_width(font, text)
-	ui_layout_row(ctx, {-1}, ctx.text_height(font))
+	text_width := ctx.text_width(font, text, size)
+	ui_layout_row(ctx, {-1}, ctx.text_height(font, size))
 	rect := _ui_layout_next(ctx)
 
 	line_y := rect.y + rect.h / 2
@@ -1039,8 +1043,11 @@ _UI_TOOLTIP_CURSOR_OFFSET :: 12
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 	if ctx.hover_id != hover_id {return}
 	tooltip_width :=
-		ctx.text_width(ctx.font, text) + ctx.style.padding * 2 + _UI_TOOLTIP_EXTRA_WIDTH
-	tooltip_height := ctx.text_height(ctx.font) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
+		ctx.text_width(ctx.font, text, ctx.font_size) +
+		ctx.style.padding * 2 +
+		_UI_TOOLTIP_EXTRA_WIDTH
+	tooltip_height :=
+		ctx.text_height(ctx.font, ctx.font_size) + ctx.style.padding + _UI_TOOLTIP_EXTRA_HEIGHT
 	tooltip_rect := UI_Rect {
 		ctx.mouse_pos.x + _UI_TOOLTIP_CURSOR_OFFSET,
 		ctx.mouse_pos.y + _UI_TOOLTIP_CURSOR_OFFSET,

@@ -22,9 +22,6 @@ _UI_ICON_RESIZE_LINE_COUNT :: 3
 @(private)
 _UI_ICON_RESIZE_STEP_RATIO :: 0.15
 
-@(private)
-_ui_font_size: f32 = _UI_FONT_SIZE_DEFAULT
-
 // Default dark color palette.
 DARK_THEME := UI_Style {
 	size = {68, 10},
@@ -125,12 +122,12 @@ ui_init :: proc(
 	font_size: f32 = _UI_FONT_SIZE_DEFAULT,
 ) {
 	ui.font = font
-	_ui_font_size = font_size
 
 	_ui_init(&ui.ctx)
 	ui.ctx.text_width = _ui_text_width
 	ui.ctx.text_height = _ui_text_height
 	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
+	ui.ctx.font_size = font_size
 }
 
 // Frees the toasts and the text input builder. Call it before the app exits.
@@ -306,6 +303,7 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	assert(ctx.id_stack.idx == 0, "_ui_end: id stack must be empty")
 	assert(ctx.layout_stack.idx == 0, "_ui_end: layout stack must be empty")
 	assert(ctx.groupbox_stack.idx == 0, "_ui_end: groupbox stack must be empty")
+	assert(ctx.font_stack.idx == 0, "_ui_end: font stack must be empty")
 	assert(ctx.disabled_depth == 0, "_ui_end: disabled depth must be zero")
 	ctx.disabled_depth = 0
 
@@ -386,6 +384,25 @@ _ui_end :: proc(ctx: ^UI_Context) {
 // Replaces the style used by the context.
 ui_set_theme :: proc(ui: ^UI, theme: UI_Style) {
 	ui.ctx.style = theme
+}
+
+// Saves the current font and size, then uses `font` at `size` pixels for the
+// widgets that follow. Call `ui_pop_font` to restore the saved state. Every
+// push must have a matching pop before the frame ends.
+ui_push_font :: proc(ctx: ^UI_Context, font: UI_Font, size: f32) {
+	_ui_push(&ctx.font_stack, UI_Font_State{ctx.font, ctx.font_size})
+	ctx.font = font
+	ctx.font_size = size
+}
+
+// Restores the font and size saved by the last `ui_push_font`. Asserts that a
+// font state is open.
+ui_pop_font :: proc(ctx: ^UI_Context) {
+	assert(ctx.font_stack.idx > 0, "ui_pop_font without ui_push_font")
+	state := ctx.font_stack.items[ctx.font_stack.idx - 1]
+	_ui_pop(&ctx.font_stack)
+	ctx.font = state.font
+	ctx.font_size = state.size
 }
 
 // Connects copy and paste in text fields to a platform clipboard. Call it after
@@ -469,7 +486,7 @@ ui_render :: proc(ui: ^UI) {
 			text_draw(
 				command_variant.str,
 				pos,
-				_ui_font_size * scale,
+				command_variant.size * scale,
 				_ui_color_to_engine(command_variant.color),
 				font,
 			)
@@ -505,16 +522,16 @@ ui_render :: proc(ui: ^UI) {
 }
 
 @(private)
-_ui_text_width :: proc(font: UI_Font, str: string) -> i32 {
+_ui_text_width :: proc(font: UI_Font, str: string, size: f32) -> i32 {
 	engine_font := Text_Font(uintptr(font))
-	measurement := text_measure(str, _ui_font_size, engine_font)
+	measurement := text_measure(str, size, engine_font)
 	return i32(measurement.x)
 }
 
 @(private)
-_ui_text_height :: proc(font: UI_Font) -> i32 {
+_ui_text_height :: proc(font: UI_Font, size: f32) -> i32 {
 	engine_font := Text_Font(uintptr(font))
-	measurement := text_measure(" ", _ui_font_size, engine_font)
+	measurement := text_measure(" ", size, engine_font)
 	return i32(measurement.y)
 }
 

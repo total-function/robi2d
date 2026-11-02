@@ -35,6 +35,54 @@ ui_separator_text_draws_two_lines_and_a_label :: proc(t: ^testing.T) {
 	testing.expectf(t, command_count >= 3, "expected at least 3 commands, got %d", command_count)
 }
 
+//==============================================================================
+// FONT SIZE STACK
+//==============================================================================
+
+@(test)
+ui_push_font_sets_the_text_size_and_pop_restores_it :: proc(t: ^testing.T) {
+	// Given a UI with the default font state
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	font_before := ctx.font
+	size_before := ctx.font_size
+	ui_layout_row(ctx, {-1}, 40)
+
+	// When the font size grows for one label
+	ui_push_font(ctx, ctx.font, 32)
+	ui_label(ctx, "Big")
+
+	// Then the text command carries the new size
+	text, found := _ui_test_last_text(ctx)
+	testing.expect(t, found, "expected the label to draw text")
+	testing.expect_value(t, text.size, f32(32))
+	testing.expect_value(t, ctx.font_size, f32(32))
+
+	// When the pushed state is popped
+	ui_pop_font(ctx)
+
+	// Then the previous font and size come back
+	testing.expect_value(t, ctx.font_size, size_before)
+	testing.expect_value(t, ctx.font, font_before)
+	testing.expect_value(t, ctx.font_stack.idx, i32(0))
+}
+
+@(test)
+ui_text_width_grows_with_the_requested_size :: proc(t: ^testing.T) {
+	// Given a context with deterministic text metrics
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+
+	// When the same string is measured at two sizes
+	small := ctx.text_width(ctx.font, "abcd", 16)
+	large := ctx.text_width(ctx.font, "abcd", 32)
+
+	// Then the larger size measures twice as wide
+	testing.expect_value(t, large, small * 2)
+}
+
 @(test)
 ui_button_when_enabled_takes_focus_and_submits :: proc(t: ^testing.T) {
 	// Given a button under the mouse and a fresh left press

@@ -25,6 +25,8 @@ UI_CONTAINER_POOL_SIZE :: #config(UI_CONTAINER_POOL_SIZE, 48)
 UI_TREENODE_POOL_SIZE :: #config(UI_TREENODE_POOL_SIZE, 48)
 // Depth of the groupbox stack.
 UI_GROUPBOX_STACK_SIZE :: #config(UI_GROUPBOX_STACK_SIZE, 8)
+// Depth of the font state stack.
+UI_FONT_STACK_SIZE :: #config(UI_FONT_STACK_SIZE, 8)
 // Maximum widths in one layout row.
 UI_MAX_WIDTHS :: #config(UI_MAX_WIDTHS, 16)
 // Default format string for slider and number text.
@@ -187,6 +189,13 @@ UI_Id :: distinct u32
 UI_Real :: f32
 // Opaque handle to a `Text_Font`.
 UI_Font :: distinct rawptr
+
+// A saved font and size. `ui_push_font` stores it so `ui_pop_font` can restore
+// it. `size` is in UI pixels.
+UI_Font_State :: struct {
+	font: UI_Font,
+	size: f32,
+}
 // Integer 2D vector for positions and sizes.
 UI_Vec2 :: distinct [2]i32
 
@@ -253,10 +262,10 @@ UI_Command_Variant :: union {
 	^UI_Command_Arc,
 }
 
-// Header shared by every command. `size` is the full size in bytes.
+// Header shared by every command. `command_size` is the full size in bytes.
 UI_Command :: struct {
-	variant: UI_Command_Variant,
-	size:    i32,
+	variant:      UI_Command_Variant,
+	command_size: i32,
 }
 
 // Skips to `dst` and continues reading there.
@@ -278,10 +287,12 @@ UI_Command_Rect :: struct {
 	color:         UI_Color,
 }
 
-// Text run. `str` points into the bytes after the command.
+// Text run. `str` points into the bytes after the command. `size` is the text
+// size in UI pixels.
 UI_Command_Text :: struct {
 	using command: UI_Command,
 	font:          UI_Font,
+	size:          f32,
 	pos:           UI_Vec2,
 	color:         UI_Color,
 	str:           string,
@@ -411,13 +422,18 @@ UI_Style :: struct {
 
 // Per-frame UI state: input, layout stacks, pools, and the command list.
 UI_Context :: struct {
-	// Measures a string and returns its width in pixels.
-	text_width:                      proc(font: UI_Font, str: string) -> i32,
-	// Returns the line height in pixels.
-	text_height:                     proc(font: UI_Font) -> i32,
+	// Measures a string at `size` and returns its width in UI pixels.
+	text_width:                      proc(font: UI_Font, str: string, size: f32) -> i32,
+	// Returns the line height at `size` in UI pixels.
+	text_height:                     proc(font: UI_Font, size: f32) -> i32,
 	// Draws a frame for a role. Defaults to `_ui_default_draw_frame`.
 	draw_frame:                      proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role),
+	// Current font and its size in UI pixels. Change them with
+	// `ui_push_font` and `ui_pop_font`.
 	font:                            UI_Font,
+	font_size:                       f32,
+	// Saved font states. `ui_push_font` adds one and `ui_pop_font` restores it.
+	font_stack:                      UI_Stack(UI_Font_State, UI_FONT_STACK_SIZE),
 	style:                           UI_Style,
 	// `hover_id` is the widget under the mouse. `focus_id` holds focus.
 	// `last_id` is the last id returned by `_ui_get_id`.

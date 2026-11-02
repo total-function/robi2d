@@ -332,7 +332,7 @@ _ui_push_command :: proc(ctx: ^UI_Context, $Type: typeid, extra_size := 0) -> ^T
 	command := transmute(^Type)&ctx.command_list.items[ctx.command_list.idx]
 	ctx.command_list.idx += command_size
 	command.variant = command
-	command.size = command_size
+	command.command_size = command_size
 	return command
 }
 
@@ -342,7 +342,7 @@ _ui_next_command :: proc "contextless" (ctx: ^UI_Context, p_command: ^^UI_Comman
 	command := p_command^
 	defer p_command^ = command
 	if command != nil {
-		command = (^UI_Command)(uintptr(command) + uintptr(command.size))
+		command = (^UI_Command)(uintptr(command) + uintptr(command.command_size))
 	} else {
 		command = (^UI_Command)(&ctx.command_list.items[0])
 	}
@@ -422,11 +422,17 @@ _ui_draw_box :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 _ui_draw_text :: proc(
 	ctx: ^UI_Context,
 	font: UI_Font,
+	size: f32,
 	str: string,
 	pos: UI_Vec2,
 	color: UI_Color,
 ) {
-	text_rect := UI_Rect{pos.x, pos.y, ctx.text_width(font, str), ctx.text_height(font)}
+	text_rect := UI_Rect {
+		pos.x,
+		pos.y,
+		ctx.text_width(font, str, size),
+		ctx.text_height(font, size),
+	}
 	clip_state := _ui_check_clip(ctx, text_rect)
 	switch clip_state {
 	case .NONE:
@@ -445,6 +451,7 @@ _ui_draw_text :: proc(
 	text_command.pos = pos
 	text_command.color = _ui_disabled_color(ctx, color)
 	text_command.font = font
+	text_command.size = size
 	dest_str := ([^]byte)(text_command)[size_of(UI_Command_Text):][:len(str)]
 	copy(dest_str, str)
 	text_command.str = string(dest_str)

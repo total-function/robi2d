@@ -6,13 +6,13 @@ UI_TEST_TEXT_WIDTH :: 8
 UI_TEST_TEXT_HEIGHT :: 16
 
 @(private)
-_ui_test_text_width :: proc(_: UI_Font, str: string) -> i32 {
-	return i32(len(str)) * UI_TEST_TEXT_WIDTH
+_ui_test_text_width :: proc(_: UI_Font, str: string, size: f32) -> i32 {
+	return i32(f32(len(str)) * f32(UI_TEST_TEXT_WIDTH) * size / f32(_UI_FONT_SIZE_DEFAULT))
 }
 
 @(private)
-_ui_test_text_height :: proc(_: UI_Font) -> i32 {
-	return UI_TEST_TEXT_HEIGHT
+_ui_test_text_height :: proc(_: UI_Font, size: f32) -> i32 {
+	return i32(f32(UI_TEST_TEXT_HEIGHT) * size / f32(_UI_FONT_SIZE_DEFAULT))
 }
 
 // Creates a UI for a test. The caller frees it with `_ui_test_destroy`.
@@ -120,6 +120,19 @@ _ui_test_command_count :: proc(ctx: ^UI_Context, $Type: typeid) -> int {
 		}
 	}
 	return count
+}
+
+// Returns the last text command in the command list.
+@(private)
+_ui_test_last_text :: proc(ctx: ^UI_Context) -> (result: UI_Command_Text, found: bool) {
+	command: ^UI_Command
+	for _ui_next_command(ctx, &command) {
+		if text, ok := command.variant.(^UI_Command_Text); ok {
+			result = text^
+			found = true
+		}
+	}
+	return result, found
 }
 
 // Returns the last arc command in the command list.

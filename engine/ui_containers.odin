@@ -434,11 +434,11 @@ ui_begin_groupbox :: proc(ctx: ^UI_Context, title: string) {
 	assert(title != "", "missing ui_begin_groupbox title")
 	layout := _ui_get_layout(ctx)
 	padding := ctx.style.padding
-	text_height := ctx.text_height(ctx.font)
+	text_height := ctx.text_height(ctx.font, ctx.font_size)
 
 	parent_body := layout.body
 	parent_indent := layout.indent
-	title_width := ctx.text_width(ctx.font, title)
+	title_width := ctx.text_width(ctx.font, title, ctx.font_size)
 	outer := UI_Rect {
 		x = parent_body.x + parent_indent,
 		y = parent_body.y + layout.next_row + text_height / 2,
@@ -470,6 +470,7 @@ ui_begin_groupbox :: proc(ctx: ^UI_Context, title: string) {
 	_ui_draw_text(
 		ctx,
 		ctx.font,
+		ctx.font_size,
 		title,
 		UI_Vec2{gap_x + padding, outer.y - text_height / 2},
 		ctx.style.roles[.ON_SURFACE],
@@ -496,7 +497,7 @@ ui_end_groupbox :: proc(ctx: ^UI_Context) {
 	layout.body = group.body
 	layout.indent = group.indent
 
-	title_band := ctx.text_height(ctx.font) / 2 + ctx.style.padding
+	title_band := ctx.text_height(ctx.font, ctx.font_size) / 2 + ctx.style.padding
 	bottom := max(layout.max.y, group.outer.y + title_band)
 	outer := group.outer
 	outer.h = bottom + ctx.style.padding - outer.y

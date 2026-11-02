@@ -17,8 +17,8 @@ test_integration_ui_text_width_and_height_without_loaded_fonts :: proc(t: ^testi
 	under_test.ui_init(ui)
 
 	//When
-	width := ui.ctx.text_width(ui.ctx.font, "hello world")
-	height := ui.ctx.text_height(ui.ctx.font)
+	width := ui.ctx.text_width(ui.ctx.font, "hello world", ui.ctx.font_size)
+	height := ui.ctx.text_height(ui.ctx.font, ui.ctx.font_size)
 
 	//Then
 	testing.expect_value(t, width, 0)
