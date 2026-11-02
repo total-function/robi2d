@@ -130,8 +130,8 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 
 ### Save / load system
 
-- [ ] **Game state serialization** — No save/load of game state or checkpoint system. Settings are partly saved by the demo: `input_bindings.txt` keeps the control bindings.
-- [~] **Settings persistence** — The demo saves and loads control bindings. Audio volume, resolution, and graphics settings have no file and no engine helper. See `docs/roadmap.md` 8.3.
+- [x] **Game state serialization** — `engine/save.odin` encodes a versioned JSON envelope `{ version, data }` and decodes it with a current-version check. The game supplies the type and the path. The demo uses it for settings, not live scene state yet.
+- [x] **Settings persistence** — The demo writes `game/game_test/settings.json` with music and SFX volume, mute, UI volume, hitboxes, shadows, difficulty, resolution, fullscreen, and the post-process toggle. It loads at init and saves from the Settings window and at shutdown. Bindings stay in `input_bindings.txt` with their own text format. See `docs/recipes/save_file.md`.
 
 ### Random number generator
 

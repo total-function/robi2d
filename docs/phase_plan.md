@@ -964,3 +964,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   point at compiled tests or the demo, and the minimal game template plus
   `make new` is the first runnable example. No `.opencode/skills` file exists;
   the repo is the source.
+- 2026-11-02: 8.3 persistence writes a versioned JSON envelope from
+  `engine/save.odin`. The engine encodes and decodes, and the game owns the path
+  and data. The demo keeps bindings in `input_bindings.txt` and all other
+  settings in `game/game_test/settings.json`.

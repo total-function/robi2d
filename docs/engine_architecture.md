@@ -70,6 +70,7 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
 | Gameplay | `xpbd.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `world_map_render.odin`, `dual_grid.odin` | physics, collision, particles, animation, tile map storage and rendering |
 | Objects | `object_pool.odin` | handle-based object storage |
+| Persistence | `save.odin` | versioned JSON envelope and file helpers for game-owned data |
 
 The `engine` package does not import another engine package. Files share the
 `engine` namespace, so a name only needs its file prefix. karl2d is the only
@@ -96,6 +97,27 @@ belongs.
 
 Do not put engine services in the game struct, and do not put game types in
 `engine/`.
+
+## Save format
+
+`save.odin` writes one JSON object: `{ "version": <u32>, "data": <game value> }`.
+The game chooses the type, the version, and the file path. The engine only
+encodes and decodes.
+
+- A saved version equal to the current version loads unchanged.
+- A saved version lower than the current version loads and reports its version,
+  so the game can migrate the fields.
+- A saved version higher than the current version fails with
+  `Save_Error_Kind.Version_Too_New`. The message names both versions.
+
+`save_encode` returns bytes from the caller's allocator. The caller frees them
+with `delete(bytes, allocator)`. The file helpers free their own buffers. If the
+game type holds strings or slices, `save_decode` allocates them from the same
+allocator, and the game frees them.
+
+A missing file is a normal result: `save_read_file` returns `.Not_Found` and
+leaves the destination at the zero value. Corrupt JSON and an empty file return
+`.Invalid_Data`. The engine never chooses a game path.
 
 ## Arena rules
 

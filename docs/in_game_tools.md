@@ -101,6 +101,10 @@
 
 ### State save / replay
 
+- [x] Demo settings file. The Settings tab has a Save Settings button, and the
+  demo loads `game/game_test/settings.json` at startup and saves it at shutdown. Audio, UI,
+  graphics, and window values use the versioned save format in
+  `engine/save.odin`. Bindings keep their own file and text format.
 - [ ] Serialize the game's shared state to disk for repro; requires a seeded RNG
   first (tracked in `engine_improvements.md` → "Random number generator").
 
