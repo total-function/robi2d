@@ -68,6 +68,7 @@ _UI_API_Procs :: struct {
 		_: UI_Button_Trigger,
 	) -> UI_Result_Set,
 	checkbox:       proc(_: ^UI_Context, _: string, _: ^bool) -> UI_Result_Set,
+	menuitem:       proc(_: ^UI_Context, _: string) -> UI_Result_Set,
 	textbox:        proc(_: ^UI_Context, _: []u8, _: ^int, _: UI_Options) -> UI_Result_Set,
 	slider:         proc(
 		_: ^UI_Context,
@@ -135,6 +136,7 @@ _ui_api_procs := _UI_API_Procs {
 	label          = ui_label,
 	button         = ui_button,
 	checkbox       = ui_checkbox,
+	menuitem       = ui_menuitem,
 	textbox        = ui_textbox,
 	slider         = ui_slider,
 	number         = ui_number,

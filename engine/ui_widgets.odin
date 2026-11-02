@@ -241,6 +241,30 @@ ui_button :: proc(
 	return result
 }
 
+// Closes the root container that holds the current widget. Used by
+// `ui_menuitem` so a menu click closes its popup.
+@(private)
+_ui_close_root_container :: proc(ctx: ^UI_Context) {
+	for index := ctx.container_stack.idx - 1; index >= 0; index -= 1 {
+		container := ctx.container_stack.items[index]
+		if container.head != nil {
+			container.open = false
+			return
+		}
+	}
+}
+
+// Draws one context menu row. The row uses the button frame and left-aligned
+// text. Returns `.SUBMIT` on a left press and closes the root popup that holds
+// it. The label is the widget id, so sibling labels must differ.
+ui_menuitem :: proc(ctx: ^UI_Context, label: string) -> (result: UI_Result_Set) {
+	result = ui_button(ctx, label)
+	if .SUBMIT in result {
+		_ui_close_root_container(ctx)
+	}
+	return result
+}
+
 // Draws a checkbox and label. Toggles `state` and returns `.CHANGE` when the
 // left button is released over it. Uses the address of `state` as id. Updates
 // hover and focus.

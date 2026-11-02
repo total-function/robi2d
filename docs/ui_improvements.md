@@ -116,9 +116,9 @@ Per-widget font and font size overrides. Add a font state stack to `UI_Context` 
 
 Right-click popup with menu items. Can be built from existing `ui_popup` + right-click support.
 
-- [ ] `ui_menuitem(ctx, label) -> UI_Result_Set` — styled button, returns SUBMIT on click, auto-closes parent popup
-- [ ] Pattern: check right-click on widget, open popup, render menu items
-- [ ] Optional: nested submenus via hover-triggered additional popups
+- [x] `ui_menuitem(ctx, label) -> UI_Result_Set` — styled button, returns SUBMIT on click, and closes the root popup that holds it. Covered by `ui_menuitem_submits_and_closes_its_popup`.
+- [x] Pattern: check right-click on widget, open popup, render menu items. The Widgets tab in `game/game_test/test_ui.odin` shows it.
+- [ ] Optional: nested submenus via hover-triggered additional popups. Not needed yet.
 
 ### UI inspector overlay
 

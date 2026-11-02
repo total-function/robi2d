@@ -284,6 +284,44 @@ ui_popup_opens_and_closes_on_a_press_outside :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_menuitem_submits_and_closes_its_popup :: proc(t: ^testing.T) {
+	// Given an open popup with one menu item under the pointer
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {110, 110})
+	ui_open_popup(ctx, "Menu")
+	container, found := _ui_container_test_find(ctx, "Menu")
+	testing.expect(t, found, "expected the menu popup container to exist")
+	if !found {
+		ui_end(ui)
+		return
+	}
+	container.rect = {100, 100, 150, 80}
+	if ui_popup(ctx, "Menu") {
+		ui_layout_row(ctx, {-1}, 20)
+		ui_menuitem(ctx, "Copy")
+	}
+	ui_end(ui)
+
+	// When the pointer presses the menu item
+	_ui_container_test_begin(ui, {110, 110})
+	ctx.mouse_pressed_bits = {.LEFT}
+	ctx.mouse_down_bits = {.LEFT}
+	submitted: UI_Result_Set
+	if ui_popup(ctx, "Menu") {
+		ui_layout_row(ctx, {-1}, 20)
+		submitted = ui_menuitem(ctx, "Copy")
+	}
+	ui_end(ui)
+
+	// Then the item submits and the popup closes
+	testing.expect(t, .SUBMIT in submitted, "expected the menu item to submit")
+	testing.expect(t, !bool(container.open), "expected the menu item to close the popup")
+}
+
+@(test)
 ui_popup_click_on_an_item_stays_inside_the_popup :: proc(t: ^testing.T) {
 	// Given an open popup with one button under the pointer
 	ui := _ui_test_create()

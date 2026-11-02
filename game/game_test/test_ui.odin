@@ -256,6 +256,8 @@ prev_toggle_fullscreen: bool
 modal_result: int = -1
 @(private)
 show_modal: bool
+@(private)
+context_menu_action := "none"
 
 @(private)
 test_panel_tab: int
@@ -284,6 +286,21 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 			ctx.last_id = ctx.last_id
 		}
 		engine.ui_tooltip(ctx, "This is a tooltip!", ctx.last_id)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_button(ctx, "Right-click for menu")
+		if .RIGHT in ctx.mouse_pressed_bits && ctx.hover_id == ctx.last_id {
+			engine.ui_open_popup(ctx, "widget_context_menu")
+		}
+		if engine.ui_popup(ctx, "widget_context_menu") {
+			if .SUBMIT in engine.ui_menuitem(ctx, "Copy") {
+				context_menu_action = "Copy"
+			}
+			if .SUBMIT in engine.ui_menuitem(ctx, "Delete") {
+				context_menu_action = "Delete"
+			}
+		}
+		engine.ui_layout_row(ctx, {-1})
+		draw_label_size_to_text(ctx, fmt.tprintf("Menu action: %s", context_menu_action))
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Show Modal") {
 			show_modal = true
