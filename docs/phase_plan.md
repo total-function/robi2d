@@ -974,3 +974,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   `camera_end`. The runtime atlas packer stays open: it needs a packing
   algorithm and atlas metadata changes, and no game needs it yet. Uniform
   introspection stays blocked by karl2d.
+- 2026-11-02: 8.9 audio and platform adds spatial pan and distance,
+  a built-in gain effect on the bus effect hook, a game-owned timed vibration,
+  karl2d touch wrappers, and four custom input layer slots. Spatial audio is
+  pan plus attenuation because karl2d has no 3D listener. Microphone capture
+  stays blocked: karl2d has no recording API.

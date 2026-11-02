@@ -63,10 +63,10 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, engine services |
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
 | Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
-| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
+| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, layers, timed vibration, touch, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
 | Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts |
-| Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin` | clips, sounds, streams, buses, fades |
+| Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin`, `audio_effect.odin`, `audio_spatial.odin` | clips, sounds, streams, buses, fades, built-in gain, spatial pan and distance |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
 | Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
@@ -149,6 +149,11 @@ result.
 
 `Input_Layer` keeps one part of the game from reading input that another part
 owns. The layers are `Cinematic`, `UI`, `Dialog`, `Gameplay`, and `Global`.
+Four custom slots, `Custom_1` to `Custom_4`, sit after them. `input_layer_add`
+claims a free custom slot and stores its name on the manager.
+`input_layer_name` returns a built-in enum name or a stored custom name. The
+engine never claims a custom slot on its own, and a full table makes the add
+return false.
 
 - `input_block_layers` blocks the listed layers.
 - `input_block_other_layers` blocks every layer except one.

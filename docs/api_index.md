@@ -86,6 +86,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `gamepad_is_active :: proc(gamepad: Gamepad_Index) -> bool` | gamepad_is_active returns true when the gamepad is connected. |
 | `gamepad_set_backend :: proc(backend: Gamepad_Backend)` | gamepad_set_backend installs a custom gamepad source. |
 | `gamepad_set_vibration :: proc(gamepad_index: Gamepad_Index, left: f32, right: f32)` | gamepad_set_vibration sets the strength of the left and right motors. |
+| `gamepad_vibration_is_active :: proc(vibration: Gamepad_Vibration) -> bool` | gamepad_vibration_is_active reports whether the vibration still runs. |
+| `gamepad_vibration_start :: proc( vibration: ^Gamepad_Vibration, left: f32, right: f32, duration: f32, )` | gamepad_vibration_start starts a vibration that fades to zero over `duration` seconds. |
+| `gamepad_vibration_stop :: proc(vibration: ^Gamepad_Vibration)` | gamepad_vibration_stop clears the vibration and its strengths at once. |
+| `gamepad_vibration_update :: proc( vibration: ^Gamepad_Vibration, delta_time: f32, ) -> ( left: f32, right: f32, )` | gamepad_vibration_update advances the vibration by `delta_time` seconds and returns the current left and right strengths. |
 | `input_action_axis :: proc( input_action_map: Input_Action_Map($Action), input_manager: ^Input_Manager, input_layer: Input_Layer, action: Action, ) -> f32` | Returns the strongest value from the action's bindings, or 0 when none match. |
 | `input_action_has_conflict :: proc( input_action_map: ^Input_Action_Map($Action), action: Action, binding: Input_Binding, ) -> ( other_action: Action, found: bool, )` | Checks whether `binding` conflicts with a binding of another action. |
 | `input_action_is_held :: proc( input_action_map: Input_Action_Map($Action), input_manager: ^Input_Manager, input_layer: Input_Layer, action: Action, ) -> bool` | Returns true when any binding for the action is held. |
@@ -112,6 +116,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `input_has_peripheral_event_to_process :: proc( input_manager: Input_Manager, input_peripheral_event: Input_Peripheral_Event, ) -> bool` | Returns true when the peripheral has an event that no caller consumed yet. |
 | `input_is_layer_active :: proc(input_manager: Input_Manager, input_layer: Input_Layer) -> bool` | Returns true when `input_layer` is not blocked. |
 | `input_keyboard_binding :: proc( key: Keyboard_Key, required_modifiers: bit_set[Keyboard_Modifier] = {}, direction: f32 = 1, ) -> Input_Binding` | Creates a keyboard binding. |
+| `input_layer_add :: proc( input_manager: ^Input_Manager, name: string, ) -> ( layer: Input_Layer, added: bool, )` | input_layer_add claims one free custom layer slot and stores `name`. |
+| `input_layer_name :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, ) -> ( name: string, found: bool, )` | input_layer_name returns the name of one layer. |
 | `input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action))` | Frees every binding list and the action list. |
 | `input_map_init :: proc( input_action_map: ^Input_Action_Map($Action), deadzone: f32 = GAMEPAD_DEFAULT_DEADZONE, allocator := context.allocator, )` | Sets up an empty action map. |
 | `input_mouse_binding :: proc( button: Mouse_Button, required_modifiers: bit_set[Keyboard_Modifier] = {}, direction: f32 = 1, ) -> Input_Binding` | Creates a mouse button binding. |
@@ -129,6 +135,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `mouse_get_position :: proc() -> Vec2` | Returns the cursor position in logical units. |
 | `mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32` | Returns the vertical wheel movement for this frame. |
 | `mouse_position_to_logical :: proc(position: Vec2) -> Vec2` | Converts a physical position to logical units by dividing by the window scale. |
+| `touch_get_all :: proc() -> []Touch` | touch_get_all returns every touch active this frame, including touches that ended this frame. |
+| `touch_set_mouse_emulation :: proc(emulation: Mouse_Touch_Emulation)` | touch_set_mouse_emulation changes how karl2d converts touches and mouse events. |
 
 ## Render
 
@@ -304,6 +312,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_clip_load_from_bytes_raw :: proc( bytes: []u8, format: Audio_Raw_Sound_Format, sample_rate: int, channels: Audio_Channels, ) -> ( clip: Audio_Clip, err: Asset_Error, )` |  |
 | `audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: Asset_Error)` |  |
 | `audio_clip_play :: proc( clip: Audio_Clip, volume: f32 = 1, pan: f32 = 0, pitch: f32 = 1, bus: Audio_Bus = AUDIO_BUS_MASTER, )` | audio_clip_play plays a clip once with no persistent playback state. |
+| `audio_effect_gain :: proc(samples: [][2]k2.Audio_Sample, user_data: rawptr)` | audio_effect_gain multiplies both channels of each mixed sample by the `Audio_Gain.gain` value. |
 | `audio_fade_out :: proc(fade: ^Audio_Fade, from: f32, duration: f32)` | audio_fade_out starts a fade from `from` to silence. |
 | `audio_fade_to :: proc(fade: ^Audio_Fade, from: f32, to: f32, duration: f32)` | audio_fade_to starts a fade from one volume to another over `duration` seconds. |
 | `audio_fade_update :: proc(fade: ^Audio_Fade, delta_time: f32) -> f32` | audio_fade_update advances the fade by `delta_time` and returns the current volume. |
@@ -331,6 +340,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_sound_set_time :: proc(sound: ^Audio_Sound, seconds: f32)` | audio_sound_set_time seeks to `seconds` in the clip. |
 | `audio_sound_set_volume :: proc(sound: ^Audio_Sound, volume: f32)` | audio_sound_set_volume sets the sound volume from 0 to 1 and stores the clamped value. |
 | `audio_sound_stop :: proc(sound: Audio_Sound)` | audio_sound_stop stops playback and keeps the sound settings. |
+| `audio_spatial_apply :: proc( sound: ^Audio_Sound, listener_position: Vec2, source_position: Vec2, max_distance: f32, base_volume: f32, ) -> Audio_Spatial_Placement` | audio_spatial_apply sets the sound volume and pan from a listener and a source position. |
+| `audio_spatial_placement :: proc( listener_position: Vec2, source_position: Vec2, max_distance: f32, ) -> Audio_Spatial_Placement` | audio_spatial_placement computes a pan and an attenuation for a source heard from a listener. |
 | `audio_stream_destroy :: proc(stream: Audio_Stream)` |  |
 | `audio_stream_get_bus :: proc(stream: Audio_Stream) -> Audio_Bus` | audio_stream_get_bus returns the bus stored by audio_stream_set_bus. |
 | `audio_stream_get_duration :: proc(stream: Audio_Stream) -> f32` | audio_stream_get_duration returns the stream length in seconds. |

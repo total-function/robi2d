@@ -123,10 +123,10 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 - [x] **`audio_sound` getters** — `audio_sound_get_volume`, `audio_sound_get_pan`, `audio_sound_get_pitch`, `audio_sound_get_loop`, and `audio_sound_get_duration` exist. Streams have the same getters.
 - [x] **Seek / playback position** — `audio_sound_set_time`, `audio_sound_get_time`, and the stream pair exist.
 - [x] **Multiple voices** — `audio_clip_play` plays a clip while other voices keep playing, and `audio_clip_count_instances` reports the voice count. karl2d's `create_sound_instance` stays unwrapped because the clip API covers the case.
-- [ ] **Audio spatialization** — No 2D positional audio (volume falloff, pan based on listener distance).
+- [x] **Audio spatialization** — `audio_spatial_placement` maps a listener position, a source position, and a maximum distance to a pan and a distance attenuation. Pan is the x offset over the maximum distance, clamped to -1 to 1. Attenuation is `1 - distance / max_distance`, clamped to 0 to 1. A zero or negative maximum distance is silent. `audio_spatial_apply` writes the result to an `Audio_Sound` from a base volume that the caller passes on every update.
 - [x] **Audio mixer groups / buses** — `Audio_Bus` groups sounds and streams with independent volume and pan. The demo has Music and SFX buses.
 - [x] **Audio fade in/out** — `Audio_Fade` provides `audio_fade_to`, `audio_fade_out`, and `audio_fade_update`. The caller owns the state and advances it each frame.
-- [ ] **Gamepad vibration duration** — `gamepad_set_vibration` sets a level but has no auto-stop after N ms.
+- [x] **Gamepad vibration duration** — `Gamepad_Vibration` holds a game-owned timed vibration. `gamepad_vibration_start` stores the two strengths and a duration, `gamepad_vibration_update` returns strengths that fall in a straight line to zero, and `gamepad_vibration_stop` clears them. The caller passes the strengths to `gamepad_set_vibration`, so no global timer or background thread runs.
 
 ### Save / load system
 
@@ -143,10 +143,10 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 
 ### Audio / input polish
 
-- [~] **Audio DSP effects** — `audio_bus_set_effect` runs a custom `Audio_Effect_Proc` on each mixed chunk. Built-in filters, reverb, and an effect chain are not provided.
-- [ ] **Microphone / audio capture** — No recording API.
-- [ ] **Touch input** — No touch/gesture APIs for mobile/tablet builds.
-- [ ] **Custom input layers** — `Input_Layer` is a fixed enum (Cinematic, UI, Dialog, Gameplay, Global). Users cannot define custom layers.
+- [x] **Audio DSP effects** — `audio_bus_set_effect` runs a custom `Audio_Effect_Proc` on each mixed chunk. `engine/audio_effect.odin` adds a built-in `Audio_Gain` with `audio_effect_gain`, a pure sample transform that scales both channels. Filters, reverb, and effect chains stay out; a game can write its own proc or combine work inside one.
+- [ ] **Microphone / audio capture** — Blocked. karl2d has no recording API, so the engine cannot expose capture.
+- [x] **Touch input** — `Touch` aliases karl2d's touch value, `touch_get_all` returns the current-frame touches, and `touch_set_mouse_emulation` controls the touch-to-mouse conversion. The touch events `Event_Touch_Went_Down`, `Event_Touch_Moved`, `Event_Touch_Went_Up`, and `Event_Touch_Cancelled` stay in `engine/event.odin`.
+- [x] **Custom input layers** — `Input_Layer` keeps its five fixed layers and adds `Custom_1` to `Custom_4`. `input_layer_add` claims a free slot, stores the name on the manager, and returns false when all four slots are full. `input_layer_name` returns a built-in enum name or a stored custom name. Block, unblock, and active checks work with custom layers. The engine never claims a custom slot on its own.
 
 ### Math / utility expansions
 
@@ -235,7 +235,7 @@ scene.
 
 ### Testing
 
-- [x] **Unit tests**: 45 `@(test)`-based files beside the source in `engine/`, with 653 test cases on Linux. The suite has 654 `@(test)` procs; one runs on macOS only. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite, sprite animation, sprite state machine, effects, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, engine state, engine shutdown, window, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 21 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
+- [x] **Unit tests**: 48 `@(test)`-based files beside the source in `engine/`, with 668 test cases on Linux. The suite has 669 `@(test)` procs; one runs on macOS only. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite, sprite animation, sprite state machine, effects, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, audio spatial, audio effect, gamepad vibration, custom input layers, object pool, post-process, scene manager, shader, texture atlas, engine state, engine shutdown, window, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 23 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 
