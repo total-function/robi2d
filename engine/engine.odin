@@ -10,6 +10,11 @@ Engine_Init_Options :: k2.Init_Options
 // Engine_Runtime_State is the karl2d runtime state. engine_init returns a pointer to it.
 Engine_Runtime_State :: k2.State
 
+// _engine_initialized records whether engine_init ran and engine_shutdown has not.
+// karl2d has no public state getter, so the package tracks it here.
+@(private)
+_engine_initialized: bool
+
 // engine_init opens a window and starts the renderer and audio.
 // screen_width and screen_height size the drawable area. options defaults to a normal window.
 // allocator serves data that outlives one frame. It asserts when you call it twice.
@@ -22,7 +27,9 @@ engine_init :: proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> ^Engine_Runtime_State {
-	return k2.init(screen_width, screen_height, window_title, options, allocator, loc)
+	state := k2.init(screen_width, screen_height, window_title, options, allocator, loc)
+	_engine_initialized = true
+	return state
 }
 
 // engine_update advances one frame: it resets the frame allocator, updates frame times,
@@ -34,9 +41,13 @@ engine_update :: proc() -> bool {
 }
 
 // engine_shutdown closes the window and frees the engine state.
-// It asserts when engine_init has not run.
+// It does nothing when engine_init has not run, so shutdown before init is safe.
 engine_shutdown :: proc() {
+	if !_engine_initialized {
+		return
+	}
 	k2.shutdown()
+	_engine_initialized = false
 }
 
 // engine_get_frame_time returns how many seconds the previous frame took.
