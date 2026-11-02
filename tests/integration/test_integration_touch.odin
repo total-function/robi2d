@@ -12,6 +12,8 @@ touch_event_and_touches_reach_the_engine :: proc(t: ^testing.T) {
 	append(&fake_state.events, k2.Event_Touch_Went_Down{id = 7, position = {10, 20}})
 	append(&fake_state.touches, k2.Touch{id = 7, position = {10, 20}, went_down = true})
 	defer delete(fake_state.events)
+	// karl2d keeps touches in an inline fixed-capacity array, so the reset frees
+	// nothing. It still restores the fake state for the next test.
 	defer fake_state.touches = {}
 
 	// When the engine reads the frame
