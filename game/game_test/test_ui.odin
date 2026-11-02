@@ -117,6 +117,10 @@ test_ui_camera :: proc(
 	if .SUBMIT in engine.ui_button(ctx, "Camera: GoTo Target") {
 		engine.camera_go_to(&engine_state.camera, camera_demo_target, 1)
 	}
+	engine.ui_layout_row(ctx, {-1})
+	if .SUBMIT in engine.ui_button(ctx, "Shake Camera") {
+		engine.camera_shake(&engine_state.camera, 12, 0.4)
+	}
 
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Shoot Bullet") {

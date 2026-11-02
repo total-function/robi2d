@@ -55,7 +55,19 @@ Camera :: struct {
 	animation_zoom:     Animation(f32),
 	// animation_rotation drives rotation in Follow and GoTo modes.
 	animation_rotation: Animation(f32),
+	// shake_offset is the current shake displacement in world units. It is
+	// separate from target, and _camera_as_k2 adds it to target.
+	shake_offset:       Vec2,
+	// shake_strength is the starting shake amplitude in world units.
+	shake_strength:     f32,
+	// shake_duration is the shake length in seconds.
+	shake_duration:     f32,
+	// shake_elapsed is the time already spent in the shake in seconds.
+	shake_elapsed:      f32,
 }
+
+// CAMERA_SHAKE_RADIANS_PER_SECOND sets how fast the shake wave oscillates.
+CAMERA_SHAKE_RADIANS_PER_SECOND :: 40
 
 // DEFAULT_CAMERA is the starting camera. It is interactive, unrotated, and zoomed to 1.
 // Zoom is clamped between 1 and 4, and target movement is limited to plus or minus 1000 world units.
@@ -79,12 +91,16 @@ DEFAULT_CAMERA :: Camera {
 	animation_target   = Animation(Vec2){},
 	animation_zoom     = Animation(f32){},
 	animation_rotation = Animation(f32){},
+	shake_offset       = {},
+	shake_strength     = 0,
+	shake_duration     = 0,
+	shake_elapsed      = 0,
 }
 
 @(private)
 _camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
 	return k2.Camera {
-		target = camera.target,
+		target = camera.target + camera.shake_offset,
 		offset = camera.offset,
 		rotation = camera.rotation,
 		zoom = camera.zoom * camera.camera_scale,
@@ -129,6 +145,39 @@ _camera_apply_reset :: proc(camera: ^Camera, scale: f32, screen_physical_size: V
 	camera.zoom = camera.default_zoom
 	camera.camera_scale = scale
 	camera.offset = screen_physical_size / 2
+	camera.shake_offset = {}
+	camera.shake_strength = 0
+	camera.shake_duration = 0
+	camera.shake_elapsed = 0
+}
+
+// _camera_apply_shake advances the shake clock and rebuilds the offset. The
+// wave uses sine and cosine of the elapsed time, so it needs no random state.
+// The offset decays linearly to zero and is cleared at the end.
+@(private)
+_camera_apply_shake :: proc(camera: ^Camera, delta_time: f32) {
+	if camera.shake_duration <= 0 {
+		camera.shake_offset = {}
+		return
+	}
+
+	if delta_time > 0 {
+		camera.shake_elapsed = min(camera.shake_elapsed + delta_time, camera.shake_duration)
+	}
+	if camera.shake_elapsed >= camera.shake_duration {
+		camera.shake_offset = {}
+		camera.shake_strength = 0
+		camera.shake_duration = 0
+		camera.shake_elapsed = 0
+		return
+	}
+
+	remaining := 1 - camera.shake_elapsed / camera.shake_duration
+	phase := camera.shake_elapsed * CAMERA_SHAKE_RADIANS_PER_SECOND
+	camera.shake_offset = {
+		camera.shake_strength * remaining * math.sin_f32(phase),
+		camera.shake_strength * remaining * math.cos_f32(phase),
+	}
 }
 
 @(private)
@@ -223,6 +272,7 @@ _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 // Follow and GoTo modes advance their animations. Static mode changes nothing else.
 camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 	_camera_handle_screen_resize(camera, engine_state.input_manager.events)
+	_camera_apply_shake(camera, engine_state.delta_time)
 	switch camera.mode {
 	case .Interactive:
 		_camera_handle_movement(camera, engine_state)
@@ -278,6 +328,20 @@ camera_zoom_step :: proc(camera: ^Camera, direction: f32) {
 // It also applies the current window scale and centers offset on the physical screen.
 camera_reset :: proc(camera: ^Camera) {
 	_camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
+}
+
+// camera_shake starts a shake that decays to zero over duration seconds.
+// strength is the peak offset in world units. A duration or strength of zero
+// starts no shake. The offset uses a sine and cosine wave, so it needs no
+// random state. Call camera_update every frame to advance the decay.
+camera_shake :: proc(camera: ^Camera, strength: f32, duration: f32) {
+	if duration <= 0 || strength <= 0 {
+		return
+	}
+	camera.shake_strength = strength
+	camera.shake_duration = duration
+	camera.shake_elapsed = 0
+	_camera_apply_shake(camera, 0)
 }
 
 // camera_visible_half_extents returns half the width and height of the visible world area.

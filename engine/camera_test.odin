@@ -1,5 +1,6 @@
 package engine
 
+import "core:math"
 import "core:math/linalg"
 import "core:testing"
 
@@ -666,4 +667,108 @@ camera_visible_tile_range_rotated_45_covers_unrotated :: proc(t: ^testing.T) {
 		rot_min.x < plain_min.x && rot_max.x > plain_max.x,
 		"45-degree rotation must strictly expand the range",
 	)
+}
+
+@(test)
+camera_shake_offset_is_non_zero_and_finite_while_running :: proc(t: ^testing.T) {
+	// Given a camera with a running shake
+	camera := DEFAULT_CAMERA
+	camera.mode = .Static
+	camera_shake(&camera, 10, 0.5)
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0.1
+
+	// When one frame advances the shake
+	camera_update(&camera, engine_state)
+
+	// Then the offset moved the view and every value is finite
+	testing.expect(t, camera.shake_offset.x != 0 || camera.shake_offset.y != 0)
+	testing.expect(t, !math.is_nan(camera.shake_offset.x))
+	testing.expect(t, !math.is_nan(camera.shake_offset.y))
+	testing.expect(t, !math.is_inf(camera.shake_offset.x))
+	testing.expect(t, !math.is_inf(camera.shake_offset.y))
+}
+
+@(test)
+camera_shake_offset_reaches_zero_after_duration :: proc(t: ^testing.T) {
+	// Given a camera with a 0.5 second shake
+	camera := DEFAULT_CAMERA
+	camera.mode = .Static
+	camera_shake(&camera, 10, 0.5)
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0.5
+
+	// When the frame covers the whole duration
+	camera_update(&camera, engine_state)
+
+	// Then the shake is over and the offset is zero
+	testing.expect_value(t, camera.shake_offset, Vec2{})
+	testing.expect_value(t, camera.shake_strength, f32(0))
+	testing.expect_value(t, camera.shake_duration, f32(0))
+	testing.expect_value(t, camera.shake_elapsed, f32(0))
+}
+
+@(test)
+camera_shake_zero_duration_does_nothing :: proc(t: ^testing.T) {
+	// Given a camera with no shake
+	camera := DEFAULT_CAMERA
+	camera.mode = .Static
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0.1
+
+	// When a zero-duration shake is started
+	camera_shake(&camera, 10, 0)
+
+	// Then no shake state exists and the offset stays zero
+	testing.expect_value(t, camera.shake_offset, Vec2{})
+	testing.expect_value(t, camera.shake_duration, f32(0))
+	camera_update(&camera, engine_state)
+	testing.expect_value(t, camera.shake_offset, Vec2{})
+}
+
+@(test)
+camera_shake_zero_delta_time_stays_finite :: proc(t: ^testing.T) {
+	// Given a running shake
+	camera := DEFAULT_CAMERA
+	camera.mode = .Static
+	camera_shake(&camera, 10, 0.5)
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0
+
+	// When the frame has no time
+	camera_update(&camera, engine_state)
+
+	// Then the wave is still finite and not NaN
+	testing.expect(t, !math.is_nan(camera.shake_offset.x))
+	testing.expect(t, !math.is_nan(camera.shake_offset.y))
+	testing.expect(t, !math.is_inf(camera.shake_offset.x))
+	testing.expect(t, !math.is_inf(camera.shake_offset.y))
+}
+
+@(test)
+camera_shake_keeps_mouse_pick_on_the_same_world_point :: proc(t: ^testing.T) {
+	// Given a zoomed camera with a shake
+	camera := DEFAULT_CAMERA
+	camera.mode = .Static
+	camera.target = {20, -10}
+	camera.offset = {640, 360}
+	camera.zoom = 1.5
+	camera_shake(&camera, 15, 1)
+	engine_state := new(Engine_State)
+	defer free(engine_state)
+	engine_state.delta_time = 0.1
+	camera_update(&camera, engine_state)
+	screen_point := Vec2{300, 220}
+
+	// When the screen point is converted to world and back
+	world_point := camera_screen_to_world(camera, screen_point)
+	result := camera_world_to_screen(camera, world_point)
+
+	// Then the same transform is used for both directions
+	testing.expectf(t, abs(result.x - screen_point.x) < 0.001, "x was %v", result.x)
+	testing.expectf(t, abs(result.y - screen_point.y) < 0.001, "y was %v", result.y)
 }
