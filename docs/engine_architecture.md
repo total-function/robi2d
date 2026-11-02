@@ -26,9 +26,11 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
 10. `scene_manager_draw_scene` draws the current scene.
 11. `post_process_end` and `post_process_draw` run the passes and draw the
     final texture to the screen.
-12. `ui_end` lays out the frame and `ui_render` draws the UI.
-13. `screen_present` shows the frame.
-14. `free_all(context.temp_allocator)` releases frame data.
+12. `fade_draw` draws a scene transition overlay after `camera_end` and before
+    the UI render. It uses physical screen pixels, so it covers the whole frame.
+13. `ui_end` lays out the frame and `ui_render` draws the UI.
+14. `screen_present` shows the frame.
+15. `free_all(context.temp_allocator)` releases frame data.
 
 A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw.
@@ -63,7 +65,7 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
 | Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
-| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, render targets, shaders, passes, fonts |
+| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts |
 | Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin` | clips, sounds, streams, buses, fades |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |

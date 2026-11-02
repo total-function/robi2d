@@ -419,7 +419,7 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.3 Persistence | Ready after 8.11 | JSON with a version field is recorded. It depends on the state split. |
 | 8.4 Utility | Ready | Small, independent procs. |
 | 8.5 UI features | Ready | Each widget is independent. The Phase 7 harness exists. |
-| 8.6 Rendering | Partly ready | Shake, fade, batch control, and typed constants are ready. Uniform introspection is blocked by karl2d. |
+| 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
 | 8.7 Ergonomics | Ready | Small mechanical items. |
 | 8.8 Agent docs | Ready after 8.11 | The AST index and `docs/recipes/` are recorded. It depends on the new names. |
 | 8.9 Audio and platform | Partly ready | Pan, DSP, touch, and custom layers are ready. Microphone is blocked by karl2d. |
@@ -573,6 +573,14 @@ before changing `engine/camera.odin`.
 **Done when:** a shake decays to zero; a fade covers the frame; a forced flush
 empties the batch; a wrong-type constant fails at compile time. Uniform
 introspection stays blocked.
+
+**Done:** `camera_shake` decays a sine and cosine offset to zero. `Fade` covers
+the frame and the demo uses it for a scene transition. `draw_flush` forces the
+batch and the integration fake proves it reaches the backend. `Sprite` draws a
+texture region centered on its position. `shader_set_constant` is generic and
+rejects other types with `#assert`. The runtime atlas packer stays open because
+it is a larger sub-item with its own design work. Uniform introspection stays
+blocked by karl2d.
 
 ### 8.7 Engine ergonomics (P3)
 

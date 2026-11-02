@@ -50,6 +50,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `camera_reset :: proc(camera: ^Camera)` | camera_reset restores target, rotation, and zoom to their defaults. |
 | `camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32)` | camera_rotate turns the camera by rotation_speed * delta_time * direction radians. |
 | `camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2` | camera_screen_to_world converts a physical screen pixel to world coordinates. |
+| `camera_shake :: proc(camera: ^Camera, strength: f32, duration: f32)` | camera_shake starts a shake that decays to zero over duration seconds. |
 | `camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State)` | camera_update applies screen resizes, then updates the camera for its mode. |
 | `camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2` | camera_visible_half_extents returns half the width and height of the visible world area. |
 | `camera_visible_tile_range :: proc( camera: Camera, screen_size: Vec2, tile_size: int, ) -> ( tile_min: Tile_Position, tile_max: Tile_Position, )` | camera_visible_tile_range returns the inclusive tile range that covers the padded visible area. |
@@ -140,6 +141,12 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `color_lighten :: proc(color: Color, amount: f32) -> Color` | color_lighten moves the red, green, and blue channels toward white by `amount`. |
 | `color_to_hex :: proc( color: Color, include_alpha := false, allocator := context.temp_allocator, ) -> string` | color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is true. |
 | `color_to_hsla :: proc(color: Color) -> (hue: f32, saturation: f32, lightness: f32, alpha: f32)` | color_to_hsla returns hue in degrees, saturation, lightness, and alpha. |
+| `draw_flush :: proc()` | draw_flush forces the current karl2d draw batch out to the render backend. |
+| `fade_alpha :: proc(fade: Fade) -> f32` | fade_alpha returns the current opacity from 0 to 1. |
+| `fade_draw :: proc(fade: Fade)` | fade_draw fills the whole frame with the fade color at the current alpha. |
+| `fade_finished :: proc(fade: Fade) -> bool` | fade_finished reports whether the fade reached its end value. |
+| `fade_start :: proc(fade: ^Fade, color: Color, from_alpha: f32, to_alpha: f32, duration: f32)` | fade_start sets up a fade of color from from_alpha to to_alpha over duration seconds. |
+| `fade_update :: proc(fade: ^Fade, delta_time: f32)` | fade_update advances the fade by delta_time seconds and marks it finished at the end. |
 | `render_texture_create :: proc( width: int, height: int, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size. |
 | `render_texture_destroy :: proc(render_texture: Render_Texture)` | render_texture_destroy frees the GPU texture and render target. |
 | `render_texture_set :: proc(render_texture: Maybe(Render_Texture))` | render_texture_set directs later draws into render_texture. |
@@ -152,7 +159,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shader_override_input :: proc(shader: Shader, input: int, val: any)` | shader_override_input sets an override value for one shader input. |
 | `shader_set :: proc(shader: Maybe(Shader))` | shader_set uses shader for later draws. |
 | `shader_set_color :: proc(shader: Shader, location: Shader_Constant_Location, value: Color)` | shader_set_color writes a color as a vec4 uniform with channels from 0 to 1. |
-| `shader_set_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any)` | shader_set_constant copies val into a shader constant. |
+| `shader_set_constant :: proc(shader: Shader, location: Shader_Constant_Location, value: $T)` | shader_set_constant copies a typed value into a shader constant. |
 | `shader_set_float :: proc(shader: Shader, location: Shader_Constant_Location, value: f32)` | shader_set_float writes a float uniform. |
 | `shader_set_int :: proc(shader: Shader, location: Shader_Constant_Location, value: i32)` | shader_set_int writes a signed 32-bit integer uniform. |
 | `shader_set_texture :: proc(shader: Shader, bindpoint: int, texture: Texture)` | shader_set_texture binds a texture to an input. |
@@ -195,6 +202,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `sprite_animation_state_machine_init :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), states: []Sprite_Animation_State(State_Id), transitions: []Sprite_Animation_Transition(State_Id), initial_state: State_Id, )` |  |
 | `sprite_animation_state_machine_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` |  |
 | `sprite_animation_state_machine_update :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), delta_time: f32, )` |  |
+| `sprite_draw :: proc( sprite: Sprite, position: Vec2, scale: f32 = 1, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_draw draws the sprite centered on position. |
+| `sprite_draw_rect :: proc(sprite: Sprite, position: Vec2, scale: f32) -> Sprite_Draw_Rect` | sprite_draw_rect returns the destination and pivot for a sprite drawn at position. |
 | `text_destroy_font :: proc(font: Text_Font)` | text_destroy_font frees a loaded font. |
 | `text_draw :: proc( text: string, position: Vec2, font_size: f32, color: Color, font: Text_Font = TEXT_FONT_DEFAULT, )` | text_draw draws text with its top-left corner at position. |
 | `text_load_font_from_bytes :: proc(data: []u8, options: Text_Font_Options = {}) -> Text_Font` | text_load_font_from_bytes loads a dynamic font from TTF or TTC data. |

@@ -968,3 +968,9 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   `engine/save.odin`. The engine encodes and decodes, and the game owns the path
   and data. The demo keeps bindings in `input_bindings.txt` and all other
   settings in `settings.json` at the repo root.
+- 2026-11-02: 8.6 rendering adds camera shake, a full-screen fade, `draw_flush`,
+  a `Sprite` type, and typed `shader_set_constant`. Shake is a decaying sine and
+  cosine offset in the camera transform. Fade draws in screen pixels after
+  `camera_end`. The runtime atlas packer stays open: it needs a packing
+  algorithm and atlas metadata changes, and no game needs it yet. Uniform
+  introspection stays blocked by karl2d.

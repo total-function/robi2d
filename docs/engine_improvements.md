@@ -164,13 +164,13 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 ### Rendering / graphics
 
 - [x] **Post-processing pipeline** — `post_process.odin` owns two render textures and a pass list. Built-in vignette and color grade passes ship for GLSL, WebGL, and HLSL.
-- [ ] **Screen-space effects** — No screen shake, fade-to-black, or scene transitions.
-- [ ] **Sprite batching control** — No way to force a batch flush, set batch size, or query batch state.
-- [ ] **Sub-texture / sprite type** — No `Sprite` or `SubTexture` type to hold a texture + source rect pair.
-- [ ] **Texture atlas packer** — No runtime bin-packer for atlas packing.
+- [x] **Screen-space effects** — `engine/camera.odin` adds `camera_shake`, which decays a sine and cosine offset to zero without random state. `engine/effects.odin` adds `Fade` with start, update, alpha, finished, and a full-screen draw. The Test demo fades out, switches scene, and fades in.
+- [~] **Sprite batching control** — `engine/draw.odin` adds `draw_flush`, which forces `karl2d.draw_current_batch`. Batch size control and batch state queries remain open.
+- [x] **Sub-texture / sprite type** — `engine/sprite.odin` adds `Sprite`, `Sprite_Draw_Rect`, `sprite_draw_rect`, and `sprite_draw`. The draw centers the source on its position and uses the center as the pivot.
+- [ ] **Texture atlas packer** — No runtime bin-packer for atlas packing. This is a larger sub-item, so it stays open for a later track.
 - [~] **Shader error diagnostics** — karl2d logs compile errors and does not return them, so the engine reports `Invalid_Data` with no log text. A fix needs a vendored patch.
-- [ ] **Shader uniform introspection** — No way to enumerate uniforms or query attributes at runtime.
-- [ ] **`shader_set_constant` uses `any`** — `shader.odin:100-102` loses type safety; wrong types silently produce garbage. The typed setters are the safe path.
+- [ ] **Shader uniform introspection** — No way to enumerate uniforms or query attributes at runtime. karl2d looks up named constants only, so this stays blocked until a vendor patch.
+- [x] **`shader_set_constant` uses `any`** — `shader.odin` replaces `any` with a generic proc. `f32`, `Vec2`, `Vec3`, `Vec4`, `Color`, and `i32` are supported; any other type fails at compile time with `#assert`. The typed setters stay.
 
 ### Grid map
 
@@ -235,7 +235,7 @@ scene.
 
 ### Testing
 
-- [x] **Unit tests**: 42 `@(test)`-based files beside the source in `engine/`, with 632 test cases on Linux. The suite has 633 `@(test)` procs; one runs on macOS only. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, engine state, engine shutdown, window, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
+- [x] **Unit tests**: 45 `@(test)`-based files beside the source in `engine/`, with 653 test cases on Linux. The suite has 654 `@(test)` procs; one runs on macOS only. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite, sprite animation, sprite state machine, effects, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, engine state, engine shutdown, window, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 21 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 

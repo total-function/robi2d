@@ -78,7 +78,7 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc**: `engine/` has 44 `*_test.odin` files: 42 hold 633 `@(test)` cases (632 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
+- [x] **Engine tests as doc**: `engine/` has 47 `*_test.odin` files: 45 hold 654 `@(test)` cases (653 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 21 test cases that run with a karl2d fake for the render and audio backends.
 - [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
 - [x] **Compile-check only tests** — `engine/ui_api_test.odin` assigns every public UI proc to a typed field and names every public UI type, so a renamed or reshaped export fails `make test` before a test runs. Deferred and generic procs are called from an uncalled proc, which is type-checked.
 
