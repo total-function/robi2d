@@ -32,8 +32,8 @@ engine_init :: proc(
 	return state
 }
 
-// engine_update advances one frame: it resets the frame allocator, updates frame times,
-// audio, and input events.
+// engine_update advances one frame. It resets the frame allocator, updates frame
+// times, audio, and input events.
 // It returns true while the game should keep running. It returns false when the user
 // requests a window close.
 engine_update :: proc() -> bool {

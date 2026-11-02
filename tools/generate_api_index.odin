@@ -18,6 +18,7 @@ import "core:strings"
 
 DEFAULT_ENGINE_DIR :: "engine"
 DEFAULT_OUTPUT :: "docs/api_index.md"
+INTENT_MAX_LENGTH :: 160
 
 // Group is the task heading that a public procedure appears under.
 Group :: enum {
@@ -221,7 +222,7 @@ collect_procs :: proc() -> (procs: [dynamic]Proc_Info, ok: bool) {
 					name = ident.name,
 					group = group,
 					signature = fmt.aprintf("%s :: %s", ident.name, signature),
-					intent = first_doc_line(value_declaration.docs),
+					intent = doc_intent(value_declaration.docs),
 				},
 			)
 		}
@@ -267,28 +268,98 @@ has_attribute :: proc(
 	return false
 }
 
-first_doc_line :: proc(docs: ^ast.Comment_Group) -> string {
+// doc_intent joins the leading `//` lines until the first sentence ends, a
+// blank comment line stops the paragraph, or the length cap is reached. It
+// returns one line with collapsed whitespace. A sentence cut by the cap ends
+// with "...".
+doc_intent :: proc(docs: ^ast.Comment_Group) -> string {
 	if docs == nil {
 		return ""
 	}
+
+	builder := strings.builder_make(context.temp_allocator)
+	scan_start := 0
+
 	for token in docs.list {
 		text := token.text
+		line: string
 		if strings.has_prefix(text, "//") {
-			line := strings.trim_space(text[2:])
-			if line != "" {
-				return line
-			}
+			line = strings.trim_space(text[2:])
 		} else if strings.has_prefix(text, "/*") {
-			line := strings.trim_space(text[2:])
-			if newline := strings.index_byte(line, '\n'); newline >= 0 {
-				line = line[:newline]
+			body := text[2:]
+			if end := strings.index(body, "*/"); end >= 0 {
+				body = body[:end]
 			}
-			if line != "" {
-				return line
+			line = collapse_whitespace(body)
+		} else {
+			continue
+		}
+
+		if line == "" {
+			if strings.builder_len(builder) > 0 {
+				break
+			}
+			continue
+		}
+
+		if strings.builder_len(builder) > 0 {
+			strings.write_byte(&builder, ' ')
+		}
+		strings.write_string(&builder, line)
+		joined := strings.to_string(builder)
+
+		if end, found := sentence_end(joined, scan_start); found {
+			return joined[:end]
+		}
+		if len(joined) >= INTENT_MAX_LENGTH {
+			return cap_intent(joined)
+		}
+		scan_start = len(joined)
+	}
+
+	return strings.to_string(builder)
+}
+
+// sentence_end finds the first period, question mark, or colon followed by a
+// space or the end of the text. A terminator inside a backtick code span is
+// skipped, because it is part of an example rather than the sentence.
+sentence_end :: proc(text: string, start: int) -> (end: int, found: bool) {
+	in_code := false
+	index := 0
+	for index < len(text) {
+		character := text[index]
+		if character == '`' {
+			in_code = !in_code
+			index += 1
+			continue
+		}
+		if index >= start &&
+		   !in_code &&
+		   (character == '.' || character == '?' || character == ':') {
+			if index + 1 == len(text) || text[index + 1] == ' ' {
+				return index + 1, true
 			}
 		}
+		index += 1
 	}
-	return ""
+	return 0, false
+}
+
+// cap_intent cuts text to the intent length at a rune boundary and appends "...".
+cap_intent :: proc(text: string) -> string {
+	if len(text) <= INTENT_MAX_LENGTH {
+		return text
+	}
+
+	cut := INTENT_MAX_LENGTH
+	for cut > 0 && (text[cut] & 0xC0) == 0x80 {
+		cut -= 1
+	}
+
+	builder := strings.builder_make(context.temp_allocator)
+	strings.write_string(&builder, strings.trim_right_space(text[:cut]))
+	strings.write_string(&builder, "...")
+	return strings.to_string(builder)
 }
 
 collapse_whitespace :: proc(text: string) -> string {
@@ -324,7 +395,7 @@ build_index :: proc(procs: []Proc_Info) -> string {
 	fmt.sbprintln(&builder)
 	fmt.sbprintln(
 		&builder,
-		"Each public procedure appears once. The intent column is the first line of its doc comment.",
+		"Each public procedure appears once. The intent column is the first sentence of its doc comment, cut at about 160 characters.",
 	)
 	fmt.sbprintln(&builder)
 

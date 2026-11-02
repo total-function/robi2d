@@ -110,12 +110,19 @@ check: odin check-tests check-api-index check-template
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 # docs/api_index.md is generated from the engine package. A public API change
-# must regenerate it in the same commit.
+# must regenerate it in the same commit. Build the tool into bin/ so the repo
+# root stays clean.
+API_INDEX_TOOL := bin/generate_api_index
+
 api-index: odin
-	$(ODIN) run tools/generate_api_index.odin -file -- -out:docs/api_index.md
+	mkdir -p bin
+	$(ODIN) build tools/generate_api_index.odin -out:$(API_INDEX_TOOL) -file
+	./$(API_INDEX_TOOL) -out:docs/api_index.md
 
 check-api-index: odin
-	$(ODIN) run tools/generate_api_index.odin -file -- -check
+	mkdir -p bin
+	$(ODIN) build tools/generate_api_index.odin -out:$(API_INDEX_TOOL) -file
+	./$(API_INDEX_TOOL) -check
 
 # The minimal game template must keep compiling, so a copy of it works.
 check-template: odin
