@@ -11,8 +11,8 @@
 - Phase 6 is done. The tracking docs match the code again.
 - Phase 7 is done. All three test tracks landed.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
-- Phase 8 is mostly done. Tracks 8.3 to 8.11 landed. Track 8.1 waits for a
-  game need, and track 8.2 is ready but was not in the start order.
+- Phase 8 is done except track 8.1. Tracks 8.2 to 8.11 landed. Track 8.1 waits
+  for a game need, because its entry criterion is not met.
 - Open Phase 8 sub-items: the 8.6 runtime atlas packer and uniform
   introspection, the 8.9 microphone, 8.10 contact stability, 8.7 `Draw_Options`,
   and the 8.5 minimap and theme hot reload.
@@ -45,7 +45,7 @@
 | 7.1 | UI widget tests | P1 | done |
 | 7.2 | Engine unit test gaps | P1 | done |
 | 7.3 | Test harness cleanup | P2 | done |
-| 8.1 to 8.11 | Backlog by game need | P2 to P3 | 8.3 to 8.11 done or partly done; 8.1 and 8.2 open |
+| 8.1 to 8.11 | Backlog by game need | P2 to P3 | 8.2 to 8.11 done or partly done; 8.1 open |
 
 Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
 5.8 are correctness fixes that can land in any order after 5.1.
@@ -419,7 +419,7 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | Track | Ready? | Decision or blocker |
 |---|---|---|
 | 8.1 Asset pipeline | Not started | The entry criterion is not met. A game must first show a visible load stall. |
-| 8.2 Input | Ready | Key chords, map swaps, and SIGINT reporting have no open design question. Not in the start order yet. |
+| 8.2 Input | Done | Chord bindings, runtime map swaps, and SIGINT-safe leak reporting landed. |
 | 8.3 Persistence | Done | Versioned JSON save helpers and demo settings landed. |
 | 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
 | 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. Minimap, theme hot reload, and nested submenus stay open. |
@@ -440,8 +440,8 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 5. **8.8.** After the API names settle.
 6. **8.1, 8.3, 8.6, and 8.9.** After each design decision or game need.
 
-Track 8.2 Input is ready and independent. It was missing from the original
-start order, so it can run at any point.
+Track 8.2 Input landed after the start order. It was missing from the original
+list, and it is independent of the other tracks.
 
 Use one branch and one agent per track, named `phase8/<track>`. Do not run 8.11
 and a track that edits the same scene or demo files at the same time. One commit
