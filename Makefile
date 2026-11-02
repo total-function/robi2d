@@ -57,7 +57,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check check-tests test test-unit test-integration test-sdl3 fmt clean debug release odin ols
+.PHONY: all build run check check-tests check-api-index test test-unit test-integration test-sdl3 fmt clean debug release odin ols api-index
 
 all: run
 
@@ -101,13 +101,21 @@ endif
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
-check: odin check-tests
+check: odin check-tests check-api-index
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+
+# docs/api_index.md is generated from the engine package. A public API change
+# must regenerate it in the same commit.
+api-index: odin
+	$(ODIN) run tools/generate_api_index.odin -file -- -out:docs/api_index.md
+
+check-api-index: odin
+	$(ODIN) run tools/generate_api_index.odin -file -- -check
 
 # The integration tests are a separate package, so `odin check` on the game does
 # not see them. This target keeps them under the same vet flags.
@@ -142,6 +150,7 @@ fmt: ols
 	$(ODINFMT) -path:engine/ -w
 	$(ODINFMT) -path:engine_sdl3/ -w
 	$(ODINFMT) -path:tests/ -w
+	$(ODINFMT) -path:tools/ -w
 
 clean:
 	rm -rf bin/

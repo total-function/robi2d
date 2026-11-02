@@ -322,7 +322,7 @@ no `do`, and `odinfmt` converts a new one to braces.
 `odinfmt` has no check mode. It takes one path per call. The check is:
 
 ```sh
-for dir in engine engine_sdl3 game tests; do odinfmt -path:"$dir/" -w; done
+for dir in engine engine_sdl3 game tests tools; do odinfmt -path:"$dir/" -w; done
 git diff --quiet
 ```
 
@@ -330,7 +330,9 @@ A non-zero exit means a file was not formatted. The command names the source
 dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build must
 not rewrite them.
 
-`make fmt` runs `odinfmt` on `engine/`, `engine_sdl3/`, `game/`, and `tests/`.
+`make fmt` runs `odinfmt` on `engine/`, `engine_sdl3/`, `game/`, `tests/`, and
+`tools/`. The `tools/` path holds the generator programs, including
+`generate_api_index.odin`.
 `make check` also runs `odin check` on `tests/integration`, so the integration
 tests get the same vet flags as the game. The shell scripts in `tools/` follow
 `shfmt` and `shellcheck` when those tools are installed.
