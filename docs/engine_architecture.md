@@ -33,7 +33,9 @@ The game owns the loop. `game/game_test/game.odin` shows the required order.
 15. `free_all(context.temp_allocator)` releases frame data.
 
 A game may split simulation and drawing differently, but it must keep input
-before the scene update and UI drawing after the scene draw.
+before the scene update and UI drawing after the scene draw. The game also checks
+`debug_sigint_received` after `engine_update`. A Ctrl+C request returns false, so
+the loop leaves through the normal shutdown path.
 
 ## Responsive UI
 
@@ -62,8 +64,8 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Core loop | `engine.odin`, `window.odin`, `screen.odin` | karl2d init, update, shutdown, screen size, clear, present |
 | Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, engine services |
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
-| Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
-| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, layers, timed vibration, touch, device queries, events |
+| Debug | `debug.odin`, `debug_posix.odin`, `debug_windows.odin`, `logger.odin` | tracking allocator, log wrappers, SIGINT request flag |
+| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, key chords, map swap, layers, timed vibration, touch, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
 | Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts |
 | Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin`, `audio_effect.odin`, `audio_spatial.odin` | clips, sounds, streams, buses, fades, built-in gain, spatial pan and distance |
@@ -175,6 +177,35 @@ clipboard needs a focused SDL window, and this integration never creates one.
 An explicit `SDL_VIDEODRIVER` wins. If X11 init fails, the backend retries with
 the default driver and keeps the in-process clipboard fallback.
 
+## Input bindings and action maps
+
+`Input_Binding` holds one source. The kinds are a keyboard key, a mouse button, a
+gamepad button, a gamepad axis, and a key chord.
+
+- A keyboard or mouse binding can require modifiers and has an axis direction.
+- A chord holds up to `INPUT_CHORD_MAX_KEYS` (4) keys in a fixed array. It needs
+  no allocation and copies as a value. Create it with `input_chord_binding`,
+  which rejects an empty list or more than four keys.
+- A chord is held when every key is held.
+- A chord went down when every key is held and at least one key went down this
+  frame. Either press order works.
+- A chord went up when at least one key went up and every other key is still
+  held. This fires once when the chord breaks, whatever the release order.
+- A chord contributes 0 to `input_action_axis` because it has no direction. Use
+  `is_held` or `went_down` for chord actions.
+- Two chords conflict when they hold the same key set, whatever the order. A
+  chord and a single keyboard or mouse binding do not conflict.
+
+The text form is `chord:Left_Control+S`. `input_binding_from_string` rejects an
+empty chord, an unknown key, and more than four keys.
+
+Action maps stay game-owned. The engine has no global active map, so every query
+takes the map as an argument. A game that switches control schemes keeps two
+prebuilt maps and calls `input_map_swap(&map_a, &map_b)`. The caller keeps
+ownership of both maps, must destroy both as usual, and both maps must use
+compatible allocators that outlive the bindings. The swap moves the allocator
+field too, so each map keeps the allocator that built its lists.
+
 ## Fixed step
 
 `Scene_Manager` runs `Scene.scene_fixed_update` on a fixed clock.
@@ -194,3 +225,23 @@ fraction from 0 to 1 between the last step and the next one. A scene may use
 Use fixed update for held input, axis input, physics, and other simulation.
 Keep edge-triggered input in `scene_update`, because one frame can run several
 fixed steps.
+
+## Signal handling and leak report
+
+`debug_install_sigint_handler` installs one handler at startup. The handler only
+sets an atomic request flag. It does not allocate, lock, format, or call karl2d.
+
+- Linux and macOS use `core:sys/posix` `sigaction` with `SIGINT` and `SA_RESTART`.
+- Windows uses `SetConsoleCtrlHandler` for `CTRL_C_EVENT` and
+  `CTRL_BREAK_EVENT`.
+- Other targets, including the web build, do nothing.
+
+The game loop calls `debug_sigint_received` after `engine_update` and returns
+false. The loop then leaves through its normal `shutdown`, so
+`debug_report_tracking_allocator` runs once. That proc clears the tracker, so a
+second call is a no-op and each leak prints once. The demo and the template use
+the check.
+
+The real signal path needs a manual check on the host. Send Ctrl+C to a running
+debug build and confirm that the leak report prints. The unit tests cover the
+request flag through a private setter and the report-once guard.

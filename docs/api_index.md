@@ -10,8 +10,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | Signature | Intent |
 |---|---|
 | `cursor_set_hidden :: proc(hidden: bool)` | Shows or hides the cursor. |
+| `debug_install_sigint_handler :: proc()` | debug_install_sigint_handler asks the OS to set a request flag on Ctrl+C. |
 | `debug_install_tracking_allocator :: proc() -> runtime.Allocator` | debug_install_tracking_allocator installs a tracking allocator as context.allocator. |
 | `debug_report_tracking_allocator :: proc()` | debug_report_tracking_allocator reports leaks from the installed tracking allocator and clears it. |
+| `debug_sigint_received :: proc() -> bool` | debug_sigint_received returns true after the installed signal handler saw Ctrl+C. |
 | `debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Allocator` | debug_tracker_create allocates a tracking allocator on top of backing. |
 | `debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator)` | debug_tracker_destroy reports any unfreed allocations to stderr, then frees the tracker. |
 | `engine_get_frame_time :: proc() -> f32` | engine_get_frame_time returns how many seconds the previous frame took. |
@@ -98,13 +100,14 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `input_begin :: proc(input_manager: ^Input_Manager)` | Starts a frame. |
 | `input_bind :: proc( input_action_map: ^Input_Action_Map($Action), action: Action, binding: Input_Binding, )` | Adds a binding to an action and creates the action entry when it is missing. |
 | `input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: bool)` | Parses text written by `input_binding_to_string`. |
-| `input_binding_to_string :: proc( binding: Input_Binding, allocator := context.allocator, ) -> ( text: string, ok: bool, )` | Encodes a binding as text, for example `keyboard:Space+Control`, `mouse:Right`, `gamepad_button:1:Right_Face_Down`, or `gamepad_axis:0:Left_Stick_X:-1`. |
+| `input_binding_to_string :: proc( binding: Input_Binding, allocator := context.allocator, ) -> ( text: string, ok: bool, )` | Encodes a binding as text, for example `keyboard:Space+Control`, `mouse:Right`, `gamepad_button:1:Right_Face_Down`, `gamepad_axis:0:Left_Stick_X:-1`, or `chord:Left_Control+S`. |
 | `input_bindings_conflict :: proc(binding_a, binding_b: Input_Binding) -> bool` | Returns true when two bindings can fire from the same input. |
 | `input_block_layers :: proc(input_manager: ^Input_Manager, input_layers: bit_set[Input_Layer])` | Blocks the given layers. |
 | `input_block_other_layers :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer)` | Blocks every layer except `input_layer`. |
 | `input_camera_map_bind_defaults :: proc(camera_action_map: ^Input_Action_Map(Input_Camera_Action))` | Adds the default camera bindings to the map. |
 | `input_camera_map_init :: proc( camera_action_map: ^Input_Action_Map(Input_Camera_Action), allocator := context.allocator, )` | Sets up a camera action map with the default bindings and the default gamepad deadzone. |
 | `input_capture_binding :: proc( input_manager: ^Input_Manager, options := Input_Capture_Options { deadzone = GAMEPAD_DEFAULT_DEADZONE, capture_gamepad_axes = true, }, ) -> ( binding: Input_Binding, captured: bool, )` | Returns the first key down, mouse button down, or gamepad button down event as a binding. |
+| `input_chord_binding :: proc(keys: []Keyboard_Key) -> (binding: Input_Binding, ok: bool)` | Creates a chord binding from `keys`. |
 | `input_clear_bindings :: proc(input_action_map: ^Input_Action_Map($Action), action: Action)` | Removes every binding from an action and keeps the action entry. |
 | `input_clear_layer_blocks :: proc(input_manager: ^Input_Manager)` | Unblocks every layer. |
 | `input_consume_peripheral_event :: proc( input_manager: ^Input_Manager, input_peripheral_event: Input_Peripheral_Event, )` | Marks a peripheral as handled for this frame. |
@@ -120,6 +123,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `input_layer_name :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, ) -> ( name: string, found: bool, )` | input_layer_name returns the name of one layer. |
 | `input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action))` | Frees every binding list and the action list. |
 | `input_map_init :: proc( input_action_map: ^Input_Action_Map($Action), deadzone: f32 = GAMEPAD_DEFAULT_DEADZONE, allocator := context.allocator, )` | Sets up an empty action map. |
+| `input_map_swap :: proc(map_a, map_b: ^Input_Action_Map($Action))` | Exchanges the contents of two action maps. |
 | `input_mouse_binding :: proc( button: Mouse_Button, required_modifiers: bit_set[Keyboard_Modifier] = {}, direction: f32 = 1, ) -> Input_Binding` | Creates a mouse button binding. |
 | `input_unbind :: proc( input_action_map: ^Input_Action_Map($Action), action: Action, binding: Input_Binding, ) -> bool` | Removes one binding that equals `binding` from the action. |
 | `input_unblock_layers :: proc(input_manager: ^Input_Manager, input_layers: bit_set[Input_Layer])` | Unblocks the given layers. |
