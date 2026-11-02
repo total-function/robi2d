@@ -9,6 +9,9 @@ fake_state: k2.State
 fake_render_backend_state: k2.Render_Backend_State
 fake_audio_backend_state: k2.Audio_Backend_State
 fake_interfaces_ready := false
+// fake_draw_batch_count counts backend draw calls. karl2d makes one after
+// draw_current_batch sends a non-empty batch.
+fake_draw_batch_count: int
 
 // The fake karl2d state is a single package-global that overwrites the internal karl2d state.
 // This package always runs single-threaded (Makefile pins ODIN_TEST_THREADS=1 for
@@ -37,7 +40,9 @@ _init_fake_k2_interfaces :: proc() {
 		clear = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle, _: k2.Color) {},
 		present = proc(_: ^k2.Render_Backend_State) {},
 		set_vsync = proc(_: ^k2.Render_Backend_State, _: bool) {},
-		draw = proc(_: ^k2.Render_Backend_State, _: []u8, _: []k2.Draw_Call) {},
+		draw = proc(_: ^k2.Render_Backend_State, _: []u8, _: []k2.Draw_Call) {
+			fake_draw_batch_count += 1
+		},
 		create_texture = proc(
 			_: ^k2.Render_Backend_State,
 			_: int,
@@ -124,6 +129,7 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 		_init_fake_k2_interfaces()
 	}
 	fake_window_scale = scale
+	fake_draw_batch_count = 0
 	fake_state = {}
 	fake_state.rb = fake_render_backend
 	fake_state.rb_state = &fake_render_backend_state
