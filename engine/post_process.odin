@@ -204,6 +204,7 @@ post_process_draw :: proc(post_process: ^Post_Process) {
 
 // post_process_vignette_pass loads the built-in vignette shader. `intensity`
 // runs from 0 (off) to 1 (dark corners).
+@(require_results)
 post_process_vignette_pass :: proc(
 	intensity: f32 = 0.5,
 ) -> (
@@ -226,6 +227,7 @@ post_process_vignette_pass :: proc(
 // post_process_color_grade_pass loads the built-in color grade shader.
 // `brightness` is added to each channel and `saturation` scales the distance
 // from gray.
+@(require_results)
 post_process_color_grade_pass :: proc(
 	brightness: f32 = 0,
 	saturation: f32 = 1,
@@ -247,6 +249,7 @@ post_process_color_grade_pass :: proc(
 }
 
 @(private)
+@(require_results)
 _post_process_load_shader :: proc(effect: Post_Process_Effect) -> (Shader, Asset_Error) {
 	fragment: []u8
 	switch effect {

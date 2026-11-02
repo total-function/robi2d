@@ -20,6 +20,7 @@ Audio_Stream_None :: Audio_Stream{}
 
 // A stream reads from disk while it plays, so it cannot be pre-read like a
 // clip. Open the file first to report a missing file separately from bad data.
+@(require_results)
 audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, err: Asset_Error) {
 	file, open_err := os.open(filename)
 	if open_err != nil {
@@ -34,6 +35,7 @@ audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, 
 	return _audio_stream_from_handle(loaded), {}
 }
 
+@(require_results)
 audio_stream_load_from_bytes :: proc(bytes: []u8) -> (stream: Audio_Stream, err: Asset_Error) {
 	loaded, ok := k2.load_audio_stream_from_bytes(bytes)
 	if !ok {

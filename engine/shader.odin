@@ -27,6 +27,7 @@ SHADER_NONE :: k2.SHADER_NONE
 // Pass the same filename for both when the shaders share one file.
 // layout_formats describes the CPU-side format of vertex inputs.
 // On failure it returns a zero Shader and an Asset_Error from the read or compile step.
+@(require_results)
 shader_load_from_file :: proc(
 	vertex_filename: string,
 	fragment_filename: string,
@@ -59,6 +60,7 @@ shader_load_from_file :: proc(
 // layout_formats describes the CPU-side format of vertex inputs.
 // On failure it returns a zero Shader and .Invalid_Data. karl2d logs the
 // compiler output but does not return it, so the engine cannot show the log.
+@(require_results)
 shader_load_from_bytes :: proc(
 	vertex_shader_bytes: []byte,
 	fragment_shader_bytes: []byte,

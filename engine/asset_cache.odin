@@ -69,6 +69,7 @@ asset_cache_destroy :: proc(cache: ^Asset_Cache) {
 	cache.allocator = {}
 }
 
+@(require_results)
 asset_cache_load_texture :: proc(
 	cache: ^Asset_Cache,
 	path: string,
@@ -96,6 +97,7 @@ asset_cache_load_texture :: proc(
 	return loaded, {}
 }
 
+@(require_results)
 asset_cache_load_shader :: proc(
 	cache: ^Asset_Cache,
 	vertex_path: string,
@@ -128,6 +130,7 @@ asset_cache_load_shader :: proc(
 	return loaded, {}
 }
 
+@(require_results)
 asset_cache_load_audio_clip :: proc(
 	cache: ^Asset_Cache,
 	path: string,
@@ -148,6 +151,7 @@ asset_cache_load_audio_clip :: proc(
 	return loaded, {}
 }
 
+@(require_results)
 asset_cache_load_audio_sound :: proc(
 	cache: ^Asset_Cache,
 	path: string,
@@ -211,6 +215,7 @@ _Asset_Cache_Ops :: struct {
 // Returns the cached value and adds one reference, or calls the loader and
 // stores the result. A failed load is not cached, so the next call tries again.
 @(private)
+@(require_results)
 _asset_cache_acquire :: proc(
 	cache: ^Asset_Cache,
 	kind: Asset_Kind,
@@ -319,6 +324,7 @@ _Asset_Cache_Shader_Load :: struct {
 }
 
 @(private)
+@(require_results)
 _asset_cache_load_texture :: proc(
 	user_data: rawptr,
 	path: string,
@@ -335,6 +341,7 @@ _asset_cache_load_texture :: proc(
 }
 
 @(private)
+@(require_results)
 _asset_cache_load_shader :: proc(
 	user_data: rawptr,
 	path: string,
@@ -355,6 +362,7 @@ _asset_cache_load_shader :: proc(
 }
 
 @(private)
+@(require_results)
 _asset_cache_load_audio_clip :: proc(
 	_: rawptr,
 	path: string,
@@ -370,6 +378,7 @@ _asset_cache_load_audio_clip :: proc(
 }
 
 @(private)
+@(require_results)
 _asset_cache_load_audio_sound :: proc(
 	_: rawptr,
 	path: string,

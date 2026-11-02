@@ -528,7 +528,10 @@ physics_scene_despawn_bullet :: proc(data: ^Physics_Scene_Data, slot: int) {
 			data.drag_whole_body = false
 		}
 	}
-	engine.object_pool_remove(&data.body_pool, object)
+	_, remove_err := engine.object_pool_remove(&data.body_pool, object)
+	if remove_err != .None {
+		engine.logger_errorf("physics scene: failed to remove body object: %v", remove_err)
+	}
 
 	last := data.bullet_count - 1
 	if slot != last {

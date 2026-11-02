@@ -67,6 +67,7 @@ _asset_error_kind_text :: proc(kind: Asset_Error_Kind) -> string {
 // Reads a whole file and maps the OS error to an asset error. The caller owns
 // `data` and frees it with the same `allocator`.
 @(private)
+@(require_results)
 _asset_read_file :: proc(
 	path: string,
 	allocator := context.temp_allocator,
@@ -82,6 +83,7 @@ _asset_read_file :: proc(
 }
 
 @(private)
+@(require_results)
 _asset_error_from_os :: proc(path: string, os_err: os.Error) -> Asset_Error {
 	kind := Asset_Error_Kind.File_Unreadable
 	switch e in os_err {

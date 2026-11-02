@@ -8,6 +8,7 @@ Render_Texture :: k2.Render_Texture
 
 // render_texture_create allocates a render texture with the given size.
 // On failure it returns a zero Render_Texture and .Create_Failed.
+@(require_results)
 render_texture_create :: proc(
 	width: int,
 	height: int,

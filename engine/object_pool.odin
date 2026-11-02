@@ -30,6 +30,7 @@ object_pool_destroy :: proc(object_pool: ^Object_Pool($Object, Object_Handle)) {
 // object_pool_add adds a copy of object and returns its new handle.
 // It overwrites object.handle and reuses a free slot when one exists.
 // err is set when the pool cannot allocate storage.
+@(require_results)
 object_pool_add :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 	object: Object,
@@ -43,6 +44,7 @@ object_pool_add :: proc(
 // object_pool_remove removes the Object for object_handle and marks its slot free.
 // It returns found = false for a stale or unknown handle.
 // err is set when the free list cannot grow.
+@(require_results)
 object_pool_remove :: proc(
 	object_pool: ^Object_Pool($Object, Object_Handle),
 	object_handle: Object_Handle,

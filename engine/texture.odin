@@ -18,6 +18,7 @@ TEXTURE_NONE :: k2.TEXTURE_NONE
 
 // texture_create allocates an empty texture with the given size and pixel format.
 // On failure it returns a zero Texture and an Asset_Error with kind .Create_Failed.
+@(require_results)
 texture_create :: proc(
 	width: int,
 	height: int,
@@ -36,6 +37,7 @@ texture_create :: proc(
 // texture_load_from_file reads a file, decodes the image, and uploads it to the GPU.
 // It returns a file read error or .Invalid_Data when decoding or upload fails.
 // options can enable premultiplied alpha.
+@(require_results)
 texture_load_from_file :: proc(
 	filename: string,
 	options: Texture_Load_Options = {},
@@ -54,6 +56,7 @@ texture_load_from_file :: proc(
 // texture_load_from_bytes decodes image bytes and uploads the image to the GPU.
 // It returns .Invalid_Data when decoding or upload fails.
 // options can enable premultiplied alpha.
+@(require_results)
 texture_load_from_bytes :: proc(
 	bytes: []u8,
 	options: Texture_Load_Options = {},
@@ -70,6 +73,7 @@ texture_load_from_bytes :: proc(
 
 // texture_load_from_bytes_raw uploads raw pixels with no decoding. format describes the byte
 // layout. A failure means the render backend rejected the upload. It returns .Create_Failed.
+@(require_results)
 texture_load_from_bytes_raw :: proc(
 	bytes: []u8,
 	width: int,

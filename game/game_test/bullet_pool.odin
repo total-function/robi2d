@@ -96,7 +96,13 @@ bullet_pool_cull_bullets :: proc(
 	it := engine.object_pool_iterator_make(bullet_pool)
 	for bullet, bullet_handle in engine.object_pool_iterate(&it) {
 		if !engine.camera_is_target_visible(engine_state.camera, bullet.position, screen_size) {
-			engine.object_pool_remove(bullet_pool, bullet_handle)
+			_, remove_err := engine.object_pool_remove(bullet_pool, bullet_handle)
+			if remove_err != .None {
+				engine.logger_errorf(
+					"bullet pool: failed to cull offscreen bullet: %v",
+					remove_err,
+				)
+			}
 		}
 	}
 }
@@ -112,7 +118,13 @@ bullet_pool_cull_solid_tiles :: proc(
 		tile_position := engine.world_map_pixel_vec_to_tile(world_map^, bullet.position)
 		tile, found := engine.world_map_get(world_map, tile_position, layer)
 		if found && is_solid(tile) {
-			engine.object_pool_remove(bullet_pool, bullet_handle)
+			_, remove_err := engine.object_pool_remove(bullet_pool, bullet_handle)
+			if remove_err != .None {
+				engine.logger_errorf(
+					"bullet pool: failed to cull bullet on a solid tile: %v",
+					remove_err,
+				)
+			}
 		}
 	}
 }

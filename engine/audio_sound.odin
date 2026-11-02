@@ -19,6 +19,7 @@ Audio_Sound :: struct {
 // Audio_Sound_None is the zero sound. It has no handle and owns no clip.
 Audio_Sound_None :: Audio_Sound{}
 
+@(require_results)
 audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err: Asset_Error) {
 	clip, clip_err := audio_clip_load_from_file(filename)
 	if !asset_error_ok(clip_err) {
@@ -27,6 +28,7 @@ audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err
 	return _audio_sound_from_clip(clip, filename, true, AUDIO_BUS_MASTER)
 }
 
+@(require_results)
 audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: Asset_Error) {
 	clip, clip_err := audio_clip_load_from_bytes(bytes)
 	if !asset_error_ok(clip_err) {
@@ -35,6 +37,7 @@ audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: As
 	return _audio_sound_from_clip(clip, "", true, AUDIO_BUS_MASTER)
 }
 
+@(require_results)
 audio_sound_load_from_bytes_raw :: proc(
 	bytes: []u8,
 	format: Audio_Raw_Sound_Format,
@@ -53,6 +56,7 @@ audio_sound_load_from_bytes_raw :: proc(
 
 // audio_sound_create_from_audio_clip creates a sound for a clip the caller
 // owns. Destroying the sound does not destroy the clip.
+@(require_results)
 audio_sound_create_from_audio_clip :: proc(
 	clip: Audio_Clip,
 	bus: Audio_Bus = AUDIO_BUS_MASTER,
@@ -64,6 +68,7 @@ audio_sound_create_from_audio_clip :: proc(
 }
 
 @(private)
+@(require_results)
 _audio_sound_from_clip :: proc(
 	clip: Audio_Clip,
 	path: string,

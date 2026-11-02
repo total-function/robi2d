@@ -9,6 +9,7 @@ Audio_Channels :: k2.Audio_Channels
 
 Audio_Raw_Sound_Format :: k2.Raw_Audio_Format
 
+@(require_results)
 audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: Asset_Error) {
 	data, read_err := _asset_read_file(filename)
 	if !asset_error_ok(read_err) {
@@ -18,6 +19,7 @@ audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: A
 	return audio_clip_load_from_bytes(data)
 }
 
+@(require_results)
 audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset_Error) {
 	loaded, ok := k2.load_audio_clip_from_bytes(bytes)
 	if !ok {
@@ -26,6 +28,7 @@ audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset
 	return loaded, {}
 }
 
+@(require_results)
 audio_clip_load_from_bytes_raw :: proc(
 	bytes: []u8,
 	format: Audio_Raw_Sound_Format,

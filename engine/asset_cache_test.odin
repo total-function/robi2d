@@ -73,8 +73,10 @@ asset_cache_release_when_last_reference_frees_once :: proc(t: ^testing.T) {
 	defer asset_cache_destroy(&cache)
 	state := Asset_Cache_Test_Loader{}
 	ops := _asset_cache_test_ops(&state)
-	_asset_cache_acquire(&cache, .Texture, "a.png", ops)
-	_asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	_, first_load_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	_, second_load_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	testing.expect(t, asset_error_ok(first_load_err), "expected the first setup load to succeed")
+	testing.expect(t, asset_error_ok(second_load_err), "expected the second setup load to succeed")
 
 	// When the first reference is released
 	released_first := asset_cache_release(&cache, "a.png", .Texture)
@@ -125,10 +127,12 @@ asset_cache_load_when_kind_differs_returns_two_entries :: proc(t: ^testing.T) {
 	ops := _asset_cache_test_ops(&state)
 
 	// When the same path loads as two kinds
-	_asset_cache_acquire(&cache, .Texture, "a.png", ops)
-	_asset_cache_acquire(&cache, .Audio_Clip, "a.png", ops)
+	_, texture_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	_, clip_err := _asset_cache_acquire(&cache, .Audio_Clip, "a.png", ops)
 
 	// Then each kind gets its own resource
+	testing.expect(t, asset_error_ok(texture_err), "expected the texture load to succeed")
+	testing.expect(t, asset_error_ok(clip_err), "expected the clip load to succeed")
 	testing.expect_value(t, state.load_count, 2)
 	testing.expect_value(t, len(cache.entries), 2)
 }
@@ -140,8 +144,10 @@ asset_cache_destroy_frees_every_entry :: proc(t: ^testing.T) {
 	asset_cache_init(&cache)
 	state := Asset_Cache_Test_Loader{}
 	ops := _asset_cache_test_ops(&state)
-	_asset_cache_acquire(&cache, .Texture, "a.png", ops)
-	_asset_cache_acquire(&cache, .Texture, "b.png", ops)
+	_, first_load_err := _asset_cache_acquire(&cache, .Texture, "a.png", ops)
+	_, second_load_err := _asset_cache_acquire(&cache, .Texture, "b.png", ops)
+	testing.expect(t, asset_error_ok(first_load_err), "expected the first setup load to succeed")
+	testing.expect(t, asset_error_ok(second_load_err), "expected the second setup load to succeed")
 
 	// When the cache is destroyed with references still open
 	asset_cache_destroy(&cache)
@@ -160,7 +166,8 @@ asset_cache_key_when_strings_differ_but_content_matches :: proc(t: ^testing.T) {
 	state := Asset_Cache_Test_Loader{}
 	ops := _asset_cache_test_ops(&state)
 	path := strings.concatenate({"a", ".png"}, context.temp_allocator)
-	_asset_cache_acquire(&cache, .Texture, path, ops)
+	_, load_err := _asset_cache_acquire(&cache, .Texture, path, ops)
+	testing.expect(t, asset_error_ok(load_err), "expected the setup load to succeed")
 
 	// When the cache is queried with an equal string from another allocation
 	_, found := cache.entries[Asset_Cache_Key{kind = .Texture, path = "a.png"}]

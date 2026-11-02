@@ -116,7 +116,7 @@ object_pool_handle_reuse_bumps_generation :: proc(t: ^testing.T) {
 	object_pool_init(&object_pool, context.allocator)
 	defer object_pool_destroy(&object_pool)
 	old_handle, _ := object_pool_add(&object_pool, Test_Object{value = 1})
-	object_pool_remove(&object_pool, old_handle)
+	_, _ = object_pool_remove(&object_pool, old_handle) // Setup: the next add reuses the slot.
 
 	// When
 	new_handle, _ := object_pool_add(&object_pool, Test_Object{value = 2})
@@ -139,7 +139,7 @@ object_pool_is_valid_states :: proc(t: ^testing.T) {
 	defer object_pool_destroy(&object_pool)
 	live_handle, _ := object_pool_add(&object_pool, Test_Object{value = 42})
 	removed_handle, _ := object_pool_add(&object_pool, Test_Object{value = 43})
-	object_pool_remove(&object_pool, removed_handle)
+	_, _ = object_pool_remove(&object_pool, removed_handle) // Setup: read the removed state next.
 
 	// When
 	live_valid := object_pool_is_valid(&object_pool, live_handle)
@@ -161,7 +161,7 @@ object_pool_get_missing_handle :: proc(t: ^testing.T) {
 	object_pool_init(&object_pool, context.allocator)
 	defer object_pool_destroy(&object_pool)
 	removed_handle, _ := object_pool_add(&object_pool, Test_Object{value = 42})
-	object_pool_remove(&object_pool, removed_handle)
+	_, _ = object_pool_remove(&object_pool, removed_handle) // Setup: get must report it missing.
 
 	// When
 	removed_object, removed_ok := object_pool_get(&object_pool, removed_handle)
@@ -204,7 +204,7 @@ object_pool_len_tracks_live_objects :: proc(t: ^testing.T) {
 
 	// When
 	len_before := object_pool_len(object_pool)
-	object_pool_remove(&object_pool, handles[1])
+	_, _ = object_pool_remove(&object_pool, handles[1]) // Setup: len must drop by one.
 	len_after := object_pool_len(object_pool)
 
 	// Then
@@ -222,7 +222,7 @@ object_pool_cap_at_least_len :: proc(t: ^testing.T) {
 	// When
 	max_cap := uint(0)
 	for i in 0 ..< 40 {
-		object_pool_add(&object_pool, Test_Object{value = i})
+		_, _ = object_pool_add(&object_pool, Test_Object{value = i}) // Fill only; the handle is unused.
 		cap := object_pool_cap(object_pool)
 		len := object_pool_len(object_pool)
 		testing.expect(t, cap >= len, "cap should be at least len")
@@ -292,7 +292,7 @@ object_pool_iterate_skips_removed :: proc(t: ^testing.T) {
 	for i in 0 ..< 3 {
 		handles[i], _ = object_pool_add(&object_pool, Test_Object{value = i * 10})
 	}
-	object_pool_remove(&object_pool, handles[1])
+	_, _ = object_pool_remove(&object_pool, handles[1]) // Setup: the iterator must skip it.
 
 	// When
 	count := 0
@@ -332,7 +332,7 @@ object_pool_clear_empties_pool :: proc(t: ^testing.T) {
 	object_pool_init(&object_pool, context.allocator)
 	defer object_pool_destroy(&object_pool)
 	for i in 0 ..< 3 {
-		object_pool_add(&object_pool, Test_Object{value = i})
+		_, _ = object_pool_add(&object_pool, Test_Object{value = i}) // Fill only; clear tests the count.
 	}
 	len_before := object_pool_len(object_pool)
 	cap_before := object_pool_cap(object_pool)
@@ -355,7 +355,7 @@ object_pool_add_after_clear :: proc(t: ^testing.T) {
 	object_pool_init(&object_pool, context.allocator)
 	defer object_pool_destroy(&object_pool)
 	for i in 0 ..< 3 {
-		object_pool_add(&object_pool, Test_Object{value = i})
+		_, _ = object_pool_add(&object_pool, Test_Object{value = i}) // Fill only; clear tests the count.
 	}
 	object_pool_clear(&object_pool)
 
