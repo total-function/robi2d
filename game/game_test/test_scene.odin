@@ -147,6 +147,11 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine
 	bullet_pool_draw(&test_scene_data.bullet_pool, shared.texture_atlas)
 	engine.texture_atlas_draw_tile(shared.texture_atlas, tree_tile, {0, 0})
 	engine.texture_atlas_draw_tile(shared.texture_atlas, door_tile, camera_demo_target)
+	spinning_sprite := engine.Sprite {
+		texture = shared.texture_atlas.texture,
+		source  = tree_tile.source,
+	}
+	engine.sprite_draw(spinning_sprite, {-200, 100}, 2, f32(engine_state.elapsed_time) * 0.4)
 	engine.texture_atlas_draw_animation(
 		shared.texture_atlas,
 		imp_animation,
