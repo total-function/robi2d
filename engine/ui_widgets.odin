@@ -1085,20 +1085,33 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 // TAB BAR
 //==============================================================================
 
-// Draws `tabs` as equal-width buttons and sets `active` when a tab is clicked.
-// Starts a full-width row for the content that follows.
-ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int) {
+// Draws `tabs` as buttons and sets `active` when a tab is clicked. Starts a
+// full-width row for the content that follows. With no `widths`, the tabs share
+// the row evenly. With `widths`, each entry sets one tab width and an entry of
+// `0` or less sizes the tab to its label plus padding, so tabs can vary in
+// width.
+ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int, widths: []i32 = nil) {
 	if len(tabs) == 0 {return}
-	layout := _ui_get_layout(ctx)
-	available := layout.body.w - layout.indent
 	tab_count := min(len(tabs), int(UI_MAX_WIDTHS))
-	total_spacing := ctx.style.spacing * i32(max(tab_count - 1, 0))
-	tab_width := max((available - total_spacing) / i32(max(tab_count, 1)), 1)
-	widths: [UI_MAX_WIDTHS]i32
-	for i in 0 ..< tab_count {
-		widths[i] = tab_width
+	resolved_widths: [UI_MAX_WIDTHS]i32
+	if len(widths) > 0 {
+		for i in 0 ..< tab_count {
+			width := i < len(widths) ? widths[i] : 0
+			if width <= 0 {
+				width = ctx.text_width(ctx.font, tabs[i], ctx.font_size) + ctx.style.padding * 2
+			}
+			resolved_widths[i] = max(width, 1)
+		}
+	} else {
+		layout := _ui_get_layout(ctx)
+		available := layout.body.w - layout.indent
+		total_spacing := ctx.style.spacing * i32(max(tab_count - 1, 0))
+		tab_width := max((available - total_spacing) / i32(max(tab_count, 1)), 1)
+		for i in 0 ..< tab_count {
+			resolved_widths[i] = tab_width
+		}
 	}
-	ui_layout_row(ctx, widths[:tab_count])
+	ui_layout_row(ctx, resolved_widths[:tab_count])
 
 	for tab, idx in tabs {
 		rect := _ui_layout_next(ctx)

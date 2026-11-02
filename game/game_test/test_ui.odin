@@ -279,6 +279,10 @@ widget_tab_active: int
 @(private)
 widget_tab_items := []string{"Save", "Buttons", "Info"}
 @(private)
+sized_tab_items := []string{"Short", "A longer tab"}
+@(private)
+sized_tab_active: int
+@(private)
 prev_toggle_fullscreen: bool
 @(private)
 modal_result: int = -1
@@ -303,6 +307,7 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 		engine.ui_layout_row(ctx, {-1})
 		draw_label_size_to_text(ctx, fmt.tprintf("Selected slot: %v", listbox_selected))
 	case 1:
+		engine.ui_tab_bar(ctx, sized_tab_items, &sized_tab_active, {0, 0})
 		engine.ui_layout_grid(ctx, 3, 48, 6)
 		for i in 0 ..< 9 {
 			if .SUBMIT in engine.ui_button(ctx, fmt.tprintf("%d", i + 1)) {

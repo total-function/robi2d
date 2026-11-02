@@ -954,3 +954,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   result, and runtime asserts name their invariant. `Draw_Options` structs and
   value-returning constructors stay open because the done condition leaves them
   out.
+- 2026-11-02: 8.5 UI features added a spinner, a font size stack, context menu
+  items, inspector outline and color role, widget and text shadows, dropdown
+  scrolling, and text-sized tabs. Each item has a behavior test and a demo use.
+  A minimap stays a game widget until a second game needs it, and theme hot
+  reload keeps file IO in the game.

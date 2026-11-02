@@ -71,6 +71,7 @@ Display a scaled-down view of the game world as a texture within a UI panel. kar
   - Viewport indicator: outlined rect showing what the camera currently sees, computed from `camera_world_rect`
   - Click: converts click position within the minimap to world coordinates
   - Filter: sets texture filter to `.Point` for crisp pixel-art scaling
+  - Open: the 8.5 design decision keeps the minimap a game widget until a second game needs it.
 
 ### Clipboard support
 
@@ -140,12 +141,12 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 ### UI feature gaps
 
 - [x] **Dropdown scrolling** — A dropdown popup caps its height at `_UI_DROPDOWN_MAX_HEIGHT` and the space below the button. The item list scrolls, and the selected row is scrolled into view when the popup opens. Covered by `ui_dropdown_long_list_scrolls_the_selected_item_into_view`.
-- [ ] **Tab bar fixed width** — `ui_widgets.odin:946` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
+- [x] **Tab bar fixed width** — `ui_tab_bar` takes optional widths. An entry of `0` or less sizes the tab to its label plus padding. Callers that pass no widths still get even tabs. Covered by `ui_tab_bar_when_widths_are_zero_sizes_each_tab_to_its_label`.
 - [x] **`_ui_default_draw_frame` `#partial switch`** — The switch is now exhaustive, so a new `UI_Color_Role` value fails the build until it is handled.
 
 ### Core UI
 
-- [ ] **Theme hot-reload** — Themes are structs set at init. No runtime file reload.
+- [ ] **Theme hot-reload** — Themes are structs set at init. `ui_set_theme` already swaps a theme at run time. Open: a theme file format is a game decision, so the engine keeps file IO in the game.
 - [ ] **UI animation / transitions** — No hover animations, smooth color transitions, or animated show/hide.
 - [x] **Toast memory leak** — Toast texts and the `toasts` dynamic array were never freed on shutdown. `ui_destroy` (`ui_engine.odin`) now deletes each toast's text, frees the array, and destroys the text-input builder; called from game shutdown.
 - [ ] **Layout width truncation** — `ui_layout.odin:238` silently clamps extra widths to `UI_MAX_WIDTHS` (16). `ui_layout_grid` now clamps its column count, so the slice overrun is fixed.

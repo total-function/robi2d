@@ -97,7 +97,7 @@ _UI_API_Procs :: struct {
 	image:          proc(_: ^UI_Context, _: Texture, _: Rect, _: UI_Color),
 	listbox:        proc(_: ^UI_Context, _: []string, _: ^int, _: i32) -> UI_Result_Set,
 	dropdown:       proc(_: ^UI_Context, _: []string, _: ^int, _: string),
-	tab_bar:        proc(_: ^UI_Context, _: []string, _: ^int),
+	tab_bar:        proc(_: ^UI_Context, _: []string, _: ^int, _: []i32),
 	tooltip:        proc(_: ^UI_Context, _: string, _: UI_Id),
 	header:         proc(_: ^UI_Context, _: string, _: UI_Options) -> UI_Result_Set,
 	modal:          proc(

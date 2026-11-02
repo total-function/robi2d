@@ -1250,6 +1250,32 @@ ui_tab_bar_click_switches_the_active_tab :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_tab_bar_when_widths_are_zero_sizes_each_tab_to_its_label :: proc(t: ^testing.T) {
+	// Given a tab bar with text-sized tabs and the first tab active
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	tabs := []string{"One", "Two"}
+	widths := []i32{0, 0}
+	active := 0
+	ctx.mouse_pos = UI_Vec2{300, 300}
+
+	// When
+	ui_tab_bar(ctx, tabs, &active, widths)
+
+	// Then the active frame is as wide as its label plus padding
+	frame, found := _ui_test_last_rect_with_color(ctx, ctx.style.roles[.ACCENT])
+	testing.expect(t, found, "expected the active tab frame")
+	expected_width := i32(len(tabs[0])) * UI_TEST_TEXT_WIDTH + ctx.style.padding * 2
+	testing.expect_value(t, frame.rect.w, expected_width)
+
+	// And the second tab starts after the first
+	text, text_found := _ui_test_last_text(ctx)
+	testing.expect(t, text_found, "expected the second tab label")
+	testing.expect_value(t, text.pos.x, expected_width + ctx.style.spacing + ctx.style.padding)
+}
+
+@(test)
 ui_tab_bar_when_disabled_keeps_the_active_tab :: proc(t: ^testing.T) {
 	// Given a disabled tab bar with the second tab under the pointer
 	ui := _ui_widget_test_begin()
