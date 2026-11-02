@@ -139,7 +139,7 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 
 ### UI feature gaps
 
-- [ ] **Dropdown scrolling** — `ui_widgets.odin:903` dropdown popup does not scroll; long lists overflow the screen.
+- [x] **Dropdown scrolling** — A dropdown popup caps its height at `_UI_DROPDOWN_MAX_HEIGHT` and the space below the button. The item list scrolls, and the selected row is scrolled into view when the popup opens. Covered by `ui_dropdown_long_list_scrolls_the_selected_item_into_view`.
 - [ ] **Tab bar fixed width** — `ui_widgets.odin:946` tabs always auto-distribute evenly. No text-sized or scrollable tabs.
 - [x] **`_ui_default_draw_frame` `#partial switch`** — The switch is now exhaustive, so a new `UI_Color_Role` value fails the build until it is handled.
 

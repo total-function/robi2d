@@ -990,9 +990,62 @@ ui_listbox :: proc(
 // DROPDOWN / COMBOBOX
 //==============================================================================
 
+// Maximum height of a dropdown popup in UI pixels. A longer list scrolls.
+@(private)
+_UI_DROPDOWN_MAX_HEIGHT :: 200
+
+// Height of one dropdown item, including the style padding.
+@(private)
+_ui_dropdown_item_height :: proc(ctx: ^UI_Context) -> i32 {
+	return ctx.style.size.y + ctx.style.padding * 2
+}
+
+// Sets the popup height from the item count and the space below the button,
+// then scrolls the selected item into view. Called when the popup opens.
+@(private)
+_ui_dropdown_open :: proc(
+	ctx: ^UI_Context,
+	container: ^UI_Container,
+	button_rect: UI_Rect,
+	item_count: int,
+	selected: int,
+	item_height: i32,
+) {
+	content_height := i32(item_count) * item_height
+	max_height := min(content_height + ctx.style.padding * 2, _UI_DROPDOWN_MAX_HEIGHT)
+	if ctx.screen_size.y > 0 {
+		space_below := ctx.screen_size.y - (button_rect.y + button_rect.h) - ctx.style.padding
+		max_height = min(max_height, max(space_below, item_height))
+	}
+	container.rect = UI_Rect {
+		x = button_rect.x,
+		y = button_rect.y + button_rect.h,
+		w = button_rect.w,
+		h = max(max_height, item_height),
+	}
+	// The first frame has no measured content yet. Set it from the item count,
+	// so the scrollbars keep the scroll offset chosen below.
+	container.content_size.y = content_height + ctx.style.padding * 2
+
+	view_height := max(container.rect.h - ctx.style.padding * 2, item_height)
+	max_scroll := max(content_height - view_height, 0)
+	scroll := clamp(container.scroll.y, 0, max_scroll)
+	if selected >= 0 && selected < item_count {
+		item_top := i32(selected) * item_height
+		item_bottom := item_top + item_height
+		if item_top < scroll {
+			scroll = item_top
+		}
+		if item_bottom > scroll + view_height {
+			scroll = item_bottom - view_height
+		}
+	}
+	container.scroll.y = clamp(scroll, 0, max_scroll)
+}
+
 // Draws a button that shows `label` and the selected item. Opens a popup list and
 // sets `selected` when an item is clicked. The popup name comes from `label`, so
-// labels must be unique.
+// labels must be unique. The popup caps its height and scrolls a long list.
 ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: string) {
 	ui_layout_row(ctx, {-1})
 
@@ -1004,20 +1057,17 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	popup_name := fmt.bprintf(popup_buf[:], "dropdown_%s", label)
 
 	popup_id := _ui_get_id(ctx, popup_name)
+	item_height := _ui_dropdown_item_height(ctx)
 
 	if .SUBMIT in ui_button(ctx, full_label) {
 		ui_open_popup(ctx, popup_name)
 		if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
-			container.rect = UI_Rect {
-				ctx.last_rect.x,
-				ctx.last_rect.y + ctx.last_rect.h,
-				ctx.last_rect.w,
-				ctx.style.padding * 2,
-			}
+			_ui_dropdown_open(ctx, container, ctx.last_rect, len(items), selected^, item_height)
 		}
 	}
 
-	if ui_popup(ctx, popup_name) {
+	options := UI_Options{.POPUP, .NO_RESIZE, .NO_TITLE, .CLOSED}
+	if _ui_begin_window(ctx, popup_name, UI_Rect{}, options) {
 		for item, idx in items {
 			ui_layout_row(ctx, {-1})
 			if .SUBMIT in ui_button(ctx, item, trigger = .RELEASE) {
@@ -1027,6 +1077,7 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 				}
 			}
 		}
+		_ui_end_window(ctx)
 	}
 }
 

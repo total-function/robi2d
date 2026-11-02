@@ -1,5 +1,6 @@
 package engine
 
+import "core:fmt"
 import "core:strings"
 import "core:testing"
 
@@ -736,6 +737,50 @@ ui_dropdown_click_on_an_item_closes_the_popup :: proc(t: ^testing.T) {
 	// Then the first item is selected and the popup closes
 	testing.expect_value(t, selected, 0)
 	testing.expect(t, !bool(container.open), "expected the popup to close after the click")
+}
+
+@(test)
+ui_dropdown_long_list_scrolls_the_selected_item_into_view :: proc(t: ^testing.T) {
+	// Given a long list whose selected item is far down
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	items: [40]string
+	for index in 0 ..< len(items) {
+		items[index] = fmt.tprintf("Item %d", index)
+	}
+	selected := 30
+	_ui_test_press(ctx, {10, 10})
+
+	// When the dropdown opens
+	ui_dropdown(ctx, items[:], &selected, "Long")
+
+	// Then the popup is capped in height and scrolled to the selected row
+	container := _ui_internal_get_container(ctx, _ui_get_id(ctx, "dropdown_Long"), {})
+	testing.expect(t, container != nil, "expected the dropdown popup to exist")
+	if container == nil {
+		return
+	}
+	testing.expect(
+		t,
+		container.rect.h <= i32(_UI_DROPDOWN_MAX_HEIGHT),
+		"expected the popup height to be capped",
+	)
+	item_height := _ui_dropdown_item_height(ctx)
+	view_height := container.rect.h - ctx.style.padding * 2
+	item_top := i32(selected) * item_height
+	item_bottom := item_top + item_height
+	testing.expect(t, container.scroll.y > 0, "expected the list to scroll")
+	testing.expect(
+		t,
+		item_top >= container.scroll.y,
+		"expected the selected row below the view top",
+	)
+	testing.expect(
+		t,
+		item_bottom <= container.scroll.y + view_height,
+		"expected the selected row above the view bottom",
+	)
 }
 
 @(test)

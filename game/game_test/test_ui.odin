@@ -242,6 +242,27 @@ dropdown_resolutions := [4]struct {
 @(private)
 dropdown_resolution_items := []string{"800x600", "1024x768", "1280x720", "1920x1080"}
 @(private)
+long_dropdown_items := []string {
+	"Item 01",
+	"Item 02",
+	"Item 03",
+	"Item 04",
+	"Item 05",
+	"Item 06",
+	"Item 07",
+	"Item 08",
+	"Item 09",
+	"Item 10",
+	"Item 11",
+	"Item 12",
+	"Item 13",
+	"Item 14",
+	"Item 15",
+	"Item 16",
+}
+@(private)
+long_dropdown_selected: int = 12
+@(private)
 _dropdown_default_resolution_index :: proc() -> int {
 	for resolution, i in dropdown_resolutions {
 		if resolution.w == GAME_DEFAULT_SCREEN_WIDTH &&
@@ -315,6 +336,8 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 	case 2:
 		engine.ui_layout_row(ctx, {-1}, 64)
 		engine.ui_image(ctx, shared.texture_atlas.texture, engine.Rect{0, 0, 32, 32})
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_dropdown(ctx, long_dropdown_items, &long_dropdown_selected, "Long list")
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
 		engine.ui_layout_row(ctx, {-1}, 24)
