@@ -1,11 +1,49 @@
 package engine
 
+import "core:sync"
 import "core:testing"
+
+import k2 "../vendor/karl2d"
 
 Test_Action :: enum {
 	Jump,
 	Fire,
 	Move_X,
+}
+
+// _input_test_keyboard_state is the karl2d state that keyboard queries read. The
+// unit tests install it with k2.set_internal_state, like the integration fake.
+@(private)
+_input_test_keyboard_state: k2.State
+
+// _input_test_keyboard_mutex serializes the chord tests that replace the karl2d
+// state. No other engine unit test calls karl2d.
+@(private)
+_input_test_keyboard_mutex: sync.Mutex
+
+@(private)
+_input_test_keyboard_set :: proc(held, went_down, went_up: []Keyboard_Key) {
+	_input_test_keyboard_state = {}
+	for key in held {
+		_input_test_keyboard_state.key_is_held[key] = true
+	}
+	for key in went_down {
+		_input_test_keyboard_state.key_went_down[key] = true
+	}
+	for key in went_up {
+		_input_test_keyboard_state.key_went_up[key] = true
+	}
+	k2.set_internal_state(&_input_test_keyboard_state)
+}
+
+@(private)
+_input_test_chord_map :: proc() -> Input_Action_Map(Test_Action) {
+	input_action_map: Input_Action_Map(Test_Action)
+	input_map_init(&input_action_map)
+	binding, ok := input_chord_binding([]Keyboard_Key{.Left_Control, .S})
+	assert(ok, "test chord should be valid")
+	input_bind(&input_action_map, Test_Action.Fire, binding)
+	return input_action_map
 }
 
 @(test)
@@ -796,4 +834,165 @@ input_layer_add_returns_false_when_the_table_is_full :: proc(t: ^testing.T) {
 	// Then the add fails and hands out no layer
 	testing.expect_value(t, added, false)
 	testing.expect_value(t, layer, Input_Layer.Cinematic)
+}
+
+@(test)
+input_chord_is_held_needs_every_key :: proc(t: ^testing.T) {
+	// Given a chord action and a fake keyboard
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{})
+
+	// When only one chord key is held
+	_input_test_keyboard_set([]Keyboard_Key{.S}, nil, nil)
+
+	// Then the action is not held
+	testing.expect_value(
+		t,
+		input_action_is_held(input_action_map, &input_manager, .Gameplay, .Fire),
+		false,
+	)
+
+	// When every chord key is held
+	_input_test_keyboard_set([]Keyboard_Key{.Left_Control, .S}, nil, nil)
+
+	// Then the action is held
+	testing.expect_value(
+		t,
+		input_action_is_held(input_action_map, &input_manager, .Gameplay, .Fire),
+		true,
+	)
+}
+
+@(test)
+input_chord_went_down_accepts_either_press_order :: proc(t: ^testing.T) {
+	// Given a chord action and a fake keyboard
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+
+	// When the first key was held and the second went down
+	_input_test_keyboard_set([]Keyboard_Key{.Left_Control, .S}, []Keyboard_Key{.S}, nil)
+	_input_begin(&input_manager, []Event{Event_Key_Went_Down{key = .S}})
+
+	// Then the chord went down
+	testing.expect_value(
+		t,
+		input_action_went_down(input_action_map, &input_manager, .Gameplay, .Fire),
+		true,
+	)
+
+	// When the second key was held and the first went down
+	_input_test_keyboard_set([]Keyboard_Key{.Left_Control, .S}, []Keyboard_Key{.Left_Control}, nil)
+	_input_begin(&input_manager, []Event{Event_Key_Went_Down{key = .Left_Control}})
+
+	// Then the chord went down
+	testing.expect_value(
+		t,
+		input_action_went_down(input_action_map, &input_manager, .Gameplay, .Fire),
+		true,
+	)
+}
+
+@(test)
+input_chord_went_down_needs_every_key_held :: proc(t: ^testing.T) {
+	// Given one chord key is still up
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+	_input_test_keyboard_set([]Keyboard_Key{.S}, []Keyboard_Key{.S}, nil)
+	_input_begin(&input_manager, []Event{Event_Key_Went_Down{key = .S}})
+
+	// When the chord query runs
+	went_down := input_action_went_down(input_action_map, &input_manager, .Gameplay, .Fire)
+
+	// Then the missing key stops the chord
+	testing.expect_value(t, went_down, false)
+}
+
+@(test)
+input_chord_went_up_accepts_either_release_order :: proc(t: ^testing.T) {
+	// Given a chord action and a fake keyboard
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+
+	// When Control goes up while S stays held
+	_input_test_keyboard_set([]Keyboard_Key{.S}, nil, []Keyboard_Key{.Left_Control})
+	_input_begin(&input_manager, []Event{Event_Key_Went_Up{key = .Left_Control}})
+
+	// Then the chord went up
+	testing.expect_value(
+		t,
+		input_action_went_up(input_action_map, &input_manager, .Gameplay, .Fire),
+		true,
+	)
+
+	// When S goes up while Control stays held
+	_input_test_keyboard_set([]Keyboard_Key{.Left_Control}, nil, []Keyboard_Key{.S})
+	_input_begin(&input_manager, []Event{Event_Key_Went_Up{key = .S}})
+
+	// Then the chord went up
+	testing.expect_value(
+		t,
+		input_action_went_up(input_action_map, &input_manager, .Gameplay, .Fire),
+		true,
+	)
+}
+
+@(test)
+input_chord_went_up_ignores_a_later_release :: proc(t: ^testing.T) {
+	// Given the chord broke on an earlier frame
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+	_input_test_keyboard_set(nil, nil, []Keyboard_Key{.S})
+	_input_begin(&input_manager, []Event{Event_Key_Went_Up{key = .S}})
+
+	// When another key goes up
+	went_up := input_action_went_up(input_action_map, &input_manager, .Gameplay, .Fire)
+
+	// Then the chord does not report a second release
+	testing.expect_value(t, went_up, false)
+}
+
+@(test)
+input_chord_contributes_no_axis_value :: proc(t: ^testing.T) {
+	// Given a held chord action
+	sync.mutex_lock(&_input_test_keyboard_mutex)
+	defer sync.mutex_unlock(&_input_test_keyboard_mutex)
+
+	input_action_map := _input_test_chord_map()
+	defer input_map_destroy(&input_action_map)
+
+	input_manager: Input_Manager
+	_input_begin(&input_manager, []Event{})
+	_input_test_keyboard_set([]Keyboard_Key{.Left_Control, .S}, nil, nil)
+
+	// When the axis is read
+	axis := input_action_axis(input_action_map, &input_manager, .Gameplay, .Fire)
+
+	// Then the chord adds no direction
+	testing.expect_value(t, axis, 0)
 }

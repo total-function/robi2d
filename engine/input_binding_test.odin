@@ -118,6 +118,86 @@ input_bindings_conflict_checks_the_axis_direction :: proc(t: ^testing.T) {
 }
 
 @(test)
+input_chord_binding_rejects_zero_keys :: proc(t: ^testing.T) {
+	// When
+	_, ok := input_chord_binding(nil)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_chord_binding_rejects_more_keys_than_the_cap :: proc(t: ^testing.T) {
+	// Given one key more than the cap
+	keys := []Keyboard_Key{.A, .B, .C, .D, .E}
+
+	// When
+	_, ok := input_chord_binding(keys)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_chord_binding_accepts_the_cap :: proc(t: ^testing.T) {
+	// Given exactly the cap
+	keys := []Keyboard_Key{.A, .B, .C, .D}
+
+	// When
+	binding, ok := input_chord_binding(keys)
+
+	// Then
+	testing.expect_value(t, ok, true)
+	chord, chord_ok := binding.(Input_Chord_Binding)
+	testing.expect_value(t, chord_ok, true)
+	testing.expect_value(t, chord.key_count, INPUT_CHORD_MAX_KEYS)
+}
+
+@(test)
+input_bindings_conflict_detects_a_reordered_chord :: proc(t: ^testing.T) {
+	// Given two chords with the same keys in a different order
+	binding_a, a_ok := input_chord_binding([]Keyboard_Key{.Left_Control, .Left_Shift, .S})
+	binding_b, b_ok := input_chord_binding([]Keyboard_Key{.S, .Left_Control, .Left_Shift})
+	testing.expect_value(t, a_ok, true)
+	testing.expect_value(t, b_ok, true)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, true)
+}
+
+@(test)
+input_bindings_conflict_allows_different_chords :: proc(t: ^testing.T) {
+	// Given two chords that share one key
+	binding_a, a_ok := input_chord_binding([]Keyboard_Key{.Left_Control, .S})
+	binding_b, b_ok := input_chord_binding([]Keyboard_Key{.Left_Control, .D})
+	testing.expect_value(t, a_ok, true)
+	testing.expect_value(t, b_ok, true)
+
+	// When
+	conflict := input_bindings_conflict(binding_a, binding_b)
+
+	// Then
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
+input_bindings_conflict_allows_a_chord_and_a_key :: proc(t: ^testing.T) {
+	// Given a chord and a single key binding
+	chord, chord_ok := input_chord_binding([]Keyboard_Key{.Left_Control, .S})
+	key := input_keyboard_binding(.S)
+	testing.expect_value(t, chord_ok, true)
+
+	// When
+	conflict := input_bindings_conflict(chord, key)
+
+	// Then different binding kinds never conflict
+	testing.expect_value(t, conflict, false)
+}
+
+@(test)
 input_action_has_conflict_finds_another_action :: proc(t: ^testing.T) {
 	// Given
 	input_action_map: Input_Action_Map(Test_Bind_Action)
@@ -344,6 +424,60 @@ input_binding_round_trips_a_gamepad_axis_binding :: proc(t: ^testing.T) {
 	testing.expect_value(t, decoded_ok, true)
 	testing.expect_value(t, text, "gamepad_axis:0:Left_Stick_X:-1")
 	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_round_trips_a_chord_binding :: proc(t: ^testing.T) {
+	// Given
+	binding, binding_ok := input_chord_binding([]Keyboard_Key{.Left_Control, .S})
+	testing.expect_value(t, binding_ok, true)
+
+	// When
+	text, encoded := input_binding_to_string(binding)
+	defer delete(text)
+	decoded, decoded_ok := input_binding_from_string(text)
+
+	// Then the key order survives
+	testing.expect_value(t, encoded, true)
+	testing.expect_value(t, decoded_ok, true)
+	testing.expect_value(t, text, "chord:Left_Control+S")
+	testing.expect_value(t, decoded, binding)
+}
+
+@(test)
+input_binding_from_string_rejects_an_empty_chord :: proc(t: ^testing.T) {
+	// Given
+	text := "chord:"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_binding_from_string_rejects_an_unknown_chord_key :: proc(t: ^testing.T) {
+	// Given
+	text := "chord:Left_Control+NotAKey"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+input_binding_from_string_rejects_an_over_cap_chord :: proc(t: ^testing.T) {
+	// Given one key more than the cap
+	text := "chord:A+B+C+D+E"
+
+	// When
+	_, ok := input_binding_from_string(text)
+
+	// Then
+	testing.expect_value(t, ok, false)
 }
 
 @(test)

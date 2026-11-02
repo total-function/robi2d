@@ -241,12 +241,25 @@ Input_Gamepad_Axis_Binding :: struct {
 	direction: f32,
 }
 
+// INPUT_CHORD_MAX_KEYS is the largest number of keys in one chord. The fixed
+// array keeps a chord copyable and free of allocations.
+INPUT_CHORD_MAX_KEYS :: 4
+
+// A chord binding. Every key must be held for the binding to match.
+//
+// Create it with `input_chord_binding`. `key_count` is the number of used keys.
+Input_Chord_Binding :: struct {
+	keys:      [INPUT_CHORD_MAX_KEYS]Keyboard_Key,
+	key_count: int,
+}
+
 // One input source. The union holds exactly one binding kind.
 Input_Binding :: union {
 	Input_Keyboard_Binding,
 	Input_Mouse_Binding,
 	Input_Gamepad_Button_Binding,
 	Input_Gamepad_Axis_Binding,
+	Input_Chord_Binding,
 }
 
 // Creates a keyboard binding. `required_modifiers` must all be held.
@@ -286,11 +299,33 @@ input_gamepad_axis_binding :: proc(
 	return Input_Gamepad_Axis_Binding{gamepad, axis, direction}
 }
 
+// Creates a chord binding from `keys`. The engine copies the keys, so the caller
+// keeps the slice. It returns ok = false for an empty list or more than
+// `INPUT_CHORD_MAX_KEYS` keys.
+//
+// Example:
+//
+//	input_chord_binding([]Keyboard_Key{.Left_Control, .S})
+input_chord_binding :: proc(keys: []Keyboard_Key) -> (binding: Input_Binding, ok: bool) {
+	if len(keys) == 0 || len(keys) > INPUT_CHORD_MAX_KEYS {
+		return {}, false
+	}
+
+	chord := Input_Chord_Binding {
+		key_count = len(keys),
+	}
+	copy(chord.keys[:], keys)
+	return chord, true
+}
+
 // Returns true when two bindings can fire from the same input.
 //
 // Keyboard and mouse bindings conflict when the key or button matches and one
 // modifier set contains the other. Axis bindings also need the same gamepad,
-// axis, and sign. Bindings of different kinds never conflict.
+// axis, and sign. Chords conflict when they hold the same key set, whatever the
+// order. A chord and a single keyboard or mouse binding do not conflict, so a
+// chord can reuse a key that another action binds alone. Bindings of different
+// kinds never conflict.
 input_bindings_conflict :: proc(binding_a, binding_b: Input_Binding) -> bool {
 	#partial switch source_a in binding_a {
 	case Input_Keyboard_Binding:
@@ -327,6 +362,12 @@ input_bindings_conflict :: proc(binding_a, binding_b: Input_Binding) -> bool {
 			source_a.axis == source_b.axis &&
 			(source_a.direction >= 0) == (source_b.direction >= 0) \
 		)
+	case Input_Chord_Binding:
+		source_b, ok := binding_b.(Input_Chord_Binding)
+		if !ok {
+			return false
+		}
+		return _input_chords_match(source_a, source_b)
 	}
 	return false
 }
@@ -632,11 +673,12 @@ _input_parse_modifiers :: proc(text: string) -> (modifiers: bit_set[Keyboard_Mod
 }
 
 // Encodes a binding as text, for example `keyboard:Space+Control`,
-// `mouse:Right`, `gamepad_button:1:Right_Face_Down`, or
-// `gamepad_axis:0:Left_Stick_X:-1`.
+// `mouse:Right`, `gamepad_button:1:Right_Face_Down`,
+// `gamepad_axis:0:Left_Stick_X:-1`, or `chord:Left_Control+S`.
 //
 // A keyboard or mouse binding adds `:-1` when its direction is negative, and a
-// mouse binding adds its required modifiers after a `+`.
+// mouse binding adds its required modifiers after a `+`. A chord lists its keys
+// in the stored order, separated by `+`.
 //
 // Returns false when the key, button, or axis has no enum name. The caller owns
 // the returned string.
@@ -717,13 +759,35 @@ input_binding_to_string :: proc(
 				allocator = allocator,
 			),
 			true
+	case Input_Chord_Binding:
+		key_count := _input_chord_key_count(source)
+		if key_count == 0 {
+			return "", false
+		}
+		chord_builder := strings.builder_make(allocator)
+		defer strings.builder_destroy(&chord_builder)
+		strings.write_string(&chord_builder, "chord:")
+		for index in 0 ..< key_count {
+			key := source.keys[index]
+			key_name, key_ok := reflect.enum_name_from_value(key)
+			if !key_ok {
+				return "", false
+			}
+			if index > 0 {
+				strings.write_byte(&chord_builder, '+')
+			}
+			strings.write_string(&chord_builder, key_name)
+		}
+		return fmt.aprintf("%s", strings.to_string(chord_builder), allocator = allocator), true
 	}
 	return "", false
 }
 
 // Parses text written by `input_binding_to_string`. Returns false on an unknown
-// prefix, an unknown enum name, or a zero axis direction. Text without a
-// direction suffix parses as direction 1, so older binding files still load.
+// prefix, an unknown enum name, an empty chord, or a chord with more than
+// `INPUT_CHORD_MAX_KEYS` keys. A zero axis direction is also rejected. Text
+// without a direction suffix parses as direction 1, so older binding files still
+// load.
 input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: bool) {
 	if strings.has_prefix(text, "keyboard:") {
 		body, direction, direction_ok := _input_split_direction(text[len("keyboard:"):])
@@ -820,11 +884,34 @@ input_binding_from_string :: proc(text: string) -> (binding: Input_Binding, ok: 
 			true
 	}
 
+	if strings.has_prefix(text, "chord:") {
+		rest := text[len("chord:"):]
+		keys: [INPUT_CHORD_MAX_KEYS]Keyboard_Key
+		key_count := 0
+		key_text := rest
+		for key_name in strings.split_iterator(&key_text, "+") {
+			if key_count >= INPUT_CHORD_MAX_KEYS {
+				return {}, false
+			}
+			key, key_ok := reflect.enum_from_name(Keyboard_Key, key_name)
+			if !key_ok {
+				return {}, false
+			}
+			keys[key_count] = key
+			key_count += 1
+		}
+		if key_count == 0 {
+			return {}, false
+		}
+		return Input_Chord_Binding{keys = keys, key_count = key_count}, true
+	}
+
 	return {}, false
 }
 
 // Returns true when any binding for the action is held. A keyboard or mouse
-// binding also needs its modifiers. A blocked layer returns false.
+// binding also needs its modifiers. A chord binding needs every chord key held.
+// A blocked layer returns false.
 input_action_is_held :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -878,6 +965,10 @@ input_action_is_held :: proc(
 				   0 {
 					return true
 				}
+			case Input_Chord_Binding:
+				if _input_chord_is_held(input_manager, input_layer, source) {
+					return true
+				}
 			}
 		}
 	}
@@ -886,7 +977,9 @@ input_action_is_held :: proc(
 
 // Returns true when any binding for the action went down this frame.
 // A blocked layer, a consumed peripheral, or no matching event returns false.
-// Gamepad axis bindings are ignored because an axis has no down event.
+// A chord went down when every key is held and at least one key went down this
+// frame, in any press order. Gamepad axis bindings are ignored because an axis
+// has no down event.
 input_action_went_down :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -939,6 +1032,10 @@ input_action_went_down :: proc(
 					return true
 				}
 			case Input_Gamepad_Axis_Binding:
+			case Input_Chord_Binding:
+				if _input_chord_went_down(input_manager, input_layer, source) {
+					return true
+				}
 			}
 		}
 	}
@@ -947,7 +1044,9 @@ input_action_went_down :: proc(
 
 // Returns true when any binding for the action went up this frame.
 // A blocked layer, a consumed peripheral, or no matching event returns false.
-// Gamepad axis bindings are ignored because an axis has no up event.
+// A chord went up when at least one chord key went up and every other chord key
+// is still held. This fires once when the chord breaks, whatever the release
+// order. Gamepad axis bindings are ignored because an axis has no up event.
 input_action_went_up :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -1000,6 +1099,10 @@ input_action_went_up :: proc(
 					return true
 				}
 			case Input_Gamepad_Axis_Binding:
+			case Input_Chord_Binding:
+				if _input_chord_went_up(input_manager, input_layer, source) {
+					return true
+				}
 			}
 		}
 	}
@@ -1009,7 +1112,8 @@ input_action_went_up :: proc(
 // Returns the strongest value from the action's bindings, or 0 when none match.
 // Keyboard and mouse bindings give `direction` and gamepad buttons give 1.
 // Gamepad axes give the axis value times `direction` after the deadzone.
-// A blocked layer returns 0.
+// A chord contributes 0 because it has no axis direction. Use `is_held` or
+// `went_down` for a chord action. A blocked layer returns 0.
 input_action_axis :: proc(
 	input_action_map: Input_Action_Map($Action),
 	input_manager: ^Input_Manager,
@@ -1062,6 +1166,7 @@ input_action_axis :: proc(
 					input_action_map.deadzone,
 				)
 				axis_value = _input_max_magnitude(axis_value, value * source.direction)
+			case Input_Chord_Binding:
 			}
 		}
 	}
@@ -1199,6 +1304,108 @@ _input_modifiers_conflict :: proc(
 ) -> bool {
 	shared := modifiers_a & modifiers_b
 	return shared == modifiers_a || shared == modifiers_b
+}
+
+@(private)
+_input_chord_key_count :: proc(chord: Input_Chord_Binding) -> int {
+	if chord.key_count <= 0 || chord.key_count > INPUT_CHORD_MAX_KEYS {
+		return 0
+	}
+	return chord.key_count
+}
+
+@(private)
+_input_chord_has_key :: proc(chord: Input_Chord_Binding, key: Keyboard_Key) -> bool {
+	for index in 0 ..< _input_chord_key_count(chord) {
+		chord_key := chord.keys[index]
+		if chord_key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// Two chords match when they hold the same key set. Key order and repeated keys
+// do not change the set.
+@(private)
+_input_chords_match :: proc(chord_a, chord_b: Input_Chord_Binding) -> bool {
+	count_a := _input_chord_key_count(chord_a)
+	count_b := _input_chord_key_count(chord_b)
+	if count_a == 0 || count_b == 0 {
+		return false
+	}
+
+	for index in 0 ..< count_a {
+		if !_input_chord_has_key(chord_b, chord_a.keys[index]) {
+			return false
+		}
+	}
+	for index in 0 ..< count_b {
+		if !_input_chord_has_key(chord_a, chord_b.keys[index]) {
+			return false
+		}
+	}
+	return true
+}
+
+@(private)
+_input_chord_is_held :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	chord: Input_Chord_Binding,
+) -> bool {
+	key_count := _input_chord_key_count(chord)
+	if key_count == 0 {
+		return false
+	}
+
+	for index in 0 ..< key_count {
+		if !keyboard_key_is_held(input_manager, input_layer, chord.keys[index]) {
+			return false
+		}
+	}
+	return true
+}
+
+@(private)
+_input_chord_went_down :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	chord: Input_Chord_Binding,
+) -> bool {
+	if !_input_chord_is_held(input_manager, input_layer, chord) {
+		return false
+	}
+
+	for index in 0 ..< _input_chord_key_count(chord) {
+		if keyboard_key_went_down(input_manager, input_layer, chord.keys[index]) {
+			return true
+		}
+	}
+	return false
+}
+
+@(private)
+_input_chord_went_up :: proc(
+	input_manager: ^Input_Manager,
+	input_layer: Input_Layer,
+	chord: Input_Chord_Binding,
+) -> bool {
+	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
+		return false
+	}
+
+	key_went_up := false
+	for index in 0 ..< _input_chord_key_count(chord) {
+		key := chord.keys[index]
+		if keyboard_key_went_up(input_manager, input_layer, key) {
+			key_went_up = true
+		} else if !keyboard_key_is_held(input_manager, input_layer, key) {
+			// The chord was already broken before this frame.
+			return false
+		}
+	}
+	return key_went_up
 }
 
 @(private)
