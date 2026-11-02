@@ -933,3 +933,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   `dual_grid` has a direct mask test, and the UI tests share one frame helper.
   `engine/ui_api_test.odin` pins the public UI API, so a signature change fails
   `make test`.
+- 2026-11-02: Phase 8 reworked. Added XPBD body lifetime and contact stability
+  (8.10) and an engine state / game state split (8.11). Replaced the LLM skill
+  file with a generated API index and test-backed recipes (8.8). A skill file
+  duplicates the API and the copy drifts from the code.

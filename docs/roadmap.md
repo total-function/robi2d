@@ -39,7 +39,7 @@
 | 7.1 | UI widget tests | P1 | done |
 | 7.2 | Engine unit test gaps | P1 | done |
 | 7.3 | Test harness cleanup | P2 | done |
-| 8.1 to 8.9 | Backlog by game need | P2 to P3 | on demand |
+| 8.1 to 8.11 | Backlog by game need | P2 to P3 | on demand |
 
 Phase 5 is ordered by risk. Tracks 5.1 to 5.4 block a release. Tracks 5.5 to
 5.8 are correctness fixes that can land in any order after 5.1.
@@ -458,19 +458,33 @@ return it. A fix needs a vendored patch, so it stays out until a game needs it.
 
 - `engine_shutdown` nil guard.
 - `window_destroy` and a tracked title string.
-- `Game_State.user_data`.
 - Value-returning constructors and `Draw_Options` structs.
 - `@(require_results)` on error-returning procs.
 - Descriptive asserts.
-- A minimal game template.
 
-### 8.8 LLM tooling (P3)
+### 8.8 Agent-facing docs (P3)
 
-- A game prototyping skill file.
-- A minimal game template with a `make new` target.
-- Concise type and proc summaries.
-- Codegen scripts.
-- Cross-references and examples in doc comments.
+**Problem:** An agent needs fast, accurate answers about how to use the engine.
+A skill file copies the API into a second place and goes stale. The repo should
+be the only source.
+
+- Generate `docs/api_index.md` from `odin doc` or an AST script. Group the procs
+  by task (scene, sprite, input, UI, audio, physics) and show one-line
+  signatures with a short intent. `make api-index` regenerates it, and
+  `make check` fails when the file is stale.
+- Add short task recipes: scene, sprite, UI panel, input action, asset load,
+  physics body, and save file. Each recipe points at a compiled test or the
+  template, so the example cannot rot.
+- Add a start-here guide. Name the gate commands, the scene lifecycle, the
+  engine state and game state split, and the first example to copy.
+- Add a minimal game template with a `make new GAME=...` target. The template
+  is the first runnable example.
+- Add cross-references and `@(example)` snippets to doc comments.
+- Do not add `.opencode/skills/make-game.md`. A skill file duplicates the API
+  index and the recipes, and the copy drifts. See the decision log.
+
+Entry criterion: an agent or a new user asks the same "how do I..." question
+twice.
 
 ### 8.9 Audio and platform (P3)
 
@@ -480,6 +494,52 @@ return it. A fix needs a vendored patch, so it stays out until a game needs it.
 - Microphone capture.
 - Touch input.
 - Custom input layers.
+
+### 8.10 XPBD physics issues (P2)
+
+**Problem:** `XPBD_Body_Handle` is an index into `solver.bodies`, and the solver
+has no body removal. The Physics demo recycles the oldest bullet because it
+cannot free a body. Resting contacts jitter because the solver has no manifolds
+or warm starting. Blobs collide as circles, and self-collision is off.
+
+- Add stable body handles: a slot index plus a generation, or a handle table.
+  `xpbd_solver_get_body` must reject a stale handle.
+- Add `xpbd_body_remove`. Free the body's particles, constraints, and edges,
+  then remap the remaining indices or compact with a free list. Remove between
+  steps, never in the middle of a step.
+- Replace the demo bullet recycling with real despawn. Keep the 32-bullet cap.
+- Add tests for a stale handle, removal, repeated removal, and particle indices
+  after compaction.
+- Add contact manifolds and warm starting as a separate sub-item. This targets
+  the resting-contact jitter and stack stability in `docs/physics.md`.
+- Add optional self-collision and polygon blob contacts as separate sub-items.
+- Draw with `fixed_alpha` interpolation in the demo.
+
+Entry criterion: a game needs to despawn a body, or resting contacts jitter
+enough to see.
+
+### 8.11 Engine state and game state split (P2)
+
+**Problem:** `Game_State` is passed to every scene and holds the window, UI,
+input, camera, timing, and arenas. That is engine state. Game data lives in
+`Scene_Data` and game-owned structs, but the name invites games to mix the two.
+
+- Rename `Game_State` to `Engine_State`, `engine/game_state.odin` to
+  `engine/engine_state.odin`, and `game_state_update` to
+  `engine_state_update`. Rename `game_state_update_mouse` too.
+- Update the `Scene` callbacks, `Scene_Manager`, `camera_update`, the tests, and
+  the demo.
+- Keep per-scene game data in `Scene_Data` and shared game data in one
+  game-owned struct. The engine must not know the game's types.
+- Add `Engine_State.user_data: rawptr` as the handoff for the game's top-level
+  struct. Document the ownership rule.
+- Update `docs/engine_architecture.md` and `docs/odin-coding-guide.md` with the
+  split and the new names.
+- The engine is pre-1.0, so this is a breaking rename. Do not keep a
+  `Game_State` alias.
+
+Entry criterion: a game needs shared state outside one scene, or a new user
+puts game data in `Game_State`.
 
 ## Phase 9: Not scheduled
 

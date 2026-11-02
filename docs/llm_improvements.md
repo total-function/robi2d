@@ -22,31 +22,36 @@
 
 - [x] **Done in Phase 4.1.** `docs/engine_architecture.md` covers the frame order, module graph, arena rules, input layers, and fixed step. The shared `AGENTS.md` holds the writing style.
 
-### Skill for game prototyping
+### Agent-facing docs
 
-Create an OpenCode skill `.opencode/skills/make-game.md` that injects concise engine API reference into LLM context.
+An agent needs fast, accurate answers from the repo. Do not add an OpenCode
+skill that copies the API into `.opencode/skills/`: the copy drifts from the
+code and hides stale advice. Keep one source and generate the index from it.
 
-- [ ] **Skill file structure** — YAML front matter + markdown body matching OpenCode skill spec
-- [ ] **Import conventions** — How to import engine from game code at various directory levels
-- [ ] **Core API summary** — One-line signatures for every exported proc, organized by category
-- [ ] **Scene recipe** — Minimal scene create/init/update/draw/destroy example
-- [ ] **UI recipe** — Minimal UI window + widget example
-- [ ] **Input recipe** — Mouse + keyboard + gamepad usage with layer system
-- [ ] **Audio recipe** — Load + play + stop a sound
-- [ ] **Sprite recipe** — Load texture atlas + draw animated/static sprite
-- [ ] **Camera recipe** — Camera setup and usage
-- [ ] **Bullet pool recipe** — Object pool usage pattern
-- [ ] **Known bugs section** — Files/functions that are broken and should not be used
-- [ ] **Build commands** — `make run`, `make check`, `make test`, `make fmt`
+- [ ] **Generated API index** — `docs/api_index.md` from the generator in
+  "Code generation / scaffolding tooling". Group procs by task (scene, sprite,
+  input, UI, audio, physics) and show one-line signatures with a short intent.
+  `make api-index` writes it and `make check` fails when it is stale.
+- [ ] **Task recipes** — Short recipes for scene, sprite, UI panel, input
+  action, asset load, physics body, and save file. Each recipe points at a
+  compiled test or the template, so the example cannot rot.
+- [ ] **Start-here guide** — One page for the gate commands, the scene
+  lifecycle, the engine state and game state split, and the first example. The
+  minimal game template below is the first runnable example.
+- [ ] **Cross-references and `@(example)` snippets** — Link related procs and
+  show the common call shape in the doc comment.
+- [x] **Rejected: skill file** — `.opencode/skills/make-game.md` would duplicate
+  the API index and the recipes. The repo is the source.
 
-### Known bug annotations in source
+### Known bug annotations in source (rejected)
 
-Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so LLMs immediately see the issue without reading docs.
+A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG`
+comment. The comment outlives the fix and teaches an LLM stale behavior.
 
-- [ ] `world_map.odin` — annotate any remaining internal gotchas (`_Tile_Layer` bounds, chunk pooling per layer)
 - [x] `event.odin` — the double iteration issue is fixed: `Input_Manager` owns one event list, and `input_begin` is the single fetch point.
 - [x] `ui_core.odin` — the command overflow is fixed: `_ui_push_command` returns nil, the draw is skipped, and `dropped_commands` counts it.
-- [x] The Phase 5 defects are fixed, so no in-source annotations were needed. A new defect gets a regression test and a roadmap track, not a comment that outlives it.
+- [x] `world_map.odin` — no annotation needed. The internal gotchas are covered by `engine/world_map_test.odin`.
+- [x] The Phase 5 defects are fixed. A new defect gets a test and a track, not an annotation.
 
 ---
 
@@ -92,6 +97,8 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### Code generation / scaffolding tooling
 
+- [ ] **API index generator** — `tools/generate_api_index.odin`, used by
+  `make api-index`. It reads the engine package and writes `docs/api_index.md`.
 - [ ] **Odin codegen script** — `tools/generate_scene.odin` that prints a scene boilerplate
 - [ ] **Odin codegen script** — `tools/generate_game.odin` that creates the full game directory structure
 - [ ] **Entity generator** — Generate entity boilerplate from a struct definition
@@ -104,8 +111,7 @@ Add inline `// KNOWN BUG` or `// TODO: FIX` annotations to broken functions so L
 
 ### LLM context optimization
 
-- [ ] **Concise type summary** — Create a single `engine/types.odin` that re-exports all public types with minimal doc, so an LLM can read one file instead of 35
-- [ ] **Concise proc summary** — Create a single `engine/procs.odin` with one-line signatures of all exported procedures
+- [ ] **Generated API index in the docs** — `docs/api_index.md` replaces a second `engine/types.odin` or `engine/procs.odin`. Keep the index in `docs/`, so it cannot conflict with the engine package.
 - [~] **Import map** — `docs/engine_architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine package imports only `vendor/karl2d` and the core library.
 
 ### Documentation format

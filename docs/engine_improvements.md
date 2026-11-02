@@ -201,6 +201,12 @@ scene.
   per meter and derives gravity. See `docs/physics.md`.
 - [x] **Debug rendering**: `xpbd_solver_draw` draws points and constraints. The
   Physics demo toggles it from its HUD.
+- [ ] **Body lifetime**: `XPBD_Body_Handle` is an index into `solver.bodies`,
+  and the solver has no body removal. The demo moves the oldest bullet back to
+  the cannon instead of freeing it. Add stable handles and `xpbd_body_remove`,
+  then despawn bullets for real. See roadmap 8.10.
+- [ ] **Contact stability**: No manifolds or warm starting. Resting contacts can
+  jitter. See roadmap 8.10.
 
 ---
 
@@ -209,7 +215,7 @@ scene.
 ### Engine core
 
 - [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
-- [ ] **`Game_State` extensibility** — `Game_State` has no `user_data` pointer field. Users must build their own state alongside it.
+- [ ] **Engine state and game state split** — `Game_State` is really engine state: it holds the window, UI, input, camera, timing, and arenas. Rename it `Engine_State`, keep game data in `Scene_Data` and game-owned structs, and add `Engine_State.user_data` for the top-level game state. See roadmap 8.11.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
 - [x] **Frame allocator exposure** — Use `context.temp_allocator` for per-frame data. The game loop frees it with `free_all` at the end of every frame. karl2d's own frame arena stays private to the vendor code.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.
