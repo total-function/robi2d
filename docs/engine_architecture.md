@@ -58,7 +58,7 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 | Group | Files | Role |
 |---|---|---|
 | Core loop | `engine.odin`, `window.odin`, `screen.odin` | karl2d init, update, shutdown, screen size, clear, present |
-| Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, shared frame state |
+| Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, engine services |
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
 | Debug | `debug.odin`, `logger.odin` | tracking allocator, log wrappers |
 | Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `event.odin`, `cursor.odin` | bindings, layers, device queries, events |
@@ -77,6 +77,26 @@ required engine dependency. `engine_sdl3` is optional and drives the gamepad
 and clipboard hooks on desktop. A game opts in through `Game_Platform`; the
 common game does not import it.
 
+## State ownership
+
+The engine and the game keep separate state. The split decides where new data
+belongs.
+
+- `Engine_State` holds engine services: timing, window, UI, the input manager,
+  the camera, the camera action map, and the two arenas. The engine owns it and
+  has no game types.
+- `Scene_Data` holds data for one scene. The scene manager passes it to the
+  scene callbacks. A scene allocates its internal data from `scene_arena`, so
+  that data dies on a scene switch.
+- The game keeps shared data in one struct that it owns. It sets
+  `Engine_State.user_data` to that struct once in init or main. The engine never
+  reads `user_data`; it only carries the pointer, and `nil` is valid.
+- Scene callbacks cast `user_data` to the game's struct. The demo wraps the cast
+  in `game_data_from_state`.
+
+Do not put engine services in the game struct, and do not put game types in
+`engine/`.
+
 ## Arena rules
 
 `Engine_State` owns two arenas.
@@ -85,6 +105,9 @@ common game does not import it.
   it. A scene callback must not keep a pointer into it after the switch.
 - `gameplay_arena` persists until shutdown. Use it for data that crosses scene
   switches, such as input maps, atlases, and long-lived game data.
+
+The arenas belong to `Engine_State`, not to the game struct behind `user_data`.
+The game may allocate from `gameplay_arena`, but it does not own or reset it.
 
 A map or other growable container belongs to the arena that owns its lifetime.
 `arena_reset` invalidates every allocation from that arena, including maps. If a

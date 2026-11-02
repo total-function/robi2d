@@ -9,6 +9,7 @@ world_ui_world :: proc(
 	engine_state: ^engine.Engine_State,
 	data: ^World_Scene_Data,
 ) {
+	shared := game_data_from_state(engine_state)
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
@@ -74,7 +75,7 @@ world_ui_world :: proc(
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "End Scene") {
-		engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.End)
+		engine.scene_manager_switch_scene_delayed(&shared.scene_manager, Game_Scene_Id.End)
 	}
 }
 

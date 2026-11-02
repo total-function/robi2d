@@ -939,3 +939,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   (8.10) and an engine state / game state split (8.11). Replaced the LLM skill
   file with a generated API index and test-backed recipes (8.8). A skill file
   duplicates the API and the copy drifts from the code.
+- 2026-11-02: 8.11 renamed `Game_State` to `Engine_State` with no alias. Engine
+  services stay in `Engine_State`; per-scene game data stays in `Scene_Data`;
+  shared game data lives in one game-owned struct. The game sets
+  `Engine_State.user_data` once, and the engine never reads it.

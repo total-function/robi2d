@@ -191,7 +191,7 @@ The engine uses three lifetimes. Pick one before you write an allocation.
 |---|---|---|
 | One frame | `context.temp_allocator` | the main loop after the frame |
 | One scene | `Engine_State.scene_arena` | `scene_manager_switch_scene_instant` |
-| Whole game | `Engine_State.gameplay_arena` or the heap | shutdown or the owner |
+| Whole game | `Engine_State.gameplay_arena`, the heap, or a field in the game's shared struct | shutdown or the owner |
 
 Rules:
 
@@ -205,6 +205,11 @@ Rules:
 > Take the allocator as a parameter when a subsystem allocates. Pass
 > `arena_allocator(&engine_state.scene_arena)` from the caller. Do not read
 > `context.allocator` inside a subsystem.
+
+> Engine services live in `Engine_State`. Per-scene game data lives in
+> `Scene_Data`. Shared game data lives in one game-owned struct, and
+> `Engine_State.user_data` points to it. The game sets that pointer once. The
+> engine never reads it.
 
 An explicit allocator is the last parameter and defaults to `context.allocator`
 when the caller has no reason to choose. The doc comment says who frees the

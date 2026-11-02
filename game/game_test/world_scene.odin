@@ -212,10 +212,10 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 	world_scene_data.path_texture = path_texture
 
 	world_scene_data.plain_tiles = make([]engine.Texture_Atlas_Tile, world_tile_count(), allocator)
-	if tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak"); found {
+	if tile, found := engine.texture_atlas_get_tile(game_data.texture_atlas, "tree_oak"); found {
 		world_scene_data.plain_tiles[int(World_Tile.Tree)] = tile
 	}
-	if tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "rocks"); found {
+	if tile, found := engine.texture_atlas_get_tile(game_data.texture_atlas, "rocks"); found {
 		world_scene_data.plain_tiles[int(World_Tile.Rock)] = tile
 	}
 
@@ -224,27 +224,29 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 		world_tile_count(),
 		allocator,
 	)
-	if animation, found := engine.texture_atlas_get_animation(game_texture_atlas, "water_drop");
-	   found {
+	if animation, found := engine.texture_atlas_get_animation(
+		game_data.texture_atlas,
+		"water_drop",
+	); found {
 		world_scene_data.tile_animations[int(World_Tile.Water)] = animation
 	}
 
-	bullet_tile, bullet_found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
+	bullet_tile, bullet_found := engine.texture_atlas_get_tile(game_data.texture_atlas, "dagger")
 	if !bullet_found {bullet_tile = placeholder_tile}
 	world_scene_data.bullet_tile = bullet_tile
 
 	idle_animation, idle_found := engine.texture_atlas_get_animation(
-		game_texture_atlas,
+		game_data.texture_atlas,
 		"imp_blue_idle",
 	)
 	if !idle_found {idle_animation = placeholder_animation}
 	walk_animation, walk_found := engine.texture_atlas_get_animation(
-		game_texture_atlas,
+		game_data.texture_atlas,
 		"imp_blue_walk",
 	)
 	if !walk_found {walk_animation = placeholder_animation}
 	attack_animation, attack_found := engine.texture_atlas_get_animation(
-		game_texture_atlas,
+		game_data.texture_atlas,
 		"imp_blue_attack",
 	)
 	if !attack_found {attack_animation = placeholder_animation}
@@ -340,6 +342,7 @@ world_scene_paint_initial :: proc(
 
 world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
+	shared := game_data_from_state(engine_state)
 	screen_size := engine.screen_get_size()
 
 	if !world_scene_data.camera_initialized {
@@ -348,7 +351,7 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^eng
 	}
 
 	if engine.input_action_went_down(
-		world_action_map,
+		shared.world_action_map,
 		&engine_state.input_manager,
 		.Gameplay,
 		World_Action.Toggle_Editor,
@@ -382,15 +385,16 @@ world_scene_player_move :: proc(
 ) -> (
 	moved: bool,
 ) {
+	shared := game_data_from_state(engine_state)
 	move := engine.Vec2 {
 		engine.input_action_axis(
-			world_action_map,
+			shared.world_action_map,
 			&engine_state.input_manager,
 			.Gameplay,
 			World_Action.Move_X,
 		),
 		engine.input_action_axis(
-			world_action_map,
+			shared.world_action_map,
 			&engine_state.input_manager,
 			.Gameplay,
 			World_Action.Move_Y,
@@ -422,8 +426,9 @@ world_scene_player_fire :: proc(
 ) -> (
 	fired: bool,
 ) {
+	shared := game_data_from_state(engine_state)
 	if !engine.input_action_went_down(
-		world_action_map,
+		shared.world_action_map,
 		&engine_state.input_manager,
 		.Gameplay,
 		World_Action.Fire,
@@ -576,6 +581,7 @@ world_scene_editor_paint :: proc(data: ^World_Scene_Data, engine_state: ^engine.
 
 world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
+	shared := game_data_from_state(engine_state)
 	screen_size := engine.screen_get_size()
 
 	engine.camera_begin(engine_state.camera)
@@ -594,7 +600,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 		&world_scene_data.world_map,
 		engine.Plain_Draw_Options(World_Tile) {
 			layer = int(World_Layer.Decoration),
-			atlas = game_texture_atlas,
+			atlas = shared.texture_atlas,
 			tiles = world_scene_data.plain_tiles,
 		},
 		engine_state.camera,
@@ -604,7 +610,7 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 		&world_scene_data.world_map,
 		engine.Animated_Draw_Options(World_Tile) {
 			layer = int(World_Layer.Overlay),
-			atlas = game_texture_atlas,
+			atlas = shared.texture_atlas,
 			animations = world_scene_data.tile_animations,
 		},
 		engine_state.camera,
@@ -616,9 +622,9 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 		world_scene_draw_path(world_scene_data, engine_state)
 	}
 
-	bullet_pool_draw(&world_scene_data.bullet_pool, game_texture_atlas)
+	bullet_pool_draw(&world_scene_data.bullet_pool, shared.texture_atlas)
 	engine.sprite_animation_state_machine_draw(
-		game_texture_atlas,
+		shared.texture_atlas,
 		&world_scene_data.player.state_machine,
 		world_scene_data.player.position,
 	)

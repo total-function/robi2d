@@ -99,6 +99,7 @@ test_ui_camera :: proc(
 	engine_state: ^engine.Engine_State,
 	bullet_pool: ^Bullet_Pool,
 ) {
+	shared := game_data_from_state(engine_state)
 
 	draw_label_size_to_text(ctx, "arrows / LMB-drag pan, wheel zoom, R reset")
 
@@ -131,12 +132,13 @@ test_ui_camera :: proc(
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "End Scene") {
-		engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.End)
+		engine.scene_manager_switch_scene_delayed(&shared.scene_manager, Game_Scene_Id.End)
 	}
 }
 
 @(private)
 test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
+	shared := game_data_from_state(engine_state)
 
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Fullscreen", &toggle_fullscreen)
@@ -161,14 +163,14 @@ test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_S
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_label(ctx, "Music bus")
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_slider(ctx, &game_music_bus.volume, 0, 1)
-	engine.audio_bus_set_volume(&game_music_bus, game_music_bus.volume)
+	engine.ui_slider(ctx, &shared.music_bus.volume, 0, 1)
+	engine.audio_bus_set_volume(&shared.music_bus, shared.music_bus.volume)
 
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_label(ctx, "SFX bus")
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_slider(ctx, &game_sfx_bus.volume, 0, 1)
-	engine.audio_bus_set_volume(&game_sfx_bus, game_sfx_bus.volume)
+	engine.ui_slider(ctx, &shared.sfx_bus.volume, 0, 1)
+	engine.audio_bus_set_volume(&shared.sfx_bus, shared.sfx_bus.volume)
 	engine.ui_end_groupbox(ctx)
 
 	engine.ui_layout_row(ctx, {-1})
@@ -182,7 +184,7 @@ test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_S
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_radio(ctx, "Hard", &difficulty, Difficulty.Hard)
 
-	input_settings_draw(ctx)
+	input_settings_draw(ctx, shared)
 
 	engine.ui_separator(ctx)
 	engine.ui_begin_groupbox(ctx, "Window")
@@ -261,6 +263,7 @@ test_panel_tab: int
 test_panel_tabs := []string{"Stats", "Camera", "Settings", "Widgets"}
 @(private)
 test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
+	shared := game_data_from_state(engine_state)
 	engine.ui_tab_bar(ctx, widget_tab_items, &widget_tab_active)
 
 	switch widget_tab_active {
@@ -287,7 +290,7 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 		}
 	case 2:
 		engine.ui_layout_row(ctx, {-1}, 64)
-		engine.ui_image(ctx, game_texture_atlas.texture, engine.Rect{0, 0, 32, 32})
+		engine.ui_image(ctx, shared.texture_atlas.texture, engine.Rect{0, 0, 32, 32})
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
 		engine.ui_layout_row(ctx, {-1}, 20)

@@ -18,6 +18,7 @@ input_settings_is_rebinding :: proc() -> bool {
 }
 
 input_settings_update :: proc(engine_state: ^engine.Engine_State) {
+	data := game_data_from_state(engine_state)
 	if input_settings_rebind_action == nil {
 		return
 	}
@@ -33,24 +34,24 @@ input_settings_update :: proc(engine_state: ^engine.Engine_State) {
 		return
 	}
 
-	_, conflict := engine.input_action_has_conflict(&game_action_map, action, binding)
+	_, conflict := engine.input_action_has_conflict(&data.action_map, action, binding)
 	if conflict {
 		input_settings_message = "Conflict: that input is already bound."
 		return
 	}
 
-	engine.input_clear_bindings(&game_action_map, action)
-	engine.input_bind(&game_action_map, action, binding)
+	engine.input_clear_bindings(&data.action_map, action)
+	engine.input_bind(&data.action_map, action, binding)
 	input_settings_rebind_action = nil
 	input_settings_message = "Binding changed. Press Save Bindings to keep it."
 }
 
-input_settings_draw :: proc(ctx: ^engine.UI_Context) {
+input_settings_draw :: proc(ctx: ^engine.UI_Context, data: ^Game_Data) {
 	engine.ui_separator_text(ctx, "Controls")
 	engine.ui_begin_groupbox(ctx, "Bindings")
 	for action in ([2]Game_Action{.Fire, .Quit}) {
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, _input_settings_binding_label(action)) {
+		if .SUBMIT in engine.ui_button(ctx, _input_settings_binding_label(data, action)) {
 			input_settings_rebind_action = action
 			input_settings_message = "Press a key, mouse button, or gamepad button. Escape cancels."
 		}
@@ -65,7 +66,7 @@ input_settings_draw :: proc(ctx: ^engine.UI_Context) {
 
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Save Bindings") {
-		if input_settings_save() {
+		if input_settings_save(data) {
 			input_settings_message = "Bindings saved."
 		} else {
 			input_settings_message = "Could not save bindings."
@@ -73,7 +74,7 @@ input_settings_draw :: proc(ctx: ^engine.UI_Context) {
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Load Bindings") {
-		if input_settings_load() {
+		if input_settings_load(data) {
 			input_settings_message = "Bindings loaded."
 		} else {
 			input_settings_message = "No saved bindings found."
@@ -81,14 +82,14 @@ input_settings_draw :: proc(ctx: ^engine.UI_Context) {
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Reset Bindings") {
-		input_settings_reset_defaults()
+		input_settings_reset_defaults(data)
 	}
 }
 
-input_settings_save :: proc() -> bool {
+input_settings_save :: proc(data: ^Game_Data) -> bool {
 	builder := strings.builder_make(context.temp_allocator)
 	defer strings.builder_destroy(&builder)
-	for entry in game_action_map.actions {
+	for entry in data.action_map.actions {
 		action_name, action_ok := reflect.enum_name_from_value(entry.action)
 		if !action_ok {
 			continue
@@ -104,7 +105,7 @@ input_settings_save :: proc() -> bool {
 	return os.write_entire_file(INPUT_BINDINGS_FILE, strings.to_string(builder)) == nil
 }
 
-input_settings_load :: proc() -> bool {
+input_settings_load :: proc(data: ^Game_Data) -> bool {
 	contents, read_error := os.read_entire_file(INPUT_BINDINGS_FILE, context.temp_allocator)
 	if read_error != nil {
 		return false
@@ -135,26 +136,26 @@ input_settings_load :: proc() -> bool {
 			continue
 		}
 		if action not_in seen_actions {
-			engine.input_clear_bindings(&game_action_map, action)
+			engine.input_clear_bindings(&data.action_map, action)
 			seen_actions += {action}
 		}
-		engine.input_bind(&game_action_map, action, binding)
+		engine.input_bind(&data.action_map, action, binding)
 		loaded = true
 	}
 	return loaded
 }
 
-input_settings_reset_defaults :: proc() {
-	engine.input_clear_bindings(&game_action_map, .Fire)
-	engine.input_clear_bindings(&game_action_map, .Quit)
-	game_action_bind_defaults(&game_action_map)
+input_settings_reset_defaults :: proc(data: ^Game_Data) {
+	engine.input_clear_bindings(&data.action_map, .Fire)
+	engine.input_clear_bindings(&data.action_map, .Quit)
+	game_action_bind_defaults(&data.action_map)
 	input_settings_rebind_action = nil
 	input_settings_message = "Bindings reset to defaults."
 }
 
 @(private)
-_input_settings_binding_label :: proc(action: Game_Action) -> string {
-	bindings := engine.input_get_bindings(game_action_map, action)
+_input_settings_binding_label :: proc(data: ^Game_Data, action: Game_Action) -> string {
+	bindings := engine.input_get_bindings(data.action_map, action)
 	if len(bindings) == 0 {
 		return fmt.tprintf("%v: Unbound", action)
 	}

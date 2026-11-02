@@ -12,6 +12,7 @@ end_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 }
 
 end_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+	data := game_data_from_state(engine_state)
 	menu_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{400, 320},
@@ -26,11 +27,11 @@ end_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.
 
 		engine.ui_layout_row(ctx, {-1}, 60)
 		if .SUBMIT in engine.ui_button(ctx, "Back to Main Menu") {
-			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.Start)
+			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.Start)
 		} else {
 			engine.ui_layout_row(ctx, {-1}, 60)
 			if .SUBMIT in engine.ui_button(ctx, "Exit Game") {
-				game_quit_requested = true
+				data.quit_requested = true
 			}
 		}
 	}

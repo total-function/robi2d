@@ -21,7 +21,7 @@
   - **Scene arena** — `Engine_State.scene_arena` cleared on scene transition via `arena_reset` in `scene_manager_switch_scene_instant`. Used for scene-local allocations (bullet pool, etc.). The World scene's `World_Map` is initialized in `world_scene_init` with the scene arena allocator and only its GPU texture is released in `world_scene_destroy`; chunk memory is reclaimed by the arena reset.
   - **Gameplay arena** — `Engine_State.gameplay_arena` initialized at startup, available for persistent game data (inventory, player state).
   - Add `arena_init`, `arena_reset`, `arena_allocator`, and `arena_destroy` helpers wrapping `mem.Arena` (`engine/arena.odin`). The fixed and growing variants were not needed and are not implemented.
-  - Store arena fields on `Engine_State` (`engine_state.odin`).
+  - Store arena fields on `Engine_State` (`engine_state.odin`). The arenas belong to the engine state, not to the game struct behind `Engine_State.user_data`.
   - Pass arenas explicitly to subsystems via `arena_allocator` (e.g. `bullet_pool_init`, `test_scene_init`) rather than overriding `context.allocator`.
 - [x] **Delayed scene switch** — `scene_manager_switch_scene_delayed`. Queued switch processed at the start of the next `scene_manager_update_scene` call. `Scene_Manager` now holds `pending_scene: Maybe(Scene_Id)`; the instant switch clears any queued request.
 - [x] **Scene manager nil-check in update/draw** — `scene_manager_update_scene` and `scene_manager_draw_scene` deliberately carry no per-frame nil-check (hot path). The "current scene is valid" invariant is established at the single choke point where scenes change, `scene_manager_switch_scene_instant`.
@@ -215,7 +215,7 @@ scene.
 ### Engine core
 
 - [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
-- [ ] **Engine state and game state split** — The old `Game_State` was really engine state: it held the window, UI, input, camera, timing, and arenas. It is now `Engine_State`. Keep game data in `Scene_Data` and game-owned structs, and add `Engine_State.user_data` for the top-level game state. See roadmap 8.11.
+- [x] **Engine state and game state split** — `Game_State` is now `Engine_State` and holds only engine services: window, UI, input, camera, timing, and arenas. Per-scene game data stays in `Scene_Data`. Shared game data lives in one game-owned struct, reached through `Engine_State.user_data`. The demo sets the pointer once in init; the engine never reads it. No `Game_State` alias remains. See roadmap 8.11.
 - [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
 - [x] **Frame allocator exposure** — Use `context.temp_allocator` for per-frame data. The game loop frees it with `free_all` at the end of every frame. karl2d's own frame arena stays private to the vendor code.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.

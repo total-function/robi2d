@@ -12,6 +12,7 @@ start_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^eng
 }
 
 start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+	data := game_data_from_state(engine_state)
 	menu_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{400, 320},
@@ -26,17 +27,17 @@ start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 
 		engine.ui_layout_row(ctx, {-1}, 60)
 		if .SUBMIT in engine.ui_button(ctx, "Start Game") {
-			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.Test)
+			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.Test)
 		}
 
 		engine.ui_layout_row(ctx, {-1}, 20)
 		if .SUBMIT in engine.ui_button(ctx, "World Demo") {
-			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.World)
+			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.World)
 		}
 
 		engine.ui_layout_row(ctx, {-1}, 20)
 		if .SUBMIT in engine.ui_button(ctx, "Physics Demo") {
-			engine.scene_manager_switch_scene_delayed(&game_scene_manager, Game_Scene_Id.Physics)
+			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.Physics)
 		}
 	}
 }

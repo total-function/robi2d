@@ -36,7 +36,7 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
 	engine.object_pool_init(&test_scene_data.bullet_pool, allocator)
 
-	tile, found := engine.texture_atlas_get_tile(game_texture_atlas, "dagger")
+	tile, found := engine.texture_atlas_get_tile(game_data.texture_atlas, "dagger")
 	if !found {tile = placeholder_tile}
 	bullet_tile = tile
 
@@ -61,29 +61,29 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 		1234,
 	)
 
-	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "tree_oak")
+	tile, found = engine.texture_atlas_get_tile(game_data.texture_atlas, "tree_oak")
 	if !found {tile = placeholder_tile}
 	tree_tile = tile
 
-	tile, found = engine.texture_atlas_get_tile(game_texture_atlas, "door_blue")
+	tile, found = engine.texture_atlas_get_tile(game_data.texture_atlas, "door_blue")
 	if !found {tile = placeholder_tile}
 	door_tile = tile
 
 	animation: engine.Texture_Atlas_Animation
-	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "imp_blue_walk")
+	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "imp_blue_walk")
 	if !found {animation = placeholder_animation}
 	imp_animation = animation
 
 	spinner_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "spinner")
+	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "spinner")
 	if found {spinner_animation = animation}
 
 	flag_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "flag_red")
+	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "flag_red")
 	if found {flag_animation = animation}
 
 	drop_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_texture_atlas, "water_drop")
+	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "water_drop")
 	if found {drop_animation = animation}
 
 	bullet_pool_spawn_to_direction(
@@ -98,10 +98,11 @@ test_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Al
 
 test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
+	shared := game_data_from_state(engine_state)
 	input_settings_update(engine_state)
 	if !input_settings_is_rebinding() &&
 	   engine.input_action_went_down(
-		   game_action_map,
+		   shared.action_map,
 		   &engine_state.input_manager,
 		   .Gameplay,
 		   Game_Action.Fire,
@@ -140,20 +141,21 @@ test_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engi
 
 test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
 	test_scene_data := &game_scene_data.(Test_Scene_Data)
+	shared := game_data_from_state(engine_state)
 	engine.camera_begin(engine_state.camera)
-	engine.particle_pool_draw(&test_scene_data.particle_pool, game_texture_atlas)
-	bullet_pool_draw(&test_scene_data.bullet_pool, game_texture_atlas)
-	engine.texture_atlas_draw_tile(game_texture_atlas, tree_tile, {0, 0})
-	engine.texture_atlas_draw_tile(game_texture_atlas, door_tile, camera_demo_target)
+	engine.particle_pool_draw(&test_scene_data.particle_pool, shared.texture_atlas)
+	bullet_pool_draw(&test_scene_data.bullet_pool, shared.texture_atlas)
+	engine.texture_atlas_draw_tile(shared.texture_atlas, tree_tile, {0, 0})
+	engine.texture_atlas_draw_tile(shared.texture_atlas, door_tile, camera_demo_target)
 	engine.texture_atlas_draw_animation(
-		game_texture_atlas,
+		shared.texture_atlas,
 		imp_animation,
 		{50, 50},
 		engine_state.elapsed_time,
 	)
 	if animation, ok := spinner_animation.?; ok {
 		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
+			shared.texture_atlas,
 			animation,
 			{100, 50},
 			engine_state.elapsed_time,
@@ -161,7 +163,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine
 	}
 	if animation, ok := flag_animation.?; ok {
 		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
+			shared.texture_atlas,
 			animation,
 			{150, 50},
 			engine_state.elapsed_time,
@@ -169,7 +171,7 @@ test_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine
 	}
 	if animation, ok := drop_animation.?; ok {
 		engine.texture_atlas_draw_animation(
-			game_texture_atlas,
+			shared.texture_atlas,
 			animation,
 			{200, 50},
 			engine_state.elapsed_time,

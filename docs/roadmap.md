@@ -258,12 +258,12 @@ mouse world position is also computed before the camera moves.
 3. Add a round-trip test with `direction = -1`, mouse modifiers, gamepad axes,
    and opposite axis directions.
 4. Move the mouse-to-world conversion after `camera_update`, or add
-   `game_state_update_mouse` and call it from the loop. Update
+   `engine_state_update_mouse` and call it from the loop. Update
    `docs/engine_architecture.md` frame order.
 5. Add a test with a scaled and rotated camera.
 
 **Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
-`engine/game_state.odin`, `game/game_test/game.odin`,
+`engine/engine_state.odin`, `game/game_test/game.odin`,
 `docs/engine_architecture.md`.
 
 **Depends on:** 5.1.
@@ -713,7 +713,7 @@ puts game data in `Game_State`.
 
 **Design decision:** Rename, no alias. `Engine_State` holds engine services.
 `Scene_Data` holds per-scene game data. `Engine_State.user_data` holds the
-game's top-level struct. The game casts it once in `main`.
+game's top-level struct. The game sets it once in init or main.
 
 **Files:** `engine/game_state.odin` -> `engine/engine_state.odin`,
 `engine/game_state_test.odin` -> `engine/engine_state_test.odin`,

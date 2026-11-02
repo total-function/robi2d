@@ -210,6 +210,7 @@ debug_overlay_shift_event_rows :: proc() {
 @(private)
 debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	ctx := &engine_state.ui.ctx
+	shared := game_data_from_state(engine_state)
 	fps: f32 = 0
 	if engine_state.delta_time > 0 {
 		fps = 1 / engine_state.delta_time
@@ -245,7 +246,7 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	)
 	draw_label_size_to_text(ctx, fmt.tprintf("ui drops: %d", ctx.last_dropped_commands))
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_toggle(ctx, "Post FX", &game_post_process_enabled)
+	engine.ui_toggle(ctx, "Post FX", &shared.post_process_enabled)
 }
 
 @(private)

@@ -101,8 +101,8 @@
 
 ### State save / replay
 
-- [ ] Serialize `Engine_State` to disk for repro; requires a seeded RNG first
-  (tracked in `engine_improvements.md` → "Random number generator").
+- [ ] Serialize the game's shared state to disk for repro; requires a seeded RNG
+  first (tracked in `engine_improvements.md` → "Random number generator").
 
 ---
 
