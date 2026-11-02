@@ -101,3 +101,63 @@ animation_smoothstep_with_equal_edges_steps_at_the_edge :: proc(t: ^testing.T) {
 	testing.expect_value(t, animation_smoothstep(5, 5, 4), f32(0))
 	testing.expect_value(t, animation_smoothstep(5, 5, 5), f32(1))
 }
+
+@(test)
+animation_scale_tween_reaches_end_value :: proc(t: ^testing.T) {
+	// Given a scale animation from 1 to 3 over two seconds
+	animation: Animation(Vec2)
+	animation_set_go_to(&animation, Vec2{1, 1}, Vec2{3, 5}, 2, .Linear)
+	current := Vec2{1, 1}
+
+	// When half the duration elapses
+	animation_update(&animation, &current, 1)
+
+	// Then the scale is halfway and inside the start and end values
+	testing.expect_value(t, current, Vec2{2, 3})
+
+	// When the rest of the duration elapses
+	animation_update(&animation, &current, 1)
+
+	// Then the scale reaches the end value
+	testing.expect_value(t, current, Vec2{3, 5})
+}
+
+@(test)
+animation_rotation_tween_reaches_end_value :: proc(t: ^testing.T) {
+	// Given a rotation animation from 0 to 1.5 over two seconds
+	animation: Animation(f32)
+	animation_set_go_to(&animation, 0, 1.5, 2, .Linear)
+	current := f32(0)
+
+	// When half the duration elapses
+	animation_update(&animation, &current, 1)
+
+	// Then the rotation is halfway and inside the start and end values
+	testing.expect_value(t, current, f32(0.75))
+
+	// When the rest of the duration elapses
+	animation_update(&animation, &current, 1)
+
+	// Then the rotation reaches the end value
+	testing.expect_value(t, current, f32(1.5))
+}
+
+@(test)
+animation_color_tween_reaches_end_value :: proc(t: ^testing.T) {
+	// Given a color animation from black to a full color over two seconds
+	animation: Animation(Color)
+	animation_set_go_to(&animation, Color{0, 0, 0, 0}, Color{100, 200, 50, 200}, 2, .Linear)
+	current := Color{0, 0, 0, 0}
+
+	// When half the duration elapses
+	animation_color_update(&animation, &current, 1)
+
+	// Then every channel is halfway and inside the start and end values
+	testing.expect_value(t, current, Color{50, 100, 25, 100})
+
+	// When the rest of the duration elapses
+	animation_color_update(&animation, &current, 1)
+
+	// Then the color reaches the end value
+	testing.expect_value(t, current, Color{100, 200, 50, 200})
+}

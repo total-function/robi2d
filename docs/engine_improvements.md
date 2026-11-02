@@ -108,7 +108,7 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 ### Animation system
 
 - [x] **Sprite animation** — `engine/sprite_animation.odin` adds play, pause, stop, restart, loop, and speed. `engine/sprite_animation_state_machine.odin` adds named states, an allowed transition list, and frame, finished, and state events. The World demo uses idle, walk, and attack.
-- [~] **Tweening** — `animation.odin` now provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `animation_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`; used by the camera. Missing: named easing procs (`ease_in_out_cubic`, `ease_out_back`) and tweening of scale/rotation/color.
+- [x] **Tweening** — `animation.odin` provides `Animation($T)` (Follow/GoTo modes), `Tween_Ease` (Linear/EaseOut/SmoothStep), `animation_apply_ease`, `animation_set_follow` / `animation_set_go_to` / `animation_update`, and `animation_color_update`; used by the camera. `animation_update` tweens `Vec2` scale and `f32` rotation through `linalg.lerp`. `animation_color_update` tweens `Color` through `color_lerp` with the same Follow and GoTo behavior. Named easing procs live in `ease.odin`. Tests cover the end value and the midpoint for scale, rotation, and color.
 - [x] **Texture atlas animation** — Playback exists: `texture_atlas_draw_animation` / `texture_atlas_get_animation_index` in `texture_atlas.odin` support Forward/Backward/Ping_Pong_Forward/Ping_Pong_Backward.
 
 ### Physics / collision
@@ -135,7 +135,7 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 
 ### Random number generator
 
-- [ ] **Seeded RNG** — No public `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`, or seeded PRNG helpers. The particle emitter uses its own seeded `rand.Generator` internally.
+- [x] **Seeded RNG** — `engine/rand.odin` adds `rand_float` in `[min, max)`, `rand_int` in `[min, max]`, and generic `rand_shuffle`. The caller owns and seeds the `rand.Generator`; the same seed and call order give the same sequence. The particle emitter keeps its own internal generator. Tests cover repeatability, range, shuffle contents, and an empty slice.
 
 ---
 
@@ -150,16 +150,16 @@ SDL3 (Simple DirectMedia Layer 3) supplies the desktop gamepad backend and the n
 
 ### Math / utility expansions
 
-- [~] **Tweening / easing** — `animation.odin` has `Animation($T)`, `Tween_Ease`, `animation_apply_ease`, and the follow and go-to modes. `ease.odin` has the named procs, including `ease_in_out_cubic` and `ease_out_back`. Tweening of scale, rotation, and color is still missing.
+- [x] **Tweening / easing** — `animation.odin` has `Animation($T)`, `Tween_Ease`, `animation_apply_ease`, and the follow and go-to modes. `ease.odin` has the named procs, including `ease_in_out_cubic` and `ease_out_back`. Scale and rotation use `animation_update`; color uses `animation_color_update`. Tests cover the end value and midpoint for all three.
 - [x] **`Rect` expansions** — `rect.odin` adds `rect_from_min_max`, `rect_from_center_size`, `rect_union`, `rect_contains_rect`, `rect_expanded_to_contain_point`, and `rect_split`, on top of overlap, intersection, and the cut helpers.
 - [x] **`Vec` expansions** — `vec.odin` adds `vec_length`, `vec_length_squared`, `vec_distance`, `vec_dot`, `vec_normalize`, `vec_lerp`, `vec_reflect`, `vec_angle`, `vec_from_angle`, `Vec2i`, and `Vec2u`.
 - [x] **`Color` expansions** — `color.odin` adds `color_lerp`, `color_darken`, `color_lighten`, `color_from_hex`, `color_to_hex`, `color_from_hsla`, `color_to_hsla`, `COLOR_CYAN`, `COLOR_PINK`, and `COLOR_TRANSPARENT`.
 - [x] **Shape drawing** — `shapes.odin` adds rounded rects, ellipses, arcs, polygons, and polylines, with outline variants and separate point helpers.
-- [ ] **Noise** — Perlin noise, simplex noise, or value noise functions.
+- [x] **Noise** — `engine/noise.odin` adds deterministic value noise. `noise_value_2d` returns smooth output in `[0, 1]`; `noise_fbm_2d` sums octaves and clamps the count to at least 1. Value noise is the smallest smooth implementation. Tests cover range, repeatability, seed differences, and safe octave clamping.
 
 ### Data structures
 
-- [ ] **`Flat_Index_Table`** — Arena-friendly open-addressing index table for build-once/read-many lookups. Uses one contiguous `[]u32` probe array, an explicit allocator, and a single allocation/free lifecycle instead of Odin's built-in `map`. Candidate use: `texture_atlas_get_tile` / `texture_atlas_get_animation` if sorted slices plus binary search are insufficient for a hot path or large atlas. Related to the `Dynamic_Arena` map alignment problem documented under Critical bugs.
+- [x] **`Flat_Index_Table`** — `engine/flat_index_table.odin` maps `u64` keys to `int` values with open addressing and linear probing. Remove shifts later entries back, so no tombstones build up. The caller passes the allocator to init; grow rehashes into a new block and frees the old one with `delete`. Candidate use: `texture_atlas_get_tile` / `texture_atlas_get_animation` if sorted slices plus binary search are insufficient for a hot path or large atlas. Related to the `Dynamic_Arena` map alignment problem documented under Critical bugs. Tests cover insert, get, remove, overwrite, grow, reinsert, missing keys, and zero capacity.
 
 ### Rendering / graphics
 

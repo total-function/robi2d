@@ -97,3 +97,19 @@ animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32
 		current^ = linalg.lerp(animation.start, animation.end, progress)
 	}
 }
+
+// animation_color_update advances a Color animation. Use it in place of
+// animation_update, because `linalg.lerp` does not work on Color. It keeps the
+// same Follow and GoTo behavior and blends the channels with color_lerp.
+animation_color_update :: proc(animation: ^Animation(Color), current: ^Color, delta_time: f32) {
+	switch animation.mode {
+	case .Follow:
+		progress := animation.speed * delta_time
+		current^ = color_lerp(current^, animation.end, progress)
+	case .GoTo:
+		animation.elapsed += delta_time
+		progress := min(animation.elapsed / animation.duration, 1)
+		progress = animation_apply_ease(animation.ease, progress)
+		current^ = color_lerp(animation.start, animation.end, progress)
+	}
+}
