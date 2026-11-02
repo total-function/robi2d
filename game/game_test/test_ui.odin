@@ -138,7 +138,7 @@ test_ui_camera :: proc(
 	}
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "End Scene") {
-		engine.scene_manager_switch_scene_delayed(&shared.scene_manager, Game_Scene_Id.End)
+		game_scene_transition_start(shared, Game_Scene_Id.End)
 	}
 }
 

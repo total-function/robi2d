@@ -32,20 +32,39 @@ Game_Action :: enum {
 	Quit,
 }
 
+// GAME_SCENE_FADE_DURATION is the length of each half of a scene transition in seconds.
+GAME_SCENE_FADE_DURATION :: 0.35
+
+// Scene_Transition_Phase is the stage of a fade-out, switch, fade-in sequence.
+Scene_Transition_Phase :: enum {
+	// None means no transition is running.
+	None,
+	// Fade_Out darkens the current scene before the switch.
+	Fade_Out,
+	// Fade_In clears the new scene after the switch.
+	Fade_In,
+}
+
 // Game_Data holds the demo's shared game data. It outlives every scene, so the
 // game stores it in Engine_State.user_data once in init. The engine never reads
 // that field. Scene callbacks reach this struct with game_data_from_state.
 // scene_init has no engine state, so it reads the package value game_data.
 Game_Data :: struct {
-	texture_atlas:        engine.Texture_Atlas,
-	scene_manager:        engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data),
-	action_map:           engine.Input_Action_Map(Game_Action),
-	world_action_map:     engine.Input_Action_Map(World_Action),
-	quit_requested:       bool,
-	music_bus:            engine.Audio_Bus,
-	sfx_bus:              engine.Audio_Bus,
-	post_process:         engine.Post_Process,
-	post_process_enabled: bool,
+	texture_atlas:           engine.Texture_Atlas,
+	scene_manager:           engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data),
+	action_map:              engine.Input_Action_Map(Game_Action),
+	world_action_map:        engine.Input_Action_Map(World_Action),
+	quit_requested:          bool,
+	music_bus:               engine.Audio_Bus,
+	sfx_bus:                 engine.Audio_Bus,
+	post_process:            engine.Post_Process,
+	post_process_enabled:    bool,
+	// scene_fade darkens the frame during a scene transition.
+	scene_fade:              engine.Fade,
+	// scene_transition_phase is the current stage of the transition.
+	scene_transition_phase:  Scene_Transition_Phase,
+	// scene_transition_target is the scene to switch to at full black.
+	scene_transition_target: Game_Scene_Id,
 }
 
 engine_state: engine.Engine_State
@@ -58,6 +77,43 @@ game_data: Game_Data = {
 game_data_from_state :: proc(engine_state: ^engine.Engine_State) -> ^Game_Data {
 	assert(engine_state.user_data != nil, "game_data_from_state: user_data is nil")
 	return (^Game_Data)(engine_state.user_data)
+}
+
+// game_scene_transition_start fades the frame to black, then queues target for
+// an instant switch at full black, then fades the new scene in. A transition
+// that is already running is left alone.
+game_scene_transition_start :: proc(data: ^Game_Data, target: Game_Scene_Id) {
+	if data.scene_transition_phase != .None {
+		return
+	}
+	data.scene_transition_target = target
+	data.scene_transition_phase = .Fade_Out
+	engine.fade_start(&data.scene_fade, engine.COLOR_BLACK, 0, 1, GAME_SCENE_FADE_DURATION)
+}
+
+// game_scene_transition_update advances the fade and switches the scene when
+// the fade-out finishes. Call it before the scene update.
+game_scene_transition_update :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) {
+	switch data.scene_transition_phase {
+	case .None:
+		return
+	case .Fade_Out:
+		engine.fade_update(&data.scene_fade, engine_state.delta_time)
+		if engine.fade_finished(data.scene_fade) {
+			engine.scene_manager_switch_scene_instant(
+				&data.scene_manager,
+				data.scene_transition_target,
+				engine_state,
+			)
+			data.scene_transition_phase = .Fade_In
+			engine.fade_start(&data.scene_fade, engine.COLOR_BLACK, 1, 0, GAME_SCENE_FADE_DURATION)
+		}
+	case .Fade_In:
+		engine.fade_update(&data.scene_fade, engine_state.delta_time)
+		if engine.fade_finished(data.scene_fade) {
+			data.scene_transition_phase = .None
+		}
+	}
 }
 
 // Game_Platform lets a desktop wrapper add platform callbacks without the
@@ -209,6 +265,7 @@ step :: proc() -> bool {
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
 	engine.camera_update(&engine_state.camera, &engine_state)
 	engine.engine_state_update_mouse(&engine_state)
+	game_scene_transition_update(data, &engine_state)
 	engine.scene_manager_update_scene(&data.scene_manager, &engine_state)
 
 	if data.post_process.initialized {
@@ -233,6 +290,7 @@ step :: proc() -> bool {
 		engine.post_process_end(&data.post_process)
 		engine.post_process_draw(&data.post_process)
 	}
+	engine.fade_draw(data.scene_fade)
 	engine.ui_end(&engine_state.ui)
 	engine.ui_render(&engine_state.ui)
 	engine.screen_present()
