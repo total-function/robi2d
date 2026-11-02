@@ -733,6 +733,308 @@ xpbd_solver_body_handle_matches_the_creation_handle :: proc(t: ^testing.T) {
 }
 
 @(private)
+_xpbd_test_body_ranges_are_valid :: proc(t: ^testing.T, solver: ^XPBD_Solver) {
+	for body, body_index in solver.bodies {
+		particle_end := body.particle_start + body.particle_count
+		constraint_end := body.constraint_start + body.constraint_count
+		edge_end := body.edge_start + body.edge_count
+		testing.expectf(
+			t,
+			body.particle_start >= 0 && particle_end <= len(solver.particles),
+			"body %d particle range is invalid",
+			body_index,
+		)
+		testing.expectf(
+			t,
+			body.constraint_start >= 0 && constraint_end <= len(solver.constraints),
+			"body %d constraint range is invalid",
+			body_index,
+		)
+		testing.expectf(
+			t,
+			body.edge_start >= 0 && edge_end <= len(solver.edges),
+			"body %d edge range is invalid",
+			body_index,
+		)
+		if body.particle_start < 0 || particle_end > len(solver.particles) {
+			continue
+		}
+		for index in body.particle_start ..< particle_end {
+			testing.expect_value(t, solver.particles[index].body_index, body_index)
+		}
+		for index in body.constraint_start ..< constraint_end {
+			constraint := solver.constraints[index]
+			testing.expectf(
+				t,
+				constraint.a >= body.particle_start && constraint.a < particle_end,
+				"body %d constraint %d has a bad first index",
+				body_index,
+				index,
+			)
+			testing.expectf(
+				t,
+				constraint.b >= body.particle_start && constraint.b < particle_end,
+				"body %d constraint %d has a bad second index",
+				body_index,
+				index,
+			)
+			if constraint.kind == .Area {
+				testing.expectf(
+					t,
+					constraint.c >= body.particle_start && constraint.c < particle_end,
+					"body %d area constraint %d has a bad third index",
+					body_index,
+					index,
+				)
+			}
+		}
+		for index in body.edge_start ..< edge_end {
+			edge := solver.edges[index]
+			testing.expectf(
+				t,
+				edge.a >= body.particle_start && edge.a < particle_end,
+				"body %d edge %d has a bad first index",
+				body_index,
+				index,
+			)
+			testing.expectf(
+				t,
+				edge.b >= body.particle_start && edge.b < particle_end,
+				"body %d edge %d has a bad second index",
+				body_index,
+				index,
+			)
+		}
+	}
+}
+
+@(test)
+xpbd_removed_body_handle_is_stale :: proc(t: ^testing.T) {
+	// Given a live rope body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+
+	// When the body is removed
+	removed := xpbd_body_remove(&solver, rope)
+
+	// Then the old handle no longer finds a body
+	_, found := xpbd_solver_get_body(&solver, rope)
+	testing.expect_value(t, removed, true)
+	testing.expect_value(t, found, false)
+}
+
+@(test)
+xpbd_removing_the_middle_body_keeps_the_others_valid :: proc(t: ^testing.T) {
+	// Given three ropes with known particle positions
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	middle := xpbd_body_add_rope(&solver, {20, 0}, {40, 0}, 2, false)
+	last := xpbd_body_add_rope(&solver, {50, 0}, {80, 0}, 3, false)
+	first_before, first_before_found := xpbd_body_particle_position(&solver, first, 1)
+	last_before, last_before_found := xpbd_body_particle_position(&solver, last, 3)
+	testing.expect_value(t, first_before_found, true)
+	testing.expect_value(t, last_before_found, true)
+
+	// When the middle body is removed
+	removed := xpbd_body_remove(&solver, middle)
+
+	// Then the remaining bodies stay valid and their positions do not move
+	testing.expect_value(t, removed, true)
+	testing.expect_value(t, len(solver.bodies), 2)
+	_xpbd_test_body_ranges_are_valid(t, &solver)
+	_, middle_found := xpbd_solver_get_body(&solver, middle)
+	testing.expect_value(t, middle_found, false)
+	first_after, first_after_found := xpbd_body_particle_position(&solver, first, 1)
+	last_after, last_after_found := xpbd_body_particle_position(&solver, last, 3)
+	testing.expect_value(t, first_after_found, true)
+	testing.expect_value(t, last_after_found, true)
+	testing.expect_value(t, first_after, first_before)
+	testing.expect_value(t, last_after, last_before)
+}
+
+@(test)
+xpbd_body_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
+	// Given three bodies at the start, middle, and end of the body list
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	middle := xpbd_body_add_blob(&solver, {20, 0}, 10, 8)
+	last := xpbd_body_add_point(&solver, {40, 0})
+
+	// When each body is removed in turn
+	removed_first := xpbd_body_remove(&solver, first)
+	removed_middle := xpbd_body_remove(&solver, middle)
+	removed_last := xpbd_body_remove(&solver, last)
+
+	// Then every removal succeeds and the solver is empty
+	testing.expect_value(t, removed_first, true)
+	testing.expect_value(t, removed_middle, true)
+	testing.expect_value(t, removed_last, true)
+	testing.expect_value(t, len(solver.bodies), 0)
+	testing.expect_value(t, len(solver.particles), 0)
+	testing.expect_value(t, len(solver.constraints), 0)
+	testing.expect_value(t, len(solver.edges), 0)
+}
+
+@(test)
+xpbd_body_remove_rejects_a_repeated_removal :: proc(t: ^testing.T) {
+	// Given a removed rope body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	first_removed := xpbd_body_remove(&solver, rope)
+
+	// When the same handle is removed again
+	second_removed := xpbd_body_remove(&solver, rope)
+
+	// Then the first removal succeeds and the repeat returns false
+	testing.expect_value(t, first_removed, true)
+	testing.expect_value(t, second_removed, false)
+}
+
+@(test)
+xpbd_body_remove_reuses_the_slot_for_a_new_body :: proc(t: ^testing.T) {
+	// Given a removed point body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_point(&solver, {0, 0})
+	old_slot := first.index
+	old_generation := first.generation
+	xpbd_body_remove(&solver, first)
+
+	// When a new body is added
+	second := xpbd_body_add_point(&solver, {10, 0})
+
+	// Then the slot is reused and the old handle stays stale
+	testing.expect_value(t, second.index, old_slot)
+	testing.expect(t, second.generation != old_generation, "slot generation did not change")
+	_, old_found := xpbd_solver_get_body(&solver, first)
+	_, new_found := xpbd_solver_get_body(&solver, second)
+	testing.expect_value(t, old_found, false)
+	testing.expect_value(t, new_found, true)
+}
+
+@(test)
+xpbd_body_remove_rejects_unknown_handles :: proc(t: ^testing.T) {
+	// Given a solver with one live body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	xpbd_body_add_point(&solver, {0, 0})
+
+	// When unknown handles are removed
+	removed_none := xpbd_body_remove(&solver, XPBD_BODY_HANDLE_NONE)
+	removed_high := xpbd_body_remove(&solver, XPBD_Body_Handle{index = 99, generation = 1})
+	removed_zero := xpbd_body_remove(&solver, XPBD_Body_Handle{})
+
+	// Then each removal returns false and the live body stays
+	testing.expect_value(t, removed_none, false)
+	testing.expect_value(t, removed_high, false)
+	testing.expect_value(t, removed_zero, false)
+	testing.expect_value(t, len(solver.bodies), 1)
+}
+
+@(test)
+xpbd_body_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing.T) {
+	// Given a blob and a rope
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 8)
+	xpbd_body_add_rope(&solver, {40, 0}, {50, 0}, 1, false)
+	blob_body, blob_found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, blob_found, true)
+	particle_count := blob_body.particle_count
+	constraint_count := blob_body.constraint_count
+	edge_count := blob_body.edge_count
+	particles_before := len(solver.particles)
+	constraints_before := len(solver.constraints)
+	edges_before := len(solver.edges)
+	bodies_before := len(solver.bodies)
+
+	// When the blob is removed
+	removed := xpbd_body_remove(&solver, blob)
+
+	// Then each range shrinks by exactly the removed body's counts
+	testing.expect_value(t, removed, true)
+	testing.expect_value(t, len(solver.bodies), bodies_before - 1)
+	testing.expect_value(t, len(solver.particles), particles_before - particle_count)
+	testing.expect_value(t, len(solver.constraints), constraints_before - constraint_count)
+	testing.expect_value(t, len(solver.edges), edges_before - edge_count)
+	_xpbd_test_body_ranges_are_valid(t, &solver)
+}
+
+@(test)
+xpbd_solver_stays_finite_after_a_body_is_removed :: proc(t: ^testing.T) {
+	// Given a blob, a rope, and a point body
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 8)
+	xpbd_body_add_rope(&solver, {-40, 0}, {40, 0}, 4, false)
+	xpbd_body_add_point(&solver, {10, 0})
+	testing.expect_value(t, xpbd_body_remove(&solver, blob), true)
+
+	// When the solver steps and resolves contacts
+	for _ in 0 ..< 30 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		xpbd_solver_collide_blobs(&solver, correction_factor = 0.2)
+		xpbd_solver_collide_edges(&solver, correction_factor = 0.2)
+	}
+
+	// Then every position and velocity stays finite
+	for particle in solver.particles {
+		testing.expect(t, !math.is_nan(particle.position.x))
+		testing.expect(t, !math.is_nan(particle.position.y))
+		testing.expect(t, !math.is_inf(particle.position.x))
+		testing.expect(t, !math.is_inf(particle.position.y))
+		testing.expect(t, !math.is_nan(particle.velocity.x))
+		testing.expect(t, !math.is_nan(particle.velocity.y))
+	}
+}
+
+@(test)
+xpbd_solver_can_step_and_add_a_body_after_removing_everything :: proc(t: ^testing.T) {
+	// Given three bodies
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	handles := [3]XPBD_Body_Handle {
+		xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false),
+		xpbd_body_add_blob(&solver, {20, 0}, 10, 8),
+		xpbd_body_add_point(&solver, {40, 0}),
+	}
+
+	// When every body is removed
+	all_removed := true
+	for handle in handles {
+		if !xpbd_body_remove(&solver, handle) {
+			all_removed = false
+		}
+	}
+
+	// Then the solver is empty, steps safely, and accepts a new body
+	testing.expect_value(t, all_removed, true)
+	testing.expect_value(t, len(solver.bodies), 0)
+	testing.expect_value(t, len(solver.particles), 0)
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+	new_body := xpbd_body_add_point(&solver, {5, 5})
+	_, new_found := xpbd_solver_get_body(&solver, new_body)
+	testing.expect_value(t, new_found, true)
+	xpbd_solver_step(&solver, 1.0 / 60.0)
+	_, position_found := xpbd_body_particle_position(&solver, new_body, 0)
+	testing.expect_value(t, position_found, true)
+}
+
+@(private)
 _xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
 	total: f32
 	for particle in solver.particles {

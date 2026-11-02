@@ -125,6 +125,8 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 	assert(solver.iterations > 0, "xpbd_solver_step: iterations must be > 0")
 
 	substep_delta_time := delta_time / f32(solver.substeps)
+	solver.stepping = true
+	defer solver.stepping = false
 	for _ in 0 ..< solver.substeps {
 		for &particle in solver.particles {
 			if particle.inverse_mass <= 0 {
@@ -686,6 +688,88 @@ xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_B
 	return XPBD_BODY_HANDLE_NONE
 }
 
+// xpbd_body_remove frees a body's particles, constraints, and edges, then
+// compacts the remaining ranges. It returns false for a stale, dead, or unknown
+// handle, so a second removal is safe. Call it between steps, never inside
+// xpbd_solver_step. Remaining bodies keep their handles and positions.
+xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool {
+	assert(
+		!solver.stepping,
+		"xpbd_body_remove: remove a body between steps, not inside xpbd_solver_step",
+	)
+	body, found := xpbd_solver_get_body(solver, handle)
+	if !found {
+		return false
+	}
+
+	// Read the ranges before any array changes invalidates the body pointer.
+	body_index := solver.body_slots[handle.index].body_index
+	particle_start := body.particle_start
+	particle_count := body.particle_count
+	particle_end := particle_start + particle_count
+	constraint_start := body.constraint_start
+	constraint_count := body.constraint_count
+	constraint_end := constraint_start + constraint_count
+	edge_start := body.edge_start
+	edge_count := body.edge_count
+	edge_end := edge_start + edge_count
+
+	_xpbd_solver_remove_range(&solver.particles, particle_start, particle_count)
+	_xpbd_solver_remove_range(&solver.constraints, constraint_start, constraint_count)
+	_xpbd_solver_remove_range(&solver.edges, edge_start, edge_count)
+	_xpbd_solver_remove_range(&solver.bodies, body_index, 1)
+
+	for &particle in solver.particles {
+		if particle.body_index > body_index {
+			particle.body_index -= 1
+		}
+	}
+	for &constraint in solver.constraints {
+		if constraint.a >= particle_end {
+			constraint.a -= particle_count
+		}
+		if constraint.b >= particle_end {
+			constraint.b -= particle_count
+		}
+		// A distance constraint leaves `c` unused, so only an area constraint
+		// gets remapped here.
+		if constraint.kind == .Area && constraint.c >= particle_end {
+			constraint.c -= particle_count
+		}
+	}
+	for &edge in solver.edges {
+		if edge.a >= particle_end {
+			edge.a -= particle_count
+		}
+		if edge.b >= particle_end {
+			edge.b -= particle_count
+		}
+	}
+	for &remaining_body in solver.bodies {
+		if remaining_body.particle_start >= particle_end {
+			remaining_body.particle_start -= particle_count
+		}
+		if remaining_body.constraint_start >= constraint_end {
+			remaining_body.constraint_start -= constraint_count
+		}
+		if remaining_body.edge_start >= edge_end {
+			remaining_body.edge_start -= edge_count
+		}
+	}
+	for &slot in solver.body_slots {
+		if slot.alive && slot.body_index > body_index {
+			slot.body_index -= 1
+		}
+	}
+
+	slot := &solver.body_slots[handle.index]
+	slot.alive = false
+	slot.generation += 1
+	slot.body_index = -1
+	append(&solver.free_slots, handle.index)
+	return true
+}
+
 xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int {
 	body, found := xpbd_solver_get_body(solver, handle)
 	if !found {
@@ -748,6 +832,19 @@ xpbd_solver_draw :: proc(
 	for particle in solver.particles {
 		shapes_draw_circle(particle.position, point_radius, point_color)
 	}
+}
+
+// _xpbd_solver_remove_range removes count entries at start and shifts the tail
+// down. It keeps the array order, so callers remap indices with one delta.
+@(private)
+_xpbd_solver_remove_range :: proc(items: ^[dynamic]$T, start: int, count: int) {
+	if count <= 0 || start < 0 || start + count > len(items^) {
+		return
+	}
+	if start + count < len(items^) {
+		copy(items[start:], items[start + count:])
+	}
+	resize(items, len(items^) - count)
 }
 
 @(private)
