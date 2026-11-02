@@ -444,6 +444,9 @@ UI_Context :: struct {
 	inspect_id:                      UI_Id,
 	inspect_kind:                    UI_Widget_Kind,
 	inspect_rect:                    UI_Rect,
+	// Base color role the inspected widget drew its frame with. Reset to
+	// `.SURFACE` at the start of each frame.
+	inspect_role:                    UI_Color_Role,
 	// Highest z index handed out so far.
 	last_zindex:                     i32,
 	// Set when focus changes this frame. Focus clears without it.

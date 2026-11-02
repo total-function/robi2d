@@ -53,6 +53,8 @@ debug_overlay_inspected_kind: engine.UI_Widget_Kind
 @(private)
 debug_overlay_inspected_rect: engine.UI_Rect
 @(private)
+debug_overlay_inspected_role: engine.UI_Color_Role = .SURFACE
+@(private)
 debug_overlay_tab: int
 @(private)
 debug_overlay_tab_items := []string{"Stats", "Events", "Inspector"}
@@ -83,6 +85,24 @@ debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
 		debug_overlay_inspected_id = ctx.inspect_id
 		debug_overlay_inspected_kind = ctx.inspect_kind
 		debug_overlay_inspected_rect = ctx.inspect_rect
+		debug_overlay_inspected_role = ctx.inspect_role
+	}
+
+	// Outline the inspected widget before the overlay draws its own widgets,
+	// which would replace the inspector record.
+	if debug_overlay_inspected_id != 0 {
+		scale := engine.window_get_scale()
+		rect := debug_overlay_inspected_rect
+		engine.shapes_draw_rectangle_outline(
+			engine.Rect {
+				f32(rect.x) * scale,
+				f32(rect.y) * scale,
+				f32(rect.w) * scale,
+				f32(rect.h) * scale,
+			},
+			2 * scale,
+			engine.Color{255, 220, 0, 255},
+		)
 	}
 
 	// A title bar makes the panel draggable, so it can move off the window that
@@ -288,6 +308,7 @@ debug_overlay_draw_inspector :: proc(ctx: ^engine.UI_Context) {
 	focused := ctx.focus_id == debug_overlay_inspected_id
 	draw_label_size_to_text(ctx, fmt.tprintf("id: %v", debug_overlay_inspected_id))
 	draw_label_size_to_text(ctx, fmt.tprintf("kind: %v", debug_overlay_inspected_kind))
+	draw_label_size_to_text(ctx, fmt.tprintf("role: %v", debug_overlay_inspected_role))
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(

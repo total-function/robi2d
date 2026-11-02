@@ -129,7 +129,7 @@ Dev debug tool for UI widgets. Hover a widget and read its id, kind, rect, and f
 - [x] Hover selects the widget. The panel keeps the last widget seen, so moving onto the panel keeps the details. No click, so inspecting does not activate the widget.
 - [x] A draggable title bar lets the panel move off the window being inspected.
 - [x] The panel says `Inspector (UI only)`. Labels, images, separators, and groupbox borders have no id and never appear.
-- [ ] Highlight outline around the hovered widget and color role display. The overlay reads the record but does not outline it yet.
+- [x] Highlight outline around the hovered widget and color role display. `UI_Context.inspect_role` records the base role from `_ui_draw_control_frame`, and the overlay draws a bright outline around the last inspected rect. Covered by `ui_update_control_when_hovered_records_the_inspected_widget`.
 
 ### UI performance
 

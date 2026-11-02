@@ -49,6 +49,9 @@ _ui_draw_control_frame :: proc(
 	if .NO_FRAME in options {
 		return
 	}
+	if ctx.inspect_id == id && id != 0 {
+		ctx.inspect_role = base_role
+	}
 	role := base_role
 	if id != 0 {
 		if ctx.focus_id == id {

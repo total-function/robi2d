@@ -331,6 +331,7 @@ ui_update_control_when_hovered_records_the_inspected_widget :: proc(t: ^testing.
 	testing.expect(t, ctx.inspect_id != 0, "expected the hovered button to be recorded")
 	testing.expect_value(t, ctx.inspect_kind, UI_Widget_Kind.Button)
 	testing.expect_value(t, ctx.inspect_rect.w, i32(400))
+	testing.expect_value(t, ctx.inspect_role, UI_Color_Role.ACCENT)
 }
 
 @(test)
@@ -340,6 +341,7 @@ ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing
 	defer _ui_test_destroy(ui)
 	ui.ctx.inspect_id = 42
 	ui.ctx.inspect_kind = .Button
+	ui.ctx.inspect_role = .ERROR
 	input_manager: Input_Manager
 
 	// When
@@ -349,6 +351,7 @@ ui_begin_when_a_new_frame_starts_clears_the_inspected_widget :: proc(t: ^testing
 	testing.expect_value(t, ui.ctx.inspect_id, UI_Id(0))
 	testing.expect_value(t, ui.ctx.inspect_kind, UI_Widget_Kind.Unknown)
 	testing.expect_value(t, ui.ctx.inspect_rect, UI_Rect{})
+	testing.expect_value(t, ui.ctx.inspect_role, UI_Color_Role.SURFACE)
 }
 
 @(test)
