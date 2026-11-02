@@ -97,3 +97,110 @@ shader_set_texture_writes_the_handle_at_the_bindpoint :: proc(t: ^testing.T) {
 	testing.expect_value(t, bindpoints[0], k2.Texture_Handle{})
 	testing.expect_value(t, bindpoints[1], k2.Texture_Handle{idx = 7})
 }
+
+// shader_set_constant is a generic proc. An unsupported type hits a compile-time
+// #assert, so a wrong-type case cannot be a passing test. The tests below pin
+// every supported type instead.
+
+@(test)
+shader_set_constant_writes_f32 :: proc(t: ^testing.T) {
+	// Given a fake renderer and a four-byte constant
+	setup_fake_k2(1, {0, 0})
+	storage: [4]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(shader, {offset = 0, size = 4}, f32(1.5))
+
+	// Then
+	value := ([^]f32)(raw_data(shader.constants_data))[0]
+	testing.expect_value(t, value, f32(1.5))
+}
+
+@(test)
+shader_set_constant_writes_vec2 :: proc(t: ^testing.T) {
+	// Given a fake renderer and an eight-byte constant
+	setup_fake_k2(1, {0, 0})
+	storage: [8]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(shader, {offset = 0, size = 8}, under_test.Vec2{2, 3})
+
+	// Then
+	values := ([^]f32)(raw_data(shader.constants_data))
+	testing.expect_value(t, values[0], f32(2))
+	testing.expect_value(t, values[1], f32(3))
+}
+
+@(test)
+shader_set_constant_writes_vec3 :: proc(t: ^testing.T) {
+	// Given a fake renderer and a twelve-byte constant
+	setup_fake_k2(1, {0, 0})
+	storage: [12]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(shader, {offset = 0, size = 12}, under_test.Vec3{2, 3, 4})
+
+	// Then
+	values := ([^]f32)(raw_data(shader.constants_data))
+	testing.expect_value(t, values[0], f32(2))
+	testing.expect_value(t, values[1], f32(3))
+	testing.expect_value(t, values[2], f32(4))
+}
+
+@(test)
+shader_set_constant_writes_vec4 :: proc(t: ^testing.T) {
+	// Given a fake renderer and a sixteen-byte constant
+	setup_fake_k2(1, {0, 0})
+	storage: [16]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(shader, {offset = 0, size = 16}, under_test.Vec4{2, 3, 4, 5})
+
+	// Then
+	values := ([^]f32)(raw_data(shader.constants_data))
+	testing.expect_value(t, values[0], f32(2))
+	testing.expect_value(t, values[1], f32(3))
+	testing.expect_value(t, values[2], f32(4))
+	testing.expect_value(t, values[3], f32(5))
+}
+
+@(test)
+shader_set_constant_writes_color_as_normalized_channels :: proc(t: ^testing.T) {
+	// Given a fake renderer and a color constant
+	setup_fake_k2(1, {0, 0})
+	storage: [16]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(
+		shader,
+		{offset = 0, size = 16},
+		under_test.Color{0, 128, 255, 255},
+	)
+
+	// Then the color is written as a vec4 with channels from 0 to 1
+	values := ([^]f32)(raw_data(shader.constants_data))
+	testing.expect_value(t, values[0], f32(0))
+	testing.expectf(t, abs(values[1] - 128.0 / 255.0) < 0.0001, "green was %v", values[1])
+	testing.expect_value(t, values[2], f32(1))
+	testing.expect_value(t, values[3], f32(1))
+}
+
+@(test)
+shader_set_constant_writes_i32 :: proc(t: ^testing.T) {
+	// Given a fake renderer and a four-byte integer constant
+	setup_fake_k2(1, {0, 0})
+	storage: [4]u8
+	shader := _shader_with_storage(storage[:])
+
+	// When
+	under_test.shader_set_constant(shader, {offset = 0, size = 4}, i32(-7))
+
+	// Then
+	value := ([^]i32)(raw_data(shader.constants_data))[0]
+	testing.expect_value(t, value, i32(-7))
+}

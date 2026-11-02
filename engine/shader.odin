@@ -96,11 +96,28 @@ shader_set :: proc(shader: Maybe(Shader)) {
 	k2.set_shader(shader)
 }
 
-// shader_set_constant copies val into a shader constant.
-// Get loc from Shader.constant_lookup. If the value size does not match loc.size, it logs an error
-// and leaves the constant unchanged.
-shader_set_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any) {
-	k2.set_shader_constant(shd, loc, val)
+// shader_set_constant copies a typed value into a shader constant.
+// Get the location from Shader.constant_lookup. Supported types are f32, Vec2,
+// Vec3, Vec4, Color, and i32. Any other type fails at compile time with a
+// #assert, so a wrong type cannot write garbage into the constant buffer.
+// If the value size does not match the location size, it logs an error and
+// leaves the constant unchanged.
+shader_set_constant :: proc(shader: Shader, location: Shader_Constant_Location, value: $T) {
+	when T == f32 {
+		k2.set_shader_constant(shader, location, value)
+	} else when T == Vec2 {
+		k2.set_shader_constant(shader, location, value)
+	} else when T == Vec3 {
+		k2.set_shader_constant(shader, location, value)
+	} else when T == Vec4 {
+		k2.set_shader_constant(shader, location, value)
+	} else when T == Color {
+		k2.set_shader_constant(shader, location, _shader_color_value(value))
+	} else when T == i32 {
+		k2.set_shader_constant(shader, location, value)
+	} else {
+		#assert(false, "shader_set_constant: unsupported constant type")
+	}
 }
 
 // shader_override_input sets an override value for one shader input.

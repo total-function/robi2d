@@ -265,6 +265,6 @@ _post_process_load_shader :: proc(effect: Post_Process_Effect) -> (Shader, Asset
 _post_process_builtin_uniforms :: proc(pass: ^Post_Process_Pass) {
 	location, found := shader_get_constant_location(pass.shader, "params0")
 	if found {
-		shader_set_vec4(pass.shader, location, pass.params)
+		shader_set_constant(pass.shader, location, pass.params)
 	}
 }
