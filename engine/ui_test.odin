@@ -122,6 +122,19 @@ _ui_test_command_count :: proc(ctx: ^UI_Context, $Type: typeid) -> int {
 	return count
 }
 
+// Returns the last arc command in the command list.
+@(private)
+_ui_test_last_arc :: proc(ctx: ^UI_Context) -> (result: UI_Command_Arc, found: bool) {
+	command: ^UI_Command
+	for _ui_next_command(ctx, &command) {
+		if arc, ok := command.variant.(^UI_Command_Arc); ok {
+			result = arc^
+			found = true
+		}
+	}
+	return result, found
+}
+
 // Returns the last filled rect command drawn with `color`.
 @(private)
 _ui_test_last_rect_with_color :: proc(

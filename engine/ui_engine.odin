@@ -114,6 +114,8 @@ UI_Input_State :: struct {
 	modifiers:      bit_set[Keyboard_Modifier],
 	// Logical size of the drawing area, used to place toasts.
 	screen_size:    Vec2,
+	// Seconds since engine start, used by animated widgets such as the spinner.
+	time:           f64,
 }
 
 // Initializes the context, sets the font, and installs the text callbacks.
@@ -174,6 +176,7 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 			window_get_scale(),
 			keyboard_get_held_modifiers(),
 			screen_get_size(),
+			engine_get_time(),
 		},
 	)
 }
@@ -185,6 +188,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	mouse_position := input_state.mouse_position
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 	ctx.screen_size = UI_Vec2{i32(input_state.screen_size.x), i32(input_state.screen_size.y)}
+	ctx.time = input_state.time
 
 	if input_is_layer_active(input_manager^, .UI) {
 		// Typed runes carry the active keyboard layout, so use them when the
@@ -475,6 +479,16 @@ ui_render :: proc(ui: ^UI) {
 				_ui_rect_to_engine(command_variant.rect, scale),
 				_ui_color_to_engine(command_variant.color),
 				scale,
+			)
+		case ^UI_Command_Arc:
+			shapes_draw_arc(
+				Vec2{f32(command_variant.center.x) * scale, f32(command_variant.center.y) * scale},
+				f32(command_variant.radius) * scale,
+				command_variant.start_angle,
+				command_variant.end_angle,
+				f32(command_variant.thickness) * scale,
+				_ui_color_to_engine(command_variant.color),
+				24,
 			)
 		case ^UI_Command_Image:
 			texture_draw_fit(

@@ -1026,6 +1026,59 @@ ui_progressbar_draws_the_overlay_text :: proc(t: ^testing.T) {
 }
 
 //==============================================================================
+// SPINNER
+//==============================================================================
+
+@(test)
+ui_spinner_draws_an_accent_arc_and_a_label :: proc(t: ^testing.T) {
+	// Given a spinner slot and a fixed frame time
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.time = 0.25
+	ui_layout_row(ctx, {-1}, 20)
+	texts_before := _ui_test_command_count(ctx, UI_Command_Text)
+
+	// When
+	ui_spinner(ctx, "Loading")
+
+	// Then one accent arc and one label are drawn
+	arc, found := _ui_test_last_arc(ctx)
+	testing.expect(t, found, "expected the spinner to draw an arc")
+	testing.expect_value(t, arc.color, ctx.style.roles[.ACCENT])
+	testing.expect_value(t, _ui_test_command_count(ctx, UI_Command_Text), texts_before + 1)
+}
+
+@(test)
+ui_spinner_advances_the_arc_start_angle_with_elapsed_time :: proc(t: ^testing.T) {
+	// Given a spinner drawn at time zero
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.time = 0
+	ui_layout_row(ctx, {-1}, 20)
+	ui_spinner(ctx, "")
+	first, found := _ui_test_last_arc(ctx)
+	testing.expect(t, found, "expected the first arc to draw")
+
+	// When the frame time advances
+	ctx.command_list.idx = 0
+	ctx.time = 0.5
+	ui_layout_row(ctx, {-1}, 20)
+	ui_spinner(ctx, "")
+	second: UI_Command_Arc
+	second, found = _ui_test_last_arc(ctx)
+
+	// Then the arc turns
+	testing.expect(t, found, "expected the second arc to draw")
+	testing.expect(
+		t,
+		second.start_angle > first.start_angle,
+		"expected the arc to turn with elapsed time",
+	)
+}
+
+//==============================================================================
 // TAB BAR
 //==============================================================================
 

@@ -293,6 +293,8 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 		engine.ui_image(ctx, shared.texture_atlas.texture, engine.Rect{0, 0, 32, 32})
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Atlas section (0,0,32,32)")
+		engine.ui_layout_row(ctx, {-1}, 24)
+		engine.ui_spinner(ctx, "Loading texture...", 8)
 		engine.ui_layout_row(ctx, {-1}, 20)
 		health := f32(math.sin_f32(f32(engine_state.elapsed_time) * 1.5)) * 0.5 + 0.5
 		engine.ui_progressbar(ctx, health, 1, fmt.tprintf("HP: %.0f%%", health * 100))

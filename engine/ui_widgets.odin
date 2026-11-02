@@ -10,6 +10,16 @@ import textedit "core:text/edit"
 _UI_RADIO_INNER_RATIO :: 0.25
 @(private)
 _UI_TOAST_ICON_PADDING :: 4
+// Radians per second the spinner arc turns.
+@(private)
+_UI_SPINNER_SPEED :: 4.0
+// Length of the visible part of the spinner arc, in radians.
+@(private)
+_UI_SPINNER_ARC_SPAN :: 1.5 * math.PI
+// Draws an arc from the radius divided by this value. Keeps the ring readable
+// at small sizes.
+@(private)
+_UI_SPINNER_THICKNESS_DIVISOR :: 4
 
 //==============================================================================
 // CONTROL HELPERS
@@ -682,6 +692,41 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 
 	if len(overlay) > 0 {
 		_ui_draw_control_text(ctx, overlay, progressbar_rect, .ON_SURFACE, {.ALIGN_CENTER})
+	}
+}
+
+//==============================================================================
+// SPINNER
+//==============================================================================
+
+// Draws a rotating arc with an optional label beside it. The arc reads
+// `ctx.time`, so the caller must begin a frame for it to turn. Uses the
+// `ACCENT` color. `radius` is in UI pixels and is clamped to the layout slot.
+ui_spinner :: proc(ctx: ^UI_Context, label: string, radius: i32 = 10) {
+	rect := _ui_layout_next(ctx)
+	spinner_radius := clamp(radius, 1, max(rect.h / 2, 1))
+	center := UI_Vec2{rect.x + spinner_radius, rect.y + rect.h / 2}
+	start_angle := f32(ctx.time) * _UI_SPINNER_SPEED
+	thickness := max(spinner_radius / _UI_SPINNER_THICKNESS_DIVISOR, 1)
+	_ui_draw_arc(
+		ctx,
+		center,
+		spinner_radius,
+		start_angle,
+		start_angle + _UI_SPINNER_ARC_SPAN,
+		thickness,
+		ctx.style.roles[.ACCENT],
+	)
+
+	if len(label) > 0 {
+		label_x := center.x + spinner_radius + ctx.style.padding
+		label_rect := UI_Rect {
+			x = label_x,
+			y = rect.y,
+			w = max(rect.x + rect.w - label_x, 0),
+			h = rect.h,
+		}
+		_ui_draw_control_text(ctx, label, label_rect, .ON_SURFACE)
 	}
 }
 

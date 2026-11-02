@@ -90,8 +90,8 @@ Place multiple small widgets on one row without manual row sizing.
 
 Animated loading indicator for asset loading screens. No specific value, just spins.
 
-- [ ] `ui_spinner(ctx, label, radius)` — draws a rotating arc using elapsed time; uses `ACCENT` color
-- [ ] Optional: text label next to spinner
+- [x] `ui_spinner(ctx, label, radius)` — draws a rotating arc from `ctx.time`; uses `ACCENT` color. The arc is a `UI_Command_Arc` drawn with `shapes_draw_arc`.
+- [x] Optional text label next to the spinner. Pass an empty label to draw the arc alone. Covered by `ui_spinner_draws_an_accent_arc_and_a_label`.
 
 ### Dummy / spacer
 

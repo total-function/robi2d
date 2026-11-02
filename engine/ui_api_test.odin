@@ -27,6 +27,7 @@ _UI_API_Types :: struct {
 	text:        UI_Command_Text,
 	icon:        UI_Command_Icon,
 	image:       UI_Command_Image,
+	arc:         UI_Command_Arc,
 	stack:       UI_Stack(UI_Pool_Item, 4),
 }
 
@@ -88,6 +89,7 @@ _UI_API_Procs :: struct {
 	begin_disabled: proc(_: ^UI_Context),
 	end_disabled:   proc(_: ^UI_Context),
 	toast:          proc(_: ^UI_Context, _: string, _: UI_Icon, _: i32, _: UI_Rect, _: i32),
+	spinner:        proc(_: ^UI_Context, _: string, _: i32),
 	image:          proc(_: ^UI_Context, _: Texture, _: Rect, _: UI_Color),
 	listbox:        proc(_: ^UI_Context, _: []string, _: ^int, _: i32) -> UI_Result_Set,
 	dropdown:       proc(_: ^UI_Context, _: []string, _: ^int, _: string),
@@ -138,6 +140,7 @@ _ui_api_procs := _UI_API_Procs {
 	begin_disabled = ui_begin_disabled,
 	end_disabled   = ui_end_disabled,
 	toast          = ui_toast,
+	spinner        = ui_spinner,
 	image          = ui_image,
 	listbox        = ui_listbox,
 	dropdown       = ui_dropdown,

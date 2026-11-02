@@ -453,6 +453,47 @@ _ui_draw_text :: proc(
 	}
 }
 
+// Appends an arc command, clipping it when only part is visible. Angles are in
+// radians and the radius and thickness are in UI pixels.
+@(private)
+_ui_draw_arc :: proc(
+	ctx: ^UI_Context,
+	center: UI_Vec2,
+	radius: i32,
+	start_angle, end_angle: f32,
+	thickness: i32,
+	color: UI_Color,
+) {
+	if radius <= 0 || thickness <= 0 {
+		return
+	}
+	bounds := UI_Rect{center.x - radius, center.y - radius, radius * 2, radius * 2}
+	clip_state := _ui_check_clip(ctx, bounds)
+	switch clip_state {
+	case .NONE:
+	case .ALL:
+		return
+	case .PART:
+		_ui_set_clip(ctx, _ui_get_clip_rect(ctx))
+	}
+	command := _ui_push_command(ctx, UI_Command_Arc)
+	if command == nil {
+		if clip_state != .NONE {
+			_ui_set_clip(ctx, _ui_unclipped_rect)
+		}
+		return
+	}
+	command.center = center
+	command.radius = radius
+	command.start_angle = start_angle
+	command.end_angle = end_angle
+	command.thickness = thickness
+	command.color = _ui_disabled_color(ctx, color)
+	if clip_state != .NONE {
+		_ui_set_clip(ctx, _ui_unclipped_rect)
+	}
+}
+
 // Appends an icon command, clipping it when only part is visible.
 @(private)
 _ui_draw_icon :: proc(ctx: ^UI_Context, id: UI_Icon, rect: UI_Rect, color: UI_Color) {

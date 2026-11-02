@@ -250,6 +250,7 @@ UI_Command_Variant :: union {
 	^UI_Command_Text,
 	^UI_Command_Icon,
 	^UI_Command_Image,
+	^UI_Command_Arc,
 }
 
 // Header shared by every command. `size` is the full size in bytes.
@@ -291,6 +292,18 @@ UI_Command_Icon :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
 	id:            UI_Icon,
+	color:         UI_Color,
+}
+
+// Line along a circular arc. Angles are in radians and `thickness` is in UI
+// pixels. `radius` is also in UI pixels.
+UI_Command_Arc :: struct {
+	using command: UI_Command,
+	center:        UI_Vec2,
+	radius:        i32,
+	start_angle:   f32,
+	end_angle:     f32,
+	thickness:     i32,
 	color:         UI_Color,
 }
 
@@ -443,6 +456,9 @@ UI_Context :: struct {
 	draw_modal_dim:                  bool,
 	// Logical screen size, set by `ui_begin`. Used to center toasts.
 	screen_size:                     UI_Vec2,
+	// Seconds since engine start, set by `ui_begin`. Animated widgets read it
+	// instead of calling the clock themselves.
+	time:                            f64,
 	// Buffer for inline editing of slider and number values.
 	number_edit_buf:                 [UI_MAX_FMT]u8,
 	number_edit_len:                 int,
