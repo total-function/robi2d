@@ -192,6 +192,7 @@ test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_S
 	engine.ui_radio(ctx, "Hard", &difficulty, Difficulty.Hard)
 
 	input_settings_draw(ctx, shared)
+	game_settings_draw(ctx, shared)
 
 	engine.ui_separator(ctx)
 	engine.ui_begin_groupbox(ctx, "Window")

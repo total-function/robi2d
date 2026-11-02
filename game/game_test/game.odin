@@ -141,6 +141,7 @@ init :: proc() {
 	)
 	engine.ui_init(&engine_state.ui)
 	engine.ui_set_theme(&engine_state.ui, engine.LIGHT_THEME)
+	game_settings_load(&engine_state)
 	if game_platform.init != nil {
 		game_platform.init(&engine_state)
 	}
@@ -242,6 +243,14 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	data := game_data_from_state(&engine_state)
+	settings_error := game_settings_save(data)
+	if !engine.save_error_ok(settings_error) {
+		message_buf: [256]u8
+		engine.logger_warnf(
+			"settings: %s",
+			engine.save_error_format(settings_error, message_buf[:]),
+		)
+	}
 	engine.scene_manager_destroy(&data.scene_manager)
 	engine.texture_atlas_destroy(&data.texture_atlas)
 	engine.ui_destroy(&engine_state.ui)
