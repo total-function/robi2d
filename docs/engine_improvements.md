@@ -201,10 +201,13 @@ scene.
   per meter and derives gravity. See `docs/physics.md`.
 - [x] **Debug rendering**: `xpbd_solver_draw` draws points and constraints. The
   Physics demo toggles it from its HUD.
-- [ ] **Body lifetime**: `XPBD_Body_Handle` is an index into `solver.bodies`,
-  and the solver has no body removal. The demo moves the oldest bullet back to
-  the cannon instead of freeing it. Add stable handles and `xpbd_body_remove`,
-  then despawn bullets for real. See roadmap 8.10.
+- [x] **Body lifetime**: `XPBD_Body_Handle` holds a slot index and a generation.
+  The solver keeps a slot table with a free list, so a stale handle fails
+  `xpbd_solver_get_body`. `xpbd_body_remove` frees a body's particles,
+  constraints, and edges, compacts the remaining ranges, and remaps every stored
+  index. It asserts that no step is running. The Physics demo despawns a bullet
+  when it leaves the camera view, and frees the oldest bullet when the cap is
+  full. See roadmap 8.10.
 - [ ] **Contact stability**: No manifolds or warm starting. Resting contacts can
   jitter. See roadmap 8.10.
 

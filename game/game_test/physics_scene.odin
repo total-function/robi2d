@@ -62,8 +62,9 @@ Physics_Scene_Data :: struct {
 	blob_other:         engine.Object_Handle,
 	blob_drop:          engine.Object_Handle,
 	bullets:            [PHYSICS_MAX_BULLETS]engine.Object_Handle,
+	bullet_spawn_order: [PHYSICS_MAX_BULLETS]u64,
+	bullet_spawn_count: u64,
 	bullet_count:       int,
-	bullet_recycle:     int,
 	drag_body:          engine.XPBD_Body_Handle,
 	drag_particle:      int,
 	drag_whole_body:    bool,
@@ -185,7 +186,9 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		physics_allocator,
 	)
 	data.bullet_count = 0
-	data.bullet_recycle = 0
+	data.bullet_spawn_order = {}
+	data.bullet_spawn_count = 0
+	data.drag_body = engine.XPBD_BODY_HANDLE_NONE
 	data.drag_particle = -1
 	data.drag_whole_body = false
 	data.dragging = false
@@ -239,9 +242,13 @@ physics_scene_update :: proc(
 		data.camera_initialized = true
 	}
 
+	// Remove offscreen bullets before input, so a drag cannot hold a freed body.
+	physics_scene_despawn_offscreen_bullets(data, engine_state)
+
 	if data.dragging &&
 	   !engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
+		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
@@ -263,6 +270,7 @@ physics_scene_update :: proc(
 	}
 	if engine.mouse_button_went_up(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
+		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
@@ -399,6 +407,7 @@ physics_scene_find_particle :: proc(
 	particle: int,
 	found: bool,
 ) {
+	body = engine.XPBD_BODY_HANDLE_NONE
 	best_distance_squared: f32 = 1e30
 	for body_value, body_index in data.solver.bodies {
 		handle := engine.xpbd_solver_body_handle(&data.solver, body_index)
@@ -449,7 +458,9 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 	)
 	if !found {
 		data.dragging = false
+		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
 		data.drag_particle = -1
+		data.drag_whole_body = false
 		return
 	}
 	delta := target - position
@@ -472,8 +483,62 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 		position + delta,
 	) {
 		data.dragging = false
+		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
 		data.drag_particle = -1
-	}}
+		data.drag_whole_body = false
+	}
+}
+
+// A bullet despawns when it leaves the camera view. The camera is static, so
+// this check is cheap, and a bullet cannot stay inside the view forever. Run
+// this between fixed steps, never from inside the solver.
+@(private)
+physics_scene_despawn_offscreen_bullets :: proc(
+	data: ^Physics_Scene_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	screen_size := engine.screen_get_size()
+	for slot := data.bullet_count - 1; slot >= 0; slot -= 1 {
+		body, found := physics_scene_body(data, data.bullets[slot])
+		if found {
+			position, position_found := engine.xpbd_body_particle_position(&data.solver, body, 0)
+			if position_found &&
+			   engine.camera_is_target_visible(engine_state.camera, position, screen_size) {
+				continue
+			}
+		}
+		physics_scene_despawn_bullet(data, slot)
+	}
+}
+
+// physics_scene_despawn_bullet frees one bullet body and its pool entry, then
+// swap-removes the slot. It also clears a drag that points at the freed body.
+@(private)
+physics_scene_despawn_bullet :: proc(data: ^Physics_Scene_Data, slot: int) {
+	if slot < 0 || slot >= data.bullet_count {
+		return
+	}
+	object := data.bullets[slot]
+	if body, found := physics_scene_body(data, object); found {
+		engine.xpbd_body_remove(&data.solver, body)
+		if data.dragging && data.drag_body == body {
+			data.dragging = false
+			data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+			data.drag_particle = -1
+			data.drag_whole_body = false
+		}
+	}
+	engine.object_pool_remove(&data.body_pool, object)
+
+	last := data.bullet_count - 1
+	if slot != last {
+		data.bullets[slot] = data.bullets[last]
+		data.bullet_spawn_order[slot] = data.bullet_spawn_order[last]
+	}
+	data.bullets[last] = {}
+	data.bullet_spawn_order[last] = 0
+	data.bullet_count = last
+}
 
 @(private)
 physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
@@ -484,31 +549,21 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 	}
 	velocity := direction / distance * PHYSICS_BULLET_SPEED
 
-	// The solver has no body removal, so the newest shot reuses the oldest
-	// bullet once the pool is full. The bullet count and memory stay bounded.
-	slot: int
-	reuse := data.bullet_count >= PHYSICS_MAX_BULLETS
-	if reuse {
-		slot = data.bullet_recycle
-		data.bullet_recycle = (data.bullet_recycle + 1) % PHYSICS_MAX_BULLETS
-		handle, object_found := physics_scene_body(data, data.bullets[slot])
-		if !object_found {
-			return
+	// Keep the 32-bullet cap. When full, free the oldest bullet, then fire.
+	if data.bullet_count >= PHYSICS_MAX_BULLETS {
+		oldest_slot := 0
+		for slot in 1 ..< data.bullet_count {
+			if data.bullet_spawn_order[slot] < data.bullet_spawn_order[oldest_slot] {
+				oldest_slot = slot
+			}
 		}
-		if !engine.xpbd_body_set_particle_position(
-			&data.solver,
-			handle,
-			0,
-			PHYSICS_CANNON_POSITION,
-		) {
-			return
-		}
-		engine.xpbd_body_set_velocity(&data.solver, handle, velocity)
-		return
+		physics_scene_despawn_bullet(data, oldest_slot)
 	}
 
-	slot = data.bullet_count
+	slot := data.bullet_count
 	data.bullet_count += 1
+	data.bullet_spawn_count += 1
+	data.bullet_spawn_order[slot] = data.bullet_spawn_count
 	bullet_body := engine.xpbd_body_add_point(
 		&data.solver,
 		PHYSICS_CANNON_POSITION,

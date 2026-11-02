@@ -943,3 +943,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   services stay in `Engine_State`; per-scene game data stays in `Scene_Data`;
   shared game data lives in one game-owned struct. The game sets
   `Engine_State.user_data` once, and the engine never reads it.
+- 2026-11-02: 8.10 body lifetime uses a slot table with a generation. A handle
+  is a slot index plus a generation, so a stale handle fails a lookup. Bodies
+  stay dense, and removal shifts the particle, constraint, and edge ranges down
+  and remaps every stored index. Remove only between steps. The demo despawns a
+  bullet when it leaves the camera view.

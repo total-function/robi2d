@@ -71,6 +71,24 @@ spacing, rope uses a quarter of the segment length, blobs use a small 2 px
 radius, and point bodies default to 2 px. Edges carry the rest of the contact
 surface.
 
+## Body lifetime
+
+Every body builder returns an `XPBD_Body_Handle`. The handle holds a slot index
+and a generation. The solver keeps a slot table beside the dense body list, and
+the table maps the slot to a body index. A handle stays valid while its body
+lives. Pass the handle to `xpbd_solver_get_body` and check `found` before you
+read the body.
+
+`xpbd_body_remove` frees the body's particles, constraints, and edges. The
+remaining ranges shift down, and every stored particle, constraint, edge, body,
+and slot index is remapped. The other bodies keep their handles and positions.
+Removal marks the slot dead and raises its generation, so the old handle fails.
+A repeated removal, or an unknown handle, returns false.
+
+Call `xpbd_body_remove` between fixed steps. `xpbd_solver_step` sets a
+`stepping` guard, and removal asserts that the guard is clear. Never remove a
+body from a collision callback or from inside the step.
+
 ## Demo controls
 
 The Physics demo has three controls:
@@ -80,8 +98,11 @@ The Physics demo has three controls:
 - **Right click or Space**: fire a point body from the cannon.
 - **Reset**: rebuild the solver in a dedicated arena.
 
-The cannon keeps 32 bullets. When the pool is full, the next shot moves the
-oldest bullet back to the cannon, because the solver has no body removal.
+The cannon keeps 32 bullets. A bullet despawns when
+`camera_is_target_visible` reports that it left the camera view. When the pool
+is full, the next shot despawns the oldest bullet first, then fires. Despawn
+frees the solver body, the object-pool entry, and the bullet slot, so the
+particle count stays bounded.
 
 Set `Show solver` to see the particle and constraint view. The default view
 draws filled cloth, rope, and blobs.
