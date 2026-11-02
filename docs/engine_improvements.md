@@ -217,9 +217,11 @@ scene.
 
 ### Engine core
 
-- [~] **`engine_shutdown` nil-guard** — `engine.odin:38-40` does not check if internal state is nil before shutdown. Low value: karl2d's own `shutdown` already asserts `s != nil` with a descriptive message (`vendor/karl2d/karl2d.odin:208-210`).
+- [x] **`engine_shutdown` nil-guard** — `engine.odin` tracks whether `engine_init` ran in a package-private flag, and `engine_shutdown` returns before it calls karl2d when the flag is clear. `engine/engine_test.odin` covers shutdown on a zero value.
 - [x] **Engine state and game state split** — `Game_State` is now `Engine_State` and holds only engine services: window, UI, input, camera, timing, and arenas. Per-scene game data stays in `Scene_Data`. Shared game data lives in one game-owned struct, reached through `Engine_State.user_data`. The demo sets the pointer once in init; the engine never reads it. No `Game_State` alias remains. See roadmap 8.11.
-- [ ] **`Window` lifecycle** — `window.odin` has no `window_destroy`. `title` string is never freed. No resize/focus/close callbacks.
+- [x] **`Window` lifecycle** — `window_init` copies the title with the allocator stored in `Window`, and `window_destroy` frees the copy and zeroes the window. A zero-value window and a second destroy are safe.
+- [ ] **`Window` callbacks** — Resize, focus, and close callbacks are still missing.
+- [x] **Descriptive asserts** — Every runtime `assert` in `engine/` and `engine_sdl3/` names its invariant, except the two generic stack-depth checks in `_ui_push` and `_ui_pop`, where the condition is the whole message. `#assert` compile-time checks are unchanged.
 - [x] **Frame allocator exposure** — Use `context.temp_allocator` for per-frame data. The game loop frees it with `free_all` at the end of every frame. karl2d's own frame arena stays private to the vendor code.
 - [ ] **Hot-reload support** — karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.
 
@@ -233,7 +235,7 @@ scene.
 
 ### Testing
 
-- [x] **Unit tests**: 37 `@(test)`-based files beside the source in `engine/`, with 582 test cases. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, game state, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
+- [x] **Unit tests**: 42 `@(test)`-based files beside the source in `engine/`, with 623 test cases on Linux. The suite has 624 `@(test)` procs; one runs on macOS only. They cover collision, input binding, particles, pathfinding, raycast, spatial hash, sprite animation, sprite state machine, XPBD, world map, world map asset, world map render, shape, color, rect, vec, ease, arena, debug, camera, asset, asset cache, audio, object pool, post-process, scene manager, shader, texture atlas, engine state, engine shutdown, window, the dual grid mask table, and the four UI files (`ui_core_test.odin`, `ui_engine_test.odin`, `ui_widgets_test.odin`, `ui_containers_test.odin`). The UI tests share one frame helper in `engine/ui_test.odin`, and `engine/ui_api_test.odin` pins the public UI signatures. Integration tests in `tests/integration/` run with a karl2d fake for the render and audio backends, with 12 test cases. Run via `make test-unit` / `make test-integration`. These still need a real window or device: `window`, `screen`, `texture`, `render_texture`, `shader` outside the fake backend, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
 - [~] **No mock/stub patterns** — Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
 - [x] **Extend `_` internal-naming convention to other engine files**: Every engine file now follows the guide: a name that starts with `_` also carries `@(private)`. The unit tests run in `package engine`, so they reach those names without widening the exported surface.
 
@@ -246,4 +248,4 @@ scene.
 
 - [ ] **No builder for `Engine_Init_Options`** — Struct is opaque, no builder with defaults + overrides.
 - [ ] **No factory for `Camera`** — `camera_init` mutates in-place instead of returning a value.
-- [ ] **Sprawling draw signatures** — `shapes.odin`, `texture.odin` use many optional params instead of a `Draw_Options` struct.
+- [ ] **Sprawling draw signatures** — `shapes.odin`, `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the 8.7 done condition, and the draw signatures are unchanged in this pass.

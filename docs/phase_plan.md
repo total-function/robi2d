@@ -948,3 +948,9 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   stay dense, and removal shifts the particle, constraint, and edge ranges down
   and remaps every stored index. Remove only between steps. The demo despawns a
   bullet when it leaves the camera view.
+- 2026-11-02: 8.7 ergonomics is done for the roadmap contract. `engine_shutdown`
+  returns before karl2d when `engine_init` did not run. `Window` owns a copied
+  title, and `window_destroy` frees it. Error-returning procs require their
+  result, and runtime asserts name their invariant. `Draw_Options` structs and
+  value-returning constructors stay open because the done condition leaves them
+  out.

@@ -297,12 +297,12 @@ ui_end :: proc(ui: ^UI) {
 
 @(private)
 _ui_end :: proc(ctx: ^UI_Context) {
-	assert(ctx.container_stack.idx == 0)
-	assert(ctx.clip_stack.idx == 0)
-	assert(ctx.id_stack.idx == 0)
-	assert(ctx.layout_stack.idx == 0)
-	assert(ctx.groupbox_stack.idx == 0)
-	assert(ctx.disabled_depth == 0)
+	assert(ctx.container_stack.idx == 0, "_ui_end: container stack must be empty")
+	assert(ctx.clip_stack.idx == 0, "_ui_end: clip stack must be empty")
+	assert(ctx.id_stack.idx == 0, "_ui_end: id stack must be empty")
+	assert(ctx.layout_stack.idx == 0, "_ui_end: layout stack must be empty")
+	assert(ctx.groupbox_stack.idx == 0, "_ui_end: groupbox stack must be empty")
+	assert(ctx.disabled_depth == 0, "_ui_end: disabled depth must be zero")
 	ctx.disabled_depth = 0
 
 	if ctx.scroll_target != nil {

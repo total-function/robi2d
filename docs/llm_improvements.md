@@ -75,7 +75,7 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### Test-based documentation
 
-- [x] **Engine tests as doc**: `engine/` has 39 `*_test.odin` files: 37 hold 582 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
+- [x] **Engine tests as doc**: `engine/` has 44 `*_test.odin` files: 42 hold 624 `@(test)` cases (623 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 12 test cases that run with a karl2d fake for the render and audio backends.
 - [x] **Test naming convention**: Test procs follow `<subject>_<behavior>`; files use `<subject>_test.odin` in `package engine`.
 - [x] **Compile-check only tests** — `engine/ui_api_test.odin` assigns every public UI proc to a typed field and names every public UI type, so a renamed or reshaped export fails `make test` before a test runs. Deferred and generic procs are called from an uncalled proc, which is type-checked.
 
@@ -87,8 +87,8 @@ comment. The comment outlives the fix and teaches an LLM stale behavior.
 
 ### Error handling for LLM feedback
 
-- [ ] **`@(require_results)` annotations** — Add to functions that return errors so the compiler warns on unused results, catching LLM mistakes
-- [~] **Better error messages** — The engine has no bare `assert(false)`. Most public checks carry a message, but several internal stack invariants are still bare, for example `assert(ctx.clip_stack.idx > 0)`.
+- [x] **`@(require_results)` annotations** — Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc. Call sites in `engine/`, `game/game_test/`, and the tests now handle or explicitly discard the result, so the compiler catches an ignored error.
+- [x] **Better error messages** — The engine has no bare `assert(false)`. Every runtime `assert` names its invariant, except the two generic stack-depth checks in `_ui_push` and `_ui_pop`, where the condition is the whole message.
 - [ ] **Panic-free defaults** — Where possible, return zero values + false instead of panicking on invalid input, so LLM-generated code fails gracefully
 
 ---

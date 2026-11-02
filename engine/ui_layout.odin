@@ -39,7 +39,7 @@ _ui_pop_container :: proc(ctx: ^UI_Context) {
 
 @(private)
 _ui_get_current_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
-	assert(ctx.container_stack.idx > 0)
+	assert(ctx.container_stack.idx > 0, "_ui_get_current_container: container stack is empty")
 	return ctx.container_stack.items[ctx.container_stack.idx - 1]
 }
 

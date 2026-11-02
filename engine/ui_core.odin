@@ -194,7 +194,7 @@ _ui_pop_clip_rect :: proc(ctx: ^UI_Context) {
 // Returns the clip rect on top of the clip stack.
 @(private)
 _ui_get_clip_rect :: proc(ctx: ^UI_Context) -> UI_Rect {
-	assert(ctx.clip_stack.idx > 0)
+	assert(ctx.clip_stack.idx > 0, "_ui_get_clip_rect: clip stack is empty")
 	return ctx.clip_stack.items[ctx.clip_stack.idx - 1]
 }
 
