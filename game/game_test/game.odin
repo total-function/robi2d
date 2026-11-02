@@ -242,6 +242,9 @@ step :: proc() -> bool {
 	if !engine.engine_update() {
 		return false
 	}
+	if engine.debug_sigint_received() {
+		return false
+	}
 	engine.engine_state_update(&engine_state)
 	if game_platform.update != nil {
 		game_platform.update(&engine_state)
@@ -325,6 +328,8 @@ shutdown :: proc() {
 }
 
 main :: proc() {
+	engine.debug_install_sigint_handler()
+
 	when ODIN_DEBUG {context.allocator = engine.debug_install_tracking_allocator()}
 
 	init()

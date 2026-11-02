@@ -3,8 +3,10 @@ package engine
 import "base:runtime"
 import "core:fmt"
 import "core:mem"
+import "core:sync"
 
 _debug_tracking_allocator: ^mem.Tracking_Allocator
+_debug_sigint_requested: i32
 
 // debug_tracker_create allocates a tracking allocator on top of backing.
 // Destroy it with debug_tracker_destroy.
@@ -40,7 +42,8 @@ debug_install_tracking_allocator :: proc() -> runtime.Allocator {
 }
 
 // debug_report_tracking_allocator reports leaks from the installed tracking
-// allocator and clears it. It does nothing when no tracker is installed.
+// allocator and clears it. A second call does nothing, so the report prints once.
+// It also does nothing when no tracker is installed.
 debug_report_tracking_allocator :: proc() {
 	tracker := _debug_tracking_allocator
 	if tracker == nil {
@@ -49,4 +52,38 @@ debug_report_tracking_allocator :: proc() {
 
 	debug_tracker_destroy(tracker)
 	_debug_tracking_allocator = nil
+}
+
+// debug_install_sigint_handler asks the OS to set a request flag on Ctrl+C.
+// Linux and macOS install a SIGINT handler with sigaction. Windows uses
+// SetConsoleCtrlHandler for the console control events. Other targets,
+// including the web build, do nothing.
+//
+// Call it once in main. The handler only sets an atomic flag. The game loop
+// polls `debug_sigint_received` and exits through its normal shutdown path, so
+// the leak report still runs.
+debug_install_sigint_handler :: proc() {
+	when ODIN_OS == .Linux || ODIN_OS == .Darwin {
+		_debug_posix_install_sigint_handler()
+	} else when ODIN_OS == .Windows {
+		_debug_windows_install_sigint_handler()
+	}
+}
+
+// debug_sigint_received returns true after the installed signal handler saw
+// Ctrl+C. It is safe to call from the game loop. The flag stays set.
+debug_sigint_received :: proc() -> bool {
+	return sync.atomic_load(&_debug_sigint_requested) != 0
+}
+
+// _debug_sigint_request is the only code that sets the request flag. The signal
+// handler and the unit test both call it.
+@(private)
+_debug_sigint_request :: proc "contextless" () {
+	sync.atomic_store(&_debug_sigint_requested, 1)
+}
+
+@(private)
+_debug_sigint_clear :: proc() {
+	sync.atomic_store(&_debug_sigint_requested, 0)
 }

@@ -89,6 +89,9 @@ step :: proc() -> bool {
 	if !engine.engine_update() {
 		return false
 	}
+	if engine.debug_sigint_received() {
+		return false
+	}
 	engine.engine_state_update(&engine_state)
 	engine.input_begin(&engine_state.input_manager)
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
@@ -116,6 +119,8 @@ shutdown :: proc() {
 }
 
 main :: proc() {
+	engine.debug_install_sigint_handler()
+
 	when ODIN_DEBUG {context.allocator = engine.debug_install_tracking_allocator()}
 
 	init()
