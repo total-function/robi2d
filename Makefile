@@ -57,7 +57,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check check-tests check-api-index check-template test test-unit test-integration test-sdl3 fmt clean debug release odin ols api-index new
+.PHONY: all build run check check-tests check-api-index check-template test test-unit test-integration check-leaks test-sdl3 fmt clean debug release odin ols api-index new
 
 all: run
 
@@ -175,6 +175,12 @@ test-unit: odin
 test-integration: odin
 	mkdir -p bin
 	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
+
+# Debug build, then SIGINT after 5 seconds so the normal shutdown path runs and
+# reports leaks. Needs a display and an audio device, so `make check` leaves it
+# out.
+check-leaks:
+	tools/check-leaks.sh
 
 fmt: ols
 	$(ODINFMT) -path:game/ -w
