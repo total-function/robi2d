@@ -4,6 +4,7 @@ GAME       ?= game_test
 TARGET     ?= native
 ODIN_FLAGS ?=
 SDL3       ?= 0
+HEADLESS_FRAMES ?= 120
 
 # Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
 ODIN_VERSION ?=
@@ -57,7 +58,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run check check-tests check-api-index check-template test test-unit test-integration check-leaks test-sdl3 fmt clean debug release odin ols api-index new
+.PHONY: all build run headless check check-tests check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game fmt clean debug release odin ols api-index new
 
 all: run
 
@@ -99,6 +100,17 @@ else
 	./$(GAME_BIN)
 endif
 
+# Runs without a window, GPU, or audio device. The loop stops after
+# HEADLESS_FRAMES frames. Pair the null platform with the nil backends.
+headless: odin
+	mkdir -p bin
+	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN)_headless \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
+		-define:KARL2D_PLATFORM=null \
+		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) $(ODIN_FLAGS)
+	./$(GAME_BIN)_headless
+
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
 check: odin check-tests check-api-index check-template
@@ -109,7 +121,7 @@ check: odin check-tests check-api-index check-template
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-# docs/api_index.md is generated from the engine package. A public API change
+# docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
 # root stays clean.
 API_INDEX_TOOL := bin/generate_api_index
@@ -117,7 +129,7 @@ API_INDEX_TOOL := bin/generate_api_index
 api-index: odin
 	mkdir -p bin
 	$(ODIN) build tools/generate_api_index.odin -out:$(API_INDEX_TOOL) -file
-	./$(API_INDEX_TOOL) -out:docs/api_index.md
+	./$(API_INDEX_TOOL) -out:docs/reference/api_index.md
 
 check-api-index: odin
 	mkdir -p bin
@@ -175,6 +187,12 @@ test-unit: odin
 test-integration: odin
 	mkdir -p bin
 	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
+
+# Runs @(test) procs in game/$(GAME). The game package may have a main proc;
+# the Odin test runner supplies its own entry point.
+test-game: odin
+	mkdir -p bin
+	$(ODIN) test game/$(GAME) -out:bin/test_$(GAME) $(ODIN_FLAGS)
 
 # Debug build, then SIGINT after 5 seconds so the normal shutdown path runs and
 # reports leaks. Needs a display and an audio device, so `make check` leaves it

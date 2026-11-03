@@ -33,6 +33,7 @@ DARK_THEME := UI_Style {
 	scrollbar_size = 12,
 	thumb_size = 8,
 	border_width = 1,
+	corner_radius = 4,
 	shadow_offset = 0,
 	shadow_color = .SHADOW,
 	text_shadow_offset = 0,
@@ -75,6 +76,7 @@ LIGHT_THEME := UI_Style {
 	scrollbar_size = 12,
 	thumb_size = 8,
 	border_width = 1,
+	corner_radius = 4,
 	shadow_offset = 0,
 	shadow_color = .SHADOW,
 	text_shadow_offset = 0,
@@ -136,7 +138,7 @@ ui_init :: proc(
 	_ui_init(&ui.ctx)
 	ui.ctx.text_width = _ui_text_width
 	ui.ctx.text_height = _ui_text_height
-	ui.ctx.font = UI_Font(rawptr(uintptr(font)))
+	ui.ctx.font = UI_Font(uintptr(font))
 	ui.ctx.font_size = font_size
 }
 
@@ -282,6 +284,8 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	ctx.next_modal_rect = {}
 	ctx.hover_root = ctx.next_hover_root
 	ctx.next_hover_root = nil
+	ctx.tooltip_active = false
+	ctx.tooltip_length = 0
 
 	ctx.mouse_delta.x = ctx.mouse_pos.x - ctx.last_mouse_pos.x
 	ctx.mouse_delta.y = ctx.mouse_pos.y - ctx.last_mouse_pos.y
@@ -362,31 +366,37 @@ _ui_end :: proc(ctx: ^UI_Context) {
 		container := ctx.root_list.items[index]
 		if index == 0 {
 			jump_command := (^UI_Command_Jump)(&ctx.command_list.items[0])
-			jump_command.dst = rawptr(uintptr(container.head) + size_of(UI_Command_Jump))
+			jump_command.dst = uintptr(container.head) + size_of(UI_Command_Jump)
 		} else {
 			previous := ctx.root_list.items[index - 1]
-			previous.tail.variant.(^UI_Command_Jump).dst = rawptr(
-				uintptr(container.head) + size_of(UI_Command_Jump),
-			)
+			previous.tail.variant.(^UI_Command_Jump).dst =
+				uintptr(container.head) + size_of(UI_Command_Jump)
 		}
 		if index == container_count - 1 {
-			container.tail.variant.(^UI_Command_Jump).dst = rawptr(
+			container.tail.variant.(^UI_Command_Jump).dst = uintptr(
 				&ctx.command_list.items[ctx.command_list.idx],
 			)
 		}
 	}
 
+	overlay_start: i32 = -1
 	if len(ctx.toasts) > 0 {
-		toasts_start := ctx.command_list.idx
+		overlay_start = ctx.command_list.idx
 		_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
 		_ui_draw_toasts(ctx)
 		_ui_pop(&ctx.clip_stack)
-		if container_count > 0 {
-			last := ctx.root_list.items[container_count - 1]
-			last.tail.variant.(^UI_Command_Jump).dst = rawptr(
-				&ctx.command_list.items[toasts_start],
-			)
+	}
+	if ctx.tooltip_active {
+		if overlay_start < 0 {
+			overlay_start = ctx.command_list.idx
 		}
+		_ui_push(&ctx.clip_stack, _ui_unclipped_rect)
+		_ui_draw_tooltip(ctx)
+		_ui_pop(&ctx.clip_stack)
+	}
+	if container_count > 0 && overlay_start >= 0 {
+		last := ctx.root_list.items[container_count - 1]
+		last.tail.variant.(^UI_Command_Jump).dst = uintptr(&ctx.command_list.items[overlay_start])
 	}
 
 	ctx.last_dropped_commands = ctx.dropped_commands
@@ -487,10 +497,13 @@ ui_render :: proc(ui: ^UI) {
 		case ^UI_Command_Clip:
 			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect, scale))
 		case ^UI_Command_Rect:
-			shapes_draw_rectangle(
-				_ui_rect_to_engine(command_variant.rect, scale),
-				_ui_color_to_engine(command_variant.color),
-			)
+			rect := _ui_rect_to_engine(command_variant.rect, scale)
+			color := _ui_color_to_engine(command_variant.color)
+			if command_variant.corner_radius > 0 {
+				shapes_draw_rounded_rect(rect, f32(command_variant.corner_radius) * scale, color)
+			} else {
+				shapes_draw_rectangle(rect, color)
+			}
 		case ^UI_Command_Text:
 			font := Text_Font(uintptr(command_variant.font))
 			pos := Vec2{f32(command_variant.pos.x) * scale, f32(command_variant.pos.y) * scale}

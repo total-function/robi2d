@@ -17,8 +17,7 @@ input_settings_is_rebinding :: proc() -> bool {
 	return input_settings_rebind_action != nil
 }
 
-input_settings_update :: proc(engine_state: ^engine.Engine_State) {
-	data := game_data_from_state(engine_state)
+input_settings_update :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) {
 	if input_settings_rebind_action == nil {
 		return
 	}

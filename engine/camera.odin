@@ -70,7 +70,7 @@ Camera :: struct {
 CAMERA_SHAKE_RADIANS_PER_SECOND :: 40
 
 // DEFAULT_CAMERA is the starting camera. It is interactive, unrotated, and zoomed to 1.
-// Zoom is clamped between 1 and 4, and target movement is limited to plus or minus 1000 world units.
+// Zoom is clamped between 0.25 and 4, and target movement is limited to plus or minus 1000 world units.
 DEFAULT_CAMERA :: Camera {
 	target             = {},
 	offset             = {},
@@ -80,7 +80,7 @@ DEFAULT_CAMERA :: Camera {
 	rotation_speed     = 1,
 	zoom_delta         = 0.3,
 	default_zoom       = 1,
-	min_zoom           = 1,
+	min_zoom           = 0.25,
 	max_zoom           = 4,
 	camera_scale       = 1,
 	visibility_padding = 100,
@@ -193,6 +193,27 @@ _camera_handle_zoom :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 	if mouse_wheel_delta < 0 {_camera_apply_zoom(camera, -camera.zoom_delta)}
 }
 
+// _camera_apply_follow_zoom moves the Follow mode zoom target. The camera eases
+// toward it on the next animation update.
+@(private)
+_camera_apply_follow_zoom :: proc(camera: ^Camera, zoom_step: f32) {
+	camera.animation_zoom.end = clamp(
+		camera.animation_zoom.end + zoom_step,
+		camera.min_zoom,
+		camera.max_zoom,
+	)
+}
+
+@(private)
+_camera_handle_follow_zoom :: proc(camera: ^Camera, engine_state: ^Engine_State) {
+	if camera.animation_zoom.end <= 0 {
+		camera.animation_zoom.end = camera.zoom
+	}
+	mouse_wheel_delta := mouse_get_wheel_delta(&engine_state.input_manager, .Gameplay)
+	if mouse_wheel_delta > 0 {_camera_apply_follow_zoom(camera, camera.zoom_delta)}
+	if mouse_wheel_delta < 0 {_camera_apply_follow_zoom(camera, -camera.zoom_delta)}
+}
+
 @(private)
 _camera_apply_rotation :: proc(camera: ^Camera, rotation_step: f32) {
 	camera.rotation += rotation_step
@@ -279,7 +300,12 @@ camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 		_camera_handle_zoom(camera, engine_state)
 		_camera_handle_actions(camera, engine_state)
 	case .Static:
-	case .Follow, .GoTo:
+	case .Follow:
+		_camera_handle_follow_zoom(camera, engine_state)
+		animation_update(&camera.animation_target, &camera.target, engine_state.delta_time)
+		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.delta_time)
+		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.delta_time)
+	case .GoTo:
 		animation_update(&camera.animation_target, &camera.target, engine_state.delta_time)
 		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.delta_time)
 		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.delta_time)

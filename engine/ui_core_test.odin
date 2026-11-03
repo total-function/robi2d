@@ -63,6 +63,35 @@ ui_draw_rect_when_buffer_full_skips_draw_and_counts_drop :: proc(t: ^testing.T) 
 }
 
 @(test)
+ui_draw_rect_rounds_only_a_fully_visible_rect :: proc(t: ^testing.T) {
+	// Given a UI with an unclipped stack
+	ui := new(UI)
+	defer free(ui)
+	ui_init(ui)
+	_ui_push(&ui.ctx.clip_stack, _ui_unclipped_rect)
+
+	// When a fully visible rect is drawn with a radius
+	first := ui.ctx.command_list.idx
+	_ui_draw_rect(&ui.ctx, UI_Rect{0, 0, 10, 10}, UI_Color{255, 255, 255, 255}, 4)
+
+	// Then the command keeps the radius
+	rounded := (^UI_Command_Rect)(&ui.ctx.command_list.items[first])
+	testing.expect_value(t, rounded.corner_radius, i32(4))
+	_ui_pop(&ui.ctx.clip_stack)
+
+	// When the same rect is clipped on one side
+	_ui_push(&ui.ctx.clip_stack, UI_Rect{0, 0, 5, 20})
+	defer _ui_pop(&ui.ctx.clip_stack)
+	second := ui.ctx.command_list.idx
+	_ui_draw_rect(&ui.ctx, UI_Rect{0, 0, 10, 10}, UI_Color{255, 255, 255, 255}, 4)
+
+	// Then the clipped command drops the radius and keeps the clip
+	clipped := (^UI_Command_Rect)(&ui.ctx.command_list.items[second])
+	testing.expect_value(t, clipped.corner_radius, i32(0))
+	testing.expect_value(t, clipped.rect.w, i32(5))
+}
+
+@(test)
 ui_root_container_when_head_drops_skips_root :: proc(t: ^testing.T) {
 	// Given a full command buffer
 	ui := new(UI)
@@ -114,7 +143,7 @@ ui_root_container_when_tail_drops_removes_root :: proc(t: ^testing.T) {
 	testing.expect(
 		t,
 		head.variant.(^UI_Command_Jump).dst ==
-		rawptr(&ui.ctx.command_list.items[ui.ctx.command_list.idx]),
+		uintptr(&ui.ctx.command_list.items[ui.ctx.command_list.idx]),
 		"expected the head jump to point at the buffer end",
 	)
 }

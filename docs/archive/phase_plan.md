@@ -3,8 +3,8 @@
 > Roadmap for the Odin engine after the coding-guide cleanup.
 > Phases 0, 1, 2, and 3 are done. Phase 4 tracks 4.1 to 4.7 are done.
 > ECS (4.8) is not scheduled.
-> Repair work after Phase 4 is in `docs/roadmap.md` (phases 5 to 8).
-> Phase 8 is mostly done. The readiness table in `docs/roadmap.md` lists the
+> Repair work after Phase 4 is in `docs/plans/roadmap.md` (phases 5 to 8).
+> Phase 8 is mostly done. The readiness table in `docs/plans/roadmap.md` lists the
 > open sub-items and the two tracks that have not started.
 
 ## Ground rules
@@ -12,7 +12,7 @@
 - `make check`, `make test`, and `make fmt` are the local gate. CI is not planned.
 - The engine owns its physics. XPBD soft-body physics is the only physics plan. No box2d.
 - No prescribed agent workflow. `AGENTS.md` stays for writing style.
-- Every change follows `docs/odin-coding-guide.md`.
+- Every change follows `docs/guides/coding.md`.
 - A phase is done when `make check`, `make test`, and `make fmt` pass.
 - Commit one phase sub-item per commit.
 
@@ -304,7 +304,7 @@ tiles.
 a game `is_solid` callback. Particle, edge, and blob-circle contacts use the
 spatial hash and body ranges. The `Physics` demo scene shows cloth, rope, and
 three blobs. Each body owns one `Object_Pool` entry through
-`Physics_Body_Pool`. See `docs/physics.md`.
+`Physics_Body_Pool`. See `docs/guides/physics.md`.
 
 **Scale:** simulate in world pixels. The demo defines
 `PHYSICS_PIXELS_PER_METER = 32` and derives gravity from it. Compliance values
@@ -494,17 +494,17 @@ Every game and every LLM must read source to learn intent.
    `texture_atlas.odin`, `render_texture.odin`, `shader.odin`, and `text.odin`.
 4. UI: add comments to `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`,
    `ui_layout.odin`, `ui_containers.odin`, and `ui_widgets.odin`.
-5. Add `docs/engine_architecture.md` with the frame order, module graph, arena
+5. Add `docs/guides/architecture.md` with the frame order, module graph, arena
    rules, input layers, and fixed step.
 
-**Files:** the files listed above, plus `docs/engine_architecture.md`.
+**Files:** the files listed above, plus `docs/guides/architecture.md`.
 
 **Done when:** every exported name in those files has a `//` doc comment, and
 `odin doc engine` shows the comments. `make check`, `make test`, and `make fmt`
 pass.
 
 **Done:** every exported top-level name in the listed files has a `//` doc
-comment, and non-obvious struct fields are documented. `docs/engine_architecture.md`
+comment, and non-obvious struct fields are documented. `docs/guides/architecture.md`
 covers the frame order, module graph, arena rules, input layers, and fixed step.
 
 ### 4.2 Math, rect, color, and easing (done)
@@ -608,7 +608,7 @@ buses. `audio_sound_load_from_file` also leaks the clip behind the sound.
 `engine/audio_stream.odin`, new `engine/audio_bus.odin`, new
 `engine/audio_fade.odin`, `engine/asset_cache.odin`, `engine/asset_test.odin`,
 new `engine/audio_test.odin`, `game/game_test/test_ui.odin`,
-`docs/asset_system.md`.
+`docs/guides/assets.md`.
 
 **Done when:** a settings page reads the current volume of a bus and a sound.
 A sound fades out. A loaded sound destroys its clip. The demo changes bus
@@ -729,7 +729,7 @@ windowing, and sound code. This plan uses the same split.
 
 **Files:** `engine/gamepad.odin`, `engine/input.odin`,
 `engine/gamepad_test.odin`, new `engine_sdl3/` package, new
-`game/game_test_desktop/` package, `Makefile`, `docs/karl2d_changes.md`.
+`game/game_test_desktop/` package, `Makefile`, `docs/vendor/karl2d_changes.md`.
 
 **Done when:** `make SDL3=1 check` and `make SDL3=1 test` pass on a machine
 with SDL3. A text field pastes from the OS clipboard. A hotplugged gamepad
@@ -774,7 +774,7 @@ on real hardware.
 
 **Known issue (2026-11-01):** `make check` failed on Linux on two trailing commas
 in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
-`docs/roadmap.md` patched it, and the gate is green again.
+`docs/plans/roadmap.md` patched it, and the gate is green again.
 
 ## Order and dependencies
 
@@ -842,7 +842,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   workflow.
 - 2026-10-31: Phase 1 done. UI overflow drops commands, and arena map
   alignment is covered by tests. Odin #4195 fixed the alignment panic.
-- 2026-10-31: Phase 2 done. See `docs/asset_system.md` for the load error and
+- 2026-10-31: Phase 2 done. See `docs/guides/assets.md` for the load error and
   cache rules.
 - 2026-10-31: Asset errors are an `Asset_Error` struct. Out-of-memory during a
   decode reports `Invalid_Data`, because karl2d does not report the cause.
@@ -853,7 +853,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   fallback for any backend that sends none.
 - 2026-10-31: Phase 3 done. Physics goes first. Simulation uses world pixels.
   Sprite animation uses a player and explicit transitions. Commits are one
-  sub-item each. See `docs/physics.md`.
+  sub-item each. See `docs/guides/physics.md`.
 - 2026-10-31: One `Object_Pool` entry holds one soft-body handle. The solver
   owns the vertices. Per-vertex pool entries are a game-level mapping, not an
   engine rule.
@@ -893,7 +893,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
 - 2026-10-31: Phase 4 done. Tracks 4.1 to 4.7 landed as separate commits. ECS
   stays on demand.
 - 2026-10-31: Core exports carry doc comments, and
-  `docs/engine_architecture.md` records the frame order and module graph.
+  `docs/guides/architecture.md` records the frame order and module graph.
 - 2026-10-31: Easing procs live in `engine/ease.odin`. This keeps the
   file-prefix rule and the planned `ease_` names.
 - 2026-10-31: `Audio_Sound` owns the clip loaded by an audio loader.
@@ -917,7 +917,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   `DISPLAY` is set. SDL's Wayland clipboard needs a focused SDL window, which
   this integration does not have. An explicit `SDL_VIDEODRIVER` wins, and a
   failed X11 init falls back to the default driver.
-- 2026-11-01: Added `docs/roadmap.md` for phases 5 to 8. Phase 5 fixes the
+- 2026-11-01: Added `docs/plans/roadmap.md` for phases 5 to 8. Phase 5 fixes the
   defects from the code review. Phase 6 keeps the tracking docs true. Phase 7
   raises test coverage. Phase 8 is the backlog, scheduled by game need.
 - 2026-11-01: Phase 5 done. All eight repair tracks landed with one commit each.
@@ -928,7 +928,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   window. A responsive window is not dragged or resized by the user.
 - 2026-11-01: Phase 6 done. The tracking docs match the code. The remaining open
   boxes are the Phase 7 test work and the Phase 8 backlog.
-- 2026-11-01: Replaced `docs/odin-coding-guide.md`. It had Gladiator VM sections,
+- 2026-11-01: Replaced `docs/guides/coding.md`. It had Gladiator VM sections,
   `.gla` rules, and `runtime/` examples from another project. The new guide covers
   this repo and records the real allocation, error, and pixel-unit rules.
 - 2026-11-01: Phase 7 done. Every UI widget and container has a behavior test,
@@ -959,7 +959,7 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   scrolling, and text-sized tabs. Each item has a behavior test and a demo use.
   A minimap stays a game widget until a second game needs it, and theme hot
   reload keeps file IO in the game.
-- 2026-11-02: 8.8 agent docs generates `docs/api_index.md` from the engine AST.
+- 2026-11-02: 8.8 agent docs generates `docs/reference/api_index.md` from the engine AST.
   The index is grouped by task, and `make check` fails when it is stale. Recipes
   point at compiled tests or the demo, and the minimal game template plus
   `make new` is the first runnable example. No `.opencode/skills` file exists;

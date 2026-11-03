@@ -7,9 +7,9 @@ import "core:fmt"
 world_ui_world :: proc(
 	ctx: ^engine.UI_Context,
 	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
 	data: ^World_Scene_Data,
 ) {
-	shared := game_data_from_state(engine_state)
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
@@ -28,6 +28,12 @@ world_ui_world :: proc(
 		ctx,
 		fmt.tprintf("player: %.0f tile %v", data.player.position, player_tile),
 	)
+
+	if data.minimap.texture.handle != engine.TEXTURE_NONE {
+		engine.ui_separator_text(ctx, "Minimap")
+		engine.ui_layout_row(ctx, {WORLD_MINIMAP_SIZE}, WORLD_MINIMAP_SIZE)
+		engine.ui_image(ctx, data.minimap.texture, engine.texture_get_rect(data.minimap.texture))
+	}
 
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
@@ -102,7 +108,11 @@ world_panel_tab: int
 @(private)
 world_panel_tabs := []string{"World", "Editor"}
 
-world_ui_draw :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Data) {
+world_ui_draw :: proc(
+	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
+	data: ^World_Scene_Data,
+) {
 	ctx := &engine_state.ui.ctx
 	screen := engine.ui_screen_size()
 	panel_rect := engine.ui_anchor_rect(
@@ -115,7 +125,7 @@ world_ui_draw :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Dat
 		engine.ui_tab_bar(ctx, world_panel_tabs, &world_panel_tab)
 		switch world_panel_tab {
 		case 0:
-			world_ui_world(ctx, engine_state, data)
+			world_ui_world(ctx, engine_state, shared, data)
 		case 1:
 			world_ui_editor(ctx, data)
 		}

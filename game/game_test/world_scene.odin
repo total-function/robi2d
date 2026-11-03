@@ -26,6 +26,8 @@ World_Action :: enum {
 }
 
 WORLD_TILE_SIZE :: 16
+WORLD_MINIMAP_SIZE :: 64
+WORLD_MINIMAP_FOG :: engine.Color{12, 12, 12, 255}
 WORLD_CHUNK_WIDTH :: 16
 WORLD_CHUNK_HEIGHT :: 16
 WORLD_LAYER_COUNT :: 3
@@ -44,24 +46,60 @@ World_Player :: struct {
 }
 
 World_Scene_Data :: struct {
-	world_map:          engine.World_Map(World_Tile),
-	path_texture:       engine.Texture,
-	plain_tiles:        []engine.Texture_Atlas_Tile,
-	tile_animations:    []engine.Texture_Atlas_Animation,
-	bullet_tile:        engine.Texture_Atlas_Tile,
-	player:             World_Player,
-	bullet_pool:        Bullet_Pool,
-	paint_layer:        World_Layer,
-	editor_enabled:     bool,
-	show_chunk_borders: bool,
-	camera_initialized: bool,
-	path:               []engine.Tile_Position,
-	path_start:         engine.Tile_Position,
-	path_goal:          engine.Tile_Position,
-	path_valid:         bool,
-	path_found:         bool,
-	path_ray_hit:       bool,
-	path_ray_tile:      engine.Tile_Position,
+	world_map:           engine.World_Map(World_Tile),
+	path_texture:        engine.Texture,
+	plain_tiles:         []engine.Texture_Atlas_Tile,
+	tile_animations:     []engine.Texture_Atlas_Animation,
+	bullet_tile:         engine.Texture_Atlas_Tile,
+	player:              World_Player,
+	bullet_pool:         Bullet_Pool,
+	paint_layer:         World_Layer,
+	editor_enabled:      bool,
+	show_chunk_borders:  bool,
+	camera_initialized:  bool,
+	path:                []engine.Tile_Position,
+	path_start:          engine.Tile_Position,
+	path_goal:           engine.Tile_Position,
+	path_valid:          bool,
+	path_found:          bool,
+	path_ray_hit:        bool,
+	path_ray_tile:       engine.Tile_Position,
+	minimap:             engine.Minimap,
+	minimap_player_tile: engine.Tile_Position,
+	minimap_has_origin:  bool,
+	minimap_timer:       f32,
+}
+
+world_minimap_terrain_color :: proc(tile: World_Tile) -> engine.Color {
+	switch tile {
+	case .None:
+		return {20, 20, 20, 255}
+	case .Path:
+		return {180, 170, 140, 255}
+	case .Tree:
+		return {40, 120, 60, 255}
+	case .Rock:
+		return {100, 100, 110, 255}
+	case .Water:
+		return {40, 80, 160, 255}
+	}
+	return {20, 20, 20, 255}
+}
+
+world_minimap_decoration_color :: proc(tile: World_Tile) -> engine.Color {
+	switch tile {
+	case .Tree:
+		return {40, 120, 60, 255}
+	case .Rock:
+		return {100, 100, 110, 255}
+	case .None, .Path, .Water:
+		return engine.COLOR_TRANSPARENT
+	}
+	return engine.COLOR_TRANSPARENT
+}
+
+world_minimap_overlay_color :: proc(tile: World_Tile) -> engine.Color {
+	return tile == .None ? engine.COLOR_TRANSPARENT : engine.Color{230, 200, 80, 255}
 }
 
 world_tile_count :: proc() -> int {
@@ -186,7 +224,11 @@ world_position_is_solid :: proc(
 	return false
 }
 
-world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
+world_scene_init :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	allocator: runtime.Allocator,
+) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
 	engine.world_map_init(
 		&world_scene_data.world_map,
@@ -198,6 +240,17 @@ world_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.A
 			allocator = allocator,
 		},
 	)
+
+	minimap, minimap_err := engine.minimap_init(WORLD_MINIMAP_SIZE, WORLD_MINIMAP_SIZE, allocator)
+	if engine.asset_error_ok(minimap_err) {
+		world_scene_data.minimap = minimap
+	} else {
+		message_buf: [256]u8
+		engine.logger_warnf(
+			"world scene: minimap %s",
+			engine.asset_error_format(minimap_err, message_buf[:]),
+		)
+	}
 
 	path_texture, path_texture_err := engine.texture_load_from_bytes(
 		#load("assets/tileset_path.png"),
@@ -340,9 +393,13 @@ world_scene_paint_initial :: proc(
 	}
 }
 
-world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+world_scene_update :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
-	shared := game_data_from_state(engine_state)
+	shared := game_data
 	screen_size := engine.screen_get_size()
 
 	if !world_scene_data.camera_initialized {
@@ -359,18 +416,19 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^eng
 		world_scene_data.editor_enabled = !world_scene_data.editor_enabled
 	}
 
-	moved := world_scene_player_move(world_scene_data, engine_state)
+	moved := world_scene_player_move(world_scene_data, shared, engine_state)
 
 	engine.world_map_update(&world_scene_data.world_map, engine_state.camera, screen_size)
 	world_scene_path_update(world_scene_data, engine_state)
 
 	world_scene_bullets_update(world_scene_data, engine_state)
+	world_scene_minimap_update(world_scene_data, engine_state.delta_time)
 
 	fired := false
 	if world_scene_data.editor_enabled {
 		world_scene_editor_paint(world_scene_data, engine_state)
 	} else {
-		fired = world_scene_player_fire(world_scene_data, engine_state)
+		fired = world_scene_player_fire(world_scene_data, shared, engine_state)
 	}
 	world_scene_player_animate(world_scene_data, engine_state, moved, fired)
 
@@ -381,11 +439,11 @@ world_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^eng
 
 world_scene_player_move :: proc(
 	data: ^World_Scene_Data,
+	shared: ^Game_Data,
 	engine_state: ^engine.Engine_State,
 ) -> (
 	moved: bool,
 ) {
-	shared := game_data_from_state(engine_state)
 	move := engine.Vec2 {
 		engine.input_action_axis(
 			shared.world_action_map,
@@ -422,11 +480,11 @@ world_scene_player_move :: proc(
 
 world_scene_player_fire :: proc(
 	data: ^World_Scene_Data,
+	shared: ^Game_Data,
 	engine_state: ^engine.Engine_State,
 ) -> (
 	fired: bool,
 ) {
-	shared := game_data_from_state(engine_state)
 	if !engine.input_action_went_down(
 		shared.world_action_map,
 		&engine_state.input_manager,
@@ -579,9 +637,51 @@ world_scene_editor_paint :: proc(data: ^World_Scene_Data, engine_state: ^engine.
 	}
 }
 
-world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+world_scene_minimap_update :: proc(data: ^World_Scene_Data, delta_time: f32) {
+	if data.minimap.texture.handle == engine.TEXTURE_NONE {
+		return
+	}
+	tile := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
+	data.minimap_timer += delta_time
+	if data.minimap_has_origin && tile == data.minimap_player_tile && data.minimap_timer < 0.2 {
+		return
+	}
+	data.minimap_timer = 0
+	data.minimap_player_tile = tile
+	data.minimap_has_origin = true
+	origin := engine.Tile_Position {
+		tile.x - WORLD_MINIMAP_SIZE / 2,
+		tile.y - WORLD_MINIMAP_SIZE / 2,
+	}
+	engine.minimap_build(
+		&data.minimap,
+		&data.world_map,
+		engine.Minimap_Options(World_Tile) {
+			origin = origin,
+			fog = WORLD_MINIMAP_FOG,
+			layers = []engine.Minimap_Layer(World_Tile) {
+				{layer = int(World_Layer.Terrain), color_for = world_minimap_terrain_color},
+				{layer = int(World_Layer.Decoration), color_for = world_minimap_decoration_color},
+				{layer = int(World_Layer.Overlay), color_for = world_minimap_overlay_color},
+			},
+		},
+	)
+	engine.minimap_set_marker(&data.minimap, tile, engine.COLOR_WHITE, 1)
+	bullet_it := engine.object_pool_iterator_make(&data.bullet_pool)
+	for bullet in engine.object_pool_iterate(&bullet_it) {
+		bullet_tile := engine.world_map_pixel_vec_to_tile(data.world_map, bullet.position)
+		engine.minimap_set_marker(&data.minimap, bullet_tile, engine.COLOR_RED)
+	}
+	engine.minimap_upload(&data.minimap)
+}
+
+world_scene_draw :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
-	shared := game_data_from_state(engine_state)
+	shared := game_data
 	screen_size := engine.screen_get_size()
 
 	engine.camera_begin(engine_state.camera)
@@ -633,12 +733,12 @@ world_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 		world_scene_draw_hover_tile(engine_state, world_scene_data)
 	}
 	if world_scene_data.show_chunk_borders {
-		world_scene_draw_chunk_debug(world_scene_data)
+		engine.world_map_render_draw_chunk_borders(world_scene_data.world_map, engine.COLOR_YELLOW)
 	}
 
 	engine.camera_end()
 
-	world_ui_draw(engine_state, world_scene_data)
+	world_ui_draw(engine_state, shared, world_scene_data)
 }
 
 @(private)
@@ -685,23 +785,6 @@ world_scene_draw_path :: proc(data: ^World_Scene_Data, engine_state: ^engine.Eng
 	}
 }
 
-world_scene_draw_chunk_debug :: proc(data: ^World_Scene_Data) {
-	chunk_pixel_width := f32(data.world_map.chunk_width * data.world_map.tile_size)
-	chunk_pixel_height := f32(data.world_map.chunk_height * data.world_map.tile_size)
-
-	for entry in data.world_map.chunks {
-		origin := engine.Vec2 {
-			f32(entry.position.x) * chunk_pixel_width,
-			f32(entry.position.y) * chunk_pixel_height,
-		}
-		engine.shapes_draw_rectangle_outline(
-			engine.rect_create(origin, {chunk_pixel_width, chunk_pixel_height}),
-			1,
-			engine.COLOR_YELLOW,
-		)
-	}
-}
-
 world_scene_draw_hover_tile :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Data) {
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
@@ -721,13 +804,14 @@ world_scene_draw_hover_tile :: proc(engine_state: ^engine.Engine_State, data: ^W
 	)
 }
 
-world_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
+world_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {
 	world_scene_data := &game_scene_data.(World_Scene_Data)
 	world_scene_path_clear(world_scene_data)
+	engine.minimap_destroy(&world_scene_data.minimap)
 	engine.texture_destroy(world_scene_data.path_texture)
 }
 
-world_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+world_scene_create :: proc() -> engine.Scene(Game_Scene_Data, Game_Data) {
 	return {
 		scene_data = World_Scene_Data{},
 		scene_init = world_scene_init,

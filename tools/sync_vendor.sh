@@ -24,7 +24,7 @@ mkdir -p vendor/karl2d
 tar -xzf "$TMP_DIR/karl2d.tar.gz" -C vendor/karl2d --strip-components=1
 
 # Apply the local patches. They are kept outside vendor/ so a sync keeps them.
-# See docs/karl2d_changes.md.
+# See docs/vendor/karl2d_changes.md.
 shopt -s nullglob
 patches=(tools/patches/*.patch)
 shopt -u nullglob

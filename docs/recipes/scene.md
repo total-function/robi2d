@@ -2,13 +2,26 @@
 
 Goal: register a scene, give it a data struct, and make it current.
 
-A scene is a `Scene(Scene_Data)` value. The manager owns the value. `scene_init`
+A scene is a `Scene(Scene_Data, Game_Data)` value. The manager owns the value. The
+callbacks receive the scene data and the game's shared data. `scene_init`
 runs on every switch, and `scene_destroy` runs before the next scene starts.
 
 Create the scene and its callbacks:
 
 ```odin
-start_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+start_scene_init :: proc(
+	scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	allocator: runtime.Allocator,
+) {}
+
+start_scene_update :: proc(
+	scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {}
+
+start_scene_create :: proc() -> engine.Scene(Game_Scene_Data, Game_Data) {
 	return {
 		scene_data = Start_Scene_Data{},
 		scene_init = start_scene_init,
@@ -22,6 +35,7 @@ start_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
 Register it once, then switch:
 
 ```odin
+engine.scene_manager_init(&game_data.scene_manager, &game_data)
 engine.scene_manager_add_scene(
 	&game_data.scene_manager,
 	Game_Scene_Id.Start,

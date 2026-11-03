@@ -267,7 +267,25 @@ _ui_layout_next :: proc(ctx: ^UI_Context) -> (result: UI_Rect) {
 		result.h = layout.size.y
 		if result.w == 0 {result.w = style.size.x + style.padding * 2}
 		if result.h == 0 {result.h = style.size.y + style.padding * 2}
-		if result.w < 0 {result.w += layout.body.w - result.x + 1}
+		if result.w < 0 {
+			// Negative widths share the space left after the fixed widths in
+			// this row. Count the negative items and reserve the fixed items
+			// that follow, so two -1 buttons split the row instead of the
+			// second one collapsing to zero.
+			negative_count := i32(0)
+			fixed_after := i32(0)
+			for index in layout.item_index ..< layout.items {
+				width := layout.widths[index]
+				if width < 0 {
+					negative_count += 1
+				} else if width > 0 {
+					fixed_after += width + spacing
+				}
+			}
+			if negative_count < 1 {negative_count = 1}
+			available := layout.body.w - result.x - fixed_after - spacing * (negative_count - 1)
+			result.w = max(1, available / negative_count)
+		}
 		if result.h < 0 {result.h += layout.body.h - result.y + 1}
 
 		layout.item_index += 1

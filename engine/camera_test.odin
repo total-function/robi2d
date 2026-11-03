@@ -559,12 +559,12 @@ camera_zoom_step_respects_direction_and_clamps :: proc(t: ^testing.T) {
 	camera := DEFAULT_CAMERA
 	camera.zoom = 1
 
-	// When/Then: zoom_delta 0.3, min_zoom 1
+	// When/Then: zoom_delta 0.3, min_zoom 0.25
 	camera_zoom_step(&camera, -1)
-	testing.expect_value(t, camera.zoom, f32(1))
+	testing.expectf(t, abs(camera.zoom - 0.7) < 0.001, "expected 0.7, got %v", camera.zoom)
 
 	camera_zoom_step(&camera, 1)
-	testing.expect_value(t, camera.zoom, f32(1.3))
+	testing.expectf(t, abs(camera.zoom - 1) < 0.001, "expected 1, got %v", camera.zoom)
 }
 
 @(test)
@@ -771,4 +771,34 @@ camera_shake_keeps_mouse_pick_on_the_same_world_point :: proc(t: ^testing.T) {
 	// Then the same transform is used for both directions
 	testing.expectf(t, abs(result.x - screen_point.x) < 0.001, "x was %v", result.x)
 	testing.expectf(t, abs(result.y - screen_point.y) < 0.001, "y was %v", result.y)
+}
+
+@(test)
+camera_follow_zoom_moves_the_animation_target :: proc(t: ^testing.T) {
+	// Given a Follow camera zoomed to 2
+	camera := DEFAULT_CAMERA
+	camera.mode = .Follow
+	camera.animation_zoom.end = 2
+
+	// When zooming in and then out
+	_camera_apply_follow_zoom(&camera, 0.5)
+	testing.expectf(
+		t,
+		abs(camera.animation_zoom.end - 2.5) < 0.001,
+		"got %v",
+		camera.animation_zoom.end,
+	)
+	_camera_apply_follow_zoom(&camera, -0.5)
+	testing.expectf(
+		t,
+		abs(camera.animation_zoom.end - 2) < 0.001,
+		"got %v",
+		camera.animation_zoom.end,
+	)
+
+	// Then the target stays inside the zoom limits
+	for _ in 0 ..< 20 {_camera_apply_follow_zoom(&camera, 1)}
+	testing.expect_value(t, camera.animation_zoom.end, camera.max_zoom)
+	for _ in 0 ..< 20 {_camera_apply_follow_zoom(&camera, -1)}
+	testing.expect_value(t, camera.animation_zoom.end, camera.min_zoom)
 }

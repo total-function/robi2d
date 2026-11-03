@@ -16,25 +16,32 @@ Game_Scene_Id :: enum {
 
 Game_Scene_Data :: struct {}
 
-// Game_Data is the shared game state that outlives every scene. The game sets
-// Engine_State.user_data to it once, and the engine never reads it.
+// Game_Data is the shared game state that outlives every scene. The scene
+// manager passes it to every callback, and the engine never reads it.
 Game_Data :: struct {
-	scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data),
+	scene_manager: engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data, Game_Data),
 }
 
 engine_state: engine.Engine_State
 game_data: Game_Data
 
-game_data_from_state :: proc(engine_state: ^engine.Engine_State) -> ^Game_Data {
-	assert(engine_state.user_data != nil, "game_data_from_state: user_data is nil")
-	return (^Game_Data)(engine_state.user_data)
-}
+main_scene_init :: proc(
+	scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	allocator: runtime.Allocator,
+) {}
 
-main_scene_init :: proc(scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {}
+main_scene_update :: proc(
+	scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {}
 
-main_scene_update :: proc(scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {}
-
-main_scene_draw :: proc(scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+main_scene_draw :: proc(
+	scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 	engine.camera_begin(engine_state.camera)
 	engine.shapes_draw_rectangle({-32, -32, 64, 64}, engine.COLOR_WHITE)
 	engine.camera_end()
@@ -44,9 +51,9 @@ main_scene_draw :: proc(scene_data: ^Game_Scene_Data, engine_state: ^engine.Engi
 	if engine.ui_window(ctx, "Game", {16, 16, 320, 160}) {}
 }
 
-main_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {}
+main_scene_destroy :: proc(scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {}
 
-main_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+main_scene_create :: proc() -> engine.Scene(Game_Scene_Data, Game_Data) {
 	return {
 		scene_data = Game_Scene_Data{},
 		scene_init = main_scene_init,
@@ -57,7 +64,6 @@ main_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
 }
 
 init :: proc() {
-	engine_state.user_data = &game_data
 	engine.arena_init(&engine_state.scene_arena)
 	engine.arena_init(&engine_state.gameplay_arena)
 
@@ -72,7 +78,7 @@ init :: proc() {
 	engine.ui_init(&engine_state.ui)
 	engine.ui_set_theme(&engine_state.ui, engine.DARK_THEME)
 
-	engine.scene_manager_init(&game_data.scene_manager)
+	engine.scene_manager_init(&game_data.scene_manager, &game_data)
 	engine.scene_manager_add_scene(
 		&game_data.scene_manager,
 		Game_Scene_Id.Main,

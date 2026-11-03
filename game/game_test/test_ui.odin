@@ -99,9 +99,9 @@ test_ui_stats :: proc(
 test_ui_camera :: proc(
 	ctx: ^engine.UI_Context,
 	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
 	bullet_pool: ^Bullet_Pool,
 ) {
-	shared := game_data_from_state(engine_state)
 
 	draw_label_size_to_text(ctx, "arrows / LMB-drag pan, wheel zoom, R reset")
 
@@ -143,8 +143,11 @@ test_ui_camera :: proc(
 }
 
 @(private)
-test_ui_settings :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
-	shared := game_data_from_state(engine_state)
+test_ui_settings :: proc(
+	ctx: ^engine.UI_Context,
+	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
+) {
 
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Fullscreen", &toggle_fullscreen)
@@ -301,8 +304,11 @@ test_panel_tab: int
 @(private)
 test_panel_tabs := []string{"Stats", "Camera", "Settings", "Widgets"}
 @(private)
-test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_State) {
-	shared := game_data_from_state(engine_state)
+test_ui_widgets :: proc(
+	ctx: ^engine.UI_Context,
+	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
+) {
 	engine.ui_tab_bar(ctx, widget_tab_items, &widget_tab_active)
 
 	switch widget_tab_active {
@@ -365,7 +371,11 @@ test_ui_widgets :: proc(ctx: ^engine.UI_Context, engine_state: ^engine.Engine_St
 	}
 }
 
-test_ui_draw :: proc(engine_state: ^engine.Engine_State, scene_data: ^Test_Scene_Data) {
+test_ui_draw :: proc(
+	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
+	scene_data: ^Test_Scene_Data,
+) {
 	ctx := &engine_state.ui.ctx
 	screen := engine.ui_screen_size()
 	panel_rect := engine.ui_anchor_rect(
@@ -380,11 +390,11 @@ test_ui_draw :: proc(engine_state: ^engine.Engine_State, scene_data: ^Test_Scene
 		case 0:
 			test_ui_stats(ctx, engine_state, &scene_data.bullet_pool, &scene_data.particle_pool)
 		case 1:
-			test_ui_camera(ctx, engine_state, &scene_data.bullet_pool)
+			test_ui_camera(ctx, engine_state, shared, &scene_data.bullet_pool)
 		case 2:
-			test_ui_settings(ctx, engine_state)
+			test_ui_settings(ctx, engine_state, shared)
 		case 3:
-			test_ui_widgets(ctx, engine_state)
+			test_ui_widgets(ctx, engine_state, shared)
 		}
 	}
 

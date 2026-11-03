@@ -204,3 +204,21 @@ _world_map_render_dual_grid_compute_mask :: proc(
 	}
 	return mask
 }
+
+// world_map_render_draw_chunk_borders outlines every loaded chunk in world
+// pixels. Use it to inspect streaming: a chunk that is not loaded has no box.
+world_map_render_draw_chunk_borders :: proc(world_map: World_Map($Tile), color: Color) {
+	chunk_pixel_width := f32(world_map.chunk_width * world_map.tile_size)
+	chunk_pixel_height := f32(world_map.chunk_height * world_map.tile_size)
+	for entry in world_map.chunks {
+		origin := Vec2 {
+			f32(entry.position.x) * chunk_pixel_width,
+			f32(entry.position.y) * chunk_pixel_height,
+		}
+		shapes_draw_rectangle_outline(
+			rect_create(origin, {chunk_pixel_width, chunk_pixel_height}),
+			1,
+			color,
+		)
+	}
+}

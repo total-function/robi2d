@@ -1,9 +1,9 @@
-// Generates docs/api_index.md from the public procedures in package engine.
+// Generates docs/reference/api_index.md from the public procedures in package engine.
 //
 // Run it through the Makefile:
 //
-//	make api-index       writes docs/api_index.md
-//	make check-api-index fails when docs/api_index.md is stale
+//	make api-index       writes docs/reference/api_index.md
+//	make check-api-index fails when docs/reference/api_index.md is stale
 //
 // `make check` runs the stale check, so a public API change must regenerate
 // the index in the same commit.
@@ -17,7 +17,7 @@ import "core:slice"
 import "core:strings"
 
 DEFAULT_ENGINE_DIR :: "engine"
-DEFAULT_OUTPUT :: "docs/api_index.md"
+DEFAULT_OUTPUT :: "docs/reference/api_index.md"
 INTENT_MAX_LENGTH :: 160
 
 // Group is the task heading that a public procedure appears under.
@@ -116,7 +116,6 @@ FILE_GROUPS := []File_Group {
 	{"arena.odin", .Utility},
 	{"animation.odin", .Utility},
 	{"ease.odin", .Utility},
-	{"flat_index_table.odin", .Utility},
 	{"noise.odin", .Utility},
 	{"object_pool.odin", .Utility},
 	{"rand.odin", .Utility},
@@ -166,7 +165,7 @@ main :: proc() {
 		if !check_index(output) {
 			os.exit(1)
 		}
-		fmt.println("api index: docs/api_index.md is up to date")
+		fmt.println("api index: docs/reference/api_index.md is up to date")
 		return
 	}
 
@@ -179,7 +178,7 @@ main :: proc() {
 
 print_usage :: proc() {
 	fmt.println("usage: generate_api_index [-out:path] [-check]")
-	fmt.println("  -out:path  write the index to path (default docs/api_index.md)")
+	fmt.println("  -out:path  write the index to path (default docs/reference/api_index.md)")
 	fmt.println("  -check     fail when the file on disk differs from the generated index")
 }
 

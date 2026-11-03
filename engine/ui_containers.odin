@@ -132,7 +132,9 @@ _ui_end_root_container :: proc(ctx: ^UI_Context) {
 		if container.tail == nil {
 			_ui_remove_root_container(ctx, container)
 		}
-		container.head.variant.(^UI_Command_Jump).dst = &ctx.command_list.items[ctx.command_list.idx]
+		container.head.variant.(^UI_Command_Jump).dst = uintptr(
+			&ctx.command_list.items[ctx.command_list.idx],
+		)
 	}
 	_ui_pop_clip_rect(ctx)
 	_ui_pop_container(ctx)

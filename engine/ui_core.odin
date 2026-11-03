@@ -47,10 +47,27 @@ _ui_disabled_color :: proc(ctx: ^UI_Context, color: UI_Color) -> UI_Color {
 	return UI_Color{color.r, color.g, color.b, u8(u32(color.a) * _UI_DISABLED_ALPHA / 255)}
 }
 
+// Draws a role fill and its outline. A positive radius rounds both. The
+// outline is an expanded filled shape behind the fill, so its band stays even
+// at the corners.
+@(private)
+_ui_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role, corner_radius: i32) {
+	outline := ctx.style.roles[.OUTLINE]
+	if outline.a != 0 {
+		outline_rect := _ui_expand_rect(rect, ctx.style.border_width)
+		if corner_radius > 0 {
+			_ui_draw_rect(ctx, outline_rect, outline, corner_radius + ctx.style.border_width)
+		} else {
+			_ui_draw_box(ctx, outline_rect, outline)
+		}
+	}
+	_ui_draw_rect(ctx, rect, ctx.style.roles[role], corner_radius)
+}
+
 // Draws the role color and an outline, except for scroll and title roles.
 @(private)
 _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_Role) {
-	_ui_draw_rect(ctx, rect, ctx.style.roles[role])
+	corner_radius := ctx.style.corner_radius
 	// A full switch makes a new role a compile error here, so no role can be
 	// added and silently skipped. The roles that return draw no outline.
 	switch role {
@@ -60,7 +77,7 @@ _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_R
 	     .SURFACE_TITLE_HOVER,
 	     .SURFACE_TITLE_ACTIVE,
 	     .SHADOW:
-		return
+		corner_radius = 0
 	case .ACCENT,
 	     .ACCENT_HOVER,
 	     .ACCENT_FOCUS,
@@ -79,9 +96,7 @@ _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_R
 	     .ON_BACKGROUND,
 	     .ON_ERROR:
 	}
-	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(ctx, _ui_expand_rect(rect, ctx.style.border_width), ctx.style.roles[.OUTLINE])
-	}
+	_ui_draw_frame(ctx, rect, role, corner_radius)
 }
 
 //==============================================================================
@@ -115,7 +130,6 @@ _ui_is_hovered :: proc(ctx: ^UI_Context) -> bool {
 _ui_get_id :: proc {
 	_ui_get_id_string,
 	_ui_get_id_bytes,
-	_ui_get_id_rawptr,
 	_ui_get_id_uintptr,
 }
 
@@ -124,13 +138,6 @@ _ui_get_id_string :: #force_inline proc(
 	ctx: ^UI_Context,
 	str: string,
 ) -> UI_Id {return _ui_get_id_bytes(ctx, transmute([]byte)str)}
-
-@(private)
-_ui_get_id_rawptr :: #force_inline proc(
-	ctx: ^UI_Context,
-	data: rawptr,
-	size: int,
-) -> UI_Id {return _ui_get_id_bytes(ctx, ([^]u8)(data)[:size])}
 
 @(private)
 _ui_get_id_uintptr :: #force_inline proc(ctx: ^UI_Context, ptr: uintptr) -> UI_Id {
@@ -167,7 +174,6 @@ _ui_get_id_bytes :: proc(ctx: ^UI_Context, bytes: []byte) -> UI_Id {
 _ui_push_id :: proc {
 	_ui_push_id_string,
 	_ui_push_id_bytes,
-	_ui_push_id_rawptr,
 	_ui_push_id_uintptr,
 }
 
@@ -175,12 +181,6 @@ _ui_push_id :: proc {
 _ui_push_id_string :: #force_inline proc(ctx: ^UI_Context, str: string) {_ui_push(
 		&ctx.id_stack,
 		_ui_get_id(ctx, str),
-	)}
-
-@(private)
-_ui_push_id_rawptr :: #force_inline proc(ctx: ^UI_Context, data: rawptr, size: int) {_ui_push(
-		&ctx.id_stack,
-		_ui_get_id(ctx, data, size),
 	)}
 
 @(private)
@@ -404,7 +404,7 @@ _ui_push_jump :: proc(ctx: ^UI_Context, destination: ^UI_Command) -> ^UI_Command
 	if command == nil {
 		return nil
 	}
-	command.dst = destination
+	command.dst = uintptr(destination)
 	return command
 }
 
@@ -418,9 +418,11 @@ _ui_set_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 	command.rect = rect
 }
 
-// Clips `rect` and appends a filled rect command.
+// Clips `rect` and appends a filled rect command. A positive `corner_radius`
+// rounds the corners, but a clipped rect falls back to square corners because
+// the clip changes which corners are visible.
 @(private)
-_ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
+_ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color, corner_radius: i32 = 0) {
 	clipped_rect := _ui_intersect_rects(rect, _ui_get_clip_rect(ctx))
 	if clipped_rect.w > 0 && clipped_rect.h > 0 {
 		command := _ui_push_command(ctx, UI_Command_Rect)
@@ -429,6 +431,7 @@ _ui_draw_rect :: proc(ctx: ^UI_Context, rect: UI_Rect, color: UI_Color) {
 		}
 		command.rect = clipped_rect
 		command.color = _ui_disabled_color(ctx, color)
+		command.corner_radius = clipped_rect == rect ? corner_radius : 0
 	}
 }
 

@@ -415,7 +415,7 @@ ui_init_sets_default_font_and_context :: proc(t: ^testing.T) {
 
 	// Then
 	testing.expect(t, ui.font == TEXT_FONT_DEFAULT, "expected default font to be assigned")
-	expected_font := UI_Font(rawptr(uintptr(TEXT_FONT_DEFAULT)))
+	expected_font := UI_Font(uintptr(TEXT_FONT_DEFAULT))
 	testing.expect(t, ui.ctx.font == expected_font, "expected context font to match ui font")
 	testing.expect(t, ui.ctx.text_width != nil, "expected text width callback to be set")
 	testing.expect(t, ui.ctx.text_height != nil, "expected text height callback to be set")
@@ -432,7 +432,7 @@ ui_init_applies_custom_font :: proc(t: ^testing.T) {
 
 	// Then
 	testing.expect(t, ui.font == custom_font, "expected custom font to be assigned")
-	expected_font := UI_Font(rawptr(uintptr(custom_font)))
+	expected_font := UI_Font(uintptr(custom_font))
 	testing.expect(t, ui.ctx.font == expected_font, "expected context font to match custom font")
 	testing.expect(t, ui.ctx.text_width != nil, "expected text width callback to be set")
 	testing.expect(t, ui.ctx.text_height != nil, "expected text height callback to be set")

@@ -29,9 +29,6 @@ Engine_State :: struct {
 	scene_arena:           Arena,
 	// gameplay_arena persists across scene switches. Use it for long-lived game data.
 	gameplay_arena:        Arena,
-	// user_data is the game's top-level state. The game owns the struct, sets
-	// this field once in init or main, and the engine never reads it.
-	user_data:             rawptr,
 }
 
 // engine_state_update refreshes delta_time, elapsed_time, and both mouse positions.

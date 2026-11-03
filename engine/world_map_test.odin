@@ -204,6 +204,25 @@ world_map_pixel_to_tile_position :: proc(t: ^testing.T) {
 }
 
 @(test)
+world_map_tile_to_pixel_position :: proc(t: ^testing.T) {
+	// Given
+	world_map := test_world_map_make()
+	defer world_map_destroy(&world_map)
+
+	// When
+	pixel := world_map_tile_to_pixel(world_map, {2, 3})
+	negative := world_map_tile_to_pixel(world_map, {-1, -2})
+	rect := world_map_tile_rect(world_map, {2, 3})
+
+	// Then
+	testing.expect_value(t, pixel.x, 32)
+	testing.expect_value(t, pixel.y, 48)
+	testing.expect_value(t, negative.x, -16)
+	testing.expect_value(t, negative.y, -32)
+	testing.expect_value(t, rect, Rect{32, 48, 16, 16})
+}
+
+@(test)
 world_map_tile_to_chunk_and_local_position :: proc(t: ^testing.T) {
 	// Given
 	world_map := test_world_map_make()

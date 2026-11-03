@@ -217,7 +217,7 @@ ui_modal_returns_the_pressed_button_index :: proc(t: ^testing.T) {
 	_ui_test_set_deterministic_text(ui)
 	ctx := &ui.ctx
 	buttons := []string{"Yes", "No"}
-	_ui_container_test_begin(ui, {250, 159})
+	_ui_container_test_begin(ui, {150, 159})
 	result := ui_modal(ctx, "Quit", "Quit now?", buttons, {100, 100, 300, 200})
 	ui_end(ui)
 
@@ -225,7 +225,7 @@ ui_modal_returns_the_pressed_button_index :: proc(t: ^testing.T) {
 	testing.expect_value(t, result, -1)
 
 	// When the pointer presses the first button
-	_ui_container_test_begin(ui, {250, 159})
+	_ui_container_test_begin(ui, {150, 159})
 	ctx.mouse_pressed_bits = {.LEFT}
 	ctx.mouse_down_bits = {.LEFT}
 	result = ui_modal(ctx, "Quit", "Quit now?", buttons, {100, 100, 300, 200})
@@ -357,4 +357,49 @@ ui_popup_click_on_an_item_stays_inside_the_popup :: proc(t: ^testing.T) {
 	// Then the item submits and the popup stays open
 	testing.expect(t, .SUBMIT in submitted, "expected the popup item to submit")
 	testing.expect(t, bool(container.open), "expected the popup to stay open")
+}
+
+@(test)
+ui_tooltip_draws_above_a_later_window :: proc(t: ^testing.T) {
+	// Given a window and a hovered widget
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {10, 10})
+	ctx.hover_id = UI_Id(42)
+	if ui_window(ctx, "First", {0, 0, 200, 100}) {}
+	commands_before := ctx.command_list.idx
+
+	// When the tooltip is recorded
+	ui_tooltip(ctx, "tip", UI_Id(42))
+
+	// Then it adds no command now and draws when the frame ends
+	testing.expect_value(t, ctx.command_list.idx, commands_before)
+	testing.expect(t, ctx.tooltip_active, "expected the tooltip to be deferred")
+	ui_end(ui)
+	testing.expect(
+		t,
+		ctx.command_list.idx > commands_before,
+		"expected ui_end to draw the tooltip",
+	)
+}
+
+@(test)
+ui_toast_uses_the_rounded_frame :: proc(t: ^testing.T) {
+	// Given a UI frame with one toast
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {0, 0})
+	ui_toast(ctx, "Saved", rect = {10, 10, 200, 40})
+
+	// When the frame ends
+	ui_end(ui)
+
+	// Then the toast frame carries the style radius
+	toast, found := _ui_test_last_rect_with_color(ctx, DARK_THEME.roles[.SURFACE])
+	testing.expect(t, found, "expected the toast frame to draw")
+	testing.expect(t, toast.corner_radius > 0, "expected the toast frame to be rounded")
 }

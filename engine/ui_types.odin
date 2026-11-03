@@ -42,6 +42,8 @@ UI_CLIPBOARD_SIZE :: #config(UI_CLIPBOARD_SIZE, 4096)
 UI_WHEEL_SCROLL :: #config(UI_WHEEL_SCROLL, 40)
 // Maximum live toasts. A new toast past this drops the oldest.
 UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
+// Maximum tooltip text length. Longer text is truncated.
+UI_TOOLTIP_SIZE :: #config(UI_TOOLTIP_SIZE, 256)
 
 //==============================================================================
 // ENUMS
@@ -189,8 +191,9 @@ UI_Key_Set :: distinct bit_set[UI_Key;u32]
 UI_Id :: distinct u32
 // Float type used by slider and number widgets.
 UI_Real :: f32
-// Opaque handle to a `Text_Font`.
-UI_Font :: distinct rawptr
+// Opaque handle to a `Text_Font`. The value is an address, never dereferenced
+// through this type.
+UI_Font :: distinct uintptr
 
 // A saved font and size. `ui_push_font` stores it so `ui_pop_font` can restore
 // it. `size` is in UI pixels.
@@ -270,10 +273,11 @@ UI_Command :: struct {
 	command_size: i32,
 }
 
-// Skips to `dst` and continues reading there.
+// Skips to `dst` and continues reading there. `dst` is a byte address in the
+// command buffer, stored as an integer so no pointer type is implied.
 UI_Command_Jump :: struct {
 	using command: UI_Command,
-	dst:           rawptr,
+	dst:           uintptr,
 }
 
 // Sets the scissor rect for the commands that follow.
@@ -282,11 +286,12 @@ UI_Command_Clip :: struct {
 	rect:          UI_Rect,
 }
 
-// Filled rectangle.
+// Filled rectangle. A `corner_radius` of zero draws square corners.
 UI_Command_Rect :: struct {
 	using command: UI_Command,
 	rect:          UI_Rect,
 	color:         UI_Color,
+	corner_radius: i32,
 }
 
 // Text run. `str` points into the bytes after the command. `size` is the text
@@ -414,6 +419,9 @@ UI_Style :: struct {
 	thumb_size:         i32,
 	// Width of the outline drawn around frames.
 	border_width:       i32,
+	// Radius of a frame corner in UI pixels. `0` draws square corners. Title
+	// bars, scrollbars, separators, and the modal dim stay square.
+	corner_radius:      i32,
 	// Offset of the widget drop shadow in UI pixels. `0` disables it.
 	shadow_offset:      i32,
 	// Color role of the widget drop shadow.
@@ -531,6 +539,11 @@ UI_Context :: struct {
 	_clipboard_user_data:            rawptr,
 	// Live notifications.
 	toasts:                          [dynamic]UI_Toast,
+	// Deferred tooltip. `ui_tooltip` records it and `ui_end` draws it above
+	// every window, so a later window cannot cover it.
+	tooltip_active:                  bool,
+	tooltip_length:                  int,
+	tooltip_buffer:                  [UI_TOOLTIP_SIZE]u8,
 }
 
 //==============================================================================

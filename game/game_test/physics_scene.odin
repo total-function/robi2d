@@ -77,7 +77,11 @@ physics_tile_is_solid :: proc(tile: Physics_Tile) -> bool {
 	return tile == .Solid
 }
 
-physics_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
+physics_scene_init :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	allocator: runtime.Allocator,
+) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.arena_init(&data.physics_arena)
 	engine.world_map_init(
@@ -196,6 +200,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 
 physics_scene_fixed_update :: proc(
 	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
 	engine_state: ^engine.Engine_State,
 	fixed_delta_time: f32,
 ) {
@@ -232,6 +237,7 @@ physics_scene_fixed_update :: proc(
 
 physics_scene_update :: proc(
 	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
 	engine_state: ^engine.Engine_State,
 ) {
 	data := &game_scene_data.(Physics_Scene_Data)
@@ -280,7 +286,11 @@ physics_scene_update :: proc(
 	}
 }
 
-physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+physics_scene_draw :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.camera_begin(engine_state.camera)
 
@@ -362,10 +372,14 @@ physics_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^eng
 	}
 
 	engine.camera_end()
-	physics_scene_draw_ui(engine_state, data)
+	physics_scene_draw_ui(engine_state, game_data, data)
 }
 
-physics_scene_draw_ui :: proc(engine_state: ^engine.Engine_State, data: ^Physics_Scene_Data) {
+physics_scene_draw_ui :: proc(
+	engine_state: ^engine.Engine_State,
+	shared: ^Game_Data,
+	data: ^Physics_Scene_Data,
+) {
 	panel_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{340, 230},
@@ -394,6 +408,10 @@ physics_scene_draw_ui :: proc(engine_state: ^engine.Engine_State, data: ^Physics
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset") {
 			physics_scene_reset_physics(data)
+		}
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "End Scene") {
+			game_scene_transition_start(shared, Game_Scene_Id.End)
 		}
 	}
 }
@@ -654,7 +672,7 @@ physics_scene_draw_blob :: proc(
 	}
 }
 
-physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
+physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.spatial_hash_destroy(&data.spatial_hash)
 	engine.xpbd_solver_destroy(&data.solver)
@@ -663,7 +681,7 @@ physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data) {
 	engine.world_map_destroy(&data.world_map)
 }
 
-physics_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+physics_scene_create :: proc() -> engine.Scene(Game_Scene_Data, Game_Data) {
 	return {
 		scene_data = Physics_Scene_Data{},
 		scene_init = physics_scene_init,

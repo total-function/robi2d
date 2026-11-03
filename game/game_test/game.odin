@@ -45,13 +45,11 @@ Scene_Transition_Phase :: enum {
 	Fade_In,
 }
 
-// Game_Data holds the demo's shared game data. It outlives every scene, so the
-// game stores it in Engine_State.user_data once in init. The engine never reads
-// that field. Scene callbacks reach this struct with game_data_from_state.
-// scene_init has no engine state, so it reads the package value game_data.
+// Game_Data holds the demo's shared game data. It outlives every scene. The
+// scene manager passes it to every callback, and the engine never reads it.
 Game_Data :: struct {
 	texture_atlas:           engine.Texture_Atlas,
-	scene_manager:           engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data),
+	scene_manager:           engine.Scene_Manager(Game_Scene_Id, Game_Scene_Data, Game_Data),
 	action_map:              engine.Input_Action_Map(Game_Action),
 	world_action_map:        engine.Input_Action_Map(World_Action),
 	quit_requested:          bool,
@@ -70,13 +68,6 @@ Game_Data :: struct {
 engine_state: engine.Engine_State
 game_data: Game_Data = {
 	post_process_enabled = true,
-}
-
-// game_data_from_state returns the demo's shared game data from the engine
-// state. It asserts when the game has not set Engine_State.user_data.
-game_data_from_state :: proc(engine_state: ^engine.Engine_State) -> ^Game_Data {
-	assert(engine_state.user_data != nil, "game_data_from_state: user_data is nil")
-	return (^Game_Data)(engine_state.user_data)
 }
 
 // game_scene_transition_start fades the frame to black, then queues target for
@@ -149,7 +140,6 @@ game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Gam
 }
 
 init :: proc() {
-	engine_state.user_data = &game_data
 	engine.arena_init(&engine_state.scene_arena)
 	engine.arena_init(&engine_state.gameplay_arena)
 
@@ -197,7 +187,7 @@ init :: proc() {
 	)
 	engine.ui_init(&engine_state.ui)
 	engine.ui_set_theme(&engine_state.ui, engine.LIGHT_THEME)
-	game_settings_load(&engine_state)
+	game_settings_load(&game_data, &engine_state)
 	if game_platform.init != nil {
 		game_platform.init(&engine_state)
 	}
@@ -208,7 +198,7 @@ init :: proc() {
 		engine.arena_allocator(&engine_state.gameplay_arena),
 	)
 	engine.cursor_set_hidden(false)
-	engine.scene_manager_init(&game_data.scene_manager)
+	engine.scene_manager_init(&game_data.scene_manager, &game_data)
 	engine.scene_manager_add_scene(
 		&game_data.scene_manager,
 		Game_Scene_Id.Start,
@@ -252,7 +242,7 @@ step :: proc() -> bool {
 	engine.input_begin(&engine_state.input_manager)
 	debug_overlay_toggle_on_key(&engine_state)
 
-	data := game_data_from_state(&engine_state)
+	data := &game_data
 	quit := data.quit_requested
 	if !quit && !input_settings_is_rebinding() {
 		quit = engine.input_action_went_down(
@@ -303,7 +293,7 @@ step :: proc() -> bool {
 }
 
 shutdown :: proc() {
-	data := game_data_from_state(&engine_state)
+	data := &game_data
 	settings_error := game_settings_save(data)
 	if !engine.save_error_ok(settings_error) {
 		message_buf: [256]u8

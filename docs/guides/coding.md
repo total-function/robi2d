@@ -8,7 +8,7 @@ it.
 
 This guide covers Odin and shell. `vendor/` is a downloaded tree: do not edit it.
 A needed karl2d change lives in `tools/patches/` and is recorded in
-`docs/karl2d_changes.md`.
+`docs/vendor/karl2d_changes.md`.
 
 The local gate is:
 
@@ -212,9 +212,9 @@ Rules:
 > `context.allocator` inside a subsystem.
 
 > Engine services live in `Engine_State`. Per-scene game data lives in
-> `Scene_Data`. Shared game data lives in one game-owned struct, and
-> `Engine_State.user_data` points to it. The game sets that pointer once. The
-> engine never reads it.
+> `Scene_Data`. Shared game data lives in one game-owned struct. `Scene_Manager`
+> holds a `^Game_Data` pointer and passes it to every scene callback. The engine
+> never reads it.
 
 An explicit allocator is the last parameter and defaults to `context.allocator`
 when the caller has no reason to choose. The doc comment says who frees the
@@ -238,9 +238,40 @@ Allocation failure is a recoverable error where the API has one. Do not panic.
 `runtime.Allocator_Error`, and `world_map_set` returns `false` for a rejected
 position.
 
-See `docs/engine_architecture.md` for the arena model and the frame order.
+See `docs/guides/architecture.md` for the arena model and the frame order.
 
-## 6. Errors and asserts
+## 6. Pointers and type erasure
+
+Use the typed pointer. `^T` says what the value points at, and the compiler
+checks it. Do not reach for `rawptr` because a type is inconvenient.
+
+`rawptr` is allowed only at these boundaries:
+
+| Boundary | Why it is erased | Example |
+|---|---|---|
+| Callback context | The engine calls a game-supplied proc and does not know its type | `asset_cache` `load_data`, `world_map` `chunk_load_data` |
+| Opaque handle | The owner never dereferences it through this type | `UI_Font` is `distinct uintptr` |
+| Byte view | Hashing or copying raw memory | `_asset_cache_hash` |
+| Buffer offset | A command stream stores a jump target as an address | `UI_Command_Jump.dst: uintptr` |
+
+Rules:
+
+> Prefer `^T` in fields, parameters, and returns. Use `rawptr` only when the type
+> is erased at that boundary.
+
+> Put one cast helper next to the owner of an erased value. Assert that the
+> pointer is not nil, then cast once. Do not repeat the cast at every call site.
+
+> A `rawptr` field that crosses a public API must say which type the caller must
+> pass and who owns it.
+
+> Do not store an address as `uintptr` unless you do arithmetic on it or hash it.
+> Convert back to a pointer at the use site.
+
+A new `rawptr` needs a reason in the doc comment. "It was easier" is not a
+reason. If a typed pointer works, use it.
+
+## 7. Errors and asserts
 
 Two channels. They are not converted into each other.
 
@@ -273,9 +304,9 @@ Do not call `panic` with a message. If the condition is an invariant, it is an
 The engine has no `unreachable()` today.
 
 Do not leave a `TODO` comment in engine code. Open a checkbox in
-`docs/engine_improvements.md` or a track in `docs/roadmap.md` instead.
+`docs/plans/backlog.md` or a track in `docs/plans/roadmap.md` instead.
 
-## 7. Numbers and units
+## 8. Numbers and units
 
 | Data | Type | Unit |
 |---|---|---|
@@ -293,11 +324,11 @@ Rules:
 
 > Physics runs in world pixels, not meters. The demo defines 32 pixels per meter
 > and derives gravity from it. Keep compliance and spacing at the same scale. See
-> `docs/physics.md`.
+> `docs/guides/physics.md`.
 
 > The fixed step is 1/60 s. Do not divide a frame time by another frame time.
 
-## 8. Style
+## 9. Style
 
 The style follows the Odin naming and style convention, with the gate below.
 
@@ -318,7 +349,7 @@ tab misuse as build failures.
 uses `do`, so the flag fails on the dependency. The engine and game sources have
 no `do`, and `odinfmt` converts a new one to braces.
 
-## 9. Formatting
+## 10. Formatting
 
 `odinfmt` formats the code. It ships with `ols`
 (<https://github.com/DanielGavin/ols>) and lands in `.tools/ols/` when you run
@@ -346,7 +377,7 @@ tests get the same vet flags as the game. The shell scripts in `tools/` follow
 `newline_style` is `LF`, because the repo uses Unix line endings, and
 `convert_do` is `true`, which matches the style rule.
 
-## 10. Tests
+## 11. Tests
 
 > Unit tests live beside the source, in the same package.
 
@@ -378,12 +409,12 @@ for you.
 
 Every fix lands with a regression test in the same commit. If a module needs a
 window, GPU, or audio device, do not fake coverage: name the gap in
-`docs/engine_improvements.md`.
+`docs/plans/backlog.md`.
 
 The runner tracks memory by default and reports leaks and bad frees. That also
 catches an allocation that escaped its lifetime.
 
-## 11. Doc comments
+## 12. Doc comments
 
 > Every new exported top-level name gets a `//` doc comment. Non-obvious struct
 > fields get one too.
@@ -408,11 +439,10 @@ camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 ```
 
 When a change alters a documented behavior, update the comment and the doc in the
-same commit. The tracking docs are `docs/engine_improvements.md`,
-`docs/ui_improvements.md`, and `docs/llm_improvements.md`. The architecture and
-frame order live in `docs/engine_architecture.md`.
+same commit. The tracking doc is `docs/plans/backlog.md`. The architecture and
+frame order live in `docs/guides/architecture.md`.
 
-## 12. Review contract
+## 13. Review contract
 
 Rules come in two kinds. A reviewer's job differs for each.
 
@@ -420,18 +450,19 @@ Rules come in two kinds. A reviewer's job differs for each.
 with the result.
 
 - Section 3 visibility. The underscore and the attribute must agree.
-- Section 8 style. The vet flags catch it.
-- Section 9 formatting. `odinfmt` settles it.
-- Section 10 tests. `make test` settles whether they pass.
+- Section 9 style. The vet flags catch it.
+- Section 10 formatting. `odinfmt` settles it.
+- Section 11 tests. `make test` settles whether they pass.
 
 **Judgement.** A reviewer decides these and says why.
 
 - Section 2 names, including whether a short form is on the allowlist.
 - Section 4 where a `return` is hard to read.
 - Section 5 whether data has the right lifetime and allocator.
-- Section 6 whether a condition is an invariant or a recoverable failure.
-- Section 10 whether a test proves what it claims.
-- Section 11 whether a doc comment matches the code.
+- Section 6 whether a pointer is typed and whether an erased value names its owner.
+- Section 7 whether a condition is an invariant or a recoverable failure.
+- Section 11 whether a test proves what it claims.
+- Section 12 whether a doc comment matches the code.
 
 When a review disagrees with a mechanical rule, the tool wins and the rule is
 changed in this file, not in the review.

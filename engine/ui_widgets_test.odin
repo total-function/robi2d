@@ -1299,7 +1299,7 @@ ui_tab_bar_when_disabled_keeps_the_active_tab :: proc(t: ^testing.T) {
 //==============================================================================
 
 @(test)
-ui_tooltip_draws_when_the_widget_is_hovered :: proc(t: ^testing.T) {
+ui_tooltip_defers_when_the_widget_is_hovered :: proc(t: ^testing.T) {
 	// Given a hovered widget
 	ui := _ui_widget_test_begin()
 	defer _ui_widget_test_end(ui)
@@ -1311,8 +1311,9 @@ ui_tooltip_draws_when_the_widget_is_hovered :: proc(t: ^testing.T) {
 	// When
 	ui_tooltip(ctx, "Tip", 77)
 
-	// Then the tooltip draws near the pointer
-	testing.expect(t, ctx.command_list.idx > commands_before, "expected the tooltip to draw")
+	// Then the tooltip is recorded for ui_end and adds no command now
+	testing.expect_value(t, ctx.command_list.idx, commands_before)
+	testing.expect(t, ctx.tooltip_active, "expected the tooltip to be deferred")
 }
 
 @(test)
@@ -1524,4 +1525,19 @@ ui_hud_window_draws_its_content_without_a_title :: proc(t: ^testing.T) {
 	// Then the window stays open and draws its body
 	testing.expect(t, drawn, "expected the HUD window to draw")
 	testing.expect(t, ctx.command_list.idx > commands_before, "expected the HUD body to draw")
+}
+
+@(test)
+ui_radio_inner_marker_uses_the_style_radius :: proc(t: ^testing.T) {
+	// Given a selected radio button
+	ui := _ui_widget_test_begin()
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	mode: int = 0
+	ui_radio(ctx, "One", &mode, 0)
+
+	// Then the inner marker keeps the rounded style
+	inner, found := _ui_test_last_rect_with_color(ctx, DARK_THEME.roles[.ON_SURFACE])
+	testing.expect(t, found, "expected the radio marker to draw")
+	testing.expect_value(t, inner.corner_radius, i32(2))
 }

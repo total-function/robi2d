@@ -32,12 +32,30 @@ engine_init :: proc(
 	return state
 }
 
+// HEADLESS_FRAME_LIMIT stops the loop after this many frames. It is zero in a
+// normal build. `make headless` sets it so a headless run exits by itself.
+HEADLESS_FRAME_LIMIT :: #config(ROBI2D_HEADLESS_FRAMES, 0)
+
+when HEADLESS_FRAME_LIMIT > 0 {
+	@(private)
+	_engine_frame_count: int
+}
+
 // engine_update advances one frame. It resets the frame allocator, updates frame
 // times, audio, and input events.
 // It returns true while the game should keep running. It returns false when the user
-// requests a window close.
+// requests a window close, or when a headless build reaches its frame limit.
 engine_update :: proc() -> bool {
-	return k2.update()
+	if !k2.update() {
+		return false
+	}
+	when HEADLESS_FRAME_LIMIT > 0 {
+		_engine_frame_count += 1
+		if _engine_frame_count >= HEADLESS_FRAME_LIMIT {
+			return false
+		}
+	}
+	return true
 }
 
 // engine_shutdown closes the window and frees the engine state.

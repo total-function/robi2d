@@ -67,13 +67,13 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `post_process_init :: proc( post_process: ^Post_Process, width: int, height: int, allocator := context.allocator, ) -> bool` | post_process_init creates the ping-pong render textures. |
 | `post_process_resize :: proc(post_process: ^Post_Process, width: int, height: int) -> bool` | post_process_resize replaces both render textures with new ones. |
 | `post_process_vignette_pass :: proc( intensity: f32 = 0.5, ) -> ( pass: Post_Process_Pass, err: Asset_Error, )` | post_process_vignette_pass loads the built-in vignette shader. |
-| `scene_manager_add_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), scene_id: Scene_Id, scene: Scene(Scene_Data), )` | scene_manager_add_scene registers scene under scene_id and replaces any scene with that id. |
-| `scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data))` | scene_manager_destroy destroys the current scene when one is set, then frees the scene map. |
-| `scene_manager_draw_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), engine_state: ^Engine_State, )` | scene_manager_draw_scene runs scene_draw on the current scene. |
-| `scene_manager_init :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), allocator := context.allocator, )` | `allocator` must outlive the scene manager. |
-| `scene_manager_switch_scene_delayed :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), scene_id: Scene_Id, )` | scene_manager_switch_scene_delayed queues a switch to scene_id for the next scene_manager_update_scene. |
-| `scene_manager_switch_scene_instant :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), scene_id: Scene_Id, engine_state: ^Engine_State, )` | scene_manager_switch_scene_instant destroys the current scene, resets engine_state.scene_arena, and switches to scene_id now. |
-| `scene_manager_update_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data), engine_state: ^Engine_State, )` | scene_manager_update_scene applies a pending switch, runs fixed updates, then runs scene_update. |
+| `scene_manager_add_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), scene_id: Scene_Id, scene: Scene(Scene_Data, Game_Data), )` | scene_manager_add_scene registers scene under scene_id and replaces any scene with that id. |
+| `scene_manager_destroy :: proc(scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data))` | scene_manager_destroy destroys the current scene when one is set, then frees the scene map. |
+| `scene_manager_draw_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), engine_state: ^Engine_State, )` | scene_manager_draw_scene runs scene_draw on the current scene. |
+| `scene_manager_init :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), game_data: ^Game_Data, allocator := context.allocator, )` | `game_data` must outlive the scene manager. |
+| `scene_manager_switch_scene_delayed :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), scene_id: Scene_Id, )` | scene_manager_switch_scene_delayed queues a switch to scene_id for the next scene_manager_update_scene. |
+| `scene_manager_switch_scene_instant :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), scene_id: Scene_Id, engine_state: ^Engine_State, )` | scene_manager_switch_scene_instant destroys the current scene, resets engine_state.scene_arena, and switches to scene_id now. |
+| `scene_manager_update_scene :: proc( scene_manager: ^Scene_Manager($Scene_Id, $Scene_Data, $Game_Data), engine_state: ^Engine_State, )` | scene_manager_update_scene applies a pending switch, runs fixed updates, then runs scene_update. |
 
 ## Input
 
@@ -294,7 +294,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_textbox :: proc( ctx: ^UI_Context, buf: []u8, textlen: ^int, options := UI_Options{}, ) -> UI_Result_Set` | Draws a text box over `buf` and updates `textlen`. |
 | `ui_toast :: proc( ctx: ^UI_Context, text: string, icon: UI_Icon = .NONE, duration_frames: i32 = 180, rect: UI_Rect = {}, spacing: i32 = 8, )` | Adds a toast that lasts `duration_frames`. |
 | `ui_toggle :: proc( ctx: ^UI_Context, label: string, state: ^bool, options: UI_Options = {.ALIGN_CENTER}, ) -> ( result: UI_Result_Set, )` | Draws a toggle button. |
-| `ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id)` | Draws `text` near the mouse when `hover_id` is the hovered widget. |
+| `ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id)` | Records a tooltip for the widget `hover_id`. |
 | `ui_treenode :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set` | Starts a treenode. |
 | `ui_window :: proc( ctx: ^UI_Context, title: string, initial_rect: UI_Rect, options := UI_Options{}, ) -> bool` | Draws a window with a title, close button, and resize grip unless options disable them. |
 
@@ -435,10 +435,14 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `world_map_pixel_to_tile :: proc( world_map: World_Map($Tile), pixel_position: Pixel_Position, ) -> Tile_Position` | world_map_pixel_to_tile converts an integer pixel position to a tile position. |
 | `world_map_pixel_vec_to_tile :: proc( world_map: World_Map($Tile), pixel_position: Vec2, ) -> Tile_Position` | world_map_pixel_vec_to_tile converts a float pixel position to a tile position. |
 | `world_map_render_draw_animated :: proc( world_map: ^World_Map($Tile), options: Animated_Draw_Options(Tile), camera: Camera, screen_size: Vec2, elapsed_time: f64, )` |  |
+| `world_map_render_draw_chunk_borders :: proc(world_map: World_Map($Tile), color: Color)` | world_map_render_draw_chunk_borders outlines every loaded chunk in world pixels. |
 | `world_map_render_draw_dual_grid :: proc( world_map: ^World_Map($Tile), options: Dual_Grid_Draw_Options(Tile), camera: Camera, screen_size: Vec2, mask_to_txty: [16][2]int = DUAL_GRID_DEFAULT_MASK_TO_TXTY, )` |  |
 | `world_map_render_draw_plain :: proc( world_map: ^World_Map($Tile), options: Plain_Draw_Options(Tile), camera: Camera, screen_size: Vec2, )` |  |
 | `world_map_set :: proc( world_map: ^World_Map($Tile), tile_position: Tile_Position, tile: Tile, layer: int = 0, ) -> bool` | world_map_set stores a tile in a layer. |
+| `world_map_tile_rect :: proc(world_map: World_Map($Tile), tile_position: Tile_Position) -> Rect` | world_map_tile_rect returns the pixel rectangle covered by one tile. |
 | `world_map_tile_to_chunk :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Tile_Position` |  |
+| `world_map_tile_to_pixel :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Pixel_Position` | world_map_tile_to_pixel converts a tile position to the top-left pixel of that tile. |
+| `world_map_tile_to_pixel_vec :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Vec2` | world_map_tile_to_pixel_vec is the float form of world_map_tile_to_pixel. |
 | `world_map_update :: proc( world_map: ^World_Map($Tile), camera: Camera, screen_size: Vec2, load_ring: int = 1, unload_ring: int = 2, )` |  |
 
 ## Assets
@@ -476,13 +480,6 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ease_in_out_cubic :: proc(t: f32) -> f32` | ease_in_out_cubic starts slowly, speeds up in the middle, and ends slowly. |
 | `ease_out_back :: proc(t: f32) -> f32` | ease_out_back overshoots the end value, then settles at 1. |
 | `ease_out_cubic :: proc(t: f32) -> f32` | ease_out_cubic starts fast and ends slowly. |
-| `flat_index_table_clear :: proc(table: ^Flat_Index_Table)` | flat_index_table_clear removes every entry and keeps the allocated capacity. |
-| `flat_index_table_destroy :: proc(table: ^Flat_Index_Table)` | flat_index_table_destroy frees the table storage. |
-| `flat_index_table_get :: proc(table: ^Flat_Index_Table, key: u64) -> (value: int, found: bool)` | flat_index_table_get returns the value for `key`. |
-| `flat_index_table_grow :: proc(table: ^Flat_Index_Table, new_capacity: int) -> bool` | flat_index_table_grow rehashes the table into a new block with at least `new_capacity` slots, then frees the old block with `delete`. |
-| `flat_index_table_init :: proc( table: ^Flat_Index_Table, capacity: int, allocator: runtime.Allocator, )` | flat_index_table_init initializes an empty table. |
-| `flat_index_table_insert :: proc(table: ^Flat_Index_Table, key: u64, value: int) -> bool` | flat_index_table_insert adds a key and value, or overwrites the value when the key is already present. |
-| `flat_index_table_remove :: proc(table: ^Flat_Index_Table, key: u64) -> bool` | flat_index_table_remove removes `key` and shifts later entries back into the hole. |
 | `noise_fbm_2d :: proc(seed: u32, x, y: f32, octaves: int) -> f32` | noise_fbm_2d sums several octaves of value noise. |
 | `noise_value_2d :: proc(seed: u32, x, y: f32) -> f32` | noise_value_2d returns smooth value noise in `[0, 1]` for the point `(x, y)`. |
 | `object_pool_add :: proc( object_pool: ^Object_Pool($Object, Object_Handle), object: Object, ) -> ( object_handle: Object_Handle, err: runtime.Allocator_Error, )` | object_pool_add adds a copy of object and returns its new handle. |
@@ -538,4 +535,18 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `vec_normalize :: proc(vector: Vec2) -> Vec2` | vec_normalize returns a unit vector in the same direction. |
 | `vec_reflect :: proc(vector, normal: Vec2) -> Vec2` | vec_reflect reflects `vector` around `normal`. |
 | `vec_rotate :: proc(vector: Vec2, angle_radians: f32) -> Vec2` |  |
+
+## Other
+
+| Signature | Intent |
+|---|---|
+| `minimap_build :: proc( minimap: ^Minimap, world_map: ^World_Map($Tile), options: Minimap_Options(Tile), ) -> int` | minimap_build fills the pixels from the loaded chunks of a world map. |
+| `minimap_clear :: proc(minimap: ^Minimap, color: Color)` | minimap_clear fills every pixel with one color. |
+| `minimap_destroy :: proc(minimap: ^Minimap)` | minimap_destroy frees the texture and the pixel buffer. |
+| `minimap_init :: proc( width: int, height: int, allocator := context.allocator, ) -> ( minimap: Minimap, err: Asset_Error, )` | minimap_init allocates the pixel buffer and the texture. |
+| `minimap_set_marker :: proc( minimap: ^Minimap, tile_position: Tile_Position, color: Color, radius: int = 0, ) -> bool` | minimap_set_marker draws a square marker centered on a world tile. |
+| `minimap_set_pixel :: proc(minimap: ^Minimap, x, y: int, color: Color) -> bool` | minimap_set_pixel writes one pixel and returns false when it is outside the minimap. |
+| `minimap_texture :: proc(minimap: Minimap) -> Texture` | minimap_texture returns the texture to pass to `ui_image` or `texture_draw`. |
+| `minimap_tile_to_texture :: proc( minimap: Minimap, tile_position: Tile_Position, ) -> ( pixel: [2]int, inside: bool, )` | minimap_tile_to_texture maps a world tile to a minimap pixel. |
+| `minimap_upload :: proc(minimap: ^Minimap) -> bool` | minimap_upload sends the pixel buffer to the texture. |
 

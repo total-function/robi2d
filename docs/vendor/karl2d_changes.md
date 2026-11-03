@@ -10,7 +10,7 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-Three local changes are needed on top of `beta-4`.
+Four local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -33,6 +33,13 @@ Three local changes are needed on top of `beta-4`.
   The automated gate cannot catch this leak: the unit and integration tests
   use the fake karl2d state and never create the real font cache. The debug
   build's tracking allocator is the detector, for example `make check-leaks`.
+- `platform_null.odin` adds a null platform, selected with
+  `-define:KARL2D_PLATFORM=null`. It reports the requested screen size, scale
+  `1`, and no events. Every window operation is a no-op. Pair it with
+  `KARL2D_RENDER_BACKEND=nil` and `KARL2D_AUDIO_BACKEND=nil` for a run without
+  a window, GPU, or audio device. `karl2d.odin` selects it before the OS
+  platform. `make headless` uses this combination and stops after
+  `HEADLESS_FRAMES` frames.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script fails when a patch does not apply, so a

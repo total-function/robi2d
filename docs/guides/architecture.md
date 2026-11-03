@@ -37,6 +37,17 @@ before the scene update and UI drawing after the scene draw. The game also check
 `debug_sigint_received` after `engine_update`. A Ctrl+C request returns false, so
 the loop leaves through the normal shutdown path.
 
+## Headless mode
+
+`make headless` builds the game with `KARL2D_PLATFORM=null`,
+`KARL2D_RENDER_BACKEND=nil`, and `KARL2D_AUDIO_BACKEND=nil`. karl2d then creates
+no window, no GPU context, and no audio device. The null platform reports the
+requested screen size, scale `1`, and no events.
+
+`HEADLESS_FRAMES` caps the loop, so the run exits by itself. Use it to check
+that init, step, and shutdown complete without a crash. It cannot check pixels
+or input. See `docs/guides/testing.md`.
+
 ## Responsive UI
 
 The UI draws in logical pixels, and the drawing area changes when the user or a
@@ -93,11 +104,12 @@ belongs.
 - `Scene_Data` holds data for one scene. The scene manager passes it to the
   scene callbacks. A scene allocates its internal data from `scene_arena`, so
   that data dies on a scene switch.
-- The game keeps shared data in one struct that it owns. It sets
-  `Engine_State.user_data` to that struct once in init or main. The engine never
-  reads `user_data`; it only carries the pointer, and `nil` is valid.
-- Scene callbacks cast `user_data` to the game's struct. The demo wraps the cast
-  in `game_data_from_state`.
+- The game keeps shared data in one struct that it owns. `Scene_Manager` is
+  generic over that type and holds one `^Game_Data` pointer. It passes the
+  pointer to every scene callback. The engine never reads it, and `nil` is
+  valid.
+- `Engine_State` has no game field. A scene reaches shared game data through the
+  `game_data` parameter, not through a cast.
 
 Do not put engine services in the game struct, and do not put game types in
 `engine/`.
@@ -132,7 +144,7 @@ leaves the destination at the zero value. Corrupt JSON and an empty file return
 - `gameplay_arena` persists until shutdown. Use it for data that crosses scene
   switches, such as input maps, atlases, and long-lived game data.
 
-The arenas belong to `Engine_State`, not to the game struct behind `user_data`.
+The arenas belong to `Engine_State`, not to the game's shared struct.
 The game may allocate from `gameplay_arena`, but it does not own or reset it.
 
 A map or other growable container belongs to the arena that owns its lifetime.

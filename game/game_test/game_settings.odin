@@ -48,8 +48,11 @@ game_settings_collect :: proc(data: ^Game_Data) -> Game_Settings {
 
 // game_settings_apply copies settings into the buses, window mode, screen
 // size, and the UI globals. Call it after the engine services exist.
-game_settings_apply :: proc(settings: Game_Settings, engine_state: ^engine.Engine_State) {
-	data := game_data_from_state(engine_state)
+game_settings_apply :: proc(
+	settings: Game_Settings,
+	data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 
 	engine.audio_bus_set_volume(&data.music_bus, settings.music_volume)
 	engine.audio_bus_set_volume(&data.sfx_bus, settings.sfx_volume)
@@ -91,7 +94,7 @@ game_settings_save :: proc(data: ^Game_Data) -> engine.Save_Error {
 // game_settings_load reads SETTINGS_FILE and applies it. A missing file is a
 // normal first run: it returns false without logging. Older data loads, and a
 // newer version is rejected with a warning.
-game_settings_load :: proc(engine_state: ^engine.Engine_State) -> bool {
+game_settings_load :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) -> bool {
 	settings: Game_Settings
 	_, err := engine.save_read_file(SETTINGS_FILE, &settings, SETTINGS_VERSION)
 	if !engine.save_error_ok(err) {
@@ -101,7 +104,7 @@ game_settings_load :: proc(engine_state: ^engine.Engine_State) -> bool {
 		}
 		return false
 	}
-	game_settings_apply(settings, engine_state)
+	game_settings_apply(settings, data, engine_state)
 	return true
 }
 

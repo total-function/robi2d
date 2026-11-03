@@ -5,14 +5,26 @@ import "base:runtime"
 
 Start_Scene_Data :: struct {}
 
-start_scene_init :: proc(game_scene_data: ^Game_Scene_Data, allocator: runtime.Allocator) {
+start_scene_init :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	allocator: runtime.Allocator,
+) {
 }
 
-start_scene_update :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
+start_scene_update :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
 }
 
-start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engine.Engine_State) {
-	data := game_data_from_state(engine_state)
+start_scene_draw :: proc(
+	game_scene_data: ^Game_Scene_Data,
+	game_data: ^Game_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	data := game_data
 	menu_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{400, 320},
@@ -42,10 +54,10 @@ start_scene_draw :: proc(game_scene_data: ^Game_Scene_Data, engine_state: ^engin
 	}
 }
 
-start_scene_destroy :: proc(scene_data: ^Game_Scene_Data) {
+start_scene_destroy :: proc(scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {
 }
 
-start_scene_create :: proc() -> engine.Scene(Game_Scene_Data) {
+start_scene_create :: proc() -> engine.Scene(Game_Scene_Data, Game_Data) {
 	return {
 		scene_data = Start_Scene_Data{},
 		scene_init = start_scene_init,

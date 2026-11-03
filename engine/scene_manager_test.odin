@@ -8,13 +8,22 @@ Test_Scene_Id :: enum {
 	B,
 }
 
+Test_Game_Data :: struct {
+	value: int,
+}
+
 Test_Scene_Counter :: struct {
 	inits:         int,
 	fixed_updates: int,
 	updates:       int,
 	draws:         int,
 	destroys:      int,
+	// game_data is the pointer the last update callback received.
+	game_data:     ^Test_Game_Data,
 }
+
+// test_game_data serves the shared helper manager. Callbacks only read it.
+test_game_data: Test_Game_Data
 
 Test_Scene_Data_A :: struct {
 	counter: ^Test_Scene_Counter,
@@ -48,32 +57,47 @@ test_scene_alloc_counter :: proc(scene_data: ^Test_Scenes_Data, allocator: runti
 	}
 }
 
-test_scene_init :: proc(scene_data: ^Test_Scenes_Data, allocator: runtime.Allocator) {
+test_scene_init :: proc(
+	scene_data: ^Test_Scenes_Data,
+	game_data: ^Test_Game_Data,
+	allocator: runtime.Allocator,
+) {
 	test_scene_alloc_counter(scene_data, allocator)
 	test_scene_counter(scene_data).inits += 1
 }
 
 test_scene_fixed_update :: proc(
 	scene_data: ^Test_Scenes_Data,
+	game_data: ^Test_Game_Data,
 	engine_state: ^Engine_State,
 	fixed_delta_time: f32,
 ) {
 	test_scene_counter(scene_data).fixed_updates += 1
 }
 
-test_scene_update :: proc(scene_data: ^Test_Scenes_Data, engine_state: ^Engine_State) {
-	test_scene_counter(scene_data).updates += 1
+test_scene_update :: proc(
+	scene_data: ^Test_Scenes_Data,
+	game_data: ^Test_Game_Data,
+	engine_state: ^Engine_State,
+) {
+	counter := test_scene_counter(scene_data)
+	counter.updates += 1
+	counter.game_data = game_data
 }
 
-test_scene_draw :: proc(scene_data: ^Test_Scenes_Data, engine_state: ^Engine_State) {
+test_scene_draw :: proc(
+	scene_data: ^Test_Scenes_Data,
+	game_data: ^Test_Game_Data,
+	engine_state: ^Engine_State,
+) {
 	test_scene_counter(scene_data).draws += 1
 }
 
-test_scene_destroy :: proc(scene_data: ^Test_Scenes_Data) {
+test_scene_destroy :: proc(scene_data: ^Test_Scenes_Data, game_data: ^Test_Game_Data) {
 	test_scene_counter(scene_data).destroys += 1
 }
 
-test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data) {
+test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data, Test_Game_Data) {
 	switch scene_id {
 	case .A:
 		return {
@@ -99,10 +123,10 @@ test_scene_create :: proc(scene_id: Test_Scene_Id) -> Scene(Test_Scenes_Data) {
 
 test_scene_manager_new :: proc(
 ) -> (
-	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
+	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data),
 	engine_state: ^Engine_State,
 ) {
-	scene_manager_init(&manager)
+	scene_manager_init(&manager, &test_game_data)
 	scene_manager_add_scene(&manager, Test_Scene_Id.A, test_scene_create(.A))
 	scene_manager_add_scene(&manager, Test_Scene_Id.B, test_scene_create(.B))
 	engine_state = new(Engine_State)
@@ -111,7 +135,7 @@ test_scene_manager_new :: proc(
 }
 
 test_scene_manager_cleanup :: proc(
-	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
+	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data),
 	engine_state: ^Engine_State,
 ) {
 	scene_manager_destroy(manager)
@@ -124,7 +148,7 @@ test_scene_manager_teardown :: proc(engine_state: ^Engine_State) {
 }
 
 test_scene_manager_counter :: proc(
-	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
+	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data),
 	scene_id: Test_Scene_Id,
 ) -> ^Test_Scene_Counter {
 	switch scene_id {
@@ -137,7 +161,7 @@ test_scene_manager_counter :: proc(
 }
 
 test_scene_manager_is_scene :: proc(
-	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data),
+	manager: ^Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data),
 	scene_id: Test_Scene_Id,
 ) -> bool {
 	switch scene_id {
@@ -155,13 +179,40 @@ test_scene_manager_is_scene :: proc(
 scene_manager_init_creates_empty_scene_map :: proc(t: ^testing.T) {
 	// Given
 	// When
-	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data)
-	scene_manager_init(&manager)
+	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data)
+	scene_manager_init(&manager, &test_game_data)
 	defer delete(manager.scene_map)
 
 	// Then
 	testing.expect(t, manager.current_scene == nil, "no current scene should be set after init")
 	testing.expect_value(t, len(manager.scene_map), 0)
+}
+
+@(test)
+scene_manager_passes_game_data_to_scene_callbacks :: proc(t: ^testing.T) {
+	// Given a manager with its own game data
+	game_data := Test_Game_Data {
+		value = 7,
+	}
+	manager: Scene_Manager(Test_Scene_Id, Test_Scenes_Data, Test_Game_Data)
+	scene_manager_init(&manager, &game_data)
+	defer delete(manager.scene_map)
+	scene_manager_add_scene(&manager, Test_Scene_Id.A, test_scene_create(.A))
+	engine_state := new(Engine_State)
+	arena_init(&engine_state.scene_arena)
+	defer {
+		arena_destroy(&engine_state.scene_arena)
+		free(engine_state)
+	}
+
+	// When
+	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
+	scene_manager_update_scene(&manager, engine_state)
+
+	// Then the update callback received the same pointer
+	counter := test_scene_manager_counter(&manager, .A)
+	testing.expect(t, counter.game_data == &game_data, "expected the manager's game data pointer")
+	testing.expect_value(t, counter.game_data.value, 7)
 }
 
 @(test)

@@ -73,7 +73,12 @@ _ui_draw_control_frame :: proc(
 	if ctx.style.shadow_offset > 0 {
 		offset := ctx.style.shadow_offset
 		shadow_rect := UI_Rect{rect.x + offset, rect.y + offset, rect.w, rect.h}
-		_ui_draw_rect(ctx, shadow_rect, ctx.style.roles[ctx.style.shadow_color])
+		_ui_draw_rect(
+			ctx,
+			shadow_rect,
+			ctx.style.roles[ctx.style.shadow_color],
+			ctx.style.corner_radius,
+		)
 	}
 	ctx.draw_frame(ctx, rect, role)
 }
@@ -645,7 +650,6 @@ ui_toggle :: proc(
 	}
 
 	if state^ {
-		_ui_draw_rect(ctx, base_rect, ctx.style.roles[.ACCENT])
 		_ui_draw_control_frame(ctx, id, base_rect, .ACCENT, options)
 		_ui_draw_control_text(ctx, label, base_rect, .ON_ACCENT, options)
 	} else {
@@ -696,7 +700,13 @@ ui_radio :: proc(
 			indicator_size - inner_margin * 2,
 			indicator_size - inner_margin * 2,
 		}
-		_ui_draw_rect(ctx, inner_rect, ctx.style.roles[.ON_SURFACE])
+		// Scale the radius with the marker, so a 10 px marker inside a 20 px
+		// indicator gets half of the frame radius instead of a near-circle.
+		inner_radius := ctx.style.corner_radius
+		if inner_radius > 0 {
+			inner_radius = max(inner_radius * inner_rect.w / indicator_size, 1)
+		}
+		_ui_draw_rect(ctx, inner_rect, ctx.style.roles[.ON_SURFACE], inner_radius)
 	}
 
 	label_rect := UI_Rect {
@@ -721,20 +731,12 @@ ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay:
 
 	fill_ratio := clamp(current_value / max_value, 0, 1) if max_value > 0 else 0
 
-	_ui_draw_rect(ctx, progressbar_rect, ctx.style.roles[.SURFACE])
+	_ui_draw_frame(ctx, progressbar_rect, .SURFACE, ctx.style.corner_radius)
 
 	if fill_ratio > 0 && progressbar_rect.w > 0 {
 		progress_rect := progressbar_rect
 		progress_rect.w = max(1, i32(f32(progressbar_rect.w) * fill_ratio))
-		_ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT])
-	}
-
-	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(
-			ctx,
-			_ui_expand_rect(progressbar_rect, ctx.style.border_width),
-			ctx.style.roles[.OUTLINE],
-		)
+		_ui_draw_rect(ctx, progress_rect, ctx.style.roles[.ACCENT], ctx.style.corner_radius)
 	}
 
 	if len(overlay) > 0 {
@@ -888,14 +890,7 @@ _ui_draw_toasts :: proc(ctx: ^UI_Context) {
 			toast_rect.h,
 		}
 
-		_ui_draw_rect(ctx, rect, ctx.style.roles[.SURFACE])
-		if ctx.style.roles[.OUTLINE].a != 0 {
-			_ui_draw_box(
-				ctx,
-				_ui_expand_rect(rect, ctx.style.border_width),
-				ctx.style.roles[.OUTLINE],
-			)
-		}
+		_ui_draw_frame(ctx, rect, .SURFACE, ctx.style.corner_radius)
 
 		if toast.icon != .NONE {
 			icon_rect := UI_Rect {
@@ -978,7 +973,7 @@ ui_listbox :: proc(
 		}
 
 		if selected^ == idx {
-			_ui_draw_rect(ctx, rect, ctx.style.roles[.SELECTION])
+			_ui_draw_rect(ctx, rect, ctx.style.roles[.SELECTION], ctx.style.corner_radius)
 		}
 		_ui_draw_control_text(ctx, item, rect, .ON_SURFACE)
 	}
@@ -1146,10 +1141,24 @@ _UI_TOOLTIP_EXTRA_HEIGHT :: 2
 @(private)
 _UI_TOOLTIP_CURSOR_OFFSET :: 12
 
-// Draws `text` near the mouse when `hover_id` is the hovered widget. Draws
-// nothing otherwise. Does not consume a layout slot.
+// Records a tooltip for the widget `hover_id`. The tooltip is drawn by
+// `ui_end` above every window, so a later window cannot cover it.
 ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
-	if ctx.hover_id != hover_id {return}
+	if ctx.hover_id != hover_id {
+		return
+	}
+	length := min(len(text), UI_TOOLTIP_SIZE)
+	copy(ctx.tooltip_buffer[:length], text[:length])
+	ctx.tooltip_length = length
+	ctx.tooltip_active = true
+}
+
+@(private)
+_ui_draw_tooltip :: proc(ctx: ^UI_Context) {
+	if !ctx.tooltip_active || ctx.tooltip_length == 0 {
+		return
+	}
+	text := string(ctx.tooltip_buffer[:ctx.tooltip_length])
 	tooltip_width :=
 		ctx.text_width(ctx.font, text, ctx.font_size) +
 		ctx.style.padding * 2 +
@@ -1162,14 +1171,7 @@ ui_tooltip :: proc(ctx: ^UI_Context, text: string, hover_id: UI_Id) {
 		tooltip_width,
 		tooltip_height,
 	}
-	_ui_draw_rect(ctx, tooltip_rect, ctx.style.roles[.SURFACE])
-	if ctx.style.roles[.OUTLINE].a != 0 {
-		_ui_draw_box(
-			ctx,
-			_ui_expand_rect(tooltip_rect, ctx.style.border_width),
-			ctx.style.roles[.OUTLINE],
-		)
-	}
+	_ui_draw_frame(ctx, tooltip_rect, .SURFACE, ctx.style.corner_radius)
 	_ui_draw_control_text(ctx, text, tooltip_rect, .ON_SURFACE, {.ALIGN_CENTER})
 }
 

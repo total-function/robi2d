@@ -226,6 +226,30 @@ world_map_pixel_vec_to_tile :: proc(
 	)
 }
 
+// world_map_tile_to_pixel converts a tile position to the top-left pixel of
+// that tile. Negative tiles map to negative pixels.
+world_map_tile_to_pixel :: proc(
+	world_map: World_Map($Tile),
+	tile_position: Tile_Position,
+) -> Pixel_Position {
+	return {tile_position.x * world_map.tile_size, tile_position.y * world_map.tile_size}
+}
+
+// world_map_tile_to_pixel_vec is the float form of world_map_tile_to_pixel.
+world_map_tile_to_pixel_vec :: proc(
+	world_map: World_Map($Tile),
+	tile_position: Tile_Position,
+) -> Vec2 {
+	pixel := world_map_tile_to_pixel(world_map, tile_position)
+	return {f32(pixel.x), f32(pixel.y)}
+}
+
+// world_map_tile_rect returns the pixel rectangle covered by one tile.
+world_map_tile_rect :: proc(world_map: World_Map($Tile), tile_position: Tile_Position) -> Rect {
+	pixel := world_map_tile_to_pixel(world_map, tile_position)
+	return {f32(pixel.x), f32(pixel.y), f32(world_map.tile_size), f32(world_map.tile_size)}
+}
+
 world_map_tile_to_chunk :: proc(
 	world_map: World_Map($Tile),
 	tile_position: Tile_Position,

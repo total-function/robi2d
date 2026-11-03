@@ -230,7 +230,7 @@ debug_overlay_shift_event_rows :: proc() {
 @(private)
 debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	ctx := &engine_state.ui.ctx
-	shared := game_data_from_state(engine_state)
+	shared := &game_data
 	fps: f32 = 0
 	if engine_state.delta_time > 0 {
 		fps = 1 / engine_state.delta_time

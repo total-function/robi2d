@@ -32,7 +32,7 @@ and shutdown, one scene with update and draw, a camera, and an empty UI window.
 
 ## Scene lifecycle
 
-A scene is `engine.Scene(Scene_Data)`. The scene manager owns the value.
+A scene is `engine.Scene(Scene_Data, Game_Data)`. The scene manager owns the value.
 
 | Callback | Runs when | Use it for |
 |---|---|---|
@@ -45,6 +45,10 @@ A scene is `engine.Scene(Scene_Data)`. The scene manager owns the value.
 `scene_manager_add_scene` registers a scene. `scene_manager_switch_scene_instant`
 switches now, and `scene_manager_switch_scene_delayed` queues a switch for the
 next update. A switch destroys the current scene and resets the scene arena.
+Every callback receives the scene data and the game's shared data.
+
+Call `scene_manager_init(&game_data.scene_manager, &game_data)` once before the
+first switch.
 
 ## Where state lives
 
@@ -52,22 +56,22 @@ next update. A switch destroys the current scene and resets the scene arena.
   camera, camera action map, and the two arenas. The engine owns it.
 - `Scene_Data` holds the data for one scene. It is passed to every scene
   callback and usually allocated from `scene_arena`.
-- Shared game data lives in one game-owned struct. The game sets
-  `Engine_State.user_data` to that struct once in init or main. The engine never
-  reads it. Scene callbacks cast it back with a helper such as
-  `game_data_from_state`.
+- Shared game data lives in one game-owned struct. `Scene_Manager` holds a
+  pointer to it and passes it to every scene callback as `game_data`. The engine
+  never reads it.
 
 Do not put game types in `engine/`, and do not put engine services in the game
 struct.
 
 ## Next
 
-- `docs/api_index.md` lists every public engine proc with its signature and a
+- `docs/reference/api_index.md` lists every public engine proc with its signature and a
   one-line intent. Run `make api-index` after a public API change.
 - `docs/recipes/` has a short recipe for scene, sprite, UI panel, input action,
   asset load, physics body, and save file. Each recipe points at a compiled
   source.
-- `docs/engine_architecture.md` covers the frame order, the module graph, and
+- `docs/guides/architecture.md` covers the frame order, the module graph, and
   the arena rules.
-- `docs/odin-coding-guide.md` covers naming, visibility, returns, allocation,
+- `docs/guides/coding.md` covers naming, visibility, pointers, allocation,
   errors, units, style, formatting, and tests.
+- `docs/guides/testing.md` covers engine, game, and headless tests.

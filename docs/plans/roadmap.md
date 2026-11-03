@@ -1,6 +1,6 @@
 # Repair roadmap
 
-> Phases 0 to 4 are done and live in `docs/phase_plan.md`.
+> Phases 0 to 4 are done and live in `docs/archive/phase_plan.md`.
 > This file plans the repair work that follows: phases 5 to 8.
 > Phase 5 fixes defects. Phase 6 keeps the docs true. Phase 7 raises test
 > coverage. Phase 8 is the feature backlog, scheduled by game need.
@@ -10,12 +10,13 @@
 - Phase 5 is done. All eight tracks landed.
 - Phase 6 is done. The tracking docs match the code again.
 - Phase 7 is done. All three test tracks landed.
+- Headless mode landed: a null karl2d platform, nil backends, and `make headless`.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
 - Phase 8 is done except track 8.1. Tracks 8.2 to 8.11 landed. Track 8.1 waits
   for a game need, because its entry criterion is not met.
 - Open Phase 8 sub-items: the 8.6 runtime atlas packer and uniform
   introspection, the 8.9 microphone, 8.10 contact stability, 8.7 `Draw_Options`,
-  and the 8.5 minimap and theme hot reload.
+  the 8.5 framed minimap widget, and theme hot reload.
 
 ## Rules
 
@@ -23,10 +24,9 @@
   start when it names its files, its dependencies, and a done condition with a
   test. A track is done when all three commands pass and the docs match the
   code.
-- One commit per track sub-item, the same rule as `docs/phase_plan.md`.
+- One commit per track sub-item, the same rule as `docs/archive/phase_plan.md`.
 - Put a regression test in the same commit as the fix.
-- Update `docs/engine_improvements.md`, `docs/ui_improvements.md`, or
-  `docs/llm_improvements.md` in the same commit when a checkbox changes.
+- Update `docs/plans/backlog.md` in the same commit when a checkbox changes.
 - Do not add CI. The gate stays local.
 
 ## Summary
@@ -68,7 +68,7 @@ both the fmt and vet gates, the dev container cannot run the SDL3 gate, and
 
 1. Remove the two trailing commas in the Wayland listener. Keep the change as a
    patch file under `tools/patches/` and apply it from `tools/sync_vendor.sh`.
-   Record it in `docs/karl2d_changes.md`.
+   Record it in `docs/vendor/karl2d_changes.md`.
 2. Move the macOS Command-key patch into `tools/patches/` too, so a vendor sync
    cannot drop it.
 3. Add `tests/` to the `make fmt` paths and format the three test files.
@@ -81,7 +81,7 @@ both the fmt and vet gates, the dev container cannot run the SDL3 gate, and
 **Files:** `vendor/karl2d/platform_linux_window_wayland.odin`,
 `vendor/karl2d/platform_mac.odin`, `tools/sync_vendor.sh`, `tools/patches/`,
 `Makefile`, `Containerfile.dev`, `engine/debug_test.odin`,
-`docs/karl2d_changes.md`, `docs/odin-coding-guide.md`.
+`docs/vendor/karl2d_changes.md`, `docs/guides/coding.md`.
 
 **Depends on:** none. Start here.
 
@@ -146,7 +146,7 @@ options share one resource.
    option-mismatch load.
 
 **Files:** `engine/asset_cache.odin`, `engine/asset_cache_test.odin`,
-`docs/asset_system.md`.
+`docs/guides/assets.md`.
 
 **Depends on:** 5.1.
 
@@ -175,7 +175,7 @@ Negative pixel positions truncate toward zero before tile conversion.
 
 **Files:** `engine/world_map.odin`, `engine/world_map_asset.odin`,
 `engine/world_map_test.odin`, `engine/world_map_asset_test.odin`,
-`game/game_test/world_scene.odin`, `docs/engine_improvements.md`.
+`game/game_test/world_scene.odin`, `docs/plans/backlog.md`.
 
 **Depends on:** 5.1.
 
@@ -204,7 +204,7 @@ mass, a zero delta time can produce NaN, and the demo can drag pinned particles.
    delta time, and a pinned particle.
 
 **Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
-`game/game_test/physics_scene.odin`, `docs/physics.md`.
+`game/game_test/physics_scene.odin`, `docs/guides/physics.md`.
 
 **Depends on:** 5.1.
 
@@ -263,12 +263,12 @@ mouse world position is also computed before the camera moves.
    and opposite axis directions.
 4. Move the mouse-to-world conversion after `camera_update`, or add
    `engine_state_update_mouse` and call it from the loop. Update
-   `docs/engine_architecture.md` frame order.
+   `docs/guides/architecture.md` frame order.
 5. Add a test with a scaled and rotated camera.
 
 **Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
 `engine/engine_state.odin`, `game/game_test/game.odin`,
-`docs/engine_architecture.md`.
+`docs/guides/architecture.md`.
 
 **Depends on:** 5.1.
 
@@ -305,14 +305,14 @@ are stale.
 **First pass:**
 
 - Marked the shipped Phase 3 and 4 work as done in
-  `docs/engine_improvements.md` and `docs/ui_improvements.md`.
-- Replaced the stale per-file doc-comment list in `docs/llm_improvements.md`
+  `docs/plans/backlog.md`.
+- Replaced the stale per-file doc-comment list in `docs/plans/backlog.md`
   with one done entry.
 - Added the audio files and `world_map_render.odin` to the module graph in
-  `docs/engine_architecture.md`.
+  `docs/guides/architecture.md`.
 - Corrected the arena helper names, the `screen_set_size` signature, and the
   modal claim.
-- Recorded the vendor patch rule in `docs/karl2d_changes.md`.
+- Recorded the vendor patch rule in `docs/vendor/karl2d_changes.md`.
 
 **Second pass, after Phase 5:**
 
@@ -326,14 +326,14 @@ are stale.
   annotations were needed.
 - Marked the `#config` documentation item done. All 16 values sit at the top of
   `ui_types.odin` with a comment.
-- Updated the stale line numbers in `ui_improvements.md`, and the shader
-  constant line in `engine_improvements.md`.
-- Recorded the allocator parameter rule in `docs/engine_architecture.md`.
-- Replaced `docs/odin-coding-guide.md`. The old copy carried Gladiator VM
+- Updated the stale line numbers and the shader constant line in
+  `docs/plans/backlog.md`.
+- Recorded the allocator parameter rule in `docs/guides/architecture.md`.
+- Replaced `docs/guides/coding.md`. The old copy carried Gladiator VM
   sections, `.gla` rules, and `runtime/` examples from another project. The new
   guide covers this repo: engine, game, tests, tooling, the gate, and the real
   allocator and pixel units.
-- Added the responsive panel work to `ui_improvements.md` and the decision log.
+- Added the responsive panel work to `docs/plans/backlog.md` and the decision log.
 
 **Ongoing rule:** a track that changes a checkbox updates the doc in the same
 commit. A track that changes a public API updates the doc comment at the same
@@ -377,7 +377,7 @@ left:
 - `ui_anchor_rect`: already covered. Keep the tests beside new anchors.
 - The compile-check test from 7.3 covers the rest of the public API.
 
-Name the device-bound gaps in `docs/engine_improvements.md` instead of pretending
+Name the device-bound gaps in `docs/plans/backlog.md` instead of pretending
 they are covered. Those are `window`, `screen`, `texture`, `render_texture`,
 `shader` without the fake, `audio` playback, `mouse`, `keyboard`, and `gamepad`.
 
@@ -386,7 +386,7 @@ a real device.
 
 **Done:** `engine/dual_grid_test.odin` checks all 16 mask values, the 4x4
 bijection, and the TL/TR/BR/BL bit order. `ui_anchor_rect_places_every_anchor`
-covers all nine anchors, and `docs/engine_improvements.md` lists the
+covers all nine anchors, and `docs/plans/backlog.md` lists the
 device-bound modules.
 
 ### 7.3 Test harness cleanup (P2)
@@ -408,8 +408,7 @@ public UI API, so a signature change fails `make test`.
 ## Phase 8: Backlog by game need (P2 to P3)
 
 These tracks start only when a game needs them or a maintainer picks one. Each
-track keeps its existing checkbox in `docs/engine_improvements.md`,
-`docs/ui_improvements.md`, or `docs/llm_improvements.md`.
+track keeps its existing checkbox in `docs/plans/backlog.md`.
 
 ### Readiness
 
@@ -422,13 +421,13 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.2 Input | Done | Chord bindings, runtime map swaps, and SIGINT-safe leak reporting landed. |
 | 8.3 Persistence | Done | Versioned JSON save helpers and demo settings landed. |
 | 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
-| 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. Minimap, theme hot reload, and nested submenus stay open. |
+| 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. A minimap composer landed; the framed `ui_minimap` widget, theme hot reload, and nested submenus stay open. |
 | 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
 | 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, and descriptive asserts landed. `Draw_Options` and value-returning constructors stay open. |
 | 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
 | 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
 | 8.10 XPBD physics | Partly done | Stable handles and body removal landed. Contact stability, self-collision, polygon blobs, and fixed-alpha drawing stay open. |
-| 8.11 State split | Done | `Engine_State`, `Scene_Data`, and `user_data` landed with no alias. |
+| 8.11 State split | Done | `Engine_State` and `Scene_Data` are split. `Scene_Manager` passes a typed game data pointer. |
 
 ### Start order
 
@@ -468,7 +467,7 @@ GPU calls are not thread-safe. Keep the pack format out until a game needs it.
 **Files:** `engine/asset_cache.odin`, `engine/texture.odin`,
 `engine/shader.odin`, `engine/audio_clip.odin`, `engine/audio_sound.odin`, new
 `engine/async_loader.odin`, `engine/asset_cache_test.odin`,
-`docs/asset_system.md`.
+`docs/guides/assets.md`.
 
 **Depends on:** none.
 
@@ -487,7 +486,7 @@ resource once; the queue, completion, and cancel paths have tests.
 active map. A chord is one new `Input_Binding` variant.
 
 **Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
-`engine/input_test.odin`, `docs/engine_architecture.md`.
+`engine/input_test.odin`, `docs/guides/architecture.md`.
 
 **Depends on:** none.
 
@@ -505,7 +504,7 @@ decodes; the game owns the file path and the save data. Settings use the same
 format.
 
 **Files:** new `engine/save.odin`, new `engine/save_test.odin`,
-`game/game_test/game.odin`, `docs/engine_architecture.md`.
+`game/game_test/game.odin`, `docs/guides/architecture.md`.
 
 **Depends on:** 8.11. The split decides what is game state.
 
@@ -516,22 +515,24 @@ error; a missing file returns a zero value; settings survive a restart.
 
 - Seeded RNG helpers: `rand_range`, `rand_int`, `rand_float`, `rand_shuffle`.
 - Noise: Perlin, simplex, or value noise.
-- `Flat_Index_Table` for arena-backed lookups.
 - Tween scale, rotation, and color on top of `Animation($T)`.
 
-**Files:** new `engine/rand.odin`, new `engine/noise.odin`, new
-`engine/flat_index_table.odin` with a test each, `engine/animation.odin`,
-`engine/ease.odin`, `engine/animation_test.odin`.
+**Files:** new `engine/rand.odin`, new `engine/noise.odin`,
+`engine/animation.odin`, `engine/ease.odin`, `engine/animation_test.odin`.
 
 **Depends on:** none.
 
-**Done when:** the RNG is deterministic for a seed; noise stays in range; the
-table supports insert, get, remove, and grow; scale, rotation, and color tweens
-have tests.
+**Done when:** the RNG is deterministic for a seed; noise stays in range; scale,
+rotation, and color tweens have tests.
+
+**Done:** the RNG is seeded and repeatable; value noise stays in `[0, 1]`;
+scale, rotation, and color tweens are covered. The `Flat_Index_Table` was
+removed because no code used it and the atlas uses a sorted slice with binary
+search.
 
 ### 8.5 UI features (P2)
 
-- Minimap widget.
+- Minimap composer (`engine/minimap.odin`). A framed `ui_minimap` widget stays open.
 - Spinner.
 - Font size stack.
 - Context menu.
@@ -540,13 +541,14 @@ have tests.
 - Dropdown scrolling, variable-width tabs.
 - Theme hot reload.
 
-**Design decision:** One widget per commit. A minimap is a game widget until a
-second game needs it. Theme hot reload keeps file IO in the game.
+**Design decision:** One widget per commit. The minimap composer lives in the
+engine; a framed `ui_minimap` widget waits for a second game. Theme hot reload
+keeps file IO in the game.
 
 **Files:** `engine/ui_widgets.odin`, `engine/ui_containers.odin`,
 `engine/ui_types.odin`, `engine/ui_widgets_test.odin`,
 `engine/ui_containers_test.odin`, `game/game_test/test_ui.odin`,
-`docs/ui_improvements.md`.
+`docs/plans/backlog.md`.
 
 **Depends on:** none.
 
@@ -611,7 +613,7 @@ each assert names its invariant.
 A skill file copies the API into a second place and goes stale. The repo should
 be the only source.
 
-- Generate `docs/api_index.md` from `odin doc` or an AST script. Group the procs
+- Generate `docs/reference/api_index.md` from `odin doc` or an AST script. Group the procs
   by task (scene, sprite, input, UI, audio, physics) and show one-line
   signatures with a short intent. `make api-index` regenerates it, and
   `make check` fails when the file is stale.
@@ -633,9 +635,9 @@ twice.
 `odin doc` text. Recipes live in `docs/recipes/` and each points at a compiled
 test or the template.
 
-**Files:** new `tools/generate_api_index.odin`, new `docs/api_index.md`, new
+**Files:** new `tools/generate_api_index.odin`, new `docs/reference/api_index.md`, new
 `docs/start_here.md`, new `docs/recipes/`, `Makefile`, `game/_template/`,
-`docs/llm_improvements.md`.
+`docs/plans/backlog.md`.
 
 **Depends on:** 8.11.
 
@@ -680,7 +682,7 @@ or warm starting. Blobs collide as circles, and self-collision is off.
 - Add tests for a stale handle, removal, repeated removal, and particle indices
   after compaction.
 - Add contact manifolds and warm starting as a separate sub-item. This targets
-  the resting-contact jitter and stack stability in `docs/physics.md`.
+  the resting-contact jitter and stack stability in `docs/guides/physics.md`.
 - Add optional self-collision and polygon blob contacts as separate sub-items.
 - Draw with `fixed_alpha` interpolation in the demo.
 
@@ -695,7 +697,7 @@ between steps.
 
 **Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
 `game/game_test/physics_scene.odin`, `game/game_test/bullet_pool.odin`,
-`docs/physics.md`.
+`docs/guides/physics.md`.
 
 **Depends on:** 8.11 for a clean demo diff.
 
@@ -716,9 +718,10 @@ input, camera, timing, and arenas. That is engine state. Game data lives in
   the demo.
 - Keep per-scene game data in `Scene_Data` and shared game data in one
   game-owned struct. The engine must not know the game's types.
-- Add `Engine_State.user_data: rawptr` as the handoff for the game's top-level
-  struct. Document the ownership rule.
-- Update `docs/engine_architecture.md` and `docs/odin-coding-guide.md` with the
+- Add a typed handoff for the game's top-level struct. `Scene` and
+  `Scene_Manager` carry a `$Game_Data` type and pass `^Game_Data` to every
+  callback. Do not add `Engine_State.user_data`.
+- Update `docs/guides/architecture.md` and `docs/guides/coding.md` with the
   split and the new names.
 - The engine is pre-1.0, so this is a breaking rename. Do not keep a
   `Game_State` alias.
@@ -727,20 +730,22 @@ Entry criterion: a game needs shared state outside one scene, or a new user
 puts game data in `Game_State`.
 
 **Design decision:** Rename, no alias. `Engine_State` holds engine services.
-`Scene_Data` holds per-scene game data. `Engine_State.user_data` holds the
-game's top-level struct. The game sets it once in init or main.
+`Scene_Data` holds per-scene game data. `Scene_Manager($Scene_Id, $Scene_Data,
+$Game_Data)` holds the game's top-level struct and passes it to every callback.
+The engine never reads it.
 
 **Files:** `engine/game_state.odin` -> `engine/engine_state.odin`,
 `engine/game_state_test.odin` -> `engine/engine_state_test.odin`,
 `engine/scene.odin`, `engine/scene_manager.odin`, `engine/camera.odin`,
 `engine/camera_test.odin`, `engine/scene_manager_test.odin`,
-`game/game_test/*.odin`, `docs/engine_architecture.md`,
-`docs/odin-coding-guide.md`, `docs/in_game_tools.md`.
+`game/game_test/*.odin`, `docs/guides/architecture.md`,
+`docs/guides/coding.md`, `docs/plans/backlog.md`.
 
 **Depends on:** none. Land it first.
 
 **Done when:** the engine and game use `Engine_State`; `Game_State` appears only
-in historical docs; scenes read game data from `Scene_Data`; the gate passes.
+in historical docs; scenes read per-scene data from `Scene_Data` and shared data
+from the `game_data` parameter; the gate passes.
 
 ## Phase 9: Not scheduled
 
@@ -750,6 +755,8 @@ in historical docs; scenes read game data from `Scene_Data`; the gate passes.
   input or IME.
 - Platform backends beyond the SDL3 input backend.
 - Rigid-body physics and box2d.
+- Offscreen screenshots for agents. Entry criterion: an agent needs to verify a
+  rendered frame. See `docs/plans/backlog.md`.
 - CI.
 
 ## Order
