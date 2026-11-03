@@ -15,6 +15,7 @@ RENDER_BACKEND_GL :: Render_Backend_Interface {
 	shutdown = gl_shutdown,
 	clear = gl_clear,
 	present = gl_present,
+	read_backbuffer = gl_read_backbuffer,
 	set_vsync = gl_set_vsync,
 	draw = gl_draw,
 	resize_swapchain = gl_resize_swapchain,
@@ -196,6 +197,39 @@ gl_clear :: proc(s: ^GL_State, render_target: Render_Target_Handle, color: Color
 
 gl_present :: proc(s: ^GL_State) {
 	s.glue->present()
+}
+
+gl_read_backbuffer :: proc(s: ^GL_State, pixels: []Color) -> bool {
+	if s.width <= 0 || s.height <= 0 {
+		return false
+	}
+	if len(pixels) < s.width * s.height {
+		return false
+	}
+
+	// The backbuffer belongs to the default framebuffer. A render texture draw
+	// may still be selected, so bind the default one before reading.
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	gl.ReadBuffer(gl.BACK)
+	gl.ReadPixels(
+		0,
+		0,
+		i32(s.width),
+		i32(s.height),
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		raw_data(pixels),
+	)
+
+	// OpenGL returns rows bottom-up. Flip them in place for image writers.
+	for y in 0 ..< s.height / 2 {
+		top := y * s.width
+		bottom := (s.height - 1 - y) * s.width
+		for x in 0 ..< s.width {
+			pixels[top + x], pixels[bottom + x] = pixels[bottom + x], pixels[top + x]
+		}
+	}
+	return true
 }
 
 gl_set_vsync :: proc(s: ^GL_State, enabled: bool) {

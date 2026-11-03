@@ -414,6 +414,16 @@ calculate_frame_time :: proc() {
 	s.time = time.duration_seconds(time.tick_since(s.start_time))
 }
 
+// Copies the current frame's backbuffer into `pixels`. `pixels` must hold
+// `get_screen_width() * get_screen_height()` colors. Call it after drawing and
+// before `present`. It returns false when the backend cannot read pixels, for
+// example the nil backend. Rows are returned top-down for image writers.
+read_backbuffer_pixels :: proc(pixels: []Color) -> bool {
+	assert_initialized()
+	draw_current_batch()
+	return s.rb.read_backbuffer(s.rb_state, pixels)
+}
+
 // Present the graphics drawn on the screen to the player. Also known as "flipping the backbuffer":
 // Call at end of frame to make everything you've drawn appear on the screen.
 //

@@ -10,7 +10,7 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-Four local changes are needed on top of `beta-4`.
+Five local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -33,6 +33,10 @@ Four local changes are needed on top of `beta-4`.
   The automated gate cannot catch this leak: the unit and integration tests
   use the fake karl2d state and never create the real font cache. The debug
   build's tracking allocator is the detector, for example `make check-leaks`.
+- `render_backend_interface.odin`, `render_backend_gl.odin`, and `karl2d.odin`
+  add `read_backbuffer_pixels`. It flushes the current batch, reads the default
+  framebuffer with `gl.ReadPixels`, and flips rows top-down. The nil, WebGL, and
+  D3D11 backends return false. The engine uses it for `make screenshot`.
 - `platform_null.odin` adds a null platform, selected with
   `-define:KARL2D_PLATFORM=null`. It reports the requested screen size, scale
   `1`, and no events. Every window operation is a no-op. Pair it with

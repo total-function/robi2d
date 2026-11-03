@@ -14,6 +14,7 @@ RENDER_BACKEND_WEBGL :: Render_Backend_Interface {
 	init = webgl_init,
 	shutdown = webgl_shutdown,
 	clear = webgl_clear,
+	read_backbuffer = webgl_read_backbuffer,
 	present = webgl_present,
 	set_vsync = webgl_set_vsync,
 	draw = webgl_draw,
@@ -211,6 +212,10 @@ webgl_clear :: proc(s: ^WebGL_State, render_target: Render_Target_Handle, color:
 
 webgl_present :: proc(s: ^WebGL_State) {
 	// The browser flips the backbuffer for you when 'step' ends
+}
+
+webgl_read_backbuffer :: proc(s: ^WebGL_State, pixels: []Color) -> bool {
+	return false
 }
 
 webgl_set_vsync :: proc(s: ^WebGL_State, enabled: bool) {

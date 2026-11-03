@@ -164,7 +164,16 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Agent visual feedback
 
-- [ ] **Offscreen screenshots**: A headless run has no pixels. The nil render backend only records draw calls. To capture a frame, karl2d needs a `read_render_texture_pixels` proc using `gl.ReadPixels` on the bound FBO. Then `engine/screenshot.odin` can draw one frame into a render texture, read it, and write a PNG with `vendor:stb/image`. On Linux, run the capture under `xvfb-run` with Mesa llvmpipe. Add `make screenshot GAME=x` and a demo flag such as `--screenshot frame=60,path=shot.png`. Keep exact pixel tests out of the gate, because llvmpipe and GPU output can differ. A surfaceless EGL context can replace Xvfb later.
+- [x] **Visible-window screenshots**: `engine/screenshot.odin` reads the
+  backbuffer after drawing and writes a PNG with `vendor:stb/image`.
+  `make screenshot GAME=x` runs the game, captures after `SCREENSHOT_FRAME`,
+  and exits. Any game built from the template reads `--shot <path>` and
+  `--shot-frame <n>`. It needs a visible window and a real renderer.
+- [ ] **Offscreen screenshots**: Capture with no visible window, or at a fixed
+  size. The nil render backend has no pixels, so this needs a real GL context
+  under Xvfb, or a render texture readback, or a surfaceless EGL context.
+  Keep exact pixel tests out of the gate, because llvmpipe and GPU output can
+  differ.
 
 ### Medium priority
 
@@ -211,7 +220,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Minimal game template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it. `make check` also checks that the template still compiles.
 - **Package docs**: `docs/guides/architecture.md` covers the frame order, module graph, arena rules, input layers, and fixed step.
 - **Doc comments**: Every exported top-level name in the core, input, render, and UI files has a `//` doc comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
-- **Tests as documentation**: `engine/` has 51 `*_test.odin` files: 49 hold 688 `@(test)` cases (687 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Tests as documentation**: `engine/` has 52 `*_test.odin` files: 50 hold 691 `@(test)` cases (690 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
@@ -251,8 +260,9 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Screenshot & capture
 
-- [ ] **F-key screenshot**: Save a screenshot to disk for docs and bug reports.
-- [ ] **GIF / frame-sequence capture**: Brief capture to attach to issues. The headless path is the "Offscreen screenshots" item in the tooling section.
+- [x] **Screenshot command**: `--shot` and `--shot-frame` save one PNG. `make screenshot` wraps them.
+- [ ] **F-key screenshot**: Save a screenshot to disk from the running game. The command line covers agent capture; this adds a keyboard shortcut.
+- [ ] **GIF / frame-sequence capture**: Brief capture to attach to issues. `--shot` captures one frame; a sequence needs repeated capture or the offscreen path.
 
 #### State save / replay
 

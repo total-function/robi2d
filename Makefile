@@ -5,6 +5,8 @@ TARGET     ?= native
 ODIN_FLAGS ?=
 SDL3       ?= 0
 HEADLESS_FRAMES ?= 120
+SCREENSHOT_FRAME ?= 60
+SHOT_PATH ?= shots/$(GAME).png
 
 # Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
 ODIN_VERSION ?=
@@ -58,7 +60,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless check check-tests check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game fmt clean debug release odin ols api-index new
+.PHONY: all build run headless check check-tests check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new
 
 all: run
 
@@ -99,6 +101,13 @@ ifeq ($(TARGET),web)
 else
 	./$(GAME_BIN)
 endif
+
+# Captures the rendered window to a PNG after SCREENSHOT_FRAME frames. The
+# window must be visible. The game reads --shot and --shot-frame.
+screenshot: build
+	@mkdir -p $(dir $(SHOT_PATH))
+	./$(GAME_BIN) --shot "$(SHOT_PATH)" --shot-frame $(SCREENSHOT_FRAME)
+	@echo "Wrote $(SHOT_PATH)"
 
 # Runs without a window, GPU, or audio device. The loop stops after
 # HEADLESS_FRAMES frames. Pair the null platform with the nil backends.

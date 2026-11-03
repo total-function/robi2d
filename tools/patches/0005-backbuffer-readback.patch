@@ -1,0 +1,157 @@
+diff --git a/vendor/karl2d/karl2d.odin b/vendor/karl2d/karl2d.odin
+index f353ccb..0565e65 100644
+--- a/vendor/karl2d/karl2d.odin
++++ b/vendor/karl2d/karl2d.odin
+@@ -414,6 +414,16 @@ calculate_frame_time :: proc() {
+ 	s.time = time.duration_seconds(time.tick_since(s.start_time))
+ }
+ 
++// Copies the current frame's backbuffer into `pixels`. `pixels` must hold
++// `get_screen_width() * get_screen_height()` colors. Call it after drawing and
++// before `present`. It returns false when the backend cannot read pixels, for
++// example the nil backend. Rows are returned top-down for image writers.
++read_backbuffer_pixels :: proc(pixels: []Color) -> bool {
++	assert_initialized()
++	draw_current_batch()
++	return s.rb.read_backbuffer(s.rb_state, pixels)
++}
++
+ // Present the graphics drawn on the screen to the player. Also known as "flipping the backbuffer":
+ // Call at end of frame to make everything you've drawn appear on the screen.
+ //
+diff --git a/vendor/karl2d/render_backend_d3d11.odin b/vendor/karl2d/render_backend_d3d11.odin
+index 9228009..a818cfc 100644
+--- a/vendor/karl2d/render_backend_d3d11.odin
++++ b/vendor/karl2d/render_backend_d3d11.odin
+@@ -18,6 +18,7 @@ RENDER_BACKEND_D3D11 :: Render_Backend_Interface {
+ 	init = d3d11_init,
+ 	shutdown = d3d11_shutdown,
+ 	clear = d3d11_clear,
++	read_backbuffer = d3d11_read_backbuffer,
+ 	present = d3d11_present,
+ 	set_vsync = d3d11_set_vsync,
+ 	draw = d3d11_draw,
+@@ -366,6 +367,10 @@ d3d11_present :: proc(s: ^D3D11_State) {
+ 	d3d11_check(s, err)
+ }
+ 
++d3d11_read_backbuffer :: proc(s: ^D3D11_State, pixels: []Color) -> bool {
++	return false
++}
++
+ d3d11_set_vsync :: proc(s: ^D3D11_State, enabled: bool) {
+ 	s.vsync = enabled
+ }
+diff --git a/vendor/karl2d/render_backend_gl.odin b/vendor/karl2d/render_backend_gl.odin
+index 6e62319..f2994d1 100644
+--- a/vendor/karl2d/render_backend_gl.odin
++++ b/vendor/karl2d/render_backend_gl.odin
+@@ -15,6 +15,7 @@ RENDER_BACKEND_GL :: Render_Backend_Interface {
+ 	shutdown = gl_shutdown,
+ 	clear = gl_clear,
+ 	present = gl_present,
++	read_backbuffer = gl_read_backbuffer,
+ 	set_vsync = gl_set_vsync,
+ 	draw = gl_draw,
+ 	resize_swapchain = gl_resize_swapchain,
+@@ -198,6 +199,39 @@ gl_present :: proc(s: ^GL_State) {
+ 	s.glue->present()
+ }
+ 
++gl_read_backbuffer :: proc(s: ^GL_State, pixels: []Color) -> bool {
++	if s.width <= 0 || s.height <= 0 {
++		return false
++	}
++	if len(pixels) < s.width * s.height {
++		return false
++	}
++
++	// The backbuffer belongs to the default framebuffer. A render texture draw
++	// may still be selected, so bind the default one before reading.
++	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
++	gl.ReadBuffer(gl.BACK)
++	gl.ReadPixels(
++		0,
++		0,
++		i32(s.width),
++		i32(s.height),
++		gl.RGBA,
++		gl.UNSIGNED_BYTE,
++		raw_data(pixels),
++	)
++
++	// OpenGL returns rows bottom-up. Flip them in place for image writers.
++	for y in 0 ..< s.height / 2 {
++		top := y * s.width
++		bottom := (s.height - 1 - y) * s.width
++		for x in 0 ..< s.width {
++			pixels[top + x], pixels[bottom + x] = pixels[bottom + x], pixels[top + x]
++		}
++	}
++	return true
++}
++
+ gl_set_vsync :: proc(s: ^GL_State, enabled: bool) {
+ 	s.glue->set_vsync(enabled)
+ }
+diff --git a/vendor/karl2d/render_backend_interface.odin b/vendor/karl2d/render_backend_interface.odin
+index d10d8fb..8c5c96f 100644
+--- a/vendor/karl2d/render_backend_interface.odin
++++ b/vendor/karl2d/render_backend_interface.odin
+@@ -84,6 +84,10 @@ Render_Backend_Interface :: struct #all_or_none {
+ 	shutdown: proc(s: ^Render_Backend_State),
+ 	clear: proc(s: ^Render_Backend_State, render_target: Render_Target_Handle, color: Color),
+ 	present: proc(s: ^Render_Backend_State),
++	// read_backbuffer copies the current backbuffer into `pixels` in top-down
++	// order. It returns false when the backend cannot read pixels. Call it after
++	// drawing and before `present`.
++	read_backbuffer: proc(s: ^Render_Backend_State, pixels: []Color) -> bool,
+ 	set_vsync: proc(s: ^Render_Backend_State, enabled: bool),
+ 	
+ 	draw: proc(s: ^Render_Backend_State, vertex_buffer: []u8, draw_calls: []Draw_Call),
+diff --git a/vendor/karl2d/render_backend_nil.odin b/vendor/karl2d/render_backend_nil.odin
+index 6075ba5..5899b9b 100644
+--- a/vendor/karl2d/render_backend_nil.odin
++++ b/vendor/karl2d/render_backend_nil.odin
+@@ -9,6 +9,7 @@ RENDER_BACKEND_NIL :: Render_Backend_Interface {
+ 	init = rbnil_init,
+ 	shutdown = rbnil_shutdown,
+ 	clear = rbnil_clear,
++	read_backbuffer = rbnil_read_backbuffer,
+ 	present = rbnil_present,
+ 	set_vsync = rbnil_set_vsync,
+ 	draw = rbnil_draw,
+@@ -71,6 +72,10 @@ rbnil_clear :: proc(s: ^RBNil_State, render_texture: Render_Target_Handle, color
+ rbnil_present :: proc(s: ^RBNil_State) {
+ }
+ 
++rbnil_read_backbuffer :: proc(s: ^RBNil_State, pixels: []Color) -> bool {
++	return false
++}
++
+ rbnil_set_vsync :: proc(s: ^RBNil_State, enabled: bool) {
+ }
+ 
+diff --git a/vendor/karl2d/render_backend_webgl.odin b/vendor/karl2d/render_backend_webgl.odin
+index 05bfab4..12a5af8 100644
+--- a/vendor/karl2d/render_backend_webgl.odin
++++ b/vendor/karl2d/render_backend_webgl.odin
+@@ -14,6 +14,7 @@ RENDER_BACKEND_WEBGL :: Render_Backend_Interface {
+ 	init = webgl_init,
+ 	shutdown = webgl_shutdown,
+ 	clear = webgl_clear,
++	read_backbuffer = webgl_read_backbuffer,
+ 	present = webgl_present,
+ 	set_vsync = webgl_set_vsync,
+ 	draw = webgl_draw,
+@@ -213,6 +214,10 @@ webgl_present :: proc(s: ^WebGL_State) {
+ 	// The browser flips the backbuffer for you when 'step' ends
+ }
+ 
++webgl_read_backbuffer :: proc(s: ^WebGL_State, pixels: []Color) -> bool {
++	return false
++}
++
+ webgl_set_vsync :: proc(s: ^WebGL_State, enabled: bool) {
+ 	if enabled == false {
+ 		log.warn("Disabling vsync on the web is not supported.")

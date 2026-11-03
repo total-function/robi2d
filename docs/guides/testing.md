@@ -69,8 +69,18 @@ What headless does not do:
   input layer directly, or wait for the input injection helper.
 - It does not play audio. The nil audio backend accepts calls and drops them.
 
-Screenshots need a real GL context. They are a separate, unscheduled feature.
-See `docs/plans/backlog.md`.
+## Screenshots
+
+`make screenshot GAME=my_game` runs the game in a visible window, captures after
+`SCREENSHOT_FRAME` frames, writes `shots/my_game.png`, and exits. Set
+`SHOT_PATH` and `SCREENSHOT_FRAME` to change the path and frame.
+
+The game reads `--shot <path>` and `--shot-frame <n>`, so the same capture works
+without Make. The minimal template includes this code.
+
+A screenshot needs a real GL context. `make headless` uses the nil renderer and
+cannot capture pixels. Offscreen capture with no visible window is still open in
+`docs/plans/backlog.md`.
 
 ## Leaks
 

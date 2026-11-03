@@ -65,6 +65,10 @@ Game_Data :: struct {
 	scene_transition_target: Game_Scene_Id,
 }
 
+screenshot_args: engine.Screenshot_Args
+screenshot_frame: int
+screenshot_done: bool
+
 engine_state: engine.Engine_State
 game_data: Game_Data = {
 	post_process_enabled = true,
@@ -140,6 +144,7 @@ game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Gam
 }
 
 init :: proc() {
+	screenshot_args = engine.screenshot_parse_args()
 	engine.arena_init(&engine_state.scene_arena)
 	engine.arena_init(&engine_state.gameplay_arena)
 
@@ -286,7 +291,20 @@ step :: proc() -> bool {
 	engine.fade_draw(data.scene_fade)
 	engine.ui_end(&engine_state.ui)
 	engine.ui_render(&engine_state.ui)
+
+	screenshot_frame += 1
+	if screenshot_args.enabled && !screenshot_done && screenshot_frame >= screenshot_args.frame {
+		if engine.screenshot_capture(screenshot_args.path) {
+			engine.logger_infof("screenshot: wrote %s", screenshot_args.path)
+		} else {
+			engine.logger_error("screenshot: capture failed")
+		}
+		screenshot_done = true
+	}
 	engine.screen_present()
+	if screenshot_done {
+		return false
+	}
 
 	free_all(context.temp_allocator)
 	return true

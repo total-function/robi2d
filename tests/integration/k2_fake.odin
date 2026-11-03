@@ -39,6 +39,9 @@ _init_fake_k2_interfaces :: proc() {
 		shutdown = proc(_: ^k2.Render_Backend_State) {},
 		clear = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle, _: k2.Color) {},
 		present = proc(_: ^k2.Render_Backend_State) {},
+		read_backbuffer = proc(_: ^k2.Render_Backend_State, _: []k2.Color) -> bool {
+			return false
+		},
 		set_vsync = proc(_: ^k2.Render_Backend_State, _: bool) {},
 		draw = proc(_: ^k2.Render_Backend_State, _: []u8, _: []k2.Draw_Call) {
 			fake_draw_batch_count += 1

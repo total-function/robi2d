@@ -9,6 +9,7 @@ RENDER_BACKEND_NIL :: Render_Backend_Interface {
 	init = rbnil_init,
 	shutdown = rbnil_shutdown,
 	clear = rbnil_clear,
+	read_backbuffer = rbnil_read_backbuffer,
 	present = rbnil_present,
 	set_vsync = rbnil_set_vsync,
 	draw = rbnil_draw,
@@ -69,6 +70,10 @@ rbnil_clear :: proc(s: ^RBNil_State, render_texture: Render_Target_Handle, color
 }
 
 rbnil_present :: proc(s: ^RBNil_State) {
+}
+
+rbnil_read_backbuffer :: proc(s: ^RBNil_State, pixels: []Color) -> bool {
+	return false
 }
 
 rbnil_set_vsync :: proc(s: ^RBNil_State, enabled: bool) {

@@ -18,6 +18,7 @@ RENDER_BACKEND_D3D11 :: Render_Backend_Interface {
 	init = d3d11_init,
 	shutdown = d3d11_shutdown,
 	clear = d3d11_clear,
+	read_backbuffer = d3d11_read_backbuffer,
 	present = d3d11_present,
 	set_vsync = d3d11_set_vsync,
 	draw = d3d11_draw,
@@ -364,6 +365,10 @@ d3d11_clear :: proc(s: ^D3D11_State, render_target: Render_Target_Handle, color:
 d3d11_present :: proc(s: ^D3D11_State) {
 	err := s.swapchain->Present(s.vsync ? 1 : 0, {})
 	d3d11_check(s, err)
+}
+
+d3d11_read_backbuffer :: proc(s: ^D3D11_State, pixels: []Color) -> bool {
+	return false
 }
 
 d3d11_set_vsync :: proc(s: ^D3D11_State, enabled: bool) {

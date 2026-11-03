@@ -58,6 +58,7 @@ make fmt
 | `make test` | Runs unit and integration tests |
 | `make test-game GAME=my_game` | Runs the game package's `@(test)` procs |
 | `make headless GAME=my_game` | Runs the frame loop with no window, GPU, or audio |
+| `make screenshot GAME=my_game` | Captures a visible window to `shots/my_game.png` |
 | `make fmt` | Formats the source in place |
 | `make SDL3=1 check` | Adds the SDL3 desktop wrapper to the check |
 | `make SDL3=1 test` | Adds the SDL3 wrapper tests |

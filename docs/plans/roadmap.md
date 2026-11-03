@@ -11,6 +11,7 @@
 - Phase 6 is done. The tracking docs match the code again.
 - Phase 7 is done. All three test tracks landed.
 - Headless mode landed: a null karl2d platform, nil backends, and `make headless`.
+- Visible-window screenshots landed: `make screenshot` and `--shot`.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
 - Phase 8 is done except track 8.1. Tracks 8.2 to 8.11 landed. Track 8.1 waits
   for a game need, because its entry criterion is not met.
@@ -755,8 +756,9 @@ from the `game_data` parameter; the gate passes.
   input or IME.
 - Platform backends beyond the SDL3 input backend.
 - Rigid-body physics and box2d.
-- Offscreen screenshots for agents. Entry criterion: an agent needs to verify a
-  rendered frame. See `docs/plans/backlog.md`.
+- Offscreen screenshots without a visible window, or at a fixed size. Visible
+  capture landed. Entry criterion: an agent needs a frame with no display. See
+  `docs/plans/backlog.md`.
 - CI.
 
 ## Order

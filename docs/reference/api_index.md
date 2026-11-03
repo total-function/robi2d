@@ -29,6 +29,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `screen_get_size :: proc() -> Vec2` | screen_get_size returns the drawing area size in logical pixels. |
 | `screen_get_width :: proc() -> int` | screen_get_width returns the drawing area width in physical pixels. |
 | `screen_present :: proc()` | screen_present shows the finished frame and applies the FPS limit. |
+| `screen_read_backbuffer :: proc(pixels: []Color) -> bool` | screen_read_backbuffer copies the current backbuffer into `pixels`. |
 | `screen_set_blend_mode :: proc(mode: Blend_Mode)` | screen_set_blend_mode sets how later draws blend with the target. |
 | `screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect))` | screen_set_scissor_rect stops later draws outside scissor_rect. |
 | `screen_set_size :: proc(width: int, height: int)` | screen_set_size resizes the drawing area of the window to width and height. |
@@ -549,4 +550,6 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `minimap_texture :: proc(minimap: Minimap) -> Texture` | minimap_texture returns the texture to pass to `ui_image` or `texture_draw`. |
 | `minimap_tile_to_texture :: proc( minimap: Minimap, tile_position: Tile_Position, ) -> ( pixel: [2]int, inside: bool, )` | minimap_tile_to_texture maps a world tile to a minimap pixel. |
 | `minimap_upload :: proc(minimap: ^Minimap) -> bool` | minimap_upload sends the pixel buffer to the texture. |
+| `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
+| `screenshot_parse_args :: proc(args: []string = os.args) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>` and `--shot-frame <n>` from the process arguments. |
 
