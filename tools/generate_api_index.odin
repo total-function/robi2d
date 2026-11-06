@@ -83,6 +83,7 @@ FILE_GROUPS := []File_Group {
 	{"touch.odin", .Input},
 	{"texture.odin", .Render},
 	{"texture_atlas.odin", .Render},
+	{"atlas.odin", .Render},
 	{"sprite.odin", .Render},
 	{"shader.odin", .Render},
 	{"render_texture.odin", .Render},

@@ -78,6 +78,26 @@ the entry: the second load returns `Option_Mismatch`. Shaders compare their
 
 The cache is not thread safe. The engine loads on one thread.
 
+## Texture atlas packing
+
+`atlas_pack` turns a list of region sizes into atlas positions. It is a pure
+function with no GPU calls, so it runs headless.
+
+```odin
+entries := []Atlas_Pack_Entry{{16, 16}, {32, 16}}
+result, ok := atlas_pack(entries, 256, 2)
+if !ok {
+	// An entry is zero or wider than max_width.
+}
+// result.placements[i] belongs to entries[i].
+atlas_pack_destroy(&result)
+```
+
+The packer sorts entries by height and fills each row in turn. A row is no wider
+than `max_width`, and `padding` is the gap between placements. An empty input
+returns `ok = true` with no placements. The caller owns `result` and calls
+`atlas_pack_destroy` when done.
+
 ## Audio ownership
 
 `audio_sound_load_from_file`, `audio_sound_load_from_bytes`, and

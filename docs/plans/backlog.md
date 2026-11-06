@@ -42,7 +42,7 @@
 #### Rendering / graphics
 
 - [~] **Sprite batching control**: `engine/draw.odin` adds `draw_flush`, which forces `karl2d.draw_current_batch`. Batch size control and batch state queries remain open.
-- [ ] **Texture atlas packer**: No runtime bin-packer for atlas packing. This is a larger sub-item, so it stays open for a later track.
+- [x] **Texture atlas packer**: `atlas_pack` shelves entry sizes into rows no wider than `max_width`, with an optional gap between placements. It is a pure function with no GPU calls, so it runs headless. `atlas_pack_destroy` frees the placements.
 - [~] **Shader error diagnostics**: karl2d logs compile errors and does not return them, so the engine reports `Invalid_Data` with no log text. A fix needs a vendored patch.
 - [ ] **Shader uniform introspection**: No way to enumerate uniforms or query attributes at runtime. karl2d looks up named constants only, so this stays blocked until a vendor patch.
 
@@ -101,6 +101,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Runtime**: `engine_runtime.run` owns the desktop loop, the SIGINT handler, and the debug tracking allocator. A desktop wrapper lives in `game/<game>/desktop/`, and `SDL3=1` builds it into `bin/<game>_desktop`. `engine_start` initializes the arenas, window, camera, and UI in one call.
 - **Web build**: `make build TARGET=web` compiles and links once LLVM lld provides `wasm-ld`. File IO uses js stubs, test files carry `#+build !js`, and the Makefile replaces `bin/web` on every rebuild. Settings do not persist and screenshots are disabled on web.
 - **Follow animation stability**: `animation_update` and `animation_color_update` clamp the Follow step to 1. A long frame can no longer overshoot the end value, which used to make the web camera zoom diverge.
+- **Atlas packer**: `engine/atlas.odin` provides `atlas_pack`, a deterministic shelf packer. It sorts entries by height, places each in the first row with room, and returns placements in input order. `atlas_pack_destroy` frees the result.
 
 ---
 

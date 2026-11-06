@@ -156,6 +156,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 
 | Signature | Intent |
 |---|---|
+| `atlas_pack :: proc( entries: []Atlas_Pack_Entry, max_width: int, padding: int = 0, allocator: runtime.Allocator = context.allocator, ) -> ( result: Atlas_Pack_Result, ok: bool, )` | atlas_pack shelves entries into rows no wider than max_width. |
+| `atlas_pack_destroy :: proc(result: ^Atlas_Pack_Result)` | atlas_pack_destroy frees the placements and zeroes the result. |
 | `color_darken :: proc(color: Color, amount: f32) -> Color` | color_darken moves the red, green, and blue channels toward black by `amount`. |
 | `color_from_hex :: proc(hex: string, alpha: u8 = 255) -> (color: Color, ok: bool)` | color_from_hex parses `#RRGGBB` or `#RRGGBBAA`. |
 | `color_from_hsla :: proc(hue, saturation, lightness, alpha: f32) -> Color` | color_from_hsla builds a color from hue, saturation, lightness, and alpha. |
