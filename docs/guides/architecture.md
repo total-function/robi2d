@@ -74,6 +74,34 @@ tiling window manager resizes the window. Do not place a panel at a fixed x for 
 The demo tools panel and world panel use this pattern. Start, End, Physics, and
 the debug overlay place their panels with `ui_anchor_rect` too.
 
+## UI command pipeline
+
+A widget does not draw at once. It appends a command to a byte buffer, and the
+renderer walks that buffer after the scene draw. A full buffer drops the new
+command and counts the drop, so one heavy frame does not overrun memory.
+
+```text
+widget (ui_button, ui_label, ...)
+          |
+          | build draw command
+          v
+_ui_push_command(ctx, Type)
+          |
+          | command_list full
+          +--> drop command, dropped_commands += 1
+          |
+          v
+UI_Context.command_list (UI_COMMAND_LIST_SIZE bytes)
+          |
+          v
+ui_end
+  layout, focus cleanup, jump links, tooltip and toast overlay
+          |
+          v
+ui_render
+  walk the command list and draw each command
+```
+
 ## Module graph
 
 | Group | Files | Role |
@@ -201,6 +229,37 @@ claims a free custom slot and stores its name on the manager.
 `input_layer_name` returns a built-in enum name or a stored custom name. The
 engine never claims a custom slot on its own, and a full table makes the add
 return false.
+
+The frame flows from platform events to a gameplay query. The UI grab runs in
+`ui_begin` and hides a device or a layer before the scene update reads it.
+
+```text
+Platform event list from karl2d
+          |
+          v
+input_begin
+  fills events and peripheral_events_to_process
+          |
+          v
+Input_Manager
+  events []Event
+  peripheral_events_to_process
+  input_layer_block_set
+          |
+          |  ui_begin: UI grab boundary
+          |    mouse over UI  --> input_consume_peripheral_event(.Mouse)
+          |    keyboard focus --> input_block_layers({.Gameplay})
+          |                       input_consume_peripheral_event(.Keyboard)
+          v
+Input_Action_Map
+  input_action_held / went_down / went_up / axis
+          |
+          v
+Gameplay query in scene_update or scene_fixed_update
+```
+
+A consumed event is invisible to later event reads in the same frame. A blocked
+layer reads as no input. Held checks still work after a consume.
 
 - `input_block_layers` blocks the listed layers.
 - `input_block_other_layers` blocks every layer except one.

@@ -204,7 +204,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Code generation / scaffolding tooling
 
-- [ ] **Odin codegen script (scene)**: `tools/generate_scene.odin` that prints a scene boilerplate.
+- [x] **Odin codegen script (scene)**: `tools/generate_scene.odin` that prints a scene boilerplate.
 - [ ] **Odin codegen script (game)**: `tools/generate_game.odin` that creates the full game directory structure behind the existing `make new GAME=<name>` target. The tool serves OpenCode too: scaffolding stays code, not editor UI.
 - [ ] **Entity generator**: Generate entity boilerplate from a struct definition.
 
@@ -219,10 +219,12 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Documentation format
 
-- [ ] **ASCII art diagrams**: For complex systems (input layer model, UI command pipeline), add ASCII diagrams.
+- [x] **ASCII art diagrams**: For complex systems (input layer model, UI command pipeline), add ASCII diagrams.
 
 ### Done
 
+- **Architecture diagrams**: `docs/guides/architecture.md` shows the input layer flow from platform events to a gameplay query. It also shows the UI command pipeline from a widget to `ui_render`, including the drop when the command buffer is full.
+- **Scene generator**: `tools/generate_scene.odin` prints a scene skeleton with init, update, fixed update, draw, and destroy callbacks. Run `odin run tools/generate_scene.odin -file -- <SceneName>`.
 - **Generated API index**: `docs/reference/api_index.md` comes from `tools/generate_api_index.odin`. It groups procs by task and shows one-line signatures with a short intent. `make api-index` writes it and `make check` fails when it is stale.
 - **Task recipes and start guide**: `docs/recipes/` covers scene, sprite, UI panel, input action, asset load, physics body, save file, settings menu, pause menu, autosave, and audio playback. `docs/start_here.md` covers the gate commands, the frame loop, the scene lifecycle, the engine state and game state split, and the starter template.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
