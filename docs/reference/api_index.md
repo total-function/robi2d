@@ -16,6 +16,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `debug_sigint_received :: proc() -> bool` | debug_sigint_received returns true after the installed signal handler saw Ctrl+C. |
 | `debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Allocator` | debug_tracker_create allocates a tracking allocator on top of backing. |
 | `debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator)` | debug_tracker_destroy reports any unfreed allocations to stderr, then frees the tracker. |
+| `engine_get_fps :: proc() -> f32` | engine_get_fps returns the average frames per second over the last FRAME_STATS_WINDOW frames. |
+| `engine_get_frame_stats :: proc() -> Frame_Stats` | engine_get_frame_stats returns a copy of the rolling frame-time window. |
 | `engine_get_frame_time :: proc() -> f32` | engine_get_frame_time returns how many seconds the previous frame took. |
 | `engine_get_time :: proc() -> f64` | engine_get_time returns how many seconds have passed since engine_init. |
 | `engine_init :: proc( screen_width: int, screen_height: int, window_title: string, options := Engine_Init_Options{}, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_init opens a window and starts the renderer and audio. |
@@ -52,6 +54,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2)` | camera_init resets the camera to DEFAULT_CAMERA and applies default_zoom. |
 | `camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2) -> bool` | camera_is_target_visible reports whether target lies inside the padded visible area. |
 | `camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32)` | camera_move moves the target by move_x and move_y world units per second. |
+| `camera_new :: proc(initial_screen_size: Vec2) -> Camera` | camera_new returns a camera initialized like camera_init. |
 | `camera_reset :: proc(camera: ^Camera)` | camera_reset restores target, rotation, and zoom to their defaults. |
 | `camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32)` | camera_rotate turns the camera by rotation_speed * delta_time * direction radians. |
 | `camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2` | camera_screen_to_world converts a physical screen pixel to world coordinates. |
@@ -269,6 +272,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_end_disabled :: proc(ctx: ^UI_Context)` | Ends a disabled block and restores interaction. |
 | `ui_end_groupbox :: proc(ctx: ^UI_Context)` | Restores the parent layout and draws the bottom and side borders. |
 | `ui_end_panel :: proc(ctx: ^UI_Context)` | Pops the panel clip rect and container, which also restores the parent layout and id scope. |
+| `ui_free :: proc(ui: ^UI, allocator := context.allocator)` | ui_free destroys a UI from ui_new and frees the allocation. |
 | `ui_header :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set` | Draws a collapsible header with an arrow icon. |
 | `ui_hud_window :: proc( ctx: ^UI_Context, title: string, body_rect: UI_Rect, extra_options: UI_Options = {}, ) -> bool` | Draws a window with no title, resize grip, or scrolling. |
 | `ui_image :: proc( ctx: ^UI_Context, texture: Texture, source: Rect, tint: UI_Color = {255, 255, 255, 255}, )` | Draws `texture`, cropped to `source`, in the next layout slot. |
@@ -276,10 +280,11 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_label :: proc(ctx: ^UI_Context, text: string)` | Draws text on one line in the next layout slot. |
 | `ui_layout_column :: proc(ctx: ^UI_Context) -> bool` | Starts a column layout. |
 | `ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: i32)` | Starts a row of `columns` items, each `item_size` wide, with `spacing` between them. |
-| `ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0)` | Starts a row with one width per column. |
+| `ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0)` |  |
 | `ui_listbox :: proc( ctx: ^UI_Context, items: []string, selected: ^int, item_height: i32, ) -> UI_Result_Set` | Draws a scrolling list in a panel. |
 | `ui_menuitem :: proc(ctx: ^UI_Context, label: string) -> (result: UI_Result_Set)` | Draws one context menu row. |
 | `ui_modal :: proc( ctx: ^UI_Context, title: string, message: string, buttons: []string, body_rect: UI_Rect, extra_options: UI_Options = {}, ) -> int` | Draws a window with a message and a row of buttons. |
+| `ui_new :: proc( font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT, allocator := context.allocator, ) -> ^UI` | ui_new allocates and initializes a UI. |
 | `ui_number :: proc( ctx: ^UI_Context, value: ^UI_Real, step: UI_Real, fmt_string: string = UI_SLIDER_FMT, options: UI_Options = {.ALIGN_CENTER}, ) -> ( result: UI_Result_Set, )` | Draws a drag number field. |
 | `ui_open_popup :: proc(ctx: ^UI_Context, name: string)` | Opens the named popup at the mouse position and brings it to the front. |
 | `ui_pop_font :: proc(ctx: ^UI_Context)` | Restores the font and size saved by the last `ui_push_font`. |
@@ -419,6 +424,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2)` | xpbd_body_set_velocity sets every particle velocity in the body to velocity in pixels per second. |
 | `xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool` | xpbd_body_translate moves every particle by delta pixels and clears the velocity. |
 | `xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int` | xpbd_body_vertex_count returns the particle count, or 0 for an unknown handle. |
+| `xpbd_particle_interpolated_position :: proc(particle: XPBD_Particle, alpha: f32) -> Vec2` | xpbd_particle_interpolated_position returns the draw position between the last two fixed steps. |
 | `xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_Body_Handle` | xpbd_solver_body_handle returns the stable handle for a dense body index. |
 | `xpbd_solver_collide_blobs :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs also collide as circles. |
 | `xpbd_solver_collide_edges :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
@@ -551,4 +557,15 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `vec_normalize :: proc(vector: Vec2) -> Vec2` | vec_normalize returns a unit vector in the same direction. |
 | `vec_reflect :: proc(vector, normal: Vec2) -> Vec2` | vec_reflect reflects `vector` around `normal`. |
 | `vec_rotate :: proc(vector: Vec2, angle_radians: f32) -> Vec2` | vec_rotate turns vector by angle_radians around the origin. |
+
+## Other
+
+| Signature | Intent |
+|---|---|
+| `frame_stats_add :: proc(stats: ^Frame_Stats, delta_time: f32)` | frame_stats_add adds one frame time in seconds. |
+| `frame_stats_average :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_average returns the mean frame time in seconds, or zero when no sample has been added. |
+| `frame_stats_fps :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_fps returns the average frames per second, or zero when no sample has been added. |
+| `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
+| `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |
+| `scoped_timer_seconds :: proc(timer: Scoped_Timer) -> f64` | scoped_timer_seconds returns the seconds elapsed since the timer started. |
 

@@ -19,6 +19,9 @@ XPBD_Particle :: struct {
 	position:      Vec2,
 	// previous is the position before the last substep.
 	previous:      Vec2,
+	// step_start is the position at the start of the last solver step. Use it
+	// with xpbd_particle_interpolated_position for smooth drawing.
+	step_start:    Vec2,
 	// velocity is in pixels per second.
 	velocity:      Vec2,
 	// inverse_mass is 1/mass. Zero pins the particle.
@@ -29,6 +32,14 @@ XPBD_Particle :: struct {
 	radius:        f32,
 	// body_index is the owning body, or -1 while unassigned.
 	body_index:    int,
+}
+
+// xpbd_particle_interpolated_position returns the draw position between the
+// last two fixed steps. `alpha` is engine_state.time.fixed_alpha, clamped to
+// [0, 1] so a long frame cannot overshoot.
+xpbd_particle_interpolated_position :: proc(particle: XPBD_Particle, alpha: f32) -> Vec2 {
+	fraction := clamp(alpha, 0, 1)
+	return particle.step_start + (particle.position - particle.step_start) * fraction
 }
 
 // XPBD_Constraint_Kind selects the constraint equation. Distance keeps two
@@ -162,6 +173,9 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 	substep_delta_time := delta_time / f32(solver.substeps)
 	solver.stepping = true
 	defer solver.stepping = false
+	for &particle in solver.particles {
+		particle.step_start = particle.position
+	}
 	for _ in 0 ..< solver.substeps {
 		for &particle in solver.particles {
 			if particle.inverse_mass <= 0 {
@@ -492,6 +506,7 @@ xpbd_body_set_particle_position :: proc(
 	}
 	particle.position = position
 	particle.previous = position
+	particle.step_start = position
 	particle.velocity = {}
 	return true
 }
@@ -507,6 +522,7 @@ xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delt
 		particle := &solver.particles[index]
 		particle.position += delta
 		particle.previous = particle.position
+		particle.step_start = particle.position
 		particle.velocity = {}
 	}
 	return true
@@ -927,6 +943,7 @@ _xpbd_solver_add_particle :: proc(
 		XPBD_Particle {
 			position = position,
 			previous = position,
+			step_start = position,
 			inverse_mass = inverse_mass,
 			gravity_scale = gravity_scale,
 			radius = radius,

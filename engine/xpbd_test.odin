@@ -1046,3 +1046,22 @@ _xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
 	}
 	return total
 }
+
+@(test)
+xpbd_particle_interpolation_clamps_alpha :: proc(t: ^testing.T) {
+	// Given a particle that moved from {10, 20} to {30, 40}
+	particle := XPBD_Particle {
+		step_start = {10, 20},
+		position   = {30, 40},
+	}
+
+	// When alpha is below zero, inside the step, and above one
+	before := xpbd_particle_interpolated_position(particle, -1)
+	middle := xpbd_particle_interpolated_position(particle, 0.5)
+	after := xpbd_particle_interpolated_position(particle, 2)
+
+	// Then the result stays within the two positions
+	testing.expect_value(t, before, Vec2{10, 20})
+	testing.expect_value(t, middle, Vec2{20, 30})
+	testing.expect_value(t, after, Vec2{30, 40})
+}

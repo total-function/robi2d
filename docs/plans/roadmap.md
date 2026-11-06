@@ -425,10 +425,10 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
 | 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. A minimap composer landed; the framed `ui_minimap` widget, theme hot reload, and nested submenus stay open. |
 | 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
-| 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, and descriptive asserts landed. `Draw_Options` and value-returning constructors stay open. |
+| 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, descriptive asserts, `camera_new`, and `ui_new` landed. `Draw_Options` stays open. |
 | 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
 | 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
-| 8.10 XPBD physics | Partly done | Stable handles and body removal landed. Contact stability, self-collision, polygon blobs, and fixed-alpha drawing stay open. |
+| 8.10 XPBD physics | Partly done | Stable handles, body removal, and fixed-alpha demo drawing landed. Contact stability, self-collision, and polygon blobs stay open. |
 | 8.11 State split | Done | `Engine_State` and `Scene_Data` are split. `Scene_Manager` passes a typed game data pointer. |
 
 ### Start order
@@ -686,7 +686,9 @@ or warm starting. Blobs collide as circles, and self-collision is off.
 - Add contact manifolds and warm starting as a separate sub-item. This targets
   the resting-contact jitter and stack stability in `docs/guides/physics.md`.
 - Add optional self-collision and polygon blob contacts as separate sub-items.
-- Draw with `fixed_alpha` interpolation in the demo.
+- Draw with `fixed_alpha` interpolation in the demo. Done: the demo uses
+  `xpbd_particle_interpolated_position` for cloth, rope, blobs, bullets, and the
+  drag marker.
 
 Entry criterion: a game needs to despawn a body, or resting contacts jitter
 enough to see.

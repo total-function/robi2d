@@ -1,6 +1,8 @@
 #+build !js
 package engine
 
+import "base:runtime"
+
 // Compile-only checks for the public UI API. `make test` builds this file, so a
 // renamed or reshaped export fails the build before any test runs.
 
@@ -41,6 +43,8 @@ _ui_api_types: _UI_API_Types
 _UI_API_Procs :: struct {
 	init:           proc(_: ^UI, _: Text_Font, _: f32),
 	destroy:        proc(_: ^UI),
+	new:            proc(_: Text_Font, _: f32, _: runtime.Allocator) -> ^UI,
+	free:           proc(_: ^UI, _: runtime.Allocator),
 	screen_size:    proc() -> UI_Vec2,
 	begin:          proc(_: ^UI, _: ^Input_Manager),
 	end:            proc(_: ^UI),

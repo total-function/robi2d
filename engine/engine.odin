@@ -15,6 +15,10 @@ Engine_Runtime_State :: k2.State
 @(private)
 _engine_initialized: bool
 
+// _engine_frame_stats feeds engine_get_fps from engine_update.
+@(private)
+_engine_frame_stats: Frame_Stats
+
 // engine_init opens a window and starts the renderer and audio.
 // screen_width and screen_height size the drawable area. options defaults to a normal window.
 // allocator serves data that outlives one frame. It asserts when you call it twice.
@@ -29,6 +33,7 @@ engine_init :: proc(
 ) -> ^Engine_Runtime_State {
 	state := k2.init(screen_width, screen_height, window_title, options, allocator, loc)
 	_engine_initialized = true
+	_engine_frame_stats = {}
 	return state
 }
 
@@ -92,6 +97,7 @@ engine_update :: proc() -> bool {
 	if !k2.update() {
 		return false
 	}
+	frame_stats_add(&_engine_frame_stats, k2.get_frame_time())
 	when HEADLESS_FRAME_LIMIT > 0 {
 		_engine_frame_count += 1
 		if _engine_frame_count >= HEADLESS_FRAME_LIMIT {
@@ -115,6 +121,17 @@ engine_shutdown :: proc() {
 // engine_update refreshes the value.
 engine_get_frame_time :: proc() -> f32 {
 	return k2.get_frame_time()
+}
+
+// engine_get_fps returns the average frames per second over the last
+// FRAME_STATS_WINDOW frames. It returns zero before the first frame.
+engine_get_fps :: proc() -> f32 {
+	return frame_stats_fps(&_engine_frame_stats)
+}
+
+// engine_get_frame_stats returns a copy of the rolling frame-time window.
+engine_get_frame_stats :: proc() -> Frame_Stats {
+	return _engine_frame_stats
 }
 
 // engine_get_time returns how many seconds have passed since engine_init.

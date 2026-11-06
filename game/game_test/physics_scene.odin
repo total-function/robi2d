@@ -297,6 +297,7 @@ physics_scene_draw :: proc(
 ) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	engine.camera_begin(engine_state.camera)
+	alpha := engine_state.time.fixed_alpha
 
 	for tile_x in PHYSICS_FLOOR_TILE_MIN ..= PHYSICS_FLOOR_TILE_MAX {
 		tile, found := engine.world_map_get(&data.world_map, {tile_x, PHYSICS_FLOOR_ROW})
@@ -321,14 +322,15 @@ physics_scene_draw :: proc(
 		engine.COLOR_GRAY,
 	)
 
-	physics_scene_draw_cloth(data, data.cloth, engine.COLOR_LIGHT_BLUE)
-	physics_scene_draw_rope(data, data.rope, engine.COLOR_ORANGE)
+	physics_scene_draw_cloth(data, data.cloth, engine.COLOR_LIGHT_BLUE, alpha)
+	physics_scene_draw_rope(data, data.rope, engine.COLOR_ORANGE, alpha)
 	physics_scene_draw_blob(
 		data,
 		data.blob,
 		PHYSICS_BLOB_SEGMENTS,
 		engine.COLOR_LIGHT_GREEN,
 		engine.COLOR_GREEN,
+		alpha,
 	)
 	physics_scene_draw_blob(
 		data,
@@ -336,6 +338,7 @@ physics_scene_draw :: proc(
 		PHYSICS_BLOB_OTHER_SEGMENTS,
 		engine.COLOR_LIGHT_PURPLE,
 		engine.COLOR_PURPLE,
+		alpha,
 	)
 	physics_scene_draw_blob(
 		data,
@@ -343,6 +346,7 @@ physics_scene_draw :: proc(
 		PHYSICS_BLOB_DROP_SEGMENTS,
 		engine.COLOR_LIGHT_YELLOW,
 		engine.COLOR_ORANGE,
+		alpha,
 	)
 
 	engine.shapes_draw_circle(PHYSICS_CANNON_POSITION, 8, engine.COLOR_DARK_GRAY)
@@ -357,7 +361,10 @@ physics_scene_draw :: proc(
 		if !found {
 			continue
 		}
-		position := data.solver.particles[body.particle_start].position
+		position := engine.xpbd_particle_interpolated_position(
+			data.solver.particles[body.particle_start],
+			alpha,
+		)
 		engine.shapes_draw_circle(position, 4, engine.COLOR_YELLOW)
 	}
 
@@ -371,6 +378,13 @@ physics_scene_draw :: proc(
 			data.drag_particle,
 		)
 		if found {
+			body, body_found := engine.xpbd_solver_get_body(&data.solver, data.drag_body)
+			if body_found && data.drag_particle < body.particle_count {
+				position = engine.xpbd_particle_interpolated_position(
+					data.solver.particles[body.particle_start + data.drag_particle],
+					alpha,
+				)
+			}
 			engine.shapes_draw_circle(position, 6, engine.COLOR_LIGHT_BLUE)
 		}
 	}
@@ -605,6 +619,7 @@ physics_scene_draw_cloth :: proc(
 	data: ^Physics_Scene_Data,
 	object: engine.Object_Handle,
 	color: engine.Color,
+	alpha: f32,
 ) {
 	handle, object_found := physics_scene_body(data, object)
 	if !object_found {
@@ -617,12 +632,22 @@ physics_scene_draw_cloth :: proc(
 	for row in 0 ..< PHYSICS_CLOTH_ROWS - 1 {
 		for column in 0 ..< PHYSICS_CLOTH_COLUMNS - 1 {
 			index := row * PHYSICS_CLOTH_COLUMNS + column
-			top_left := data.solver.particles[body.particle_start + index].position
-			top_right := data.solver.particles[body.particle_start + index + 1].position
-			bottom_left :=
-				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS].position
-			bottom_right :=
-				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS + 1].position
+			top_left := engine.xpbd_particle_interpolated_position(
+				data.solver.particles[body.particle_start + index],
+				alpha,
+			)
+			top_right := engine.xpbd_particle_interpolated_position(
+				data.solver.particles[body.particle_start + index + 1],
+				alpha,
+			)
+			bottom_left := engine.xpbd_particle_interpolated_position(
+				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS],
+				alpha,
+			)
+			bottom_right := engine.xpbd_particle_interpolated_position(
+				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS + 1],
+				alpha,
+			)
 			engine.shapes_draw_triangle_vertices(top_left, top_right, bottom_left, color)
 			engine.shapes_draw_triangle_vertices(top_right, bottom_right, bottom_left, color)
 		}
@@ -634,6 +659,7 @@ physics_scene_draw_rope :: proc(
 	data: ^Physics_Scene_Data,
 	object: engine.Object_Handle,
 	color: engine.Color,
+	alpha: f32,
 ) {
 	handle, object_found := physics_scene_body(data, object)
 	if !object_found {
@@ -644,8 +670,14 @@ physics_scene_draw_rope :: proc(
 		return
 	}
 	for index in 0 ..< body.particle_count - 1 {
-		start := data.solver.particles[body.particle_start + index].position
-		end := data.solver.particles[body.particle_start + index + 1].position
+		start := engine.xpbd_particle_interpolated_position(
+			data.solver.particles[body.particle_start + index],
+			alpha,
+		)
+		end := engine.xpbd_particle_interpolated_position(
+			data.solver.particles[body.particle_start + index + 1],
+			alpha,
+		)
 		engine.shapes_draw_line(start, end, 5, color)
 	}
 }
@@ -657,6 +689,7 @@ physics_scene_draw_blob :: proc(
 	segment_count: int,
 	fill: engine.Color,
 	outline: engine.Color,
+	alpha: f32,
 ) {
 	handle, object_found := physics_scene_body(data, object)
 	if !object_found {
@@ -666,11 +699,19 @@ physics_scene_draw_blob :: proc(
 	if !found || body.particle_count < 4 {
 		return
 	}
-	center := data.solver.particles[body.particle_start].position
+	center := engine.xpbd_particle_interpolated_position(
+		data.solver.particles[body.particle_start],
+		alpha,
+	)
 	for index in 0 ..< segment_count {
-		start := data.solver.particles[body.particle_start + 1 + index].position
-		end :=
-			data.solver.particles[body.particle_start + 1 + (index + 1) % segment_count].position
+		start := engine.xpbd_particle_interpolated_position(
+			data.solver.particles[body.particle_start + 1 + index],
+			alpha,
+		)
+		end := engine.xpbd_particle_interpolated_position(
+			data.solver.particles[body.particle_start + 1 + (index + 1) % segment_count],
+			alpha,
+		)
 		engine.shapes_draw_triangle_vertices(center, start, end, fill)
 		engine.shapes_draw_line(start, end, 2, outline)
 	}

@@ -69,13 +69,13 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 #### Profiling / debugging
 
-- [~] **Frame time / FPS counter**: `engine_get_frame_time` (`engine/engine.odin:42`) exists and the `game/game_test/` demo displays FPS. No engine-level FPS counter utility yet.
-- [ ] **Scoped timers**: No `$scoped_timer` or RAII-style timing instrumentation.
+- [x] **Frame time / FPS counter**: `engine_get_fps` averages the last `FRAME_STATS_WINDOW` frames from `engine_update`. `engine_get_frame_stats` returns the rolling window.
+- [x] **Scoped timers**: `scoped_timer_begin`, `scoped_timer_seconds`, and `scoped_timer_end` in `engine/timing.odin`. Use the end call with `defer`.
 
 #### Builder / factory patterns
 
 - [ ] **No builder for `Engine_Init_Options`**: Struct is opaque, no builder with defaults + overrides.
-- [ ] **No factory for `Camera`**: `camera_init` mutates in-place instead of returning a value.
+- [x] **No factory for `Camera`**: `camera_new` returns an initialized `Camera`.
 - [ ] **Sprawling draw signatures**: `shapes.odin` and `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the `docs/plans/roadmap.md` track 8.7 done condition, and the draw signatures are unchanged in this pass.
 
 ### Done
@@ -133,20 +133,20 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### UI performance
 
-- [ ] **Large stack buffers**: `ui_widgets.odin:513` and `:555` put `text_buf: [4096]byte` on the stack in `ui_slider` and `ui_number` each frame. Reduce to a reasonable size or use the arena.
-- [ ] **Per-frame ID formatting**: `ui_widgets.odin:870` `ui_listbox` and `:966` `ui_tab_bar` call `fmt.bprintf` every frame for IDs. Cache the id string or hash the label directly.
+- [x] **Large stack buffers**: `ui_slider` and `ui_number` format into `[UI_MAX_FMT]u8` instead of `[4096]byte`.
+- [x] **Per-frame ID formatting**: `ui_listbox` uses its address id directly, and `ui_tab_bar` hashes the label. Neither formats an id string each frame.
 - [~] **`UI_Real` vs `i32` casting**: `ui_types.odin:187` defines `UI_Real :: f32` as a plain alias, so the `distinct` type that forced constant casting is gone. UI layout still uses `i32`, so casts remain in layout math (for example in `ui_slider` and `ui_number`).
 
 #### Core UI
 
 - [ ] **Theme hot-reload**: Themes are structs set at init. `ui_set_theme` already swaps a theme at run time. Open: a theme file format is a game decision, so the engine keeps file IO in the game.
 - [ ] **UI animation / transitions**: No hover animations, smooth color transitions, or animated show/hide.
-- [ ] **Layout width truncation**: `ui_layout.odin:238` silently clamps extra widths to `UI_MAX_WIDTHS` (16). `ui_layout_grid` now clamps its column count, so the slice overrun is fixed.
-- [ ] **Container pool stale data**: `ui_layout.odin:47-70` FIFO eviction may silently overwrite active containers.
+- [x] **Layout width truncation**: `ui_layout_row` warns once when a row has more than `UI_MAX_WIDTHS` widths.
+- [x] **Container pool stale data**: A new container evicts the oldest slot that is not an open ancestor. When every slot is an ancestor, it uses a frame-local overflow container and increments `dropped_containers`.
 
 #### Builder / factory patterns
 
-- [ ] **No factory for `UI_Context`**: `ui_init` takes a pointer instead of returning a new `UI`.
+- [x] **No factory for `UI_Context`**: `ui_new` allocates and initializes a `UI`, and `ui_free` releases it.
 
 ### Done
 

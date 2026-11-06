@@ -532,6 +532,18 @@ ui_end_groupbox :: proc(ctx: ^UI_Context) {
 ui_begin_panel :: proc(ctx: ^UI_Context, name: string, options := UI_Options{}) {
 	assert(name != "", "missing ui_panel name")
 	_ui_push_id(ctx, name)
+	_ui_begin_panel_pushed(ctx, options)
+}
+
+@(private)
+_ui_begin_panel_id :: proc(ctx: ^UI_Context, id: UI_Id, options := UI_Options{}) {
+	_ui_push(&ctx.id_stack, id)
+	ctx.last_id = id
+	_ui_begin_panel_pushed(ctx, options)
+}
+
+@(private)
+_ui_begin_panel_pushed :: proc(ctx: ^UI_Context, options: UI_Options) {
 	container := _ui_internal_get_container(ctx, ctx.last_id, options)
 	container.rect = _ui_layout_next(ctx)
 	if .NO_FRAME not_in options {

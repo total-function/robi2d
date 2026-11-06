@@ -572,7 +572,7 @@ ui_slider :: proc(
 	thumb_x := i32((current_value - low) * UI_Real(base_rect.w - thumb_width) / (high - low))
 	thumb_rect := UI_Rect{base_rect.x + thumb_x, base_rect.y, thumb_width, base_rect.h}
 	_ui_draw_control_frame(ctx, id, thumb_rect, .ACCENT, options)
-	text_buf: [4096]byte
+	text_buf: [UI_MAX_FMT]u8
 	_ui_draw_control_text(
 		ctx,
 		fmt.bprintf(text_buf[:], fmt_string, current_value),
@@ -614,7 +614,7 @@ ui_number :: proc(
 	}
 
 	_ui_draw_control_frame(ctx, id, base_rect, .SURFACE, options)
-	text_buf: [4096]byte
+	text_buf: [UI_MAX_FMT]u8
 	_ui_draw_control_text(
 		ctx,
 		fmt.bprintf(text_buf[:], fmt_string, value^),
@@ -954,8 +954,7 @@ ui_listbox :: proc(
 ) -> UI_Result_Set {
 	result: UI_Result_Set
 
-	buf: [64]byte
-	ui_begin_panel(ctx, fmt.bprintf(buf[:], "listbox_%p", selected))
+	_ui_begin_panel_id(ctx, _ui_get_id(ctx, uintptr(selected)))
 	defer ui_end_panel(ctx)
 
 	for item, idx in items {
@@ -1110,9 +1109,7 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int, widths: []i32
 
 	for tab, idx in tabs {
 		rect := _ui_layout_next(ctx)
-		buf: [128]byte
-		id_string := fmt.bprintf(buf[:], "tab_%s", tab)
-		id := _ui_get_id(ctx, string(id_string))
+		id := _ui_get_id(ctx, tab)
 		_ui_update_control(ctx, id, rect, {}, .Tab)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {

@@ -128,6 +128,8 @@ UI_Input_State :: struct {
 }
 
 // Initializes the context, sets the font, and installs the text callbacks.
+// ui_init initializes a caller-owned UI. Use ui_new when you want the engine
+// to allocate the UI.
 ui_init :: proc(
 	ui: ^UI,
 	font: Text_Font = TEXT_FONT_DEFAULT,
@@ -140,6 +142,23 @@ ui_init :: proc(
 	ui.ctx.text_height = _ui_text_height
 	ui.ctx.font = UI_Font(uintptr(font))
 	ui.ctx.font_size = font_size
+}
+
+// ui_new allocates and initializes a UI. Free it with ui_free.
+ui_new :: proc(
+	font: Text_Font = TEXT_FONT_DEFAULT,
+	font_size: f32 = _UI_FONT_SIZE_DEFAULT,
+	allocator := context.allocator,
+) -> ^UI {
+	ui := new(UI, allocator)
+	ui_init(ui, font, font_size)
+	return ui
+}
+
+// ui_free destroys a UI from ui_new and frees the allocation.
+ui_free :: proc(ui: ^UI, allocator := context.allocator) {
+	ui_destroy(ui)
+	free(ui, allocator)
 }
 
 // Frees the toasts and the text input builder. Call it before the app exits.
@@ -274,6 +293,8 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 
 	ctx.command_list.idx = 0
 	ctx.dropped_commands = 0
+	ctx.dropped_containers = 0
+	ctx.overflow_container = {}
 	ctx.inspect_id = 0
 	ctx.inspect_kind = .Unknown
 	ctx.inspect_rect = {}
@@ -400,6 +421,7 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	}
 
 	ctx.last_dropped_commands = ctx.dropped_commands
+	ctx.last_dropped_containers = ctx.dropped_containers
 }
 
 // Replaces the style used by the context.

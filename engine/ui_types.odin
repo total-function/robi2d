@@ -475,6 +475,10 @@ UI_Context :: struct {
 	dropped_commands:                i32,
 	// Dropped count from the previous frame.
 	last_dropped_commands:           i32,
+	// Containers dropped this frame because every pool slot was on the stack.
+	dropped_containers:              i32,
+	// Dropped container count from the previous frame.
+	last_dropped_containers:         i32,
 	// `hover_root` is the root container under the mouse. `next_hover_root` is
 	// the one found while building this frame.
 	hover_root, next_hover_root:     ^UI_Container,
@@ -513,6 +517,9 @@ UI_Context :: struct {
 	disabled_depth:                  i32,
 	container_pool:                  [UI_CONTAINER_POOL_SIZE]UI_Pool_Item,
 	containers:                      [UI_CONTAINER_POOL_SIZE]UI_Container,
+	// overflow_container holds a container that cannot get a pool slot. It
+	// resets each frame and never overwrites an active pool container.
+	overflow_container:              UI_Container,
 	treenode_pool:                   [UI_TREENODE_POOL_SIZE]UI_Pool_Item,
 	// Trackpad scroll that does not add up to a whole pixel yet.
 	scroll_remainder:                [2]f32,

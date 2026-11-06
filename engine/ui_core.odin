@@ -245,7 +245,9 @@ _ui_check_clip :: proc(ctx: ^UI_Context, rect: UI_Rect) -> UI_Clip {
 // OBJECT POOLING
 //==============================================================================
 
-// Reuses the oldest pool entry for `id` and returns its index.
+// Reuses the oldest pool entry for `id` and returns its index. When every entry
+// was used this frame it reuses slot 0. This pool backs cached tree nodes, where
+// a reset is acceptable; containers use a stricter eviction rule.
 @(private)
 _ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int {
 	oldest_frame := ctx.frame
@@ -256,8 +258,6 @@ _ui_pool_init :: proc(ctx: ^UI_Context, items: []UI_Pool_Item, id: UI_Id) -> int
 			oldest_index = item_index
 		}
 	}
-	// Every entry was used this frame. Reuse the first slot instead of writing
-	// before the array. The caller resets the entry's fields.
 	if oldest_index < 0 {
 		oldest_index = 0
 	}

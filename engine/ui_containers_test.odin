@@ -404,3 +404,34 @@ ui_toast_uses_the_rounded_frame :: proc(t: ^testing.T) {
 	testing.expect(t, found, "expected the toast frame to draw")
 	testing.expect(t, toast.corner_radius > 0, "expected the toast frame to be rounded")
 }
+
+@(test)
+ui_container_pool_reuses_a_slot_that_is_not_on_the_stack :: proc(t: ^testing.T) {
+	// Given every slot was used this frame and two are open ancestors
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	ctx := &ui.ctx
+	ctx.frame = 7
+	for _, index in ctx.container_pool {
+		ctx.container_pool[index].last_update = 7
+		ctx.container_pool[index].id = UI_Id(index + 1)
+		ctx.containers[index].open = true
+	}
+	_ui_push(&ctx.container_stack, &ctx.containers[0])
+	_ui_push(&ctx.container_stack, &ctx.containers[1])
+	defer {
+		_ui_pop(&ctx.container_stack)
+		_ui_pop(&ctx.container_stack)
+	}
+
+	// When a new container asks for a slot
+	container := _ui_internal_get_container(ctx, UI_Id(999), {})
+
+	// Then it takes a free slot and leaves the ancestors alone
+	testing.expect(t, container != nil)
+	testing.expect(t, container != &ctx.containers[0])
+	testing.expect(t, container != &ctx.containers[1])
+	testing.expect_value(t, ctx.container_pool[0].id, UI_Id(1))
+	testing.expect_value(t, ctx.container_pool[1].id, UI_Id(2))
+	testing.expect_value(t, ctx.dropped_containers, i32(0))
+}

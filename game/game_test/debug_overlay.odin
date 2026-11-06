@@ -264,7 +264,14 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 			engine.screen_get_physical_size(),
 		),
 	)
-	draw_label_size_to_text(ctx, fmt.tprintf("ui drops: %d", ctx.last_dropped_commands))
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf(
+			"ui drops: %d, containers: %d",
+			ctx.last_dropped_commands,
+			ctx.last_dropped_containers,
+		),
+	)
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Post FX", &shared.post_process_enabled)
 }

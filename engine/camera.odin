@@ -116,6 +116,13 @@ camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	_camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
 }
 
+// camera_new returns a camera initialized like camera_init.
+camera_new :: proc(initial_screen_size: Vec2) -> Camera {
+	camera: Camera
+	camera_init(&camera, initial_screen_size)
+	return camera
+}
+
 @(private)
 _camera_apply_target_movement :: proc(camera: ^Camera, world_delta: Vec2) {
 	camera_rotation_matrix := linalg.matrix2_rotate(-camera.rotation)

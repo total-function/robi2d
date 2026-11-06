@@ -188,7 +188,7 @@ ui_pool_init_when_every_slot_was_used_this_frame_reuses_slot_zero :: proc(t: ^te
 	// When
 	index := _ui_pool_init(ctx, items[:], 42)
 
-	// Then it picks a valid index instead of writing before the array
+	// Then the tree node cache reuses the first slot
 	testing.expect_value(t, index, 0)
 	testing.expect_value(t, items[0].id, UI_Id(42))
 }

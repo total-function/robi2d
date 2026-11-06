@@ -44,6 +44,35 @@ _ui_get_current_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
 }
 
 @(private)
+_ui_container_on_stack :: proc(ctx: ^UI_Context, index: int) -> bool {
+	container := &ctx.containers[index]
+	for stack_index in 0 ..< ctx.container_stack.idx {
+		if ctx.container_stack.items[stack_index] == container {
+			return true
+		}
+	}
+	return false
+}
+
+// Finds the oldest pool slot that is not an open ancestor. A container that
+// already left the stack can be reused even when it was drawn this frame.
+@(private)
+_ui_container_pool_find_evictable :: proc(ctx: ^UI_Context) -> int {
+	oldest_index := -1
+	oldest_frame := UI_Frame_Index(0x7fff_ffff)
+	for item, index in ctx.container_pool {
+		if _ui_container_on_stack(ctx, index) {
+			continue
+		}
+		if item.last_update <= oldest_frame {
+			oldest_frame = item.last_update
+			oldest_index = index
+		}
+	}
+	return oldest_index
+}
+
+@(private)
 _ui_internal_get_container :: proc(
 	ctx: ^UI_Context,
 	id: UI_Id,
@@ -57,7 +86,22 @@ _ui_internal_get_container :: proc(
 		return &ctx.containers[index]
 	}
 	if .CLOSED in options {return nil}
-	index = _ui_pool_init(ctx, ctx.container_pool[:], id)
+	index = _ui_container_pool_find_evictable(ctx)
+	if index < 0 {
+		// Every slot is an open ancestor. Use the frame-local overflow container
+		// instead of overwriting one of them.
+		ctx.dropped_containers += 1
+		if ctx.dropped_containers == 1 {
+			logger_warnf("ui: container pool is full, using the overflow container")
+		}
+		container := &ctx.overflow_container
+		container^ = {}
+		container.open = true
+		_ui_bring_to_front(ctx, container)
+		return container
+	}
+	ctx.container_pool[index].id = id
+	_ui_pool_update(ctx, &ctx.container_pool[index])
 	container := &ctx.containers[index]
 	container^ = {}
 	container.open = true
@@ -155,10 +199,21 @@ ui_anchor_rect :: proc(
 // Starts a row with one width per column. A width of `-1` fills the space left
 // in the row. A width of `0` uses the default widget size. A `height` of `0`
 // uses the default widget height.
+@(private)
+_ui_layout_row_overflow_warned: bool
+
 ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0) {
 	layout := _ui_get_layout(ctx)
 	items_count := len(widths)
 	if len(widths) > 0 {
+		if len(widths) > UI_MAX_WIDTHS && !_ui_layout_row_overflow_warned {
+			_ui_layout_row_overflow_warned = true
+			logger_warnf(
+				"ui layout: row has %d widths, only the first %d are used",
+				len(widths),
+				UI_MAX_WIDTHS,
+			)
+		}
 		items_count = copy(layout.widths[:], widths[:])
 	}
 	layout.items = i32(items_count)
