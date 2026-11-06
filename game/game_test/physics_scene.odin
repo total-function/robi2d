@@ -70,6 +70,7 @@ Physics_Scene_Data :: struct {
 	drag_whole_body:    bool,
 	dragging:           bool,
 	show_solver:        bool,
+	self_collision:     bool,
 	camera_initialized: bool,
 }
 
@@ -217,6 +218,7 @@ physics_scene_fixed_update :: proc(
 		&data.solver,
 		&data.spatial_hash,
 		PHYSICS_MAX_PARTICLE_RADIUS,
+		self_collision = data.self_collision,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
@@ -227,6 +229,7 @@ physics_scene_fixed_update :: proc(
 	)
 	engine.xpbd_solver_collide_edges(
 		&data.solver,
+		self_collision = data.self_collision,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
@@ -421,6 +424,8 @@ physics_scene_draw_ui :: proc(
 		)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Show solver", &data.show_solver)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_toggle(ctx, "Self collision", &data.self_collision)
 		engine.ui_label(ctx, "Left drag: pull a body or point.")
 		engine.ui_label(ctx, "Right click or Space: fire from the cannon.")
 		engine.ui_layout_row(ctx, {-1})

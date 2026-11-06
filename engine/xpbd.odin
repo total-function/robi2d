@@ -107,6 +107,31 @@ XPBD_Body_Slot :: struct {
 	alive:      bool,
 }
 
+// _XPBD_CONTACT_MAX_CACHE clears the contact cache when it grows past this
+// size, so a long session cannot grow the map without a bound.
+@(private)
+_XPBD_CONTACT_MAX_CACHE :: 4096
+// _XPBD_CONTACT_SLOP is the overlap left untouched to stop resting jitter.
+@(private)
+_XPBD_CONTACT_SLOP :: 0.01
+// _XPBD_CONTACT_WARM_START scales the last position correction for a pair that
+// is still touching.
+@(private)
+_XPBD_CONTACT_WARM_START :: 0.5
+// _XPBD_CONTACT_RESTITUTION_SPEED is the closing speed below which restitution
+// is zero, so a resting contact does not bounce.
+@(private)
+_XPBD_CONTACT_RESTITUTION_SPEED :: 1.0
+
+// _XPBD_Contact caches the stable normal and last correction for one particle
+// pair. The key orders the two particle indices, so the normal always points
+// from the lower index to the higher one.
+@(private)
+_XPBD_Contact :: struct {
+	normal:     Vec2,
+	correction: f32,
+}
+
 // XPBD_Solver simulates particles, constraints, and bodies. See
 // xpbd_solver_init for setup and xpbd_solver_step for advancing time.
 XPBD_Solver :: struct {
@@ -124,6 +149,8 @@ XPBD_Solver :: struct {
 	iterations:      int,
 	// contact_scratch holds contact indices for collide_particles.
 	contact_scratch: [dynamic]int,
+	// contact_cache keeps the normal and correction for each touching pair.
+	contact_cache:   map[u64]_XPBD_Contact,
 	allocator:       runtime.Allocator,
 	// stepping is true inside xpbd_solver_step. Body removal asserts it is false.
 	stepping:        bool,
@@ -145,6 +172,7 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	solver.body_slots = make([dynamic]XPBD_Body_Slot, 0, 0, allocator)
 	solver.free_slots = make([dynamic]int, 0, 0, allocator)
 	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
+	solver.contact_cache = make(map[u64]_XPBD_Contact, allocator)
 }
 
 // xpbd_solver_destroy frees every solver array and zeroes solver.
@@ -156,6 +184,7 @@ xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	delete(solver.body_slots)
 	delete(solver.free_slots)
 	delete(solver.contact_scratch)
+	delete(solver.contact_cache)
 	solver^ = {}
 }
 
@@ -612,6 +641,9 @@ xpbd_solver_collide_particles :: proc(
 	correction_factor: f32 = 1,
 ) {
 	_xpbd_solver_fill_particle_hash(solver, spatial_hash)
+	if len(solver.contact_cache) > _XPBD_CONTACT_MAX_CACHE {
+		clear(&solver.contact_cache)
+	}
 
 	correction := clamp(correction_factor, 0, 1)
 	for &particle_a, index_a in solver.particles {
@@ -685,6 +717,17 @@ xpbd_solver_collide_particles :: proc(
 }
 
 @(private)
+_xpbd_contact_key :: proc(index_a, index_b: int) -> u64 {
+	low := index_a
+	high := index_b
+	if low > high {
+		low = index_b
+		high = index_a
+	}
+	return (u64(low) << 32) | u64(high)
+}
+
+@(private)
 _xpbd_solver_resolve_particle_contact :: proc(
 	solver: ^XPBD_Solver,
 	index_a: int,
@@ -705,25 +748,58 @@ _xpbd_solver_resolve_particle_contact :: proc(
 	if distance_squared >= contact_distance * contact_distance {
 		return
 	}
+
+	key := _xpbd_contact_key(index_a, index_b)
+	cached, cached_found := solver.contact_cache[key]
+	cached_normal: Vec2
+	if cached_found {
+		cached_normal = index_a < index_b ? cached.normal : -cached.normal
+	}
+
 	normal: Vec2
 	distance: f32
 	if distance_squared <= 1e-12 {
-		normal = {1, 0}
+		normal = cached_found ? cached_normal : Vec2{1, 0}
 		distance = 0
 	} else {
 		distance = math.sqrt_f32(distance_squared)
 		normal = delta / distance
+		// Keep the previous normal while the pair stays on the same side. A
+		// flipping normal is the main source of resting contact jitter.
+		if cached_found && _collision_dot(normal, cached_normal) > 0.5 {
+			normal = cached_normal
+		}
 	}
-	overlap := (contact_distance - distance) * correction
-	particle_a.position -= normal * (overlap * particle_a.inverse_mass / weight_sum)
-	particle_b.position += normal * (overlap * particle_b.inverse_mass / weight_sum)
+
+	applied: f32
+	depth := contact_distance - distance
+	if depth > _XPBD_CONTACT_SLOP {
+		base := (depth - _XPBD_CONTACT_SLOP) * correction
+		warm: f32
+		if cached_found {
+			warm = min(cached.correction * _XPBD_CONTACT_WARM_START, depth - _XPBD_CONTACT_SLOP)
+		}
+		applied = min(base + warm, depth)
+		particle_a.position -= normal * (applied * particle_a.inverse_mass / weight_sum)
+		particle_b.position += normal * (applied * particle_b.inverse_mass / weight_sum)
+	}
 
 	relative_velocity := particle_b.velocity - particle_a.velocity
 	normal_velocity := _collision_dot(relative_velocity, normal)
+	// A slow closing speed is a resting contact, so restitution stays off.
+	active_restitution := restitution
+	if normal_velocity > -_XPBD_CONTACT_RESTITUTION_SPEED {
+		active_restitution = 0
+	}
 	if normal_velocity < 0 {
-		impulse := -(1 + restitution) * normal_velocity / weight_sum
+		impulse := -(1 + active_restitution) * normal_velocity / weight_sum
 		particle_a.velocity -= normal * (impulse * particle_a.inverse_mass)
 		particle_b.velocity += normal * (impulse * particle_b.inverse_mass)
+	}
+
+	solver.contact_cache[key] = _XPBD_Contact {
+		normal     = index_a < index_b ? normal : -normal,
+		correction = applied,
 	}
 }
 
@@ -778,6 +854,9 @@ xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool
 	if !found {
 		return false
 	}
+
+	// Particle indices shift below, so every cached pair is invalid.
+	clear(&solver.contact_cache)
 
 	// Read the ranges before any array changes invalidates the body pointer.
 	body_index := solver.body_slots[handle.index].body_index

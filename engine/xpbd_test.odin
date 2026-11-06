@@ -493,7 +493,12 @@ xpbd_particles_use_their_own_radii_for_contacts :: proc(t: ^testing.T) {
 
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
-	testing.expectf(t, _xpbd_test_close(distance, 5, 0.001), "distance was %v", distance)
+	testing.expectf(
+		t,
+		_xpbd_test_close(distance, 5 - _XPBD_CONTACT_SLOP, 0.001),
+		"distance was %v",
+		distance,
+	)
 }
 
 @(test)
@@ -538,7 +543,7 @@ xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
-	testing.expectf(t, distance >= 1.999, "particles should be separated, got %v", distance)
+	testing.expectf(t, distance >= 1.98, "particles should be separated, got %v", distance)
 }
 
 @(test)
@@ -560,7 +565,7 @@ xpbd_particle_collision_pushes_from_a_pinned_particle :: proc(t: ^testing.T) {
 
 	// Then
 	testing.expect(t, _xpbd_test_close(solver.particles[pinned].position.x, 0, 0.0001))
-	testing.expect(t, _xpbd_test_distance(&solver, pinned, free) >= 1.999)
+	testing.expect(t, _xpbd_test_distance(&solver, pinned, free) >= 1.98)
 }
 
 @(test)
@@ -1045,6 +1050,52 @@ _xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
 		total += particle.velocity.x / particle.inverse_mass
 	}
 	return total
+}
+
+@(test)
+xpbd_resting_contact_settles_without_jitter :: proc(t: ^testing.T) {
+	// Given a pinned floor and a free particle above it under gravity
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	floor := _xpbd_solver_add_particle(&solver, {0, 10}, 0, radius = 5)
+	_xpbd_solver_add_body(&solver, floor, 0)
+	free := _xpbd_solver_add_particle(&solver, {0, 1}, 1, radius = 5)
+	_xpbd_solver_add_body(&solver, free, 0)
+	solver.gravity = {0, 500}
+	spatial_hash: Spatial_Hash(int)
+	spatial_hash_init(&spatial_hash, 16, 8)
+	defer spatial_hash_destroy(&spatial_hash)
+
+	// When the pair runs for three seconds
+	last_y := solver.particles[free].position.y
+	max_step_move: f32
+	for step in 0 ..< 180 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		xpbd_solver_collide_particles(
+			&solver,
+			&spatial_hash,
+			5,
+			restitution = 0.2,
+			correction_factor = 0.2,
+		)
+		move := abs(solver.particles[free].position.y - last_y)
+		if step >= 150 {
+			max_step_move = max(max_step_move, move)
+		}
+		last_y = solver.particles[free].position.y
+	}
+
+	// Then it rests on the floor without sinking or oscillating
+	distance := _xpbd_test_distance(&solver, floor, free)
+	testing.expectf(t, distance > 9.9, "particle sank into the floor, distance %v", distance)
+	testing.expectf(
+		t,
+		max_step_move < 0.05,
+		"resting particle moved %v in one step",
+		max_step_move,
+	)
+	testing.expect(t, len(solver.contact_cache) == 1, "expected one cached contact")
 }
 
 @(test)

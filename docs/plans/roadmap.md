@@ -428,7 +428,7 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, descriptive asserts, `camera_new`, and `ui_new` landed. `Draw_Options` stays open. |
 | 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
 | 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
-| 8.10 XPBD physics | Partly done | Stable handles, body removal, and fixed-alpha demo drawing landed. Contact stability, self-collision, and polygon blobs stay open. |
+| 8.10 XPBD physics | Partly done | Stable handles, body removal, contact cache with warm-started position correction, self-collision toggle, and fixed-alpha demo drawing landed. Polygon blob contacts stay open. |
 | 8.11 State split | Done | `Engine_State` and `Scene_Data` are split. `Scene_Manager` passes a typed game data pointer. |
 
 ### Start order
@@ -683,12 +683,12 @@ or warm starting. Blobs collide as circles, and self-collision is off.
 - Replace the demo bullet recycling with real despawn. Keep the 32-bullet cap.
 - Add tests for a stale handle, removal, repeated removal, and particle indices
   after compaction.
-- Add contact manifolds and warm starting as a separate sub-item. This targets
-  the resting-contact jitter and stack stability in `docs/guides/physics.md`.
+- Add contact manifolds and warm starting as a separate sub-item. Done: the
+  particle contact cache stores a stable normal and the last correction. A slop
+  and a resting restitution cutoff remove jitter. The demo draws with
+  `fixed_alpha`.
 - Add optional self-collision and polygon blob contacts as separate sub-items.
-- Draw with `fixed_alpha` interpolation in the demo. Done: the demo uses
-  `xpbd_particle_interpolated_position` for cloth, rope, blobs, bullets, and the
-  drag marker.
+  Self-collision has a demo toggle. Polygon blob contacts stay open.
 
 Entry criterion: a game needs to despawn a body, or resting contacts jitter
 enough to see.
