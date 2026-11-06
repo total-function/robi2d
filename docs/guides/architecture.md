@@ -14,7 +14,8 @@ optional platform hooks.
    audio, and refreshes the frame time. It returns `false` when the user asks to
    close the window.
 2. `engine_state_update` refreshes `engine_state.time.delta` and
-   `engine_state.time.elapsed`.
+   `engine_state.time.elapsed`, then sends window events to
+   `Window_Callbacks` through `window_update`.
 3. `platform_update` runs the optional backend hook. The SDL3 wrapper uses it.
 4. `input_begin` snapshots the events and marks which peripherals produced one.
 5. Game input reads actions and UI layering. Edge-triggered input belongs here.

@@ -141,6 +141,10 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
   particle's own radius.
 - A low `correction_factor` reduces the pop when bodies overlap. The demo uses
   `0.2`.
+- The particle pass caches the contact normal and last correction for each pair.
+  A pair keeps its normal while the two particles stay on the same side. The
+  cache leaves a small slop, turns restitution off at low closing speed, and
+  reuses half of the last correction. This removes resting jitter.
 - Contacts with pinned particles push the free particle.
 - Run particle and body contacts before tile contacts, so a body push cannot
   leave a particle inside a wall.
@@ -160,13 +164,9 @@ its HUD.
 
 ## Deferred
 
-- **Self-collision** is off by default. Cloth can fold through itself, and a
-  squashed blob can self-intersect.
+- **Self-collision** is off by default. The demo has a toggle. Cloth can fold
+  through itself, and a squashed blob can self-intersect.
 - **Blob collision is a circle.** A strongly deformed blob still collides as a
   circle, not as its polygon outline.
-- **No manifolds or warm starting.** Contacts are rebuilt each step and last
-  step's impulses are not reused. Resting contacts can jitter, and stacks are
-  less stable.
-- **No render interpolation.** `Engine_State.time.fixed_alpha` is exposed, but
-  the demo draws the current fixed-step state. Motion can look stepped when the
-  render rate and fixed rate differ.
+- **Contact manifolds have one point.** The particle cache stores one normal per
+  pair. A polygon or multi-point manifold is not implemented.

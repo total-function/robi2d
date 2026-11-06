@@ -15,11 +15,13 @@
 - Runtime refactor landed: `engine_runtime/`, nested desktop wrappers,
   `engine_start`, the `time.*` split, and the starter template.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
-- Phase 8 is done except track 8.1. Tracks 8.2 to 8.11 landed. Track 8.1 waits
-  for a game need, because its entry criterion is not met.
-- Open Phase 8 sub-items: the 8.6 runtime atlas packer and uniform
-  introspection, the 8.9 microphone, 8.10 contact stability, 8.7 `Draw_Options`,
-  the 8.5 framed minimap widget, and theme hot reload.
+- Phase 8 is done except track 8.1 and a few sub-items. Tracks 8.2 to 8.11
+  landed. Track 8.1 waits for a game need, because its entry criterion is not
+  met.
+- Open Phase 8 sub-items: the 8.6 uniform introspection and sprite batch state
+  queries, the 8.9 microphone, the 8.10 polygon blob contacts, the 8.7
+  `Draw_Options`, the 8.5 framed minimap widget, theme hot reload, and UI
+  animation.
 
 ## Rules
 
@@ -424,7 +426,7 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.3 Persistence | Done | Versioned JSON save helpers and demo settings landed. |
 | 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
 | 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. A minimap composer landed; the framed `ui_minimap` widget, theme hot reload, and nested submenus stay open. |
-| 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
+| 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, typed constants, and the runtime atlas packer landed. Uniform introspection and batch state queries stay open. |
 | 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, window callbacks, hot-reload state restore, the init options builder, `@(require_results)`, descriptive asserts, `camera_new`, and `ui_new` landed. `Draw_Options` stays open. |
 | 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
 | 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
@@ -589,9 +591,9 @@ introspection stays blocked.
 the frame and the demo uses it for a scene transition. `draw_flush` forces the
 batch and the integration fake proves it reaches the backend. `Sprite` draws a
 texture region centered on its position. `shader_set_constant` is generic and
-rejects other types with `#assert`. The runtime atlas packer stays open because
-it is a larger sub-item with its own design work. Uniform introspection stays
-blocked by karl2d.
+rejects other types with `#assert`. `atlas_pack` shelves entry sizes into rows
+with a deterministic order and no GPU calls. Uniform introspection stays
+blocked by karl2d, and batch state queries have no karl2d API.
 
 ### 8.7 Engine ergonomics (P3)
 
