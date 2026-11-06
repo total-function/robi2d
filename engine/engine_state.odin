@@ -43,4 +43,5 @@ Engine_State :: struct {
 engine_state_update :: proc(engine_state: ^Engine_State) {
 	engine_state.time.delta = engine_get_frame_time()
 	engine_state.time.elapsed = engine_get_time()
+	window_update(&engine_state.window, event_get_events())
 }

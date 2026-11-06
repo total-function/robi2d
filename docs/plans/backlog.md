@@ -60,8 +60,8 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 #### Engine core
 
-- [ ] **`Window` callbacks**: Resize, focus, and close callbacks are still missing.
-- [ ] **Hot-reload support**: karl2d has `set_internal_state()` (`vendor/karl2d/karl2d.odin:6270`) for hot reload. The engine does not expose it.
+- [x] **`Window` callbacks**: `window_update` sends resize, focus, and close events to `Window_Callbacks`. `engine_state_update` dispatches them each frame.
+- [x] **Hot-reload support**: `engine_set_runtime_state` exposes karl2d `set_internal_state()` for a library reload.
 
 #### Testing
 
@@ -74,7 +74,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 #### Builder / factory patterns
 
-- [ ] **No builder for `Engine_Init_Options`**: Struct is opaque, no builder with defaults + overrides.
+- [x] **No builder for `Engine_Init_Options`**: `engine_init_options` starts a builder, the `engine_init_options_set_*` procs override fields, and `engine_init_options_build` returns the options.
 - [x] **No factory for `Camera`**: `camera_new` returns an initialized `Camera`.
 - [ ] **Sprawling draw signatures**: `shapes.odin` and `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the `docs/plans/roadmap.md` track 8.7 done condition, and the draw signatures are unchanged in this pass.
 

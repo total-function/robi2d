@@ -10,6 +10,11 @@ Engine_Init_Options :: k2.Init_Options
 // Engine_Runtime_State is the karl2d runtime state. engine_init returns a pointer to it.
 Engine_Runtime_State :: k2.State
 
+// Engine_Init_Options_Builder collects option overrides with a starting default.
+Engine_Init_Options_Builder :: struct {
+	options: Engine_Init_Options,
+}
+
 // _engine_initialized records whether engine_init ran and engine_shutdown has not.
 // karl2d has no public state getter, so the package tracks it here.
 @(private)
@@ -35,6 +40,56 @@ engine_init :: proc(
 	_engine_initialized = true
 	_engine_frame_stats = {}
 	return state
+}
+
+// engine_init_options starts a builder with the default engine options.
+engine_init_options :: proc() -> Engine_Init_Options_Builder {
+	return {}
+}
+
+// engine_init_options_set_window_mode overrides the window mode.
+engine_init_options_set_window_mode :: proc(
+	builder: ^Engine_Init_Options_Builder,
+	window_mode: Window_Mode,
+) {
+	builder.options.window_mode = window_mode
+}
+
+// engine_init_options_set_fps_limit overrides the FPS limit. Zero means no limit.
+engine_init_options_set_fps_limit :: proc(builder: ^Engine_Init_Options_Builder, fps_limit: int) {
+	builder.options.fps_limit = fps_limit
+}
+
+// engine_init_options_set_anti_alias enables or disables anti-aliasing.
+engine_init_options_set_anti_alias :: proc(
+	builder: ^Engine_Init_Options_Builder,
+	anti_alias: bool,
+) {
+	builder.options.anti_alias = anti_alias
+}
+
+// engine_init_options_set_vsync enables or disables vertical sync.
+engine_init_options_set_vsync :: proc(builder: ^Engine_Init_Options_Builder, enabled: bool) {
+	builder.options.disable_vsync = !enabled
+}
+
+// engine_init_options_set_depth_test enables or disables depth testing.
+engine_init_options_set_depth_test :: proc(
+	builder: ^Engine_Init_Options_Builder,
+	depth_test: bool,
+) {
+	builder.options.depth_test = depth_test
+}
+
+// engine_init_options_build returns the options to pass to engine_init.
+engine_init_options_build :: proc(builder: ^Engine_Init_Options_Builder) -> Engine_Init_Options {
+	return builder.options
+}
+
+// engine_set_runtime_state restores karl2d's internal state after a library
+// reload. Pass the pointer that engine_init returned before the reload.
+engine_set_runtime_state :: proc(state: ^Engine_Runtime_State) {
+	k2.set_internal_state(state)
 }
 
 // Engine_Start_Config holds the common startup values. engine_start uses it to

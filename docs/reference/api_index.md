@@ -21,6 +21,14 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `engine_get_frame_time :: proc() -> f32` | engine_get_frame_time returns how many seconds the previous frame took. |
 | `engine_get_time :: proc() -> f64` | engine_get_time returns how many seconds have passed since engine_init. |
 | `engine_init :: proc( screen_width: int, screen_height: int, window_title: string, options := Engine_Init_Options{}, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_init opens a window and starts the renderer and audio. |
+| `engine_init_options :: proc() -> Engine_Init_Options_Builder` | engine_init_options starts a builder with the default engine options. |
+| `engine_init_options_build :: proc(builder: ^Engine_Init_Options_Builder) -> Engine_Init_Options` | engine_init_options_build returns the options to pass to engine_init. |
+| `engine_init_options_set_anti_alias :: proc( builder: ^Engine_Init_Options_Builder, anti_alias: bool, )` | engine_init_options_set_anti_alias enables or disables anti-aliasing. |
+| `engine_init_options_set_depth_test :: proc( builder: ^Engine_Init_Options_Builder, depth_test: bool, )` | engine_init_options_set_depth_test enables or disables depth testing. |
+| `engine_init_options_set_fps_limit :: proc(builder: ^Engine_Init_Options_Builder, fps_limit: int)` | engine_init_options_set_fps_limit overrides the FPS limit. |
+| `engine_init_options_set_vsync :: proc(builder: ^Engine_Init_Options_Builder, enabled: bool)` | engine_init_options_set_vsync enables or disables vertical sync. |
+| `engine_init_options_set_window_mode :: proc( builder: ^Engine_Init_Options_Builder, window_mode: Window_Mode, )` | engine_init_options_set_window_mode overrides the window mode. |
+| `engine_set_runtime_state :: proc(state: ^Engine_Runtime_State)` | engine_set_runtime_state restores karl2d's internal state after a library reload. |
 | `engine_shutdown :: proc()` | engine_shutdown closes the window and frees the engine state. |
 | `engine_start :: proc( engine_state: ^Engine_State, config: Engine_Start_Config, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_start initializes the engine services a game needs at startup. |
 | `engine_state_update :: proc(engine_state: ^Engine_State)` | engine_state_update refreshes the frame clocks. |
@@ -40,8 +48,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `window_destroy :: proc(window: ^Window)` | window_destroy frees the title copy and zeroes window. |
 | `window_get_scale :: proc() -> f32` | window_get_scale returns the OS scale of the window. |
 | `window_init :: proc( window: ^Window, title: string, window_mode: Window_Mode, allocator := context.allocator, )` | window_init copies title and stores the mode in window. |
+| `window_set_callbacks :: proc(window: ^Window, callbacks: Window_Callbacks)` | window_set_callbacks replaces the callbacks that window_update invokes. |
 | `window_set_mode :: proc(window: ^Window, window_mode: Window_Mode)` | window_set_mode changes the OS window mode and stores it in window. |
 | `window_set_position :: proc(window: ^Window, window_position: Window_Position)` | window_set_position moves the OS window to window_position and stores it in window. |
+| `window_update :: proc(window: ^Window, events: []Event)` | window_update sends the window events in `events` to the callbacks. |
 
 ## Scene
 

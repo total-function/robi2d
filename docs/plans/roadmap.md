@@ -425,7 +425,7 @@ A track is ready to start when it has a `Files` list, a `Depends on` line, and a
 | 8.4 Utility | Done | Seeded RNG, value noise, flat index table, and tweens landed. |
 | 8.5 UI features | Partly done | Spinner, font stack, context menu, inspector outline and role, shadows, dropdown scrolling, and variable tabs landed. A minimap composer landed; the framed `ui_minimap` widget, theme hot reload, and nested submenus stay open. |
 | 8.6 Rendering | Partly done | Shake, fade, forced flush, `Sprite`, and typed constants landed. The runtime atlas packer and uniform introspection stay open. |
-| 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, `@(require_results)`, descriptive asserts, `camera_new`, and `ui_new` landed. `Draw_Options` stays open. |
+| 8.7 Ergonomics | Partly done | Shutdown guard, `window_destroy`, window callbacks, hot-reload state restore, the init options builder, `@(require_results)`, descriptive asserts, `camera_new`, and `ui_new` landed. `Draw_Options` stays open. |
 | 8.8 Agent docs | Done | The generated API index, recipes, start-here guide, template, and `make new` landed. |
 | 8.9 Audio and platform | Partly done | Spatial pan and distance, a gain effect, timed vibration, touch wrappers, and custom layers landed. Microphone stays blocked by karl2d. |
 | 8.10 XPBD physics | Partly done | Stable handles, body removal, contact cache with warm-started position correction, self-collision toggle, and fixed-alpha demo drawing landed. Polygon blob contacts stay open. |

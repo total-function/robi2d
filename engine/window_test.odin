@@ -79,3 +79,69 @@ window_empty_title_is_safe :: proc(t: ^testing.T) {
 	testing.expect_value(t, window, Window{})
 	testing.expect(t, len(tracker.allocation_map) == 0, "an empty title should not allocate")
 }
+
+@(private)
+_Window_Test_Events :: struct {
+	resize_count: int,
+	width:        int,
+	height:       int,
+	focus_count:  int,
+	focused:      bool,
+	close_count:  int,
+}
+
+@(private)
+_window_test_on_resize :: proc(user_data: rawptr, width: int, height: int) {
+	events := (^_Window_Test_Events)(user_data)
+	events.resize_count += 1
+	events.width = width
+	events.height = height
+}
+
+@(private)
+_window_test_on_focus :: proc(user_data: rawptr, focused: bool) {
+	events := (^_Window_Test_Events)(user_data)
+	events.focus_count += 1
+	events.focused = focused
+}
+
+@(private)
+_window_test_on_close :: proc(user_data: rawptr) {
+	events := (^_Window_Test_Events)(user_data)
+	events.close_count += 1
+}
+
+@(test)
+window_update_dispatches_each_callback :: proc(t: ^testing.T) {
+	// Given a window with all three callbacks
+	seen: _Window_Test_Events
+	window: Window
+	window_set_callbacks(
+		&window,
+		Window_Callbacks {
+			user_data = &seen,
+			resize = _window_test_on_resize,
+			focus = _window_test_on_focus,
+			close = _window_test_on_close,
+		},
+	)
+
+	// When resize, focus, blur, and close events arrive
+	window_update(
+		&window,
+		[]Event {
+			Event_Screen_Resize{width = 800, height = 600},
+			Event_Window_Focused{},
+			Event_Window_Unfocused{},
+			Event_Close_Window_Requested{},
+		},
+	)
+
+	// Then each callback ran with the event data
+	testing.expect_value(t, seen.resize_count, 1)
+	testing.expect_value(t, seen.width, 800)
+	testing.expect_value(t, seen.height, 600)
+	testing.expect_value(t, seen.focus_count, 2)
+	testing.expect_value(t, seen.focused, false)
+	testing.expect_value(t, seen.close_count, 1)
+}
