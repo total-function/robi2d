@@ -2,6 +2,8 @@ package game_test
 
 import "../../engine"
 import "../../engine_runtime"
+import "core:fmt"
+import "core:os"
 
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
@@ -70,6 +72,8 @@ Game_Data :: struct {
 screenshot_args: engine.Screenshot_Args
 screenshot_frame: int
 screenshot_done: bool
+screenshot_key_count: int
+screenshot_key_pending: bool
 
 engine_state: engine.Engine_State
 game_data: Game_Data = {
@@ -110,6 +114,54 @@ game_scene_transition_update :: proc(data: ^Game_Data, engine_state: ^engine.Eng
 		if engine.fade_finished(data.scene_fade) {
 			data.scene_transition_phase = .None
 		}
+	}
+}
+
+// game_screenshot_key_poll queues an F2 screenshot. It runs in the game loop,
+// so the shortcut works in every scene.
+game_screenshot_key_poll :: proc(engine_state: ^engine.Engine_State) {
+	for event in engine_state.input_manager.events {
+		#partial switch event_variant in event {
+		case engine.Event_Key_Went_Down:
+			if event_variant.key == engine.Keyboard_Key.F2 {
+				screenshot_key_pending = true
+			}
+		}
+	}
+}
+
+// game_screenshot_key_capture writes the pending F2 screenshot. Call it after
+// drawing and before present. It shows a toast with the path or the error.
+game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
+	if !screenshot_key_pending {
+		return
+	}
+	screenshot_key_pending = false
+	screenshot_key_count += 1
+	path := fmt.tprintf("shots/screenshot_%d.png", screenshot_key_count)
+
+	if err := os.make_directory_all("shots"); err != nil && err != .Exist {
+		engine.logger_error("screenshot: cannot create shots directory")
+		engine.ui_toast(
+			&engine_state.ui.ctx,
+			"screenshot: cannot create shots directory",
+			.CLOSE,
+			240,
+		)
+		return
+	}
+
+	if engine.screenshot_capture(path) {
+		engine.logger_infof("screenshot: wrote %s", path)
+		engine.ui_toast(&engine_state.ui.ctx, fmt.tprintf("Saved %s", path), .CHECK, 180)
+	} else {
+		engine.logger_errorf("screenshot: failed to write %s", path)
+		engine.ui_toast(
+			&engine_state.ui.ctx,
+			fmt.tprintf("screenshot failed: %s", path),
+			.CLOSE,
+			240,
+		)
 	}
 }
 
@@ -221,6 +273,7 @@ step :: proc() -> bool {
 	engine_runtime.platform_update(&engine_state)
 	engine.input_begin(&engine_state.input_manager)
 	debug_overlay_toggle_on_key(&engine_state)
+	game_screenshot_key_poll(&engine_state)
 
 	data := &game_data
 	quit := data.quit_requested
@@ -265,6 +318,7 @@ step :: proc() -> bool {
 	engine.fade_draw(data.scene_fade)
 	engine.ui_end(&engine_state.ui)
 	engine.ui_render(&engine_state.ui)
+	game_screenshot_key_capture(&engine_state)
 
 	screenshot_frame += 1
 	if screenshot_args.enabled && !screenshot_done && screenshot_frame >= screenshot_args.frame {

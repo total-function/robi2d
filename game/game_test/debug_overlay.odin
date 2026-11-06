@@ -6,6 +6,8 @@ import "core:fmt"
 DEBUG_OVERLAY_EVENT_LOG_SIZE :: 8
 DEBUG_OVERLAY_EVENT_MIN_SECONDS :: 2.0
 DEBUG_OVERLAY_EVENT_TEXT_SIZE :: 96
+DEBUG_OVERLAY_INPUT_MAX_KEYS :: 8
+DEBUG_OVERLAY_INPUT_MAX_BUTTONS :: 8
 
 // Groups events for the log. Consecutive events of one kind collapse into a
 // single row, so a held key or a wheel spin does not flood the list.
@@ -57,7 +59,7 @@ debug_overlay_inspected_role: engine.UI_Color_Role = .SURFACE
 @(private)
 debug_overlay_tab: int
 @(private)
-debug_overlay_tab_items := []string{"Stats", "Events", "Inspector"}
+debug_overlay_tab_items := []string{"Stats", "Events", "Input", "Inspector"}
 
 // F12 toggles the overlay. It runs in the game loop, so it works in every
 // scene, even when a scene has no UI of its own.
@@ -121,6 +123,8 @@ debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
 		case 1:
 			debug_overlay_draw_events(engine_state)
 		case 2:
+			debug_overlay_draw_input(engine_state)
+		case 3:
 			debug_overlay_draw_inspector(ctx)
 		}
 	}
@@ -239,6 +243,7 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 		ctx,
 		fmt.tprintf("fps: %.0f (%.2f ms)", fps, engine_state.time.delta * 1000),
 	)
+	debug_overlay_draw_scene_stats(ctx)
 	draw_label_size_to_text(
 		ctx,
 		fmt.tprintf(
@@ -274,6 +279,204 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	)
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Post FX", &shared.post_process_enabled)
+}
+
+@(private)
+debug_overlay_draw_scene_stats :: proc(ctx: ^engine.UI_Context) {
+	manager := &game_data.scene_manager
+	if scene_id, found := manager.current_scene_id.?; found {
+		draw_label_size_to_text(ctx, fmt.tprintf("scene: %v (id %d)", scene_id, int(scene_id)))
+	} else {
+		draw_label_size_to_text(ctx, "scene: none")
+	}
+
+	scene := manager.current_scene
+	if scene == nil {
+		return
+	}
+
+	// Pools are per scene, so read the active scene data. A scene without a
+	// pool says so instead of showing a stale counter.
+	switch &data in scene.scene_data {
+	case Start_Scene_Data, End_Scene_Data:
+		draw_label_size_to_text(ctx, "pools: none in this scene")
+	case Test_Scene_Data:
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"bullets: %d / %d",
+				engine.object_pool_len(data.bullet_pool),
+				engine.object_pool_cap(data.bullet_pool),
+			),
+		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"particles: %d / %d",
+				engine.particle_pool_len(&data.particle_pool),
+				engine.particle_pool_capacity(&data.particle_pool),
+			),
+		)
+	case World_Scene_Data:
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"bullets: %d / %d",
+				engine.object_pool_len(data.bullet_pool),
+				engine.object_pool_cap(data.bullet_pool),
+			),
+		)
+	case Physics_Scene_Data:
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"bodies: %d / %d",
+				engine.object_pool_len(data.body_pool),
+				engine.object_pool_cap(data.body_pool),
+			),
+		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("particles: %d (solver)", len(data.solver.particles)),
+		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("bullets: %d / %d", data.bullet_count, PHYSICS_MAX_BULLETS),
+		)
+	}
+}
+
+@(private)
+debug_overlay_draw_input :: proc(engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
+	input_manager := &engine_state.input_manager
+
+	engine.ui_separator_text(ctx, "Keyboard")
+	held_key_count := 0
+	for key in engine.Keyboard_Key {
+		if key == .None || !engine.keyboard_key_is_held(input_manager, .Global, key) {
+			continue
+		}
+		if held_key_count < DEBUG_OVERLAY_INPUT_MAX_KEYS {
+			draw_label_size_to_text(ctx, fmt.tprintf("held: %v", key))
+		}
+		held_key_count += 1
+	}
+	if held_key_count == 0 {
+		draw_label_size_to_text(ctx, "held: none")
+	} else if held_key_count > DEBUG_OVERLAY_INPUT_MAX_KEYS {
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf("... %d more", held_key_count - DEBUG_OVERLAY_INPUT_MAX_KEYS),
+		)
+	}
+
+	engine.ui_separator_text(ctx, "Mouse")
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf(
+			"pos: %.0f logical / %.0f physical",
+			engine.mouse_get_position(),
+			engine.mouse_get_physical_position(),
+		),
+	)
+	draw_label_size_to_text(ctx, fmt.tprintf("delta: %.1f", engine.mouse_get_delta()))
+	held_button_count := 0
+	for button in engine.Mouse_Button {
+		if button == .Max || !engine.mouse_button_is_held(input_manager, .Global, button) {
+			continue
+		}
+		draw_label_size_to_text(ctx, fmt.tprintf("held: %v", button))
+		held_button_count += 1
+	}
+	if held_button_count == 0 {
+		draw_label_size_to_text(ctx, "held: none")
+	}
+
+	engine.ui_separator_text(ctx, "Gamepad")
+	draw_label_size_to_text(ctx, fmt.tprintf("connected: %d", engine.input_gamepad_count()))
+	for gamepad in 0 ..< engine.GAMEPAD_MAX_COUNT {
+		if !engine.gamepad_is_active(gamepad) {
+			continue
+		}
+		draw_label_size_to_text(ctx, fmt.tprintf("pad %d", gamepad))
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"sticks: %.2f,%.2f / %.2f,%.2f",
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Left_Stick_X,
+					deadzone = 0,
+				),
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Left_Stick_Y,
+					deadzone = 0,
+				),
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Right_Stick_X,
+					deadzone = 0,
+				),
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Right_Stick_Y,
+					deadzone = 0,
+				),
+			),
+		)
+		draw_label_size_to_text(
+			ctx,
+			fmt.tprintf(
+				"triggers: %.2f / %.2f",
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Left_Trigger,
+					deadzone = 0,
+				),
+				engine.gamepad_get_axis(
+					input_manager,
+					.Global,
+					gamepad,
+					.Right_Trigger,
+					deadzone = 0,
+				),
+			),
+		)
+		held_gamepad_button_count := 0
+		for button in engine.Gamepad_Button {
+			if button == .None ||
+			   !engine.gamepad_button_is_held(input_manager, .Global, gamepad, button) {
+				continue
+			}
+			if held_gamepad_button_count < DEBUG_OVERLAY_INPUT_MAX_BUTTONS {
+				draw_label_size_to_text(ctx, fmt.tprintf("button: %v", button))
+			}
+			held_gamepad_button_count += 1
+		}
+		if held_gamepad_button_count == 0 {
+			draw_label_size_to_text(ctx, "buttons: none")
+		} else if held_gamepad_button_count > DEBUG_OVERLAY_INPUT_MAX_BUTTONS {
+			draw_label_size_to_text(
+				ctx,
+				fmt.tprintf(
+					"... %d more",
+					held_gamepad_button_count - DEBUG_OVERLAY_INPUT_MAX_BUTTONS,
+				),
+			)
+		}
+	}
 }
 
 @(private)

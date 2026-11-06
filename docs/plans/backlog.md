@@ -253,13 +253,13 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Input debug panel
 
-- [ ] **Live raw state**: Keyboard, mouse, and gamepad query results per frame.
-- [ ] **Rolling event log**: Last N `Event`s with timestamps, for replay of input bugs.
+- [x] **Live raw state**: The Debug overlay `Input` tab lists held keys, mouse position, held mouse buttons, and gamepad axes and buttons from the engine query procs.
+- [x] **Rolling event log**: The existing `Events` tab already keeps the last `DEBUG_OVERLAY_EVENT_LOG_SIZE` events for two seconds and collapses repeats.
 
 #### Scene / pool introspection
 
 - [ ] **Scene list**: Scene list, force-switch, and current scene arena usage.
-- [ ] **Pool counters**: Object pool capacity vs length counters (already partly in the Stats HUD).
+- [x] **Pool counters**: The Debug overlay `Stats` tab shows the current scene name and id, plus bullet, particle, and physics body pool length and capacity where the scene owns them.
 
 ### Medium priority
 
@@ -271,7 +271,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 #### Screenshot & capture
 
 - [x] **Screenshot command**: `--shot` and `--shot-frame` save one PNG. `make screenshot` wraps them.
-- [ ] **F-key screenshot**: Save a screenshot to disk from the running game. The command line covers agent capture; this adds a keyboard shortcut.
+- [x] **F-key screenshot**: Press F2 in the running game to write `shots/screenshot_<n>.png`. A toast shows the saved path or the error.
 - [ ] **GIF / frame-sequence capture**: Brief capture to attach to issues. `--shot` captures one frame; a sequence needs repeated capture or the offscreen path.
 
 #### State save / replay
@@ -280,7 +280,8 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Done
 
-- **Debug overlay (F12)**: `game/game_test/debug_overlay.odin` has `Stats`, `Events`, and `Inspector` tabs. It shows FPS, frame time, camera state, mouse position, screen size, and the UI command drop count. The rolling event log keeps entries visible for two seconds, collapses consecutive events of one kind, and skips mouse and touch moves. The panel follows a window resize and sits at the top right.
+- **Debug overlay (F12)**: `game/game_test/debug_overlay.odin` has `Stats`, `Events`, `Input`, and `Inspector` tabs. It shows FPS, frame time, camera state, mouse position, screen size, and the UI command drop count. The rolling event log keeps entries visible for two seconds, collapses consecutive events of one kind, and skips mouse and touch moves. The panel follows a window resize and sits at the top right.
+- **F2 screenshot and input tab**: F2 saves `shots/screenshot_<n>.png` and shows a toast with the path or the error. The Debug overlay `Input` tab shows live held keys, mouse state, and gamepad axes and buttons.
 - **UI inspector**: Hover reads a widget's id, kind, rect, focus state, and color role. The panel keeps the last widget seen, a draggable title bar moves it, and a bright outline marks the hovered rect. No click means inspecting never activates the widget. Labels, images, separators, and groupbox borders have no id and never appear. Engine fields live on `UI_Context`.
 - **Stats HUD**: `test_ui_stats` shows frame time, fps, UI command drops, bullet and particle pool usage, camera state, and mouse world position.
 - **Scene controls**: `test_ui_camera` has camera mode buttons, reset, and scene switch.
