@@ -1,15 +1,23 @@
+#+build !js
 package game
 
+import "../../engine"
 import "core:testing"
 
-@(test)
-main_scene_wires_every_callback :: proc(t: ^testing.T) {
-	// When the template creates its scene
-	scene := main_scene_create()
+@(private)
+_expect_scene_callbacks :: proc(
+	t: ^testing.T,
+	scene: engine.Scene(Game_Scene_Data, Game_Data),
+	name: string,
+) {
+	testing.expectf(t, scene.scene_init != nil, "%s scene_init", name)
+	testing.expectf(t, scene.scene_update != nil, "%s scene_update", name)
+	testing.expectf(t, scene.scene_draw != nil, "%s scene_draw", name)
+	testing.expectf(t, scene.scene_destroy != nil, "%s scene_destroy", name)
+}
 
-	// Then every lifecycle callback is set
-	testing.expect(t, scene.scene_init != nil, "expected scene_init")
-	testing.expect(t, scene.scene_update != nil, "expected scene_update")
-	testing.expect(t, scene.scene_draw != nil, "expected scene_draw")
-	testing.expect(t, scene.scene_destroy != nil, "expected scene_destroy")
+@(test)
+template_wires_every_scene_callback :: proc(t: ^testing.T) {
+	_expect_scene_callbacks(t, menu_scene_create(), "menu")
+	_expect_scene_callbacks(t, play_scene_create(), "play")
 }

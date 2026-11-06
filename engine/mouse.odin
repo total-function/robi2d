@@ -72,6 +72,12 @@ mouse_position_to_logical :: proc(position: Vec2) -> Vec2 {
 	return position / window_get_scale()
 }
 
+// Returns the cursor position converted to world space through `camera`.
+// It reads the mouse when called, so call it after the camera is final.
+mouse_get_world_position :: proc(camera: ^Camera) -> Vec2 {
+	return camera_screen_to_world(camera^, mouse_get_physical_position())
+}
+
 // Returns the mouse movement since the previous frame.
 mouse_get_delta :: proc() -> Vec2 {
 	return k2.get_mouse_delta()

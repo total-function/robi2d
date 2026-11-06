@@ -3,8 +3,12 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math"
 
+// Vec2 is a two-component vector of 32-bit floats. Use it for positions, sizes,
+// and velocities.
 Vec2 :: k2.Vec2
+// Vec3 is a three-component vector of 32-bit floats.
 Vec3 :: k2.Vec3
+// Vec4 is a four-component vector of 32-bit floats.
 Vec4 :: k2.Vec4
 
 // Vec2i is a two-component vector of signed integers. Use it for tile cells and
@@ -14,6 +18,7 @@ Vec2i :: [2]i32
 // Vec2u is a two-component vector of unsigned integers. Use it for sizes.
 Vec2u :: [2]u32
 
+// vec_rotate turns vector by angle_radians around the origin.
 vec_rotate :: proc(vector: Vec2, angle_radians: f32) -> Vec2 {
 	return k2.rotate(vector, angle_radians)
 }

@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 import "../vendor/karl2d"
@@ -19,36 +20,26 @@ engine_state_update_zero_value_needs_no_device :: proc(t: ^testing.T) {
 	// When
 	engine_state_update(engine_state)
 
-	// Then the update completes and copies the zero timing and mouse values
-	testing.expect_value(t, engine_state.delta_time, f32(0))
-	testing.expect_value(t, engine_state.elapsed_time, f64(0))
-	testing.expect_value(t, engine_state.mouse_screen_position, Vec2{})
-	testing.expect_value(t, engine_state.mouse_world_position, Vec2{})
+	// Then the update completes and copies the zero timing values
+	testing.expect_value(t, engine_state.time.delta, f32(0))
+	testing.expect_value(t, engine_state.time.elapsed, f64(0))
 }
 
 @(test)
-engine_state_update_mouse_uses_the_current_camera :: proc(t: ^testing.T) {
-	// Given a rotated and zoomed camera that points at a world position
+mouse_get_world_position_uses_the_camera :: proc(t: ^testing.T) {
+	// Given a rotated and zoomed camera
+	karl2d.set_internal_state(&_engine_state_test_runtime)
 	camera := DEFAULT_CAMERA
 	camera.target = {100, 50}
 	camera.zoom = 2
 	camera.rotation = 0.4
 	camera.offset = {640, 360}
 	camera.camera_scale = 1
-	world_position := Vec2{140, 70}
-	screen_position := camera_world_to_screen(camera, world_position)
-	engine_state := new(Engine_State)
-	defer free(engine_state)
-	engine_state.camera = camera
-	engine_state.mouse_screen_position = screen_position
 
-	// When
-	engine_state_update_mouse(engine_state)
+	// When the mouse is converted with that camera
+	got := mouse_get_world_position(&camera)
+	want := camera_screen_to_world(camera, mouse_get_physical_position())
 
-	// Then the conversion inverts the same camera transform
-	testing.expect(
-		t,
-		math.abs(engine_state.mouse_world_position.x - world_position.x) < 0.01 &&
-		math.abs(engine_state.mouse_world_position.y - world_position.y) < 0.01,
-	)
+	// Then the result follows the same camera transform
+	testing.expect(t, math.abs(got.x - want.x) < 0.01 && math.abs(got.y - want.y) < 0.01)
 }

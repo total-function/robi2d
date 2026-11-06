@@ -1,8 +1,8 @@
 # Odin coding guide
 
-Rules for the Odin code in `engine/`, `engine_sdl3/`, `game/`, `tests/`, and the
-shell scripts in `tools/`. Follow them when you write code and when you review
-it.
+Rules for the Odin code in `engine/`, `engine_runtime/`, `engine_sdl3/`, `game/`,
+`tests/`, and the shell scripts in `tools/`. Follow them when you write code and
+when you review it.
 
 ## 1. Scope
 
@@ -346,8 +346,8 @@ The flags do most of the work here. They catch unused variables, shadowing, and
 tab misuse as build failures.
 
 `make check` runs the set above without `-disallow-do`. `vendor/karl2d` still
-uses `do`, so the flag fails on the dependency. The engine and game sources have
-no `do`, and `odinfmt` converts a new one to braces.
+uses `do`, so the flag fails on the dependency. The engine, runtime, and game
+sources have no `do`, and `odinfmt` converts a new one to braces.
 
 ## 10. Formatting
 
@@ -358,7 +358,7 @@ no `do`, and `odinfmt` converts a new one to braces.
 `odinfmt` has no check mode. It takes one path per call. The check is:
 
 ```sh
-for dir in engine engine_sdl3 game tests tools; do odinfmt -path:"$dir/" -w; done
+for dir in game engine engine_runtime engine_sdl3 tests tools; do odinfmt -path:"$dir/" -w; done
 git diff --quiet
 ```
 
@@ -366,9 +366,9 @@ A non-zero exit means a file was not formatted. The command names the source
 dirs on purpose. `vendor/` and `.tools/` are downloaded trees, and the build must
 not rewrite them.
 
-`make fmt` runs `odinfmt` on `engine/`, `engine_sdl3/`, `game/`, `tests/`, and
-`tools/`. The `tools/` path holds the generator programs, including
-`generate_api_index.odin`.
+`make fmt` runs `odinfmt` on `game/`, `engine/`, `engine_runtime/`,
+`engine_sdl3/`, `tests/`, and `tools/`. The `tools/` path holds the generator
+programs, including `generate_api_index.odin`.
 `make check` also runs `odin check` on `tests/integration`, so the integration
 tests get the same vet flags as the game. The shell scripts in `tools/` follow
 `shfmt` and `shellcheck` when those tools are installed.
@@ -419,10 +419,8 @@ catches an allocation that escaped its lifetime.
 > Every new exported top-level name gets a `//` doc comment. Non-obvious struct
 > fields get one too.
 
-The core, input, and UI files, plus most render files, follow this today. The
-gameplay files (`xpbd`, `particles`, `animation`, `collision`, `raycast`,
-`pathfinding`, `world_map`, `sprite_animation`) are still being filled in. Add a
-comment when you touch a name there; do not widen the gap.
+The engine files follow this today. A few runtime and game files still have
+gaps; add a comment when you touch a name there. Do not widen the gap.
 
 The comment answers what the reader cannot see from the signature:
 

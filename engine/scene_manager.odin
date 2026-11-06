@@ -131,8 +131,8 @@ _scene_manager_run_fixed_updates :: proc(
 	engine_state: ^Engine_State,
 ) {
 	scene := scene_manager.current_scene
-	engine_state.fixed_delta_time = scene_manager.fixed_delta_time
-	engine_state.fixed_alpha = 0
+	engine_state.time.fixed_delta = scene_manager.fixed_delta_time
+	engine_state.time.fixed_alpha = 0
 	if scene.scene_fixed_update == nil {
 		return
 	}
@@ -146,7 +146,7 @@ _scene_manager_run_fixed_updates :: proc(
 		"_scene_manager_run_fixed_updates: max_fixed_steps must be > 0",
 	)
 
-	frame_time := clamp(engine_state.delta_time, 0, SCENE_MANAGER_MAX_FRAME_TIME)
+	frame_time := clamp(engine_state.time.delta, 0, SCENE_MANAGER_MAX_FRAME_TIME)
 	scene_manager.fixed_accumulator += frame_time
 	steps := 0
 	for scene_manager.fixed_accumulator >= scene_manager.fixed_delta_time &&
@@ -164,7 +164,8 @@ _scene_manager_run_fixed_updates :: proc(
 	   scene_manager.fixed_accumulator >= scene_manager.fixed_delta_time {
 		scene_manager.fixed_accumulator = 0
 	}
-	engine_state.fixed_alpha = scene_manager.fixed_accumulator / scene_manager.fixed_delta_time
+	engine_state.time.fixed_alpha =
+		scene_manager.fixed_accumulator / scene_manager.fixed_delta_time
 }
 
 // scene_manager_draw_scene runs scene_draw on the current scene.
@@ -203,7 +204,7 @@ scene_manager_switch_scene_instant :: proc(
 	}
 	arena_reset(&engine_state.scene_arena)
 	scene_manager.fixed_accumulator = 0
-	engine_state.fixed_alpha = 0
+	engine_state.time.fixed_alpha = 0
 	scene_manager.current_scene_id = scene_id
 	_scene_manager_refresh_current(scene_manager)
 	scene_manager.initializing_scene = true

@@ -20,8 +20,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `engine_get_time :: proc() -> f64` | engine_get_time returns how many seconds have passed since engine_init. |
 | `engine_init :: proc( screen_width: int, screen_height: int, window_title: string, options := Engine_Init_Options{}, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_init opens a window and starts the renderer and audio. |
 | `engine_shutdown :: proc()` | engine_shutdown closes the window and frees the engine state. |
-| `engine_state_update :: proc(engine_state: ^Engine_State)` | engine_state_update refreshes delta_time, elapsed_time, and both mouse positions. |
-| `engine_state_update_mouse :: proc(engine_state: ^Engine_State)` | engine_state_update_mouse converts the current physical mouse position to world space. |
+| `engine_start :: proc( engine_state: ^Engine_State, config: Engine_Start_Config, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_start initializes the engine services a game needs at startup. |
+| `engine_state_update :: proc(engine_state: ^Engine_State)` | engine_state_update refreshes the frame clocks. |
 | `engine_update :: proc() -> bool` | engine_update advances one frame. |
 | `screen_clear :: proc(clear_color: Color)` | screen_clear fills the current target with clear_color. |
 | `screen_get_height :: proc() -> int` | screen_get_height returns the drawing area height in physical pixels. |
@@ -33,6 +33,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `screen_set_blend_mode :: proc(mode: Blend_Mode)` | screen_set_blend_mode sets how later draws blend with the target. |
 | `screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect))` | screen_set_scissor_rect stops later draws outside scissor_rect. |
 | `screen_set_size :: proc(width: int, height: int)` | screen_set_size resizes the drawing area of the window to width and height. |
+| `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
+| `screenshot_parse_args :: proc(args: []string = nil) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>` and `--shot-frame <n>` from the process arguments. |
 | `window_destroy :: proc(window: ^Window)` | window_destroy frees the title copy and zeroes window. |
 | `window_get_scale :: proc() -> f32` | window_get_scale returns the OS scale of the window. |
 | `window_init :: proc( window: ^Window, title: string, window_mode: Window_Mode, allocator := context.allocator, )` | window_init copies title and stores the mode in window. |
@@ -122,8 +124,11 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `input_keyboard_binding :: proc( key: Keyboard_Key, required_modifiers: bit_set[Keyboard_Modifier] = {}, direction: f32 = 1, ) -> Input_Binding` | Creates a keyboard binding. |
 | `input_layer_add :: proc( input_manager: ^Input_Manager, name: string, ) -> ( layer: Input_Layer, added: bool, )` | input_layer_add claims one free custom layer slot and stores `name`. |
 | `input_layer_name :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, ) -> ( name: string, found: bool, )` | input_layer_name returns the name of one layer. |
+| `input_map_decode :: proc( lines: []string, input_action_map: ^Input_Action_Map($Action), action_from_name: proc(name: string) -> (Action, bool), ) -> ( loaded: bool, )` | input_map_decode replaces the bindings of every action named in `lines` with the saved bindings. |
 | `input_map_destroy :: proc(input_action_map: ^Input_Action_Map($Action))` | Frees every binding list and the action list. |
+| `input_map_encode :: proc( input_action_map: Input_Action_Map($Action), action_name: proc(action: Action) -> (string, bool), allocator := context.allocator, ) -> ( []string, bool, )` | input_map_encode writes one "Action<TAB>binding" line per binding. |
 | `input_map_init :: proc( input_action_map: ^Input_Action_Map($Action), deadzone: f32 = GAMEPAD_DEFAULT_DEADZONE, allocator := context.allocator, )` | Sets up an empty action map. |
+| `input_map_lines_destroy :: proc(lines: ^[]string, allocator := context.allocator)` | input_map_lines_destroy frees lines from `input_map_encode` and clears the slice. |
 | `input_map_swap :: proc(map_a, map_b: ^Input_Action_Map($Action))` | Exchanges the contents of two action maps. |
 | `input_mouse_binding :: proc( button: Mouse_Button, required_modifiers: bit_set[Keyboard_Modifier] = {}, direction: f32 = 1, ) -> Input_Binding` | Creates a mouse button binding. |
 | `input_unbind :: proc( input_action_map: ^Input_Action_Map($Action), action: Action, binding: Input_Binding, ) -> bool` | Removes one binding that equals `binding` from the action. |
@@ -139,6 +144,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `mouse_get_physical_position :: proc() -> Vec2` | Returns the cursor position in physical pixels. |
 | `mouse_get_position :: proc() -> Vec2` | Returns the cursor position in logical units. |
 | `mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32` | Returns the vertical wheel movement for this frame. |
+| `mouse_get_world_position :: proc(camera: ^Camera) -> Vec2` | Returns the cursor position converted to world space through `camera`. |
 | `mouse_position_to_logical :: proc(position: Vec2) -> Vec2` | Converts a physical position to logical units by dividing by the window scale. |
 | `touch_get_all :: proc() -> []Touch` | touch_get_all returns every touch active this frame, including touches that ended this frame. |
 | `touch_set_mouse_emulation :: proc(emulation: Mouse_Touch_Emulation)` | touch_set_mouse_emulation changes how karl2d converts touches and mouse events. |
@@ -181,40 +187,40 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shader_set_vec4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec4)` | shader_set_vec4 writes a four-component float uniform. |
 | `shapes_arc_points :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, segments := 16, allocator := context.temp_allocator, ) -> []Vec2` | shapes_arc_points returns points along an arc, including both ends. |
 | `shapes_draw_arc :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_arc draws a line along an arc of a circle. |
-| `shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16)` |  |
-| `shapes_draw_circle_outline :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16, )` |  |
+| `shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16)` | shapes_draw_circle fills a circle from segments triangle wedges. |
+| `shapes_draw_circle_outline :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_circle_outline draws a ring thickness pixels wide. |
 | `shapes_draw_ellipse :: proc(center: Vec2, radius: Vec2, color: Color, segments := 32)` | shapes_draw_ellipse fills an ellipse. |
 | `shapes_draw_ellipse_outline :: proc( center: Vec2, radius: Vec2, thickness: f32, color: Color, segments := 32, )` | shapes_draw_ellipse_outline draws the edge of an ellipse. |
-| `shapes_draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color)` |  |
+| `shapes_draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color)` | shapes_draw_line draws a line from start to end, thickness pixels wide. |
 | `shapes_draw_polygon :: proc(points: []Vec2, color: Color)` | shapes_draw_polygon fills a convex polygon with a triangle fan. |
 | `shapes_draw_polygon_outline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polygon_outline draws the closed edge of a polygon. |
 | `shapes_draw_polyline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polyline draws connected lines through the points. |
-| `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` |  |
-| `shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color)` |  |
+| `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect. |
+| `shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color)` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
 | `shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4)` | shapes_draw_rounded_rect fills a rounded rectangle. |
 | `shapes_draw_rounded_rect_outline :: proc( rect: Rect, radius: f32, thickness: f32, color: Color, segments_per_corner := 4, )` | shapes_draw_rounded_rect_outline draws the edge of a rounded rectangle. |
-| `shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, color: Color)` |  |
-| `shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color)` |  |
+| `shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, color: Color)` | shapes_draw_triangle fills a triangle at position. |
+| `shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color)` | shapes_draw_triangle_vertices fills the triangle a, b, c with color. |
 | `shapes_ellipse_points :: proc( center: Vec2, radius: Vec2, segments := 32, allocator := context.temp_allocator, ) -> []Vec2` | shapes_ellipse_points returns points around an ellipse. |
 | `shapes_rounded_rect_points :: proc( rect: Rect, radius: f32, segments_per_corner := 4, allocator := context.temp_allocator, ) -> []Vec2` | shapes_rounded_rect_points returns the outline of a rounded rectangle in clockwise order. |
-| `sprite_animation_player_draw :: proc( texture_atlas: Texture_Atlas, player: Sprite_Animation_Player, position: Vec2, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` |  |
-| `sprite_animation_player_frame_origin :: proc(player: Sprite_Animation_Player) -> Vec2` |  |
-| `sprite_animation_player_frame_source :: proc(player: Sprite_Animation_Player) -> Rect` |  |
-| `sprite_animation_player_init :: proc( animation: Texture_Atlas_Animation, looping := true, ) -> Sprite_Animation_Player` |  |
-| `sprite_animation_player_pause :: proc(player: ^Sprite_Animation_Player)` |  |
-| `sprite_animation_player_play :: proc(player: ^Sprite_Animation_Player)` |  |
-| `sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player)` |  |
-| `sprite_animation_player_set_animation :: proc( player: ^Sprite_Animation_Player, animation: Texture_Atlas_Animation, restart := true, )` |  |
-| `sprite_animation_player_stop :: proc(player: ^Sprite_Animation_Player)` |  |
-| `sprite_animation_player_update :: proc( player: ^Sprite_Animation_Player, delta_time: f32, ) -> ( frame_changed: bool, finished: bool, )` |  |
-| `sprite_animation_state_machine_can_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` |  |
-| `sprite_animation_state_machine_clear_events :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), )` |  |
-| `sprite_animation_state_machine_current :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), ) -> State_Id` |  |
-| `sprite_animation_state_machine_draw :: proc( texture_atlas: Texture_Atlas, machine: ^Sprite_Animation_State_Machine($State_Id), position: Vec2, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` |  |
-| `sprite_animation_state_machine_events :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), ) -> []Sprite_Animation_Event(State_Id)` |  |
-| `sprite_animation_state_machine_init :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), states: []Sprite_Animation_State(State_Id), transitions: []Sprite_Animation_Transition(State_Id), initial_state: State_Id, )` |  |
-| `sprite_animation_state_machine_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` |  |
-| `sprite_animation_state_machine_update :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), delta_time: f32, )` |  |
+| `sprite_animation_player_draw :: proc( texture_atlas: Texture_Atlas, player: Sprite_Animation_Player, position: Vec2, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_animation_player_draw draws the current frame at position with rotation in radians and tint. |
+| `sprite_animation_player_frame_origin :: proc(player: Sprite_Animation_Player) -> Vec2` | sprite_animation_player_frame_origin returns the current frame origin. |
+| `sprite_animation_player_frame_source :: proc(player: Sprite_Animation_Player) -> Rect` | sprite_animation_player_frame_source returns the current frame rectangle. |
+| `sprite_animation_player_init :: proc( animation: Texture_Atlas_Animation, looping := true, ) -> Sprite_Animation_Player` | sprite_animation_player_init returns a playing player for animation. |
+| `sprite_animation_player_pause :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_pause stops advancing and keeps the current frame and elapsed time. |
+| `sprite_animation_player_play :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_play starts or resumes playback. |
+| `sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_restart rewinds to frame 0 and starts playing. |
+| `sprite_animation_player_set_animation :: proc( player: ^Sprite_Animation_Player, animation: Texture_Atlas_Animation, restart := true, )` | sprite_animation_player_set_animation switches to animation. |
+| `sprite_animation_player_stop :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_stop pauses and rewinds to frame 0. |
+| `sprite_animation_player_update :: proc( player: ^Sprite_Animation_Player, delta_time: f32, ) -> ( frame_changed: bool, finished: bool, )` | sprite_animation_player_update advances by delta_time seconds. |
+| `sprite_animation_state_machine_can_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` | sprite_animation_state_machine_can_transition returns true when a listed transition allows the change. |
+| `sprite_animation_state_machine_clear_events :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), )` | sprite_animation_state_machine_clear_events empties the event queue and resets the dropped count. |
+| `sprite_animation_state_machine_current :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), ) -> State_Id` | sprite_animation_state_machine_current returns the active state id. |
+| `sprite_animation_state_machine_draw :: proc( texture_atlas: Texture_Atlas, machine: ^Sprite_Animation_State_Machine($State_Id), position: Vec2, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_animation_state_machine_draw draws the current state animation at position with rotation in radians. |
+| `sprite_animation_state_machine_events :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), ) -> []Sprite_Animation_Event(State_Id)` | sprite_animation_state_machine_events returns the queued events. |
+| `sprite_animation_state_machine_init :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), states: []Sprite_Animation_State(State_Id), transitions: []Sprite_Animation_Transition(State_Id), initial_state: State_Id, )` | sprite_animation_state_machine_init stores the state and transition slices and starts in initial_state. |
+| `sprite_animation_state_machine_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` | sprite_animation_state_machine_transition changes state when the transition is allowed. |
+| `sprite_animation_state_machine_update :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), delta_time: f32, )` | sprite_animation_state_machine_update advances the player and queues frame and finish events. |
 | `sprite_draw :: proc( sprite: Sprite, position: Vec2, scale: f32 = 1, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_draw draws the sprite centered on position. |
 | `sprite_draw_rect :: proc(sprite: Sprite, position: Vec2, scale: f32) -> Sprite_Draw_Rect` | sprite_draw_rect returns the destination and pivot for a sprite drawn at position. |
 | `text_destroy_font :: proc(font: Text_Font)` | text_destroy_font frees a loaded font. |
@@ -311,11 +317,11 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_bus_set_pan :: proc(bus: ^Audio_Bus, pan: f32)` | audio_bus_set_pan sets the bus pan from -1 (left) to 1 (right) and stores the clamped value. |
 | `audio_bus_set_volume :: proc(bus: ^Audio_Bus, volume: f32)` | audio_bus_set_volume sets the bus volume from 0 to 1 and stores the clamped value. |
 | `audio_clip_count_instances :: proc(clip: Audio_Clip) -> int` | audio_clip_count_instances returns how many voices play this clip, including paused voices. |
-| `audio_clip_destroy :: proc(clip: Audio_Clip)` |  |
+| `audio_clip_destroy :: proc(clip: Audio_Clip)` | audio_clip_destroy frees the clip data. |
 | `audio_clip_get_duration :: proc(clip: Audio_Clip) -> f32` | audio_clip_get_duration returns the clip length in seconds, or 0 when the clip is destroyed. |
-| `audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset_Error)` |  |
-| `audio_clip_load_from_bytes_raw :: proc( bytes: []u8, format: Audio_Raw_Sound_Format, sample_rate: int, channels: Audio_Channels, ) -> ( clip: Audio_Clip, err: Asset_Error, )` |  |
-| `audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: Asset_Error)` |  |
+| `audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset_Error)` | audio_clip_load_from_bytes decodes encoded audio bytes into a clip. |
+| `audio_clip_load_from_bytes_raw :: proc( bytes: []u8, format: Audio_Raw_Sound_Format, sample_rate: int, channels: Audio_Channels, ) -> ( clip: Audio_Clip, err: Asset_Error, )` | audio_clip_load_from_bytes_raw builds a clip from uncompressed samples. |
+| `audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: Asset_Error)` | audio_clip_load_from_file decodes an audio file into a clip. |
 | `audio_clip_play :: proc( clip: Audio_Clip, volume: f32 = 1, pan: f32 = 0, pitch: f32 = 1, bus: Audio_Bus = AUDIO_BUS_MASTER, )` | audio_clip_play plays a clip once with no persistent playback state. |
 | `audio_effect_gain :: proc(samples: [][2]k2.Audio_Sample, user_data: rawptr)` | audio_effect_gain multiplies both channels of each mixed sample by the `Audio_Gain.gain` value. |
 | `audio_fade_out :: proc(fade: ^Audio_Fade, from: f32, duration: f32)` | audio_fade_out starts a fade from `from` to silence. |
@@ -333,9 +339,9 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_sound_get_volume :: proc(sound: Audio_Sound) -> f32` | audio_sound_get_volume returns the volume last set on the sound. |
 | `audio_sound_is_paused :: proc(sound: Audio_Sound) -> bool` | audio_sound_is_paused returns true when the sound is paused. |
 | `audio_sound_is_playing :: proc(sound: Audio_Sound) -> bool` | audio_sound_is_playing returns true when the sound plays and is not paused. |
-| `audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: Asset_Error)` |  |
-| `audio_sound_load_from_bytes_raw :: proc( bytes: []u8, format: Audio_Raw_Sound_Format, sample_rate: int, channels: Audio_Channels, ) -> ( sound: Audio_Sound, err: Asset_Error, )` |  |
-| `audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err: Asset_Error)` |  |
+| `audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: Asset_Error)` | audio_sound_load_from_bytes decodes encoded bytes and creates a sound that owns the new clip. |
+| `audio_sound_load_from_bytes_raw :: proc( bytes: []u8, format: Audio_Raw_Sound_Format, sample_rate: int, channels: Audio_Channels, ) -> ( sound: Audio_Sound, err: Asset_Error, )` | audio_sound_load_from_bytes_raw creates a sound from raw samples. |
+| `audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err: Asset_Error)` | audio_sound_load_from_file loads a clip from filename and creates a sound that owns the clip. |
 | `audio_sound_pause :: proc(sound: Audio_Sound)` | audio_sound_pause pauses playback. |
 | `audio_sound_play :: proc(sound: Audio_Sound)` | audio_sound_play starts or resumes the sound. |
 | `audio_sound_set_bus :: proc(sound: ^Audio_Sound, bus: Audio_Bus)` | audio_sound_set_bus routes the sound into `bus` and stores the routing target. |
@@ -347,7 +353,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_sound_stop :: proc(sound: Audio_Sound)` | audio_sound_stop stops playback and keeps the sound settings. |
 | `audio_spatial_apply :: proc( sound: ^Audio_Sound, listener_position: Vec2, source_position: Vec2, max_distance: f32, base_volume: f32, ) -> Audio_Spatial_Placement` | audio_spatial_apply sets the sound volume and pan from a listener and a source position. |
 | `audio_spatial_placement :: proc( listener_position: Vec2, source_position: Vec2, max_distance: f32, ) -> Audio_Spatial_Placement` | audio_spatial_placement computes a pan and an attenuation for a source heard from a listener. |
-| `audio_stream_destroy :: proc(stream: Audio_Stream)` |  |
+| `audio_stream_destroy :: proc(stream: Audio_Stream)` | audio_stream_destroy closes the stream file handle. |
 | `audio_stream_get_bus :: proc(stream: Audio_Stream) -> Audio_Bus` | audio_stream_get_bus returns the bus stored by audio_stream_set_bus. |
 | `audio_stream_get_duration :: proc(stream: Audio_Stream) -> f32` | audio_stream_get_duration returns the stream length in seconds. |
 | `audio_stream_get_loop :: proc(stream: Audio_Stream) -> bool` | audio_stream_get_loop returns the loop setting last set on the stream. |
@@ -357,126 +363,135 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `audio_stream_get_volume :: proc(stream: Audio_Stream) -> f32` | audio_stream_get_volume returns the volume last set on the stream. |
 | `audio_stream_is_paused :: proc(stream: Audio_Stream) -> bool` | audio_stream_is_paused returns true when the stream is paused. |
 | `audio_stream_is_playing :: proc(stream: Audio_Stream) -> bool` | audio_stream_is_playing returns true when the stream plays. |
-| `audio_stream_load_from_bytes :: proc(bytes: []u8) -> (stream: Audio_Stream, err: Asset_Error)` |  |
+| `audio_stream_load_from_bytes :: proc(bytes: []u8) -> (stream: Audio_Stream, err: Asset_Error)` | audio_stream_load_from_bytes opens a stream from encoded bytes. |
 | `audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, err: Asset_Error)` | A stream reads from disk while it plays, so it cannot be pre-read like a clip. |
-| `audio_stream_pause :: proc(stream: Audio_Stream)` |  |
-| `audio_stream_play :: proc(stream: Audio_Stream)` |  |
+| `audio_stream_pause :: proc(stream: Audio_Stream)` | audio_stream_pause pauses the stream and keeps its position. |
+| `audio_stream_play :: proc(stream: Audio_Stream)` | audio_stream_play starts the stream and restarts it if it already plays. |
 | `audio_stream_set_bus :: proc(stream: ^Audio_Stream, bus: Audio_Bus)` | audio_stream_set_bus routes the stream into `bus` and stores the routing target. |
 | `audio_stream_set_loop :: proc(stream: ^Audio_Stream, loop: bool)` | audio_stream_set_loop enables or disables looping and stores the value. |
 | `audio_stream_set_pan :: proc(stream: ^Audio_Stream, pan: f32)` | audio_stream_set_pan sets the stream pan from -1 (left) to 1 (right) and stores the clamped value. |
 | `audio_stream_set_pitch :: proc(stream: ^Audio_Stream, pitch: f32)` | audio_stream_set_pitch sets the playback pitch and stores the value. |
 | `audio_stream_set_time :: proc(stream: ^Audio_Stream, seconds: f32)` | audio_stream_set_time seeks to `seconds` in the stream. |
 | `audio_stream_set_volume :: proc(stream: ^Audio_Stream, volume: f32)` | audio_stream_set_volume sets the stream volume from 0 to 1 and stores the clamped value. |
-| `audio_stream_stop :: proc(stream: Audio_Stream)` |  |
+| `audio_stream_stop :: proc(stream: Audio_Stream)` | audio_stream_stop stops the stream and resets its position. |
 | `audio_stream_update :: proc(stream: Audio_Stream)` | audio_stream_update reads the next chunk from disk. |
 
 ## Physics
 
 | Signature | Intent |
 |---|---|
-| `collision_circle_circle :: proc(circle_a, circle_b: Circle) -> (contact: Contact, hit: bool)` |  |
-| `collision_circle_rect :: proc(circle: Circle, rect: Rect) -> (contact: Contact, hit: bool)` |  |
-| `collision_line_line :: proc(line_a, line_b: Line) -> (intersection: Line_Intersection, hit: bool)` |  |
+| `collision_circle_circle :: proc(circle_a, circle_b: Circle) -> (contact: Contact, hit: bool)` | collision_circle_circle returns the contact when two circles touch or overlap. |
+| `collision_circle_rect :: proc(circle: Circle, rect: Rect) -> (contact: Contact, hit: bool)` | collision_circle_rect returns the contact that pushes the circle out of rect. |
+| `collision_line_line :: proc(line_a, line_b: Line) -> (intersection: Line_Intersection, hit: bool)` | collision_line_line returns the intersection of two segments. |
 | `collision_line_rect :: proc(line: Line, rect: Rect) -> (contact: Line_Contact, hit: bool)` | `normal` is zero when the start point is inside the rectangle. |
-| `collision_point_circle :: proc(point: Vec2, circle: Circle) -> bool` |  |
-| `collision_point_rect :: proc(point: Vec2, rect: Rect) -> bool` |  |
-| `collision_polygon_polygon :: proc(polygon_a, polygon_b: Polygon) -> (contact: Contact, hit: bool)` |  |
-| `collision_polygon_rect :: proc(polygon: Polygon, rect: Rect) -> (contact: Contact, hit: bool)` |  |
-| `collision_rect_rect :: proc(rect_a, rect_b: Rect) -> (contact: Contact, hit: bool)` |  |
-| `particle_emitter_burst :: proc( emitter: ^Particle_Emitter, particle_pool: ^Particle_Pool, count: int, )` |  |
-| `particle_emitter_init :: proc( emitter: ^Particle_Emitter, config: Particle_Emitter_Config, seed: u64, )` |  |
-| `particle_emitter_update :: proc( emitter: ^Particle_Emitter, particle_pool: ^Particle_Pool, delta_time: f32, )` |  |
-| `particle_pool_capacity :: proc(particle_pool: ^Particle_Pool) -> int` |  |
-| `particle_pool_clear :: proc(particle_pool: ^Particle_Pool)` |  |
-| `particle_pool_destroy :: proc(particle_pool: ^Particle_Pool)` |  |
-| `particle_pool_draw :: proc(particle_pool: ^Particle_Pool, texture_atlas: Texture_Atlas)` |  |
-| `particle_pool_init :: proc( particle_pool: ^Particle_Pool, capacity: int, allocator := context.allocator, )` |  |
-| `particle_pool_len :: proc(particle_pool: ^Particle_Pool) -> int` |  |
-| `particle_pool_spawn :: proc(particle_pool: ^Particle_Pool, particle: Particle) -> bool` |  |
-| `particle_pool_update :: proc(particle_pool: ^Particle_Pool, delta_time: f32)` |  |
-| `ray_circle :: proc(ray: Ray, circle: Circle) -> (hit: Ray_Hit)` |  |
-| `ray_rect :: proc(ray: Ray, rect: Rect) -> (hit: Ray_Hit)` |  |
-| `ray_segment :: proc(ray: Ray, segment: Line) -> (hit: Ray_Hit)` |  |
-| `ray_world_map :: proc( world_map: ^World_Map($Tile), ray: Ray, is_solid: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, ) -> ( hit: Ray_Hit, tile_position: Tile_Position, found: bool, )` |  |
-| `spatial_hash_clear :: proc(spatial_hash: ^Spatial_Hash($Item))` |  |
-| `spatial_hash_destroy :: proc(spatial_hash: ^Spatial_Hash($Item))` |  |
-| `spatial_hash_init :: proc( spatial_hash: ^Spatial_Hash($Item), cell_size: f32, capacity: int, allocator := context.allocator, )` |  |
-| `spatial_hash_insert :: proc( spatial_hash: ^Spatial_Hash($Item), position: Vec2, item: Item, ) -> bool` |  |
-| `spatial_hash_query :: proc(spatial_hash: ^Spatial_Hash($Item), rect: Rect, out: ^[dynamic]Item)` |  |
-| `xpbd_body_add_blob :: proc( solver: ^XPBD_Solver, center: Vec2, radius: f32, segment_count: int, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, area_compliance: f32 = 0.00001, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` |  |
-| `xpbd_body_add_cloth :: proc( solver: ^XPBD_Solver, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` |  |
-| `xpbd_body_add_point :: proc( solver: ^XPBD_Solver, position: Vec2, inverse_mass: f32 = 1, gravity_scale: f32 = 1, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` |  |
+| `collision_point_circle :: proc(point: Vec2, circle: Circle) -> bool` | collision_point_circle returns true when point is inside or on the circle. |
+| `collision_point_rect :: proc(point: Vec2, rect: Rect) -> bool` | collision_point_rect returns true when point is inside or on the rectangle. |
+| `collision_polygon_polygon :: proc(polygon_a, polygon_b: Polygon) -> (contact: Contact, hit: bool)` | collision_polygon_polygon tests two convex polygons with the separating axis method. |
+| `collision_polygon_rect :: proc(polygon: Polygon, rect: Rect) -> (contact: Contact, hit: bool)` | collision_polygon_rect is collision_polygon_polygon with rect turned into a polygon. |
+| `collision_rect_rect :: proc(rect_a, rect_b: Rect) -> (contact: Contact, hit: bool)` | collision_rect_rect returns the contact on the axis with the smallest overlap. |
+| `particle_emitter_burst :: proc( emitter: ^Particle_Emitter, particle_pool: ^Particle_Pool, count: int, )` | particle_emitter_burst spawns count particles at once. |
+| `particle_emitter_init :: proc( emitter: ^Particle_Emitter, config: Particle_Emitter_Config, seed: u64, )` | particle_emitter_init copies config and seeds the emitter random generator. |
+| `particle_emitter_update :: proc( emitter: ^Particle_Emitter, particle_pool: ^Particle_Pool, delta_time: f32, )` | particle_emitter_update spawns particles at config.spawn_rate per second into particle_pool. |
+| `particle_pool_capacity :: proc(particle_pool: ^Particle_Pool) -> int` | particle_pool_capacity returns the maximum particle count. |
+| `particle_pool_clear :: proc(particle_pool: ^Particle_Pool)` | particle_pool_clear removes every live particle and keeps the capacity. |
+| `particle_pool_destroy :: proc(particle_pool: ^Particle_Pool)` | particle_pool_destroy frees the particle array and zeroes the pool. |
+| `particle_pool_draw :: proc(particle_pool: ^Particle_Pool, texture_atlas: Texture_Atlas)` | particle_pool_draw draws each live particle from texture_atlas, blending size, color, and rotation over its lifetime. |
+| `particle_pool_init :: proc( particle_pool: ^Particle_Pool, capacity: int, allocator := context.allocator, )` | particle_pool_init allocates room for capacity particles from allocator. |
+| `particle_pool_len :: proc(particle_pool: ^Particle_Pool) -> int` | particle_pool_len returns the live particle count. |
+| `particle_pool_spawn :: proc(particle_pool: ^Particle_Pool, particle: Particle) -> bool` | particle_pool_spawn appends one particle. |
+| `particle_pool_update :: proc(particle_pool: ^Particle_Pool, delta_time: f32)` | particle_pool_update ages particles, applies velocity and acceleration, and removes dead particles. |
+| `ray_circle :: proc(ray: Ray, circle: Circle) -> (hit: Ray_Hit)` | ray_circle returns the nearest hit on the circle surface. |
+| `ray_rect :: proc(ray: Ray, rect: Rect) -> (hit: Ray_Hit)` | ray_rect returns the first hit where ray enters rect. |
+| `ray_segment :: proc(ray: Ray, segment: Line) -> (hit: Ray_Hit)` | ray_segment returns the hit on the segment line. |
+| `ray_world_map :: proc( world_map: ^World_Map($Tile), ray: Ray, is_solid: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, ) -> ( hit: Ray_Hit, tile_position: Tile_Position, found: bool, )` | ray_world_map walks tiles until is_solid returns true. |
+| `spatial_hash_clear :: proc(spatial_hash: ^Spatial_Hash($Item))` | spatial_hash_clear removes every item but keeps the allocated arrays. |
+| `spatial_hash_destroy :: proc(spatial_hash: ^Spatial_Hash($Item))` | spatial_hash_destroy frees the bucket and item arrays and zeroes the hash. |
+| `spatial_hash_init :: proc( spatial_hash: ^Spatial_Hash($Item), cell_size: f32, capacity: int, allocator := context.allocator, )` | spatial_hash_init allocates room for capacity items with cell_size pixels per cell. |
+| `spatial_hash_insert :: proc( spatial_hash: ^Spatial_Hash($Item), position: Vec2, item: Item, ) -> bool` | spatial_hash_insert stores item at position in pixels. |
+| `spatial_hash_query :: proc(spatial_hash: ^Spatial_Hash($Item), rect: Rect, out: ^[dynamic]Item)` | spatial_hash_query appends every item inside rect to out. |
+| `xpbd_body_add_blob :: proc( solver: ^XPBD_Solver, center: Vec2, radius: f32, segment_count: int, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, area_compliance: f32 = 0.00001, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` | xpbd_body_add_blob adds a closed ring of segment_count particles around center with the given radius in pixels. |
+| `xpbd_body_add_cloth :: proc( solver: ^XPBD_Solver, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` | xpbd_body_add_cloth adds a grid cloth of column_count by row_count particles, spaced by spacing pixels. |
+| `xpbd_body_add_point :: proc( solver: ^XPBD_Solver, position: Vec2, inverse_mass: f32 = 1, gravity_scale: f32 = 1, particle_radius: f32 = 2, ) -> XPBD_Body_Handle` | xpbd_body_add_point adds a single particle. |
 | `xpbd_body_add_rope :: proc( solver: ^XPBD_Solver, start: Vec2, end: Vec2, segment_count: int, pin_start: bool, compliance: f32 = XPBD_DEFAULT_COMPLIANCE, bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE, ) -> XPBD_Body_Handle` | xpbd_body_add_rope adds a rope body from start to end. |
-| `xpbd_body_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, ) -> ( position: Vec2, found: bool, )` |  |
+| `xpbd_body_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, ) -> ( position: Vec2, found: bool, )` | xpbd_body_particle_position returns one particle position in world pixels. |
 | `xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool` | xpbd_body_remove frees a body's particles, constraints, and edges, then compacts the remaining ranges. |
-| `xpbd_body_set_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, position: Vec2, ) -> bool` |  |
-| `xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2)` |  |
-| `xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool` |  |
-| `xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int` |  |
+| `xpbd_body_set_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, position: Vec2, ) -> bool` | xpbd_body_set_particle_position moves one particle and clears its velocity. |
+| `xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2)` | xpbd_body_set_velocity sets every particle velocity in the body to velocity in pixels per second. |
+| `xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool` | xpbd_body_translate moves every particle by delta pixels and clears the velocity. |
+| `xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int` | xpbd_body_vertex_count returns the particle count, or 0 for an unknown handle. |
 | `xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_Body_Handle` | xpbd_solver_body_handle returns the stable handle for a dense body index. |
 | `xpbd_solver_collide_blobs :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs also collide as circles. |
 | `xpbd_solver_collide_edges :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
 | `xpbd_solver_collide_particles :: proc( solver: ^XPBD_Solver, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |
 | `xpbd_solver_collide_tiles :: proc( solver: ^XPBD_Solver, world_map: ^World_Map($Tile), is_solid: proc(tile: Tile) -> bool, particle_radius: f32 = 0, friction: f32 = 0, )` | `is_solid` decides which tiles block particles. |
-| `xpbd_solver_destroy :: proc(solver: ^XPBD_Solver)` |  |
-| `xpbd_solver_draw :: proc( solver: ^XPBD_Solver, point_radius: f32 = 2, point_color: Color = COLOR_RED, line_color: Color = COLOR_WHITE, )` |  |
-| `xpbd_solver_get_body :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, ) -> ( body: ^XPBD_Body, found: bool, )` |  |
-| `xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator)` |  |
-| `xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32)` |  |
+| `xpbd_solver_destroy :: proc(solver: ^XPBD_Solver)` | xpbd_solver_destroy frees every solver array and zeroes solver. |
+| `xpbd_solver_draw :: proc( solver: ^XPBD_Solver, point_radius: f32 = 2, point_color: Color = COLOR_RED, line_color: Color = COLOR_WHITE, )` | xpbd_solver_draw draws every constraint as a line and every particle as a circle. |
+| `xpbd_solver_get_body :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, ) -> ( body: ^XPBD_Body, found: bool, )` | xpbd_solver_get_body returns the body for a handle. |
+| `xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator)` | xpbd_solver_init sets the solver defaults and allocates its arrays from allocator. |
+| `xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32)` | xpbd_solver_step advances the simulation by delta_time seconds. |
 
 ## World
 
 | Signature | Intent |
 |---|---|
-| `pathfinding_find_path :: proc( world_map: ^World_Map($Tile), start: Tile_Position, goal: Tile_Position, bounds: Path_Bounds, is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, options := Path_Options{allow_diagonal = true}, ) -> ( path: []Tile_Position, found: bool, )` |  |
+| `minimap_build :: proc( minimap: ^Minimap, world_map: ^World_Map($Tile), options: Minimap_Options(Tile), ) -> int` | minimap_build fills the pixels from the loaded chunks of a world map. |
+| `minimap_clear :: proc(minimap: ^Minimap, color: Color)` | minimap_clear fills every pixel with one color. |
+| `minimap_destroy :: proc(minimap: ^Minimap)` | minimap_destroy frees the texture and the pixel buffer. |
+| `minimap_init :: proc( width: int, height: int, allocator := context.allocator, ) -> ( minimap: Minimap, err: Asset_Error, )` | minimap_init allocates the pixel buffer and the texture. |
+| `minimap_set_marker :: proc( minimap: ^Minimap, tile_position: Tile_Position, color: Color, radius: int = 0, ) -> bool` | minimap_set_marker draws a square marker centered on a world tile. |
+| `minimap_set_pixel :: proc(minimap: ^Minimap, x, y: int, color: Color) -> bool` | minimap_set_pixel writes one pixel and returns false when it is outside the minimap. |
+| `minimap_texture :: proc(minimap: Minimap) -> Texture` | minimap_texture returns the texture to pass to `ui_image` or `texture_draw`. |
+| `minimap_tile_to_texture :: proc( minimap: Minimap, tile_position: Tile_Position, ) -> ( pixel: [2]int, inside: bool, )` | minimap_tile_to_texture maps a world tile to a minimap pixel. |
+| `minimap_upload :: proc(minimap: ^Minimap) -> bool` | minimap_upload sends the pixel buffer to the texture. |
+| `pathfinding_find_path :: proc( world_map: ^World_Map($Tile), start: Tile_Position, goal: Tile_Position, bounds: Path_Bounds, is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, options := Path_Options{allow_diagonal = true}, ) -> ( path: []Tile_Position, found: bool, )` | pathfinding_find_path runs A* over tiles in bounds. |
 | `world_map_asset_load :: proc( world_map: ^World_Map($Tile), bytes: []u8, config: World_Map_Asset_Config(Tile), ) -> bool` | Paints the world map from a JSON asset. |
-| `world_map_destroy :: proc(world_map: ^World_Map($Tile))` |  |
+| `world_map_destroy :: proc(world_map: ^World_Map($Tile))` | world_map_destroy frees every loaded and recycled chunk, then the chunk lists. |
 | `world_map_get :: proc( world_map: ^World_Map($Tile), tile_position: Tile_Position, layer: int = 0, ) -> ( tile: Tile, found: bool, )` | world_map_get returns a tile and whether its chunk is loaded. |
-| `world_map_init :: proc(world_map: ^World_Map($Tile), config: World_Map_Config(Tile))` |  |
+| `world_map_init :: proc(world_map: ^World_Map($Tile), config: World_Map_Config(Tile))` | world_map_init sets the map config and allocates empty chunk lists from config.allocator. |
 | `world_map_pixel_to_tile :: proc( world_map: World_Map($Tile), pixel_position: Pixel_Position, ) -> Tile_Position` | world_map_pixel_to_tile converts an integer pixel position to a tile position. |
 | `world_map_pixel_vec_to_tile :: proc( world_map: World_Map($Tile), pixel_position: Vec2, ) -> Tile_Position` | world_map_pixel_vec_to_tile converts a float pixel position to a tile position. |
-| `world_map_render_draw_animated :: proc( world_map: ^World_Map($Tile), options: Animated_Draw_Options(Tile), camera: Camera, screen_size: Vec2, elapsed_time: f64, )` |  |
+| `world_map_render_draw_animated :: proc( world_map: ^World_Map($Tile), options: Animated_Draw_Options(Tile), camera: Camera, screen_size: Vec2, elapsed_time: f64, )` | world_map_render_draw_animated draws visible tiles by using the tile value as an index into options.animations. |
 | `world_map_render_draw_chunk_borders :: proc(world_map: World_Map($Tile), color: Color)` | world_map_render_draw_chunk_borders outlines every loaded chunk in world pixels. |
-| `world_map_render_draw_dual_grid :: proc( world_map: ^World_Map($Tile), options: Dual_Grid_Draw_Options(Tile), camera: Camera, screen_size: Vec2, mask_to_txty: [16][2]int = DUAL_GRID_DEFAULT_MASK_TO_TXTY, )` |  |
-| `world_map_render_draw_plain :: proc( world_map: ^World_Map($Tile), options: Plain_Draw_Options(Tile), camera: Camera, screen_size: Vec2, )` |  |
+| `world_map_render_draw_dual_grid :: proc( world_map: ^World_Map($Tile), options: Dual_Grid_Draw_Options(Tile), camera: Camera, screen_size: Vec2, mask_to_txty: [16][2]int = DUAL_GRID_DEFAULT_MASK_TO_TXTY, )` | world_map_render_draw_dual_grid draws every visible tile with the 16-cell dual-grid mask. |
+| `world_map_render_draw_plain :: proc( world_map: ^World_Map($Tile), options: Plain_Draw_Options(Tile), camera: Camera, screen_size: Vec2, )` | world_map_render_draw_plain draws visible tiles by using the tile value as an index into options.tiles. |
 | `world_map_set :: proc( world_map: ^World_Map($Tile), tile_position: Tile_Position, tile: Tile, layer: int = 0, ) -> bool` | world_map_set stores a tile in a layer. |
 | `world_map_tile_rect :: proc(world_map: World_Map($Tile), tile_position: Tile_Position) -> Rect` | world_map_tile_rect returns the pixel rectangle covered by one tile. |
-| `world_map_tile_to_chunk :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Tile_Position` |  |
+| `world_map_tile_to_chunk :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Tile_Position` | world_map_tile_to_chunk returns the chunk that holds a tile position. |
 | `world_map_tile_to_pixel :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Pixel_Position` | world_map_tile_to_pixel converts a tile position to the top-left pixel of that tile. |
 | `world_map_tile_to_pixel_vec :: proc( world_map: World_Map($Tile), tile_position: Tile_Position, ) -> Vec2` | world_map_tile_to_pixel_vec is the float form of world_map_tile_to_pixel. |
-| `world_map_update :: proc( world_map: ^World_Map($Tile), camera: Camera, screen_size: Vec2, load_ring: int = 1, unload_ring: int = 2, )` |  |
+| `world_map_update :: proc( world_map: ^World_Map($Tile), camera: Camera, screen_size: Vec2, load_ring: int = 1, unload_ring: int = 2, )` | world_map_update loads chunks in the camera view plus load_ring and drops chunks beyond unload_ring. |
 
 ## Assets
 
 | Signature | Intent |
 |---|---|
-| `asset_cache_destroy :: proc(cache: ^Asset_Cache)` |  |
-| `asset_cache_init :: proc(cache: ^Asset_Cache, allocator := context.allocator)` |  |
-| `asset_cache_load_audio_clip :: proc( cache: ^Asset_Cache, path: string, ) -> ( clip: Audio_Clip, err: Asset_Error, )` |  |
-| `asset_cache_load_audio_sound :: proc( cache: ^Asset_Cache, path: string, ) -> ( sound: Audio_Sound, err: Asset_Error, )` |  |
-| `asset_cache_load_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` |  |
+| `asset_cache_destroy :: proc(cache: ^Asset_Cache)` | asset_cache_destroy destroys every cached resource, frees the paths, and empties the cache. |
+| `asset_cache_init :: proc(cache: ^Asset_Cache, allocator := context.allocator)` | asset_cache_init creates an empty cache. |
+| `asset_cache_load_audio_clip :: proc( cache: ^Asset_Cache, path: string, ) -> ( clip: Audio_Clip, err: Asset_Error, )` | asset_cache_load_audio_clip loads or reuses an audio clip. |
+| `asset_cache_load_audio_sound :: proc( cache: ^Asset_Cache, path: string, ) -> ( sound: Audio_Sound, err: Asset_Error, )` | asset_cache_load_audio_sound loads or reuses an audio sound. |
+| `asset_cache_load_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | asset_cache_load_shader loads or reuses a shader from two file paths. |
 | `asset_cache_load_texture :: proc( cache: ^Asset_Cache, path: string, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | asset_cache_load_texture loads a texture through the cache. |
 | `asset_cache_release :: proc( cache: ^Asset_Cache, path: string, kind: Asset_Kind, ) -> ( released: bool, )` | Drops one reference. |
-| `asset_cache_release_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, ) -> ( released: bool, )` |  |
+| `asset_cache_release_shader :: proc( cache: ^Asset_Cache, vertex_path: string, fragment_path: string, ) -> ( released: bool, )` | asset_cache_release_shader drops one reference to a shader and returns true when it freed the resource. |
 | `asset_error_format :: proc(err: Asset_Error, buf: []u8) -> string` | Writes a one-line message such as `load "player.png": file does not exist` into `buf` and returns the written slice. |
-| `asset_error_ok :: proc(err: Asset_Error) -> bool` |  |
+| `asset_error_ok :: proc(err: Asset_Error) -> bool` | asset_error_ok returns true when the load or create succeeded. |
 
 ## Utility
 
 | Signature | Intent |
 |---|---|
-| `animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32` |  |
+| `animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32` | animation_apply_ease maps progress from 0 to 1 through ease. |
 | `animation_color_update :: proc(animation: ^Animation(Color), current: ^Color, delta_time: f32)` | animation_color_update advances a Color animation. |
 | `animation_inverse_lerp :: proc(a, b, value: f32) -> f32` | animation_inverse_lerp returns where `value` sits between `a` and `b` as a fraction. |
 | `animation_remap :: proc(value, in_min, in_max, out_min, out_max: f32) -> f32` | animation_remap maps `value` from one range to another. |
-| `animation_set_follow :: proc(animation: ^Animation($T), end: T, speed: f32)` |  |
-| `animation_set_go_to :: proc( animation: ^Animation($T), start, end: T, duration: f32, ease: Tween_Ease, )` |  |
+| `animation_set_follow :: proc(animation: ^Animation($T), end: T, speed: f32)` | animation_set_follow makes animation chase end at speed per second. |
+| `animation_set_go_to :: proc( animation: ^Animation($T), start, end: T, duration: f32, ease: Tween_Ease, )` | animation_set_go_to runs from start to end over duration seconds with ease. |
 | `animation_smoothstep :: proc(edge0, edge1, value: f32) -> f32` | animation_smoothstep returns a smooth value from 0 to 1 between the two edges. |
-| `animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32)` |  |
-| `arena_allocator :: proc(arena: ^Arena) -> runtime.Allocator` |  |
-| `arena_destroy :: proc(arena: ^Arena)` |  |
-| `arena_init :: proc( arena: ^Arena, block_size := mem.DYNAMIC_ARENA_BLOCK_SIZE_DEFAULT, allocator := context.allocator, )` |  |
-| `arena_reset :: proc(arena: ^Arena)` |  |
+| `animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32)` | animation_update moves current by delta_time seconds. |
+| `arena_allocator :: proc(arena: ^Arena) -> runtime.Allocator` | arena_allocator returns a runtime.Allocator backed by arena. |
+| `arena_destroy :: proc(arena: ^Arena)` | arena_destroy frees every allocation and every block. |
+| `arena_init :: proc( arena: ^Arena, block_size := mem.DYNAMIC_ARENA_BLOCK_SIZE_DEFAULT, allocator := context.allocator, )` | arena_init creates an arena with block_size bytes per block from allocator. |
+| `arena_reset :: proc(arena: ^Arena)` | arena_reset frees every allocation in the arena and keeps its blocks. |
 | `ease_in_cubic :: proc(t: f32) -> f32` | ease_in_cubic starts slowly and ends fast. |
 | `ease_in_out_cubic :: proc(t: f32) -> f32` | ease_in_out_cubic starts slowly, speeds up in the middle, and ends slowly. |
 | `ease_out_back :: proc(t: f32) -> f32` | ease_out_back overshoots the end value, then settles at 1. |
@@ -497,28 +512,28 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rand_float :: proc(gen: ^rand.Generator, min, max: f32) -> f32` | rand_float returns a random value in `[min, max)`. |
 | `rand_int :: proc(gen: ^rand.Generator, min, max: int) -> int` | rand_int returns a random integer in `[min, max]`, both ends included. |
 | `rand_shuffle :: proc(gen: ^rand.Generator, values: []$T)` | rand_shuffle shuffles `values` in place. |
-| `rect_bottom_left_point :: proc(rect: Rect) -> Vec2` |  |
-| `rect_bottom_middle_point :: proc(rect: Rect) -> Vec2` |  |
-| `rect_bottom_right_point :: proc(rect: Rect) -> Vec2` |  |
+| `rect_bottom_left_point :: proc(rect: Rect) -> Vec2` | rect_bottom_left_point returns the bottom-left corner. |
+| `rect_bottom_middle_point :: proc(rect: Rect) -> Vec2` | rect_bottom_middle_point returns the middle of the bottom edge. |
+| `rect_bottom_right_point :: proc(rect: Rect) -> Vec2` | rect_bottom_right_point returns the bottom-right corner. |
 | `rect_contains_rect :: proc(outer, inner: Rect) -> bool` | rect_contains_rect returns true when `inner` is fully inside `outer`. |
-| `rect_create :: proc(position: Vec2, size: Vec2) -> Rect` |  |
-| `rect_cut_bottom :: proc(rect_remaining: ^Rect, height: f32, margin: f32) -> (rect_cut_off: Rect)` |  |
-| `rect_cut_left :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_cut_off: Rect)` |  |
-| `rect_cut_right :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_cut_off: Rect)` |  |
-| `rect_cut_top :: proc(rect_remaining: ^Rect, height: f32, margin: f32) -> (rect_cut_off: Rect)` |  |
-| `rect_expand :: proc(rect: Rect, width: f32, height: f32) -> Rect` |  |
+| `rect_create :: proc(position: Vec2, size: Vec2) -> Rect` | rect_create builds a rectangle from its top-left position and size. |
+| `rect_cut_bottom :: proc(rect_remaining: ^Rect, height: f32, margin: f32) -> (rect_cut_off: Rect)` | rect_cut_bottom removes height pixels from the bottom of rect_remaining and returns the removed part. |
+| `rect_cut_left :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_cut_off: Rect)` | rect_cut_left removes width pixels from the left of rect_remaining and returns the removed part. |
+| `rect_cut_right :: proc(rect_remaining: ^Rect, width: f32, margin: f32) -> (rect_cut_off: Rect)` | rect_cut_right removes width pixels from the right of rect_remaining and returns the removed part. |
+| `rect_cut_top :: proc(rect_remaining: ^Rect, height: f32, margin: f32) -> (rect_cut_off: Rect)` | rect_cut_top removes height pixels from the top of rect_remaining and returns the removed part. |
+| `rect_expand :: proc(rect: Rect, width: f32, height: f32) -> Rect` | rect_expand moves each edge outward by width pixels horizontally and height pixels vertically. |
 | `rect_expanded_to_contain_point :: proc(rect: Rect, point: Vec2) -> Rect` | rect_expanded_to_contain_point grows the rectangle just enough to include `point`. |
 | `rect_from_center_size :: proc(center: Vec2, size: Vec2) -> Rect` | rect_from_center_size builds a rectangle from its center and size. |
 | `rect_from_min_max :: proc(corner_a, corner_b: Vec2) -> Rect` | rect_from_min_max builds a rectangle from two opposite corners. |
-| `rect_is_overlapping :: proc(rect_a: Rect, rect_b: Rect) -> bool` |  |
-| `rect_is_point_in :: proc(point: Vec2, rect: Rect) -> bool` |  |
-| `rect_middle_point :: proc(rect: Rect) -> Vec2` |  |
-| `rect_overlap :: proc(rect_a: Rect, rect_b: Rect) -> (rect: Rect, found: bool)` |  |
-| `rect_shrink :: proc(rect: Rect, width: f32, height: f32) -> Rect` |  |
+| `rect_is_overlapping :: proc(rect_a: Rect, rect_b: Rect) -> bool` | rect_is_overlapping returns true when the two rectangles share area. |
+| `rect_is_point_in :: proc(point: Vec2, rect: Rect) -> bool` | rect_is_point_in returns true when point is inside rect. |
+| `rect_middle_point :: proc(rect: Rect) -> Vec2` | rect_middle_point returns the center of the rectangle. |
+| `rect_overlap :: proc(rect_a: Rect, rect_b: Rect) -> (rect: Rect, found: bool)` | rect_overlap returns the shared rectangle. |
+| `rect_shrink :: proc(rect: Rect, width: f32, height: f32) -> Rect` | rect_shrink moves each edge inward by width pixels horizontally and height pixels vertically. |
 | `rect_split :: proc(rect: Rect, ratio: f32, vertical := true) -> (first: Rect, second: Rect)` | rect_split cuts a rectangle in two at `ratio` from 0 to 1. |
-| `rect_top_left_point :: proc(rect: Rect) -> Vec2` |  |
-| `rect_top_middle_point :: proc(rect: Rect) -> Vec2` |  |
-| `rect_top_right_point :: proc(rect: Rect) -> Vec2` |  |
+| `rect_top_left_point :: proc(rect: Rect) -> Vec2` | rect_top_left_point returns the top-left corner. |
+| `rect_top_middle_point :: proc(rect: Rect) -> Vec2` | rect_top_middle_point returns the middle of the top edge. |
+| `rect_top_right_point :: proc(rect: Rect) -> Vec2` | rect_top_right_point returns the top-right corner. |
 | `rect_union :: proc(rect_a, rect_b: Rect) -> Rect` | rect_union returns the smallest rectangle that contains both inputs. |
 | `save_decode :: proc( bytes: []byte, dst: ^$T, current_version: u32, allocator := context.allocator, ) -> ( saved_version: u32, err: Save_Error, )` | save_decode reads a Save_Envelope from `bytes` and copies its data into `dst`. |
 | `save_encode :: proc( data: $T, version: u32, allocator := context.allocator, ) -> ( bytes: []byte, err: Save_Error, )` | save_encode wraps `data` in a Save_Envelope with `version` and returns the JSON bytes. |
@@ -535,21 +550,5 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `vec_lerp :: proc(a, b: Vec2, t: f32) -> Vec2` | vec_lerp interpolates from `a` to `b` by `t`. |
 | `vec_normalize :: proc(vector: Vec2) -> Vec2` | vec_normalize returns a unit vector in the same direction. |
 | `vec_reflect :: proc(vector, normal: Vec2) -> Vec2` | vec_reflect reflects `vector` around `normal`. |
-| `vec_rotate :: proc(vector: Vec2, angle_radians: f32) -> Vec2` |  |
-
-## Other
-
-| Signature | Intent |
-|---|---|
-| `minimap_build :: proc( minimap: ^Minimap, world_map: ^World_Map($Tile), options: Minimap_Options(Tile), ) -> int` | minimap_build fills the pixels from the loaded chunks of a world map. |
-| `minimap_clear :: proc(minimap: ^Minimap, color: Color)` | minimap_clear fills every pixel with one color. |
-| `minimap_destroy :: proc(minimap: ^Minimap)` | minimap_destroy frees the texture and the pixel buffer. |
-| `minimap_init :: proc( width: int, height: int, allocator := context.allocator, ) -> ( minimap: Minimap, err: Asset_Error, )` | minimap_init allocates the pixel buffer and the texture. |
-| `minimap_set_marker :: proc( minimap: ^Minimap, tile_position: Tile_Position, color: Color, radius: int = 0, ) -> bool` | minimap_set_marker draws a square marker centered on a world tile. |
-| `minimap_set_pixel :: proc(minimap: ^Minimap, x, y: int, color: Color) -> bool` | minimap_set_pixel writes one pixel and returns false when it is outside the minimap. |
-| `minimap_texture :: proc(minimap: Minimap) -> Texture` | minimap_texture returns the texture to pass to `ui_image` or `texture_draw`. |
-| `minimap_tile_to_texture :: proc( minimap: Minimap, tile_position: Tile_Position, ) -> ( pixel: [2]int, inside: bool, )` | minimap_tile_to_texture maps a world tile to a minimap pixel. |
-| `minimap_upload :: proc(minimap: ^Minimap) -> bool` | minimap_upload sends the pixel buffer to the texture. |
-| `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
-| `screenshot_parse_args :: proc(args: []string = os.args) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>` and `--shot-frame <n>` from the process arguments. |
+| `vec_rotate :: proc(vector: Vec2, angle_radians: f32) -> Vec2` | vec_rotate turns vector by angle_radians around the origin. |
 

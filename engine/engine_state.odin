@@ -1,52 +1,46 @@
 package engine
 
+// Time_State holds the frame and fixed-step clocks for one frame.
+// The scene manager sets fixed_delta and fixed_alpha.
+Time_State :: struct {
+	// delta is the previous frame time in seconds.
+	delta:       f32,
+	// fixed_delta is the current fixed step length in seconds.
+	fixed_delta: f32,
+	// fixed_alpha is the fraction from 0 to 1 between fixed steps. Use it to
+	// interpolate drawing.
+	fixed_alpha: f32,
+	// elapsed is the number of seconds since engine start.
+	elapsed:     f64,
+}
+
 // Engine_State is the engine services that scenes, the camera, and input read
 // each frame.
 Engine_State :: struct {
-	// delta_time is the previous frame time in seconds.
-	delta_time:            f32,
-	// fixed_delta_time is the current fixed step length in seconds. The scene manager sets it.
-	fixed_delta_time:      f32,
-	// fixed_alpha is the fraction from 0 to 1 between fixed steps. Use it to interpolate drawing.
-	fixed_alpha:           f32,
-	// elapsed_time is the number of seconds since engine start.
-	elapsed_time:          f64,
-	// mouse_screen_position is the mouse position in physical screen pixels.
-	mouse_screen_position: Vec2,
-	// mouse_world_position is the mouse position converted to world space.
-	mouse_world_position:  Vec2,
+	// time holds the frame and fixed-step clocks.
+	time:              Time_State,
 	// window holds the window title, mode, and position.
-	window:                Window,
+	window:            Window,
 	// camera is the active camera.
-	camera:                Camera,
+	camera:            Camera,
 	// ui holds immediate-mode UI state.
-	ui:                    UI,
+	ui:                UI,
 	// input_manager holds input device state and input layers.
-	input_manager:         Input_Manager,
+	input_manager:     Input_Manager,
 	// camera_action_map maps camera actions to input bindings.
-	camera_action_map:     Input_Action_Map(Input_Camera_Action),
+	camera_action_map: Input_Action_Map(Input_Camera_Action),
 	// scene_arena is reset on every scene switch. Allocate scene-local data from it.
-	scene_arena:           Arena,
+	scene_arena:       Arena,
 	// gameplay_arena persists across scene switches. Use it for long-lived game data.
-	gameplay_arena:        Arena,
+	gameplay_arena:    Arena,
 }
 
-// engine_state_update refreshes delta_time, elapsed_time, and both mouse positions.
-// mouse_world_position uses the camera as it is at call time. If the camera moves
-// later in the frame, call `engine_state_update_mouse` after `camera_update`.
+// engine_state_update refreshes the frame clocks. It runs once at the start of
+// the frame, before input and scenes.
+//
+// Mouse position is not stored here. Call mouse_get_world_position with the
+// current camera when you need it, so camera order does not matter.
 engine_state_update :: proc(engine_state: ^Engine_State) {
-	engine_state.delta_time = engine_get_frame_time()
-	engine_state.elapsed_time = engine_get_time()
-	engine_state.mouse_screen_position = mouse_get_physical_position()
-	engine_state_update_mouse(engine_state)
-}
-
-// engine_state_update_mouse converts the current physical mouse position to world
-// space. Call it after camera_update, so a camera that moves this frame is
-// included in the result.
-engine_state_update_mouse :: proc(engine_state: ^Engine_State) {
-	engine_state.mouse_world_position = camera_screen_to_world(
-		engine_state.camera,
-		engine_state.mouse_screen_position,
-	)
+	engine_state.time.delta = engine_get_frame_time()
+	engine_state.time.elapsed = engine_get_time()
 }

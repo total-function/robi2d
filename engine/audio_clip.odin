@@ -2,13 +2,19 @@ package engine
 
 import k2 "../vendor/karl2d"
 
+// Audio_Clip is a decoded audio clip held in memory.
 Audio_Clip :: k2.Audio_Clip
+// Audio_Clip_None is the zero clip. It plays nothing and owns no data.
 Audio_Clip_None :: k2.AUDIO_CLIP_NONE
 
+// Audio_Channels selects mono or stereo for raw audio.
 Audio_Channels :: k2.Audio_Channels
 
+// Audio_Raw_Sound_Format is the sample layout of raw audio bytes.
 Audio_Raw_Sound_Format :: k2.Raw_Audio_Format
 
+// audio_clip_load_from_file decodes an audio file into a clip. Destroy it with
+// audio_clip_destroy.
 @(require_results)
 audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: Asset_Error) {
 	data, read_err := _asset_read_file(filename)
@@ -19,6 +25,8 @@ audio_clip_load_from_file :: proc(filename: string) -> (clip: Audio_Clip, err: A
 	return audio_clip_load_from_bytes(data)
 }
 
+// audio_clip_load_from_bytes decodes encoded audio bytes into a clip. It does
+// not keep the bytes after the call.
 @(require_results)
 audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset_Error) {
 	loaded, ok := k2.load_audio_clip_from_bytes(bytes)
@@ -28,6 +36,8 @@ audio_clip_load_from_bytes :: proc(bytes: []u8) -> (clip: Audio_Clip, err: Asset
 	return loaded, {}
 }
 
+// audio_clip_load_from_bytes_raw builds a clip from uncompressed samples.
+// sample_rate is in hertz.
 @(require_results)
 audio_clip_load_from_bytes_raw :: proc(
 	bytes: []u8,
@@ -45,6 +55,7 @@ audio_clip_load_from_bytes_raw :: proc(
 	return loaded, {}
 }
 
+// audio_clip_destroy frees the clip data. Do not use the clip after this call.
 audio_clip_destroy :: proc(clip: Audio_Clip) {
 	k2.destroy_audio_clip(clip)
 }

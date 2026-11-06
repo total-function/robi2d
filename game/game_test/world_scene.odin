@@ -422,7 +422,7 @@ world_scene_update :: proc(
 	world_scene_path_update(world_scene_data, engine_state)
 
 	world_scene_bullets_update(world_scene_data, engine_state)
-	world_scene_minimap_update(world_scene_data, engine_state.delta_time)
+	world_scene_minimap_update(world_scene_data, engine_state.time.delta)
 
 	fired := false
 	if world_scene_data.editor_enabled {
@@ -462,7 +462,7 @@ world_scene_player_move :: proc(
 	if move_length <= 0 {return false}
 	if move_length > 1 {move /= move_length}
 
-	delta := move * WORLD_PLAYER_SPEED * engine_state.delta_time
+	delta := move * WORLD_PLAYER_SPEED * engine_state.time.delta
 
 	candidate := data.player.position
 	candidate.x += delta.x
@@ -494,8 +494,8 @@ world_scene_player_fire :: proc(
 		return false
 	}
 	direction := math.atan2_f32(
-		engine_state.mouse_world_position.y - data.player.position.y,
-		engine_state.mouse_world_position.x - data.player.position.x,
+		engine.mouse_get_world_position(&engine_state.camera).y - data.player.position.y,
+		engine.mouse_get_world_position(&engine_state.camera).x - data.player.position.x,
 	)
 	bullet_pool_spawn_to_direction(
 		&data.bullet_pool,
@@ -515,7 +515,7 @@ world_scene_player_animate :: proc(
 ) {
 	machine := &data.player.state_machine
 	engine.sprite_animation_state_machine_clear_events(machine)
-	engine.sprite_animation_state_machine_update(machine, engine_state.delta_time)
+	engine.sprite_animation_state_machine_update(machine, engine_state.time.delta)
 
 	current := engine.sprite_animation_state_machine_current(machine)
 	finished := false
@@ -580,7 +580,10 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, engine_state: ^engine.E
 	}
 
 	start := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
-	goal := engine.world_map_pixel_vec_to_tile(data.world_map, engine_state.mouse_world_position)
+	goal := engine.world_map_pixel_vec_to_tile(
+		data.world_map,
+		engine.mouse_get_world_position(&engine_state.camera),
+	)
 	if !data.path_valid || data.path_start != start || data.path_goal != goal {
 		world_scene_path_clear(data)
 		path_bounds := engine.Path_Bounds {
@@ -606,7 +609,7 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, engine_state: ^engine.E
 		data.path_valid = true
 	}
 
-	delta := engine_state.mouse_world_position - data.player.position
+	delta := engine.mouse_get_world_position(&engine_state.camera) - data.player.position
 	distance := math.sqrt_f32(delta.x * delta.x + delta.y * delta.y)
 	ray := engine.Ray {
 		origin       = data.player.position,
@@ -621,7 +624,7 @@ world_scene_path_update :: proc(data: ^World_Scene_Data, engine_state: ^engine.E
 world_scene_editor_paint :: proc(data: ^World_Scene_Data, engine_state: ^engine.Engine_State) {
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		engine_state.mouse_world_position,
+		engine.mouse_get_world_position(&engine_state.camera),
 	)
 	layer := int(data.paint_layer)
 	if engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
@@ -715,7 +718,7 @@ world_scene_draw :: proc(
 		},
 		engine_state.camera,
 		screen_size,
-		engine_state.elapsed_time,
+		engine_state.time.elapsed,
 	)
 
 	if world_scene_data.path_valid {
@@ -756,7 +759,12 @@ world_scene_draw_path :: proc(data: ^World_Scene_Data, engine_state: ^engine.Eng
 	if data.path_ray_hit {
 		ray_color = engine.COLOR_RED
 	}
-	engine.shapes_draw_line(data.player.position, engine_state.mouse_world_position, 2, ray_color)
+	engine.shapes_draw_line(
+		data.player.position,
+		engine.mouse_get_world_position(&engine_state.camera),
+		2,
+		ray_color,
+	)
 	if data.path_ray_hit {
 		engine.shapes_draw_circle(
 			world_scene_tile_center(data, data.path_ray_tile),
@@ -788,7 +796,7 @@ world_scene_draw_path :: proc(data: ^World_Scene_Data, engine_state: ^engine.Eng
 world_scene_draw_hover_tile :: proc(engine_state: ^engine.Engine_State, data: ^World_Scene_Data) {
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		engine_state.mouse_world_position,
+		engine.mouse_get_world_position(&engine_state.camera),
 	)
 	hover_origin := engine.Vec2 {
 		f32(hover_tile.x * data.world_map.tile_size),

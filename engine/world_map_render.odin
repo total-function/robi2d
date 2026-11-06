@@ -2,24 +2,31 @@ package engine
 
 import "base:intrinsics"
 
+// Dual_Grid_Draw_Options selects the layer, texture, and active tile type for a
+// dual-grid draw. active_type is the tile that counts as filled.
 Dual_Grid_Draw_Options :: struct($Tile: typeid) {
 	layer:       int,
 	texture:     Texture,
 	active_type: Tile,
 }
 
+// Plain_Draw_Options selects the layer, atlas, and tile list for a plain draw.
 Plain_Draw_Options :: struct($Tile: typeid) {
 	layer: int,
 	atlas: Texture_Atlas,
 	tiles: []Texture_Atlas_Tile,
 }
 
+// Animated_Draw_Options selects the layer, atlas, and animation list for an
+// animated draw.
 Animated_Draw_Options :: struct($Tile: typeid) {
 	layer:      int,
 	atlas:      Texture_Atlas,
 	animations: []Texture_Atlas_Animation,
 }
 
+// world_map_render_draw_dual_grid draws every visible tile with the 16-cell
+// dual-grid mask. mask_to_txty maps a mask to an atlas cell {x, y}.
 world_map_render_draw_dual_grid :: proc(
 	world_map: ^World_Map($Tile),
 	options: Dual_Grid_Draw_Options(Tile),
@@ -52,6 +59,8 @@ world_map_render_draw_dual_grid :: proc(
 	}
 }
 
+// world_map_render_draw_plain draws visible tiles by using the tile value as an
+// index into options.tiles.
 world_map_render_draw_plain :: proc(
 	world_map: ^World_Map($Tile),
 	options: Plain_Draw_Options(Tile),
@@ -86,6 +95,8 @@ world_map_render_draw_plain :: proc(
 	}
 }
 
+// world_map_render_draw_animated draws visible tiles by using the tile value as
+// an index into options.animations. elapsed_time is in seconds.
 world_map_render_draw_animated :: proc(
 	world_map: ^World_Map($Tile),
 	options: Animated_Draw_Options(Tile),

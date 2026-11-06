@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 import "core:fmt"
@@ -95,6 +96,7 @@ save_round_trips_through_file :: proc(t: ^testing.T) {
 	testing.expect(t, save_error_ok(read_error))
 	testing.expect_value(t, saved_version, version)
 	testing.expect_value(t, decoded, data)
+	testing.expect(t, !os.exists(fmt.tprintf("%s.tmp", path)), "expected no temp file")
 }
 
 @(test)

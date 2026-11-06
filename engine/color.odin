@@ -5,40 +5,66 @@ import "core:fmt"
 import "core:math"
 import "core:strconv"
 
+// Color is an RGBA color with 8-bit channels. The channel order is red, green,
+// blue, alpha.
 Color :: k2.Color
 
+// COLOR_BLACK is opaque black.
 COLOR_BLACK :: k2.BLACK
+// COLOR_WHITE is opaque white.
 COLOR_WHITE :: k2.WHITE
+// COLOR_BLANK is fully transparent black.
 COLOR_BLANK :: k2.BLANK
 
+// COLOR_LIGHT_GRAY is opaque light gray.
 COLOR_LIGHT_GRAY :: k2.LIGHT_GRAY
+// COLOR_GRAY is opaque gray.
 COLOR_GRAY :: k2.GRAY
+// COLOR_DARK_GRAY is opaque dark gray.
 COLOR_DARK_GRAY :: k2.DARK_GRAY
 
+// COLOR_LIGHT_BLUE is opaque light blue.
 COLOR_LIGHT_BLUE :: k2.LIGHT_BLUE
+// COLOR_BLUE is opaque blue.
 COLOR_BLUE :: k2.BLUE
+// COLOR_DARK_BLUE is opaque dark blue.
 COLOR_DARK_BLUE :: k2.DARK_BLUE
 
+// COLOR_LIGHT_GREEN is opaque light green.
 COLOR_LIGHT_GREEN :: k2.LIGHT_GREEN
+// COLOR_GREEN is opaque green.
 COLOR_GREEN :: k2.GREEN
+// COLOR_DARK_GREEN is opaque dark green.
 COLOR_DARK_GREEN :: k2.DARK_GREEN
 
+// COLOR_ORANGE is opaque orange.
 COLOR_ORANGE :: k2.ORANGE
 
+// COLOR_LIGHT_RED is opaque light red.
 COLOR_LIGHT_RED :: k2.LIGHT_RED
+// COLOR_RED is opaque red.
 COLOR_RED :: k2.RED
+// COLOR_DARK_RED is opaque dark red.
 COLOR_DARK_RED :: k2.DARK_RED
 
+// COLOR_LIGHT_BROWN is opaque light brown.
 COLOR_LIGHT_BROWN :: k2.LIGHT_BROWN
+// COLOR_BROWN is opaque brown.
 COLOR_BROWN :: k2.BROWN
+// COLOR_DARK_BROWN is opaque dark brown.
 COLOR_DARK_BROWN :: k2.DARK_BROWN
 
+// COLOR_LIGHT_PURPLE is opaque light purple.
 COLOR_LIGHT_PURPLE :: k2.LIGHT_PURPLE
+// COLOR_PURPLE is opaque purple.
 COLOR_PURPLE :: k2.PURPLE
 
+// COLOR_MAGENTA is opaque magenta.
 COLOR_MAGENTA :: k2.MAGENTA
 
+// COLOR_LIGHT_YELLOW is opaque light yellow.
 COLOR_LIGHT_YELLOW :: k2.LIGHT_YELLOW
+// COLOR_YELLOW is opaque yellow.
 COLOR_YELLOW :: k2.YELLOW
 
 // COLOR_CYAN is the middle cyan with full alpha.

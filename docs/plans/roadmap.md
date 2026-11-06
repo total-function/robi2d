@@ -12,6 +12,8 @@
 - Phase 7 is done. All three test tracks landed.
 - Headless mode landed: a null karl2d platform, nil backends, and `make headless`.
 - Visible-window screenshots landed: `make screenshot` and `--shot`.
+- Runtime refactor landed: `engine_runtime/`, nested desktop wrappers,
+  `engine_start`, the `time.*` split, and the starter template.
 - `make check`, `make test`, `make fmt`, and `make SDL3=1 check` pass.
 - Phase 8 is done except track 8.1. Tracks 8.2 to 8.11 landed. Track 8.1 waits
   for a game need, because its entry criterion is not met.
@@ -262,9 +264,8 @@ mouse world position is also computed before the camera moves.
 2. Encode and parse mouse `required_modifiers`, the same as keyboard modifiers.
 3. Add a round-trip test with `direction = -1`, mouse modifiers, gamepad axes,
    and opposite axis directions.
-4. Move the mouse-to-world conversion after `camera_update`, or add
-   `engine_state_update_mouse` and call it from the loop. Update
-   `docs/guides/architecture.md` frame order.
+4. Convert the mouse to world space on demand with `mouse_get_world_position`
+   after `camera_update`. Update `docs/guides/architecture.md` frame order.
 5. Add a test with a scaled and rotated camera.
 
 **Files:** `engine/input.odin`, `engine/input_binding_test.odin`,
@@ -760,6 +761,30 @@ from the `game_data` parameter; the gate passes.
   capture landed. Entry criterion: an agent needs a frame with no display. See
   `docs/plans/backlog.md`.
 - CI.
+
+## Decision log
+
+- 2026-11-06: The runtime refactor moved the loop into `engine_runtime/`.
+  `engine_runtime.run` owns the desktop loop, the SIGINT handler, and the debug
+  tracking allocator. A desktop wrapper lives in `game/<game>/desktop/` and is
+  the only package that imports the game, the runtime, and `engine_sdl3`.
+  `engine_start` initializes the arenas, window, camera, and UI in one call.
+  `Engine_State` now groups the clocks in `time` and drops the cached mouse
+  positions. Input bindings encode through `input_map_encode` and
+  `input_map_decode`, and `save_write_file` writes `path.tmp` before it renames.
+  The template is a menu and play starter with settings and a rebind UI.
+- 2026-11-06: Animation clips stay in atlas JSON, and the state graph stays in
+  code. Godot and Unity store a graph as data because they define a small
+  condition vocabulary first. In robi2d a transition is only an allowed edge,
+  and the real conditions are game code. A JSON graph would add a loader, an
+  enum-name mapping, and a rename risk without removing decisions. Revisit
+  after a parameter or trigger model exists.
+- 2026-11-06: `game/game_test/minimap.odin` was deleted. It held only
+  `package game_test`. The engine minimap lives in `engine/minimap.odin`.
+- 2026-11-06: Follow animations clamp `speed * delta_time` to 1. A long first
+  frame on web used to overshoot the end value, and the camera zoom diverged to
+  36x. The web build also replaces `bin/web` instead of copying into it, so a
+  rebuild no longer leaves the old wasm in place.
 
 ## Order
 

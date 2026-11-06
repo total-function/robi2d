@@ -1,6 +1,8 @@
 package game_test
 
 import "../../engine"
+import "../../engine_runtime"
+
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
 GAME_DEFAULT_SCREEN_CLEAR_COLOR :: engine.COLOR_DARK_GRAY
@@ -93,7 +95,7 @@ game_scene_transition_update :: proc(data: ^Game_Data, engine_state: ^engine.Eng
 	case .None:
 		return
 	case .Fade_Out:
-		engine.fade_update(&data.scene_fade, engine_state.delta_time)
+		engine.fade_update(&data.scene_fade, engine_state.time.delta)
 		if engine.fade_finished(data.scene_fade) {
 			engine.scene_manager_switch_scene_instant(
 				&data.scene_manager,
@@ -104,27 +106,11 @@ game_scene_transition_update :: proc(data: ^Game_Data, engine_state: ^engine.Eng
 			engine.fade_start(&data.scene_fade, engine.COLOR_BLACK, 1, 0, GAME_SCENE_FADE_DURATION)
 		}
 	case .Fade_In:
-		engine.fade_update(&data.scene_fade, engine_state.delta_time)
+		engine.fade_update(&data.scene_fade, engine_state.time.delta)
 		if engine.fade_finished(data.scene_fade) {
 			data.scene_transition_phase = .None
 		}
 	}
-}
-
-// Game_Platform lets a desktop wrapper add platform callbacks without the
-// common game importing a platform package.
-Game_Platform :: struct {
-	init:     proc(engine_state: ^engine.Engine_State),
-	update:   proc(engine_state: ^engine.Engine_State),
-	shutdown: proc(),
-}
-
-@(private)
-game_platform: Game_Platform
-
-// game_set_platform installs platform callbacks. Call it before game.main.
-game_set_platform :: proc(platform: Game_Platform) {
-	game_platform = platform
 }
 
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
@@ -145,8 +131,16 @@ game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Gam
 
 init :: proc() {
 	screenshot_args = engine.screenshot_parse_args()
-	engine.arena_init(&engine_state.scene_arena)
-	engine.arena_init(&engine_state.gameplay_arena)
+	engine.engine_start(
+		&engine_state,
+		{
+			width = GAME_DEFAULT_SCREEN_WIDTH,
+			height = GAME_DEFAULT_SCREEN_HEIGHT,
+			title = GAME_DEFAULT_WINDOW_TITLE,
+			window_mode = GAME_DEFAULT_WINDOW_MODE,
+			ui_theme = engine.LIGHT_THEME,
+		},
+	)
 
 	engine.input_map_init(
 		&game_data.action_map,
@@ -164,15 +158,7 @@ init :: proc() {
 	)
 	world_input_bind_defaults(&game_data.world_action_map)
 	game_action_bind_defaults(&game_data.action_map)
-	input_settings_load(&game_data)
 
-	engine.engine_init(
-		GAME_DEFAULT_SCREEN_WIDTH,
-		GAME_DEFAULT_SCREEN_HEIGHT,
-		GAME_DEFAULT_WINDOW_TITLE,
-		{window_mode = GAME_DEFAULT_WINDOW_MODE},
-	)
-	engine.window_init(&engine_state.window, GAME_DEFAULT_WINDOW_TITLE, GAME_DEFAULT_WINDOW_MODE)
 	game_data.music_bus = engine.audio_bus_create()
 	game_data.sfx_bus = engine.audio_bus_create()
 
@@ -186,23 +172,14 @@ init :: proc() {
 		}
 	}
 
-	engine.camera_init(
-		&engine_state.camera,
-		{GAME_DEFAULT_SCREEN_WIDTH, GAME_DEFAULT_SCREEN_HEIGHT},
-	)
-	engine.ui_init(&engine_state.ui)
-	engine.ui_set_theme(&engine_state.ui, engine.LIGHT_THEME)
 	game_settings_load(&game_data, &engine_state)
-	if game_platform.init != nil {
-		game_platform.init(&engine_state)
-	}
+	engine_runtime.platform_init(&engine_state)
 	engine.texture_atlas_init_with_descriptor(
 		&game_data.texture_atlas,
 		#load(GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH),
 		#load(GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH),
 		engine.arena_allocator(&engine_state.gameplay_arena),
 	)
-	engine.cursor_set_hidden(false)
 	engine.scene_manager_init(&game_data.scene_manager, &game_data)
 	engine.scene_manager_add_scene(
 		&game_data.scene_manager,
@@ -241,9 +218,7 @@ step :: proc() -> bool {
 		return false
 	}
 	engine.engine_state_update(&engine_state)
-	if game_platform.update != nil {
-		game_platform.update(&engine_state)
-	}
+	engine_runtime.platform_update(&engine_state)
 	engine.input_begin(&engine_state.input_manager)
 	debug_overlay_toggle_on_key(&engine_state)
 
@@ -262,7 +237,6 @@ step :: proc() -> bool {
 
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
 	engine.camera_update(&engine_state.camera, &engine_state)
-	engine.engine_state_update_mouse(&engine_state)
 	game_scene_transition_update(data, &engine_state)
 	engine.scene_manager_update_scene(&data.scene_manager, &engine_state)
 
@@ -328,21 +302,11 @@ shutdown :: proc() {
 	engine.audio_bus_destroy(&data.sfx_bus)
 	engine.audio_bus_destroy(&data.music_bus)
 	engine.post_process_destroy(&data.post_process)
-	if game_platform.shutdown != nil {
-		game_platform.shutdown()
-	}
+	engine_runtime.platform_shutdown()
 	engine.window_destroy(&engine_state.window)
 	engine.engine_shutdown()
 }
 
 main :: proc() {
-	engine.debug_install_sigint_handler()
-
-	when ODIN_DEBUG {context.allocator = engine.debug_install_tracking_allocator()}
-
-	init()
-	for step() {}
-	shutdown()
-
-	when ODIN_DEBUG {engine.debug_report_tracking_allocator()}
+	engine_runtime.run({init = init, step = step, shutdown = shutdown}, {})
 }

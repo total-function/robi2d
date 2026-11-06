@@ -4,42 +4,65 @@ import "base:runtime"
 import "core:math"
 
 // Positions are in world pixels. Compliance values are tuned at that scale.
+// XPBD_DEFAULT_COMPLIANCE is the distance constraint compliance. Larger values stretch more.
 XPBD_DEFAULT_COMPLIANCE :: 0.0001
+// XPBD_DEFAULT_BENDING_COMPLIANCE is the compliance for bending constraints. Larger values bend more.
 XPBD_DEFAULT_BENDING_COMPLIANCE :: 0.001
+// XPBD_DEFAULT_SUBSTEPS is the number of substeps per solver step.
 XPBD_DEFAULT_SUBSTEPS :: 8
+// XPBD_DEFAULT_ITERATIONS is the number of constraint passes per substep.
 XPBD_DEFAULT_ITERATIONS :: 1
 
+// XPBD_Particle is one simulated point. Positions and radius are in world pixels.
 XPBD_Particle :: struct {
+	// position is the current position in world pixels.
 	position:      Vec2,
+	// previous is the position before the last substep.
 	previous:      Vec2,
+	// velocity is in pixels per second.
 	velocity:      Vec2,
+	// inverse_mass is 1/mass. Zero pins the particle.
 	inverse_mass:  f32,
+	// gravity_scale multiplies the solver gravity for this particle.
 	gravity_scale: f32,
+	// radius is the collision radius in pixels.
 	radius:        f32,
+	// body_index is the owning body, or -1 while unassigned.
 	body_index:    int,
 }
 
+// XPBD_Constraint_Kind selects the constraint equation. Distance keeps two
+// particles apart; Area keeps a triangle area.
 XPBD_Constraint_Kind :: enum {
 	Distance,
 	Area,
 }
 
+// XPBD_Constraint is one distance or area constraint between particles.
 XPBD_Constraint :: struct {
 	kind:       XPBD_Constraint_Kind,
+	// a, b, and c are particle indices. Area uses c; Distance leaves it at 0.
 	a:          int,
 	b:          int,
 	c:          int,
+	// rest is the target distance in pixels or the target area in square pixels.
 	rest:       f32,
+	// compliance controls softness. Larger values stretch or bend more.
 	compliance: f32,
+	// lambda is the accumulated impulse for the current substep.
 	lambda:     f32,
 }
 
+// XPBD_Edge is a collision segment between two particles.
 XPBD_Edge :: struct {
 	a:      int,
 	b:      int,
+	// radius is the segment thickness in pixels.
 	radius: f32,
 }
 
+// XPBD_Body is one group of particles and constraints. The ranges index the
+// solver arrays and shrink when another body is removed.
 XPBD_Body :: struct {
 	particle_start:   int,
 	particle_count:   int,
@@ -47,6 +70,7 @@ XPBD_Body :: struct {
 	constraint_count: int,
 	edge_start:       int,
 	edge_count:       int,
+	// collision_radius is non-zero when the body also collides as a circle.
 	collision_radius: f32,
 }
 
@@ -72,6 +96,8 @@ XPBD_Body_Slot :: struct {
 	alive:      bool,
 }
 
+// XPBD_Solver simulates particles, constraints, and bodies. See
+// xpbd_solver_init for setup and xpbd_solver_step for advancing time.
 XPBD_Solver :: struct {
 	particles:       [dynamic]XPBD_Particle,
 	constraints:     [dynamic]XPBD_Constraint,
@@ -79,15 +105,21 @@ XPBD_Solver :: struct {
 	bodies:          [dynamic]XPBD_Body,
 	body_slots:      [dynamic]XPBD_Body_Slot,
 	free_slots:      [dynamic]int,
+	// gravity is applied to every particle in pixels per second squared.
 	gravity:         Vec2,
+	// damping multiplies the velocity after each substep. 1 keeps all speed.
 	damping:         f32,
 	substeps:        int,
 	iterations:      int,
+	// contact_scratch holds contact indices for collide_particles.
 	contact_scratch: [dynamic]int,
 	allocator:       runtime.Allocator,
+	// stepping is true inside xpbd_solver_step. Body removal asserts it is false.
 	stepping:        bool,
 }
 
+// xpbd_solver_init sets the solver defaults and allocates its arrays from
+// allocator. Call xpbd_solver_destroy when done.
 xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	solver^ = XPBD_Solver {
 		damping    = 1,
@@ -104,6 +136,7 @@ xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
 	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
 }
 
+// xpbd_solver_destroy frees every solver array and zeroes solver.
 xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	delete(solver.particles)
 	delete(solver.constraints)
@@ -115,6 +148,8 @@ xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	solver^ = {}
 }
 
+// xpbd_solver_step advances the simulation by delta_time seconds. It splits
+// the step into substeps and ignores a zero or negative delta_time.
 xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 	// A zero step would divide by zero below and fill the solver with NaN.
 	// `!(> 0)` also rejects NaN.
@@ -163,6 +198,9 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 	}
 }
 
+// xpbd_body_add_cloth adds a grid cloth of column_count by row_count
+// particles, spaced by spacing pixels. pin_top fixes the top row. It returns
+// the new body handle.
 xpbd_body_add_cloth :: proc(
 	solver: ^XPBD_Solver,
 	origin: Vec2,
@@ -330,6 +368,9 @@ xpbd_body_add_rope :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
+// xpbd_body_add_blob adds a closed ring of segment_count particles around
+// center with the given radius in pixels. The body also collides as a circle.
+// It returns the new body handle.
 xpbd_body_add_blob :: proc(
 	solver: ^XPBD_Solver,
 	center: Vec2,
@@ -405,6 +446,8 @@ xpbd_body_add_blob :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start, radius)
 }
 
+// xpbd_body_add_point adds a single particle. An inverse_mass of 0 pins it in
+// place. It returns the new body handle.
 xpbd_body_add_point :: proc(
 	solver: ^XPBD_Solver,
 	position: Vec2,
@@ -418,6 +461,8 @@ xpbd_body_add_point :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
+// xpbd_body_set_velocity sets every particle velocity in the body to velocity
+// in pixels per second.
 xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2) {
 	body, found := xpbd_solver_get_body(solver, handle)
 	if !found {
@@ -428,6 +473,8 @@ xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, v
 	}
 }
 
+// xpbd_body_set_particle_position moves one particle and clears its velocity.
+// It returns false for an unknown handle, a bad index, or a pinned particle.
 xpbd_body_set_particle_position :: proc(
 	solver: ^XPBD_Solver,
 	handle: XPBD_Body_Handle,
@@ -449,6 +496,8 @@ xpbd_body_set_particle_position :: proc(
 	return true
 }
 
+// xpbd_body_translate moves every particle by delta pixels and clears the
+// velocity. It returns false for an unknown handle.
 xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool {
 	body, found := xpbd_solver_get_body(solver, handle)
 	if !found {
@@ -662,6 +711,9 @@ _xpbd_solver_resolve_particle_contact :: proc(
 	}
 }
 
+// xpbd_solver_get_body returns the body for a handle. It returns nil and false
+// for a stale or dead handle. The pointer is valid until the next body add or
+// remove.
 xpbd_solver_get_body :: proc(
 	solver: ^XPBD_Solver,
 	handle: XPBD_Body_Handle,
@@ -779,6 +831,8 @@ xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool
 	return true
 }
 
+// xpbd_body_vertex_count returns the particle count, or 0 for an unknown
+// handle.
 xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int {
 	body, found := xpbd_solver_get_body(solver, handle)
 	if !found {
@@ -787,6 +841,8 @@ xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -
 	return body.particle_count
 }
 
+// xpbd_body_particle_position returns one particle position in world pixels.
+// It returns false for an unknown handle or a bad index.
 xpbd_body_particle_position :: proc(
 	solver: ^XPBD_Solver,
 	handle: XPBD_Body_Handle,
@@ -802,6 +858,8 @@ xpbd_body_particle_position :: proc(
 	return solver.particles[body.particle_start + index].position, true
 }
 
+// xpbd_solver_draw draws every constraint as a line and every particle as a
+// circle. It draws in world space.
 xpbd_solver_draw :: proc(
 	solver: ^XPBD_Solver,
 	point_radius: f32 = 2,

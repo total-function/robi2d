@@ -61,14 +61,20 @@ FILE_GROUPS := []File_Group {
 	{"engine_state.odin", .Engine},
 	{"window.odin", .Engine},
 	{"screen.odin", .Engine},
+	{"screenshot.odin", .Engine},
+	{"screenshot_capture.odin", .Engine},
+	{"screenshot_platform.odin", .Engine},
 	{"cursor.odin", .Engine},
 	{"debug.odin", .Engine},
+	{"debug_posix.odin", .Engine},
+	{"debug_windows.odin", .Engine},
 	{"logger.odin", .Engine},
 	{"scene.odin", .Scene},
 	{"scene_manager.odin", .Scene},
 	{"camera.odin", .Scene},
 	{"post_process.odin", .Scene},
 	{"input.odin", .Input},
+	{"input_settings.odin", .Input},
 	{"event.odin", .Input},
 	{"keyboard.odin", .Input},
 	{"mouse.odin", .Input},
@@ -95,6 +101,7 @@ FILE_GROUPS := []File_Group {
 	{"ui_widgets.odin", .UI},
 	{"audio_bus.odin", .Audio},
 	{"audio_clip.odin", .Audio},
+	{"audio_stream_file.odin", .Audio},
 	{"audio_effect.odin", .Audio},
 	{"audio_fade.odin", .Audio},
 	{"audio_sound.odin", .Audio},
@@ -109,10 +116,13 @@ FILE_GROUPS := []File_Group {
 	{"world_map_asset.odin", .World},
 	{"world_map_render.odin", .World},
 	{"dual_grid.odin", .World},
+	{"minimap.odin", .World},
 	{"pathfinding.odin", .World},
 	{"asset.odin", .Assets},
+	{"asset_file.odin", .Assets},
 	{"asset_cache.odin", .Assets},
 	{"save.odin", .Utility},
+	{"save_file.odin", .Utility},
 	{"arena.odin", .Utility},
 	{"animation.odin", .Utility},
 	{"ease.odin", .Utility},
@@ -194,6 +204,15 @@ collect_procs :: proc() -> (procs: [dynamic]Proc_Info, ok: bool) {
 	for _, file in pkg.files {
 		file_name := base_name(file.fullpath)
 		if strings.has_suffix(file_name, "_test.odin") {
+			continue
+		}
+		// Web stubs repeat the desktop names. The index documents the desktop
+		// signature, so skip a file that only builds for js/wasm.
+		head := file.src
+		if len(head) > 200 {
+			head = head[:200]
+		}
+		if strings.contains(head, "#+build js") {
 			continue
 		}
 		group := group_for_file(file_name)

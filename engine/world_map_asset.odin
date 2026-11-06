@@ -4,16 +4,20 @@ import "base:runtime"
 import "core:encoding/json"
 import "core:mem"
 
+// World_Map_Asset_Tile_Name maps a JSON tile name to a tile value.
 World_Map_Asset_Tile_Name :: struct($Tile: typeid) {
 	name: string,
 	tile: Tile,
 }
 
+// World_Map_Asset_Layer_Name maps a JSON layer name to a layer index.
 World_Map_Asset_Layer_Name :: struct {
 	name:  string,
 	layer: int,
 }
 
+// World_Map_Asset_Config translates names and limits the load. See
+// world_map_asset_load.
 World_Map_Asset_Config :: struct($Tile: typeid) {
 	// Translates the JSON `tile` names into the map's tile type. Empty means every tile name is
 	// unknown, so no tile is painted.

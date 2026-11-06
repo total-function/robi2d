@@ -2,8 +2,8 @@ package game_test
 
 import "../../engine"
 
-// SETTINGS_FILE is the game-owned path for the demo settings. Bindings use
-// INPUT_BINDINGS_FILE instead, because they have their own text format.
+// SETTINGS_FILE is the game-owned path for the demo settings. It holds the
+// input bindings too, as engine-encoded lines.
 SETTINGS_FILE :: "settings.json"
 
 // SETTINGS_VERSION is the layout version written to settings.json. Bump it
@@ -24,6 +24,9 @@ Game_Settings :: struct {
 	height:        int,
 	fullscreen:    bool,
 	post_process:  bool,
+	// bindings holds one "Action<TAB>binding" line per binding. The engine
+	// encodes and decodes the lines, and the game owns the list.
+	bindings:      []string,
 }
 
 @(private)
@@ -88,12 +91,19 @@ game_settings_apply :: proc(
 // game_settings_save writes the current demo values to SETTINGS_FILE. The
 // engine owns the encoding; the game owns the path and the data.
 game_settings_save :: proc(data: ^Game_Data) -> engine.Save_Error {
-	return engine.save_write_file(SETTINGS_FILE, game_settings_collect(data), SETTINGS_VERSION)
+	settings := game_settings_collect(data)
+	bindings, encoded := engine.input_map_encode(data.action_map, game_action_name)
+	if !encoded {
+		return engine.Save_Error{kind = .Invalid_Data}
+	}
+	defer engine.input_map_lines_destroy(&bindings)
+	settings.bindings = bindings
+	return engine.save_write_file(SETTINGS_FILE, settings, SETTINGS_VERSION)
 }
 
-// game_settings_load reads SETTINGS_FILE and applies it. A missing file is a
-// normal first run: it returns false without logging. Older data loads, and a
-// newer version is rejected with a warning.
+// game_settings_load reads SETTINGS_FILE and applies it, including the input
+// bindings. A missing file is a normal first run: it returns false without
+// logging. Older data loads, and a newer version is rejected with a warning.
 game_settings_load :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) -> bool {
 	settings: Game_Settings
 	_, err := engine.save_read_file(SETTINGS_FILE, &settings, SETTINGS_VERSION)
@@ -103,6 +113,13 @@ game_settings_load :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State)
 			engine.logger_warnf("settings: %s", engine.save_error_format(err, message_buf[:]))
 		}
 		return false
+	}
+	defer engine.input_map_lines_destroy(&settings.bindings)
+
+	if len(settings.bindings) > 0 {
+		if !engine.input_map_decode(settings.bindings, &data.action_map, game_action_from_name) {
+			engine.logger_warnf("settings: no input bindings loaded")
+		}
 	}
 	game_settings_apply(settings, data, engine_state)
 	return true

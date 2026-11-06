@@ -3,10 +3,13 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math"
 
+// shapes_draw_triangle_vertices fills the triangle a, b, c with color.
 shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color) {
 	k2.draw_triangle([3]Vec2{a, b, c}, color)
 }
 
+// shapes_draw_triangle fills a triangle at position. radiuses are the three
+// corner distances in pixels and direction is in radians.
 shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, color: Color) {
 	vertices: [3]Vec2
 	for i in 0 ..< 3 {
@@ -18,18 +21,23 @@ shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, col
 	k2.draw_triangle(vertices, color)
 }
 
+// shapes_draw_rectangle fills rect. origin is the rotation pivot and rotation is
+// in radians.
 shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0) {
 	k2.draw_rect(rect, color, origin, rotation)
 }
 
+// shapes_draw_rectangle_outline draws a rect border thickness pixels wide.
 shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color) {
 	k2.draw_rect_outline(rect, thickness, color)
 }
 
+// shapes_draw_circle fills a circle from segments triangle wedges.
 shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16) {
 	k2.draw_circle(center, radius, color, segments)
 }
 
+// shapes_draw_circle_outline draws a ring thickness pixels wide.
 shapes_draw_circle_outline :: proc(
 	center: Vec2,
 	radius: f32,
@@ -41,6 +49,7 @@ shapes_draw_circle_outline :: proc(
 	k2.draw_circle_outline(center, radius, thickness, color, segments)
 }
 
+// shapes_draw_line draws a line from start to end, thickness pixels wide.
 shapes_draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color) {
 	k2.draw_line(start, end, thickness, color)
 }

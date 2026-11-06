@@ -3,8 +3,11 @@ package engine
 import "base:runtime"
 import "core:mem"
 
+// Arena allocates from large blocks and frees everything at once. Reset frees
+// all values but keeps the blocks for reuse.
 Arena :: mem.Dynamic_Arena
 
+// arena_init creates an arena with block_size bytes per block from allocator.
 arena_init :: proc(
 	arena: ^Arena,
 	block_size := mem.DYNAMIC_ARENA_BLOCK_SIZE_DEFAULT,
@@ -13,14 +16,18 @@ arena_init :: proc(
 	mem.dynamic_arena_init(arena, block_size = block_size, block_allocator = allocator)
 }
 
+// arena_reset frees every allocation in the arena and keeps its blocks.
 arena_reset :: proc(arena: ^Arena) {
 	mem.dynamic_arena_free_all(arena)
 }
 
+// arena_allocator returns a runtime.Allocator backed by arena. It stays valid
+// until arena_destroy.
 arena_allocator :: proc(arena: ^Arena) -> runtime.Allocator {
 	return mem.dynamic_arena_allocator(arena)
 }
 
+// arena_destroy frees every allocation and every block.
 arena_destroy :: proc(arena: ^Arena) {
 	mem.dynamic_arena_destroy(arena)
 }

@@ -24,11 +24,11 @@ ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt)
 GAME_DIR   := game/$(GAME)
 GAME_BIN   := bin/$(GAME)
 
-# SDL3=1 builds the desktop wrapper, which adds SDL3 gamepad and clipboard
-# support. The default build and tests stay SDL3-free.
+# SDL3=1 builds the desktop wrapper inside the game, which adds SDL3 gamepad
+# and clipboard support. The default build and tests stay SDL3-free.
 ifeq ($(SDL3),1)
-  GAME_DIR       := game/game_test_desktop
-  GAME_BIN       := bin/game_test_desktop
+  GAME_DIR        := game/$(GAME)/desktop
+  GAME_BIN        := bin/$(GAME)_desktop
   SDL3_LINK_FLAGS := $(shell pkg-config --libs sdl3 2>/dev/null)
 endif
 
@@ -83,9 +83,15 @@ AUDIO_BACKEND  := $(AUDIO_$(TARGET))
 
 build: odin
 ifeq ($(TARGET),web)
+	@command -v wasm-ld >/dev/null 2>&1 || { \
+		echo "web build needs wasm-ld (LLVM lld)."; \
+		echo "Arch: sudo pacman -S lld   Debian: sudo apt install lld   macOS: brew install llvm"; \
+		exit 1; \
+	}
 	# build_web spawns `odin` from PATH, so add the directory of $(ODIN).
 	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
 	mkdir -p bin
+	rm -rf bin/web
 	cp -r $(GAME_DIR)/bin/web bin/web
 else
 	mkdir -p bin
@@ -145,9 +151,15 @@ check-api-index: odin
 	$(ODIN) build tools/generate_api_index.odin -out:$(API_INDEX_TOOL) -file
 	./$(API_INDEX_TOOL) -check
 
-# The minimal game template must keep compiling, so a copy of it works.
+# The starter template must keep compiling, so a copy of it works.
 check-template: odin
 	$(ODIN) check game/_template \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check game/_template/desktop \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
@@ -212,6 +224,7 @@ check-leaks:
 fmt: ols
 	$(ODINFMT) -path:game/ -w
 	$(ODINFMT) -path:engine/ -w
+	$(ODINFMT) -path:engine_runtime/ -w
 	$(ODINFMT) -path:engine_sdl3/ -w
 	$(ODINFMT) -path:tests/ -w
 	$(ODINFMT) -path:tools/ -w

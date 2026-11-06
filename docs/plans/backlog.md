@@ -27,6 +27,10 @@
 
 - [ ] **Event translation**: Phase 4.7 used `Gamepad_Backend` and a clipboard hook instead of translating `SDL_Event` into karl2d's `Event`. A full event bridge is deferred until karl2d blocks keyboard, mouse, or text input.
 
+#### Web build
+
+- [ ] **Browser storage and screenshots**: The web build compiles and runs once `wasm-ld` is installed. Saves report `Write_Failed` and screenshots return false, because the engine has no browser storage backend and no backbuffer readback on js/wasm. Add localStorage or IndexedDB for settings, and a canvas readback if screenshots are needed.
+
 #### ECS / game object system
 
 - [ ] **Entity-component-system**: No entity, component, or system abstractions. `Object_Pool` is a generic handle map, not an ECS.
@@ -81,19 +85,22 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Arenas**: Frame, scene, and gameplay arenas live on `Engine_State` (`engine/arena.odin`, `engine/engine_state.odin`). `context.temp_allocator` is freed every frame: do **not** allocate multi-frame data from it (toast text lives about 180 frames and would become a use-after-free). The scene arena resets on scene switch, so data that must outlive a reset uses the heap. The texture atlas uses the heap because it is process-lifetime data. Arena reset still invalidates an existing map.
 - **Scene manager**: `scene_manager_switch_scene_delayed` queues a switch for the next update. `scene_manager_switch_scene_instant` is the single choke point that asserts the scene ID is registered, so update and draw carry no per-frame nil check. The manager is generic over the game data type and passes one typed pointer to every scene callback.
 - **Events and input**: `input_begin` fetches the event list once per frame, and `ui_begin` and `camera_update` read `input_manager.events`. Input consumption happens only at the UI-grab boundary: `.Mouse` when the UI is hovered and `.Keyboard` when it is focused. Game-layer queries broadcast against karl2d state, and `input_layer_block_set` still gates layers.
-- **Input action mapping**: `Input_Action_Map($Action)` covers bind, unbind, held, went down, went up, and axis queries. It includes default camera actions, key chords, saved text bindings, runtime map swaps, rebinding conflict checks, a per-map gamepad deadzone, custom input layers, and `Event_Text_Input`.
+- **Input action mapping**: `Input_Action_Map($Action)` covers bind, unbind, held, went down, went up, and axis queries. It includes default camera actions, key chords, saved text bindings, runtime map swaps, rebinding conflict checks, a per-map gamepad deadzone, custom input layers, and `Event_Text_Input`. `input_map_encode` and `input_map_decode` write and read the bindings for a settings file.
 - **SDL3 desktop backend**: `engine_sdl3` uses `vendor:sdl3` for gamepad hotplug, normalized axes, and the native clipboard. Mouse, keyboard, and text input stay on karl2d. `make SDL3=1` gates the build.
 - **World map**: `World_Map` is the only public map type: a pure, layered, chunked tile store with no rendering state, so it works headless. `engine/world_map_render.odin` provides dual-grid, plain, and animated renderers over any layer. `engine/world_map_asset.odin` loads JSON with caller-supplied tile and layer names. Coordinate conversions floor negative positions correctly and include tile-to-pixel, tile-to-pixel-vector, and tile-rect helpers. `world_map_render_draw_chunk_borders` outlines the loaded streaming chunks. The old `Grid_Map` type was removed.
 - **World scene demo**: `Game_Scene_Id.World` owns its map, player movement, tile collision, camera follow, chunk streaming, bullet culling, and an editor mode. The initial map is embedded from `game/game_test/assets/world_initial.json`, and streamed chunks refill through `World_Map.on_chunk_load`.
 - **Particles**, **sprite animation**, **tweening**, and **texture atlas animation** are implemented, including named animation states and transitions.
 - **Collision, raycast, spatial hash, and pathfinding** are implemented in `engine/collision.odin`, `engine/raycast.odin`, `engine/spatial_hash.odin`, and `engine/pathfinding.odin`.
 - **Audio** has getters, seek, multiple voices, spatial placement, buses, fade in/out, gain effects, and game-owned gamepad vibration timing. karl2d sound instances stay unwrapped because the clip API covers the case.
-- **Save / load** uses a versioned JSON envelope in `engine/save.odin`. The demo stores settings in `settings.json` at the repo root and bindings in `input_bindings.txt`. See `docs/recipes/save_file.md`.
+- **Save / load** uses a versioned JSON envelope in `engine/save.odin`. `save_write_file` writes `path.tmp` and renames it over `path`, so a crash leaves the old file intact. The demo stores settings and encoded input bindings together in `settings.json` at the repo root. The template uses `game_settings.json`. See `docs/recipes/save_file.md`.
 - **Seeded RNG** lives in `engine/rand.odin`: `rand_float`, `rand_int`, and `rand_shuffle`. The caller owns and seeds the `rand.Generator`, so the same seed and call order give the same sequence.
 - **XPBD physics** runs from a 1/60 s accumulator with a 5-step cap and a 0.25 s frame clamp. It has distance, bending, and triangle-area constraints; cloth, blob, and rope builders; tile and particle collisions; generation-checked body handles; and debug drawing. See `docs/guides/physics.md`.
 - **Math and utility helpers** cover `Rect`, `Vec`, `Color`, shapes, easing, and deterministic value noise.
 - **Resource loading** returns `(value, err: Asset_Error)` from every loader, and `engine/asset_cache.odin` provides an optional reference-counted cache with load-option hashing. See `docs/guides/assets.md`.
 - **Engine lifecycle**: `Engine_State` holds engine services only, and game data is passed to scene callbacks as a typed pointer. `engine_shutdown` is safe on a zero value, and `Window` owns its copied title. Asserts name their invariant across `engine/` and `engine_sdl3/`, except the two generic stack-depth checks in `_ui_push` and `_ui_pop`.
+- **Runtime**: `engine_runtime.run` owns the desktop loop, the SIGINT handler, and the debug tracking allocator. A desktop wrapper lives in `game/<game>/desktop/`, and `SDL3=1` builds it into `bin/<game>_desktop`. `engine_start` initializes the arenas, window, camera, and UI in one call.
+- **Web build**: `make build TARGET=web` compiles and links once LLVM lld provides `wasm-ld`. File IO uses js stubs, test files carry `#+build !js`, and the Makefile replaces `bin/web` on every rebuild. Settings do not persist and screenshots are disabled on web.
+- **Follow animation stability**: `animation_update` and `animation_color_update` clamp the Follow step to 1. A long frame can no longer overshoot the end value, which used to make the web camera zoom diverge.
 
 ---
 
@@ -160,7 +167,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Doc comments on all engine exports
 
-- [ ] **Gameplay and support files**: `xpbd.odin`, `particles.odin`, `animation.odin`, `collision.odin`, `raycast.odin`, `pathfinding.odin`, `world_map.odin`, `world_map_render.odin`, `world_map_asset.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `shapes.odin`, `rect.odin`, `color.odin`, `vec.odin`, `arena.odin`, `asset.odin`, `asset_cache.odin`, and `audio_*.odin` still have exported names without a comment. Add them as those files change.
+- [x] **Gameplay and support files**: Every exported top-level name in `engine/` now has a `//` comment, including `xpbd.odin`, `particles.odin`, `animation.odin`, `collision.odin`, `raycast.odin`, `pathfinding.odin`, `world_map*.odin`, `sprite_animation*.odin`, `shapes.odin`, `rect.odin`, `color.odin`, `vec.odin`, `arena.odin`, `asset*.odin`, and `audio_*.odin`.
 
 #### Agent visual feedback
 
@@ -202,7 +209,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### IDE / LSP improvements
 
-- [ ] **`package.odin` files**: Ensure each directory has a `package.odin` with a doc comment for LSP hover.
+- [x] **`package.odin` files**: `engine/package.odin` and `engine_sdl3/package.odin` carry a package doc comment for LSP hover. `engine_runtime` keeps its package comment in `engine_runtime.odin`.
 - [ ] **Vet suppression**: Suppress known false positives from `odin check -vet -strict-style` to keep `make check` clean for LLM contributions.
 
 #### LLM context optimization
@@ -216,11 +223,11 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 ### Done
 
 - **Generated API index**: `docs/reference/api_index.md` comes from `tools/generate_api_index.odin`. It groups procs by task and shows one-line signatures with a short intent. `make api-index` writes it and `make check` fails when it is stale.
-- **Task recipes and start guide**: `docs/recipes/` covers scene, sprite, UI panel, input action, asset load, physics body, and save file. `docs/start_here.md` covers the gate commands, the scene lifecycle, the engine state and game state split, and the first example.
-- **Minimal game template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it. `make check` also checks that the template still compiles.
-- **Package docs**: `docs/guides/architecture.md` covers the frame order, module graph, arena rules, input layers, and fixed step.
-- **Doc comments**: Every exported top-level name in the core, input, render, and UI files has a `//` doc comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
-- **Tests as documentation**: `engine/` has 52 `*_test.odin` files: 50 hold 691 `@(test)` cases (690 compile on Linux), `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Task recipes and start guide**: `docs/recipes/` covers scene, sprite, UI panel, input action, asset load, physics body, save file, settings menu, pause menu, autosave, and audio playback. `docs/start_here.md` covers the gate commands, the frame loop, the scene lifecycle, the engine state and game state split, and the starter template.
+- **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
+- **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, arena rules, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
+- **Doc comments**: Every exported top-level name in `engine/` has a `//` comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
+- **Tests as documentation**: `engine/` has 53 `*_test.odin` files: 51 hold 692 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
@@ -276,5 +283,5 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Scene controls**: `test_ui_camera` has camera mode buttons, reset, and scene switch.
 - **Settings**: `test_ui_settings` covers fullscreen, mute, show hitboxes, audio buses, difficulty, control bindings, and resolution.
 - **Progress and widget demos**: Pool, HP, and power readouts, plus tab bar, resolution dropdown, listbox, modal, toast, tooltip, and image preview in `test_ui_widgets`.
-- **Rebind window**: The Settings tab has a Controls group with capture, conflict warning, Save, Load, and Reset. The demo writes `input_bindings.txt`.
-- **Settings save**: The Settings tab has a Save Settings button. The demo loads `settings.json` at the repo root at startup and saves it at shutdown. Audio, UI, graphics, and window values use the versioned save format in `engine/save.odin`; bindings keep their own file and text format.
+- **Rebind window**: The Settings tab has a Controls group with capture, a conflict warning, and Reset. Save Settings writes the bindings into `settings.json` with the other settings.
+- **Settings save**: The Settings tab has a Save Settings button. The demo loads `settings.json` at the repo root at startup and saves it at shutdown. Audio, UI, graphics, window values, and input bindings use the versioned save format in `engine/save.odin`.

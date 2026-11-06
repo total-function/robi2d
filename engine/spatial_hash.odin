@@ -3,6 +3,7 @@ package engine
 import "base:runtime"
 import "core:math"
 
+// Spatial_Hash_Cell is a grid cell index.
 Spatial_Hash_Cell :: struct {
 	x: int,
 	y: int,
@@ -20,6 +21,8 @@ Spatial_Hash :: struct($Item: typeid) {
 	allocator: runtime.Allocator,
 }
 
+// spatial_hash_init allocates room for capacity items with cell_size pixels per
+// cell. Call spatial_hash_destroy when done.
 spatial_hash_init :: proc(
 	spatial_hash: ^Spatial_Hash($Item),
 	cell_size: f32,
@@ -46,6 +49,7 @@ spatial_hash_init :: proc(
 	spatial_hash.allocator = allocator
 }
 
+// spatial_hash_destroy frees the bucket and item arrays and zeroes the hash.
 spatial_hash_destroy :: proc(spatial_hash: ^Spatial_Hash($Item)) {
 	delete(spatial_hash.buckets, spatial_hash.allocator)
 	delete(spatial_hash.next, spatial_hash.allocator)
@@ -55,6 +59,7 @@ spatial_hash_destroy :: proc(spatial_hash: ^Spatial_Hash($Item)) {
 	spatial_hash^ = {}
 }
 
+// spatial_hash_clear removes every item but keeps the allocated arrays.
 spatial_hash_clear :: proc(spatial_hash: ^Spatial_Hash($Item)) {
 	for &bucket in spatial_hash.buckets {
 		bucket = -1
@@ -62,6 +67,8 @@ spatial_hash_clear :: proc(spatial_hash: ^Spatial_Hash($Item)) {
 	clear(&spatial_hash.items)
 }
 
+// spatial_hash_insert stores item at position in pixels. It returns false when
+// capacity is full.
 spatial_hash_insert :: proc(
 	spatial_hash: ^Spatial_Hash($Item),
 	position: Vec2,
@@ -82,6 +89,8 @@ spatial_hash_insert :: proc(
 	return true
 }
 
+// spatial_hash_query appends every item inside rect to out. out is not cleared
+// first.
 spatial_hash_query :: proc(spatial_hash: ^Spatial_Hash($Item), rect: Rect, out: ^[dynamic]Item) {
 	if rect.w < 0 || rect.h < 0 {
 		return

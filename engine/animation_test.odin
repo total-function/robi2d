@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 import "core:testing"
@@ -140,6 +141,48 @@ animation_rotation_tween_reaches_end_value :: proc(t: ^testing.T) {
 
 	// Then the rotation reaches the end value
 	testing.expect_value(t, current, f32(1.5))
+}
+
+@(test)
+animation_follow_large_delta_stops_at_end :: proc(t: ^testing.T) {
+	// Given a follow animation that would overshoot with speed * delta > 1
+	animation: Animation(f32)
+	animation_set_follow(&animation, 2, 5)
+	current := f32(1)
+
+	// When one second passes
+	animation_update(&animation, &current, 1)
+
+	// Then the value stops at the end instead of diverging
+	testing.expect_value(t, current, f32(2))
+}
+
+@(test)
+animation_follow_small_delta_moves_partway :: proc(t: ^testing.T) {
+	// Given a follow animation with a normal frame time
+	animation: Animation(f32)
+	animation_set_follow(&animation, 2, 5)
+	current := f32(1)
+
+	// When 0.1 seconds pass
+	animation_update(&animation, &current, 0.1)
+
+	// Then the value covers half the remaining distance
+	testing.expect_value(t, current, f32(1.5))
+}
+
+@(test)
+animation_color_follow_large_delta_stops_at_end :: proc(t: ^testing.T) {
+	// Given a color follow animation with a long frame
+	animation: Animation(Color)
+	animation_set_follow(&animation, Color{100, 200, 50, 200}, 5)
+	current := Color{0, 0, 0, 0}
+
+	// When one second passes
+	animation_color_update(&animation, &current, 1)
+
+	// Then the color stops at the end value
+	testing.expect_value(t, current, Color{100, 200, 50, 200})
 }
 
 @(test)

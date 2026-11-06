@@ -45,14 +45,35 @@ fails with `Version_Too_New`. A missing file returns `.Not_Found` and leaves the
 destination at the zero value; it is not an assert. Corrupt JSON and an empty
 file return `.Invalid_Data`.
 
+`save_write_file` is atomic. It writes `path.tmp`, then renames it over `path`.
+A crash during the write leaves the old file intact.
+
 `save_encode` returns bytes from the allocator you pass. Free them with
 `delete(bytes, allocator)`. The file helpers free their own buffers. If your type
 holds strings or slices, `save_decode` allocates them from the same allocator,
 and you free them.
 
-The engine does not choose a path and does not read game files on its own. The
-demo writes one file for settings and keeps the input bindings in a separate
-text file.
+One file can hold settings and input bindings. Add a `bindings: []string` field,
+fill it with `input_map_encode`, and restore it with `input_map_decode` on load.
+The template does this in `game_settings.json`.
 
-Source: `engine/save.odin` (`save_write_file`, `save_read_file`) and
-`game/game_test/game_settings.odin` (`game_settings_save`, `game_settings_load`).
+```odin
+Settings :: struct {
+	music_volume: f32,
+	fullscreen:   bool,
+	bindings:     []string,
+}
+
+bindings, encoded := engine.input_map_encode(data.action_map, action_name)
+if !encoded {
+	return engine.Save_Error{kind = .Invalid_Data}
+}
+defer engine.input_map_lines_destroy(&bindings)
+settings.bindings = bindings
+err := engine.save_write_file("settings.json", settings, SETTINGS_VERSION)
+```
+
+The engine does not choose a path and does not read game files on its own.
+
+Source: `engine/save.odin` (`save_write_file`, `save_read_file`),
+`game/_template/settings.odin`, and `game/game_test/game_settings.odin`.

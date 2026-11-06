@@ -236,7 +236,7 @@ _camera_handle_actions :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 		.Gameplay,
 		Input_Camera_Action.Move_Y,
 	)
-	camera_move(camera, move_x, move_y, engine_state.delta_time)
+	camera_move(camera, move_x, move_y, engine_state.time.delta)
 
 	rotate_direction := input_action_axis(
 		camera_action_map^,
@@ -244,7 +244,7 @@ _camera_handle_actions :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 		.Gameplay,
 		Input_Camera_Action.Rotate,
 	)
-	camera_rotate(camera, rotate_direction, engine_state.delta_time)
+	camera_rotate(camera, rotate_direction, engine_state.time.delta)
 
 	if input_action_went_down(
 		camera_action_map^,
@@ -293,7 +293,7 @@ _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 // Follow and GoTo modes advance their animations. Static mode changes nothing else.
 camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 	_camera_handle_screen_resize(camera, engine_state.input_manager.events)
-	_camera_apply_shake(camera, engine_state.delta_time)
+	_camera_apply_shake(camera, engine_state.time.delta)
 	switch camera.mode {
 	case .Interactive:
 		_camera_handle_movement(camera, engine_state)
@@ -302,13 +302,13 @@ camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 	case .Static:
 	case .Follow:
 		_camera_handle_follow_zoom(camera, engine_state)
-		animation_update(&camera.animation_target, &camera.target, engine_state.delta_time)
-		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.delta_time)
-		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.delta_time)
+		animation_update(&camera.animation_target, &camera.target, engine_state.time.delta)
+		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.time.delta)
+		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.time.delta)
 	case .GoTo:
-		animation_update(&camera.animation_target, &camera.target, engine_state.delta_time)
-		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.delta_time)
-		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.delta_time)
+		animation_update(&camera.animation_target, &camera.target, engine_state.time.delta)
+		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.time.delta)
+		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.time.delta)
 	}
 }
 

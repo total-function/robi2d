@@ -1,7 +1,5 @@
 package engine
 
-import "core:os"
-
 import k2 "../vendor/karl2d"
 
 // Audio_Stream plays from disk while it reads new data. It tracks its settings,
@@ -22,11 +20,9 @@ Audio_Stream_None :: Audio_Stream{}
 // clip. Open the file first to report a missing file separately from bad data.
 @(require_results)
 audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, err: Asset_Error) {
-	file, open_err := os.open(filename)
-	if open_err != nil {
-		return Audio_Stream_None, _asset_error_from_os(filename, open_err)
+	if file_err, file_ok := _audio_stream_check_file(filename); !file_ok {
+		return Audio_Stream_None, file_err
 	}
-	os.close(file)
 
 	loaded, ok := k2.load_audio_stream_from_file(filename)
 	if !ok {
@@ -35,6 +31,8 @@ audio_stream_load_from_file :: proc(filename: string) -> (stream: Audio_Stream, 
 	return _audio_stream_from_handle(loaded), {}
 }
 
+// audio_stream_load_from_bytes opens a stream from encoded bytes. The bytes are
+// not copied and must stay valid while the stream plays.
 @(require_results)
 audio_stream_load_from_bytes :: proc(bytes: []u8) -> (stream: Audio_Stream, err: Asset_Error) {
 	loaded, ok := k2.load_audio_stream_from_bytes(bytes)
@@ -49,6 +47,8 @@ _audio_stream_from_handle :: proc(handle: k2.Audio_Stream) -> Audio_Stream {
 	return {handle = handle, volume = 1, pan = 0, pitch = 1, loop = false, bus = AUDIO_BUS_MASTER}
 }
 
+// audio_stream_destroy closes the stream file handle. Bytes passed to
+// audio_stream_load_from_bytes stay owned by the caller.
 audio_stream_destroy :: proc(stream: Audio_Stream) {
 	if stream.handle == k2.AUDIO_STREAM_NONE {
 		return
@@ -65,6 +65,7 @@ audio_stream_update :: proc(stream: Audio_Stream) {
 	k2.update_audio_stream(stream.handle)
 }
 
+// audio_stream_play starts the stream and restarts it if it already plays.
 audio_stream_play :: proc(stream: Audio_Stream) {
 	if stream.handle == k2.AUDIO_STREAM_NONE {
 		return
@@ -72,6 +73,7 @@ audio_stream_play :: proc(stream: Audio_Stream) {
 	k2.play_audio_stream(stream.handle)
 }
 
+// audio_stream_stop stops the stream and resets its position.
 audio_stream_stop :: proc(stream: Audio_Stream) {
 	if stream.handle == k2.AUDIO_STREAM_NONE {
 		return
@@ -79,6 +81,7 @@ audio_stream_stop :: proc(stream: Audio_Stream) {
 	k2.stop_audio_stream(stream.handle)
 }
 
+// audio_stream_pause pauses the stream and keeps its position.
 audio_stream_pause :: proc(stream: Audio_Stream) {
 	if stream.handle == k2.AUDIO_STREAM_NONE {
 		return

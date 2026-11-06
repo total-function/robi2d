@@ -2,16 +2,22 @@ package game_test
 
 import "../../engine"
 import "core:fmt"
-import "core:os"
 import "core:reflect"
-import "core:strings"
-
-INPUT_BINDINGS_FILE :: "input_bindings.txt"
 
 @(private)
 input_settings_rebind_action: Maybe(Game_Action)
 @(private)
 input_settings_message: string
+
+// game_action_name returns the stable name used in the settings file.
+game_action_name :: proc(action: Game_Action) -> (string, bool) {
+	return reflect.enum_name_from_value(action)
+}
+
+// game_action_from_name resolves a name written by game_action_name.
+game_action_from_name :: proc(name: string) -> (Game_Action, bool) {
+	return reflect.enum_from_name(Game_Action, name)
+}
 
 input_settings_is_rebinding :: proc() -> bool {
 	return input_settings_rebind_action != nil
@@ -42,7 +48,7 @@ input_settings_update :: proc(data: ^Game_Data, engine_state: ^engine.Engine_Sta
 	engine.input_clear_bindings(&data.action_map, action)
 	engine.input_bind(&data.action_map, action, binding)
 	input_settings_rebind_action = nil
-	input_settings_message = "Binding changed. Press Save Bindings to keep it."
+	input_settings_message = "Binding changed. Press Save Settings to keep it."
 }
 
 input_settings_draw :: proc(ctx: ^engine.UI_Context, data: ^Game_Data) {
@@ -64,84 +70,9 @@ input_settings_draw :: proc(ctx: ^engine.UI_Context, data: ^Game_Data) {
 	}
 
 	engine.ui_layout_row(ctx, {-1})
-	if .SUBMIT in engine.ui_button(ctx, "Save Bindings") {
-		if input_settings_save(data) {
-			input_settings_message = "Bindings saved."
-		} else {
-			input_settings_message = "Could not save bindings."
-		}
-	}
-	engine.ui_layout_row(ctx, {-1})
-	if .SUBMIT in engine.ui_button(ctx, "Load Bindings") {
-		if input_settings_load(data) {
-			input_settings_message = "Bindings loaded."
-		} else {
-			input_settings_message = "No saved bindings found."
-		}
-	}
-	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Reset Bindings") {
 		input_settings_reset_defaults(data)
 	}
-}
-
-input_settings_save :: proc(data: ^Game_Data) -> bool {
-	builder := strings.builder_make(context.temp_allocator)
-	defer strings.builder_destroy(&builder)
-	for entry in data.action_map.actions {
-		action_name, action_ok := reflect.enum_name_from_value(entry.action)
-		if !action_ok {
-			continue
-		}
-		for binding in entry.bindings {
-			text, encoded := engine.input_binding_to_string(binding, context.temp_allocator)
-			if !encoded {
-				continue
-			}
-			fmt.sbprintf(&builder, "%s %s\n", action_name, text)
-		}
-	}
-	return os.write_entire_file(INPUT_BINDINGS_FILE, strings.to_string(builder)) == nil
-}
-
-input_settings_load :: proc(data: ^Game_Data) -> bool {
-	contents, read_error := os.read_entire_file(INPUT_BINDINGS_FILE, context.temp_allocator)
-	if read_error != nil {
-		return false
-	}
-
-	contents_text := string(contents)
-	seen_actions: bit_set[Game_Action]
-	loaded := false
-	for raw_line in strings.split_iterator(&contents_text, "\n") {
-		line := strings.trim_space(raw_line)
-		if len(line) == 0 {
-			continue
-		}
-		separator := strings.index(line, " ")
-		if separator < 0 {
-			continue
-		}
-		action_text := line[:separator]
-		binding_text := strings.trim_space(line[separator + 1:])
-		action, action_ok := reflect.enum_from_name(Game_Action, action_text)
-		if !action_ok {
-			engine.logger_warnf("input settings: unknown action '%s'", action_text)
-			continue
-		}
-		binding, binding_ok := engine.input_binding_from_string(binding_text)
-		if !binding_ok {
-			engine.logger_warnf("input settings: invalid binding '%s'", binding_text)
-			continue
-		}
-		if action not_in seen_actions {
-			engine.input_clear_bindings(&data.action_map, action)
-			seen_actions += {action}
-		}
-		engine.input_bind(&data.action_map, action, binding)
-		loaded = true
-	}
-	return loaded
 }
 
 input_settings_reset_defaults :: proc(data: ^Game_Data) {
@@ -149,7 +80,7 @@ input_settings_reset_defaults :: proc(data: ^Game_Data) {
 	engine.input_clear_bindings(&data.action_map, .Quit)
 	game_action_bind_defaults(&data.action_map)
 	input_settings_rebind_action = nil
-	input_settings_message = "Bindings reset to defaults."
+	input_settings_message = "Bindings reset. Press Save Settings to keep it."
 }
 
 @(private)

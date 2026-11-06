@@ -2,17 +2,22 @@ package engine
 
 import "core:math/linalg"
 
+// Tween_Ease selects the curve used by a GoTo animation.
 Tween_Ease :: enum {
 	Linear,
 	EaseOut,
 	SmoothStep,
 }
 
+// Animation_Mode selects how an Animation moves its value. Follow chases the end
+// value; GoTo runs from start to end over duration.
 Animation_Mode :: enum {
 	Follow,
 	GoTo,
 }
 
+// Animation moves a value toward end. Follow uses speed per second; GoTo uses
+// duration in seconds.
 Animation :: struct($T: typeid) {
 	mode:     Animation_Mode,
 	start:    T,
@@ -53,6 +58,7 @@ animation_smoothstep :: proc(edge0, edge1, value: f32) -> f32 {
 	return t * t * (3 - 2 * t)
 }
 
+// animation_apply_ease maps progress from 0 to 1 through ease.
 animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
 	result := progress
 	switch ease {
@@ -66,12 +72,14 @@ animation_apply_ease :: proc(ease: Tween_Ease, progress: f32) -> f32 {
 	return result
 }
 
+// animation_set_follow makes animation chase end at speed per second.
 animation_set_follow :: proc(animation: ^Animation($T), end: T, speed: f32) {
 	animation.mode = .Follow
 	animation.end = end
 	animation.speed = speed
 }
 
+// animation_set_go_to runs from start to end over duration seconds with ease.
 animation_set_go_to :: proc(
 	animation: ^Animation($T),
 	start, end: T,
@@ -86,10 +94,15 @@ animation_set_go_to :: proc(
 	animation.ease = ease
 }
 
+// animation_update moves current by delta_time seconds. Follow approaches end;
+// GoTo interpolates start to end.
 animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32) {
 	switch animation.mode {
 	case .Follow:
-		current^ += (animation.end - current^) * animation.speed * delta_time
+		// Clamp the step so a long frame cannot overshoot the end value. Without
+		// the clamp, speed * delta_time above 1 makes the value diverge.
+		progress := clamp(animation.speed * delta_time, 0, 1)
+		current^ += (animation.end - current^) * progress
 	case .GoTo:
 		animation.elapsed += delta_time
 		progress := min(animation.elapsed / animation.duration, 1)
@@ -104,7 +117,7 @@ animation_update :: proc(animation: ^Animation($T), current: ^T, delta_time: f32
 animation_color_update :: proc(animation: ^Animation(Color), current: ^Color, delta_time: f32) {
 	switch animation.mode {
 	case .Follow:
-		progress := animation.speed * delta_time
+		progress := clamp(animation.speed * delta_time, 0, 1)
 		current^ = color_lerp(current^, animation.end, progress)
 	case .GoTo:
 		animation.elapsed += delta_time

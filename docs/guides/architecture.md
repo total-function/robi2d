@@ -2,23 +2,24 @@
 
 The engine is one Odin package, `engine/`. It wraps karl2d for windowing,
 rendering, audio, and platform events. A game imports `engine`, builds its
-scenes, and runs one frame loop.
+scenes, and runs one frame loop. `engine_runtime/` owns that loop and the
+optional platform hooks.
 
 ## Frame order
 
-The game owns the loop. `game/game_test/game.odin` shows the required order.
+`engine_runtime.run` runs the loop. `game/game_test/game.odin` and
+`game/_template/main.odin` show the required order.
 
 1. `engine_update` resets the frame allocator, polls platform events, updates
    audio, and refreshes the frame time. It returns `false` when the user asks to
    close the window.
-2. `engine_state_update` copies the frame time and mouse position, then converts
-   the mouse position to world space through the camera.
-3. `input_begin` snapshots the events and marks which peripherals produced one.
-4. Game input reads actions and UI layering. Edge-triggered input belongs here.
-5. `ui_begin` starts the immediate-mode UI frame.
-6. `camera_update` applies camera input, animation, and the screen size.
-7. `engine_state_update_mouse` converts the mouse position again, so a camera that
-   moved this frame is included.
+2. `engine_state_update` refreshes `engine_state.time.delta` and
+   `engine_state.time.elapsed`.
+3. `platform_update` runs the optional backend hook. The SDL3 wrapper uses it.
+4. `input_begin` snapshots the events and marks which peripherals produced one.
+5. Game input reads actions and UI layering. Edge-triggered input belongs here.
+6. `ui_begin` starts the immediate-mode UI frame.
+7. `camera_update` applies camera input, animation, and the screen size.
 8. `scene_manager_update_scene` runs pending scene switches, the fixed-step
    hook, and `scene_update`.
 9. `post_process_begin` selects the first render texture and clears it, or
@@ -36,6 +37,11 @@ A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw. The game also checks
 `debug_sigint_received` after `engine_update`. A Ctrl+C request returns false, so
 the loop leaves through the normal shutdown path.
+
+The loop does not store a mouse position. Call
+`mouse_get_world_position(&engine_state.camera)` after `camera_update` when you
+need world space. It reads the mouse when called, so the camera is already
+final.
 
 ## Headless mode
 
@@ -72,13 +78,15 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 
 | Group | Files | Role |
 |---|---|---|
+| Runtime | `engine_runtime/engine_runtime.odin` | game loop, platform hooks, SIGINT handler, debug tracking allocator |
 | Core loop | `engine.odin`, `window.odin`, `screen.odin` | karl2d init, update, shutdown, screen size, clear, present |
 | Scenes | `scene.odin`, `scene_manager.odin`, `engine_state.odin` | scene callbacks, scene map, fixed step, engine services |
 | Memory | `arena.odin`, `arena_test.odin` | reset-able arena wrapper |
 | Debug | `debug.odin`, `debug_posix.odin`, `debug_windows.odin`, `logger.odin` | tracking allocator, log wrappers, SIGINT request flag |
-| Input | `input.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, key chords, map swap, layers, timed vibration, touch, device queries, events |
+| Input | `input.odin`, `input_settings.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, key chords, map swap, saved binding lines, layers, timed vibration, touch, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
-| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts |
+| Desktop wrapper | `game/<game>/desktop/desktop.odin` | `game_desktop` package; imports the game, runtime, and `engine_sdl3` |
+| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `minimap.odin`, `screenshot.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts, minimap, screenshots |
 | Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin`, `audio_effect.odin`, `audio_spatial.odin` | clips, sounds, streams, buses, fades, built-in gain, spatial pan and distance |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
@@ -90,17 +98,38 @@ the debug overlay place their panels with `ui_anchor_rect` too.
 The `engine` package does not import another engine package. Files share the
 `engine` namespace, so a name only needs its file prefix. karl2d is the only
 required engine dependency. `engine_sdl3` is optional and drives the gamepad
-and clipboard hooks on desktop. A game opts in through `Game_Platform`; the
-common game does not import it.
+and clipboard hooks on desktop. `engine_runtime` imports `engine` and calls the
+game's `init`, `step`, and `shutdown`.
+
+## Runtime and platform
+
+`engine_runtime.run(procs, platform)` installs the SIGINT handler and, in a
+debug build, the tracking allocator. It then runs `procs.init`, `procs.step`,
+and `procs.shutdown`. `procs.step` returns false to stop the loop.
+
+The game calls `engine_start(&engine_state, config)` at the top of `init`.
+`Engine_Start_Config` holds the width, height, title, window mode, and UI theme.
+`engine_start` initializes the arenas, window, camera, and UI in one call.
+
+`Platform` has `init`, `update`, and `shutdown` callbacks. The game calls
+`platform_init`, `platform_update`, and `platform_shutdown` at the matching
+points in its own procs. A zero `Platform` makes each call a no-op, so web and
+headless builds need no backend.
+
+A desktop build uses `game/<game>/desktop/desktop.odin`. That package imports
+the game, `engine_runtime`, and `engine_sdl3`, installs the SDL3 `Platform`, and
+calls `engine_runtime.run`. `make run GAME=my_game SDL3=1` builds it into
+`bin/my_game_desktop`. The common game package does not import `engine_sdl3`.
 
 ## State ownership
 
 The engine and the game keep separate state. The split decides where new data
 belongs.
 
-- `Engine_State` holds engine services: timing, window, UI, the input manager,
-  the camera, the camera action map, and the two arenas. The engine owns it and
-  has no game types.
+- `Engine_State` holds engine services: `engine_state.time`, window, UI, the
+  input manager, the camera, the camera action map, and the two arenas. The
+  engine owns it and has no game types. `Time_State` holds `delta`,
+  `fixed_delta`, `fixed_alpha`, and `elapsed`.
 - `Scene_Data` holds data for one scene. The scene manager passes it to the
   scene callbacks. A scene allocates its internal data from `scene_arena`, so
   that data dies on a scene switch.
@@ -131,9 +160,13 @@ with `delete(bytes, allocator)`. The file helpers free their own buffers. If the
 game type holds strings or slices, `save_decode` allocates them from the same
 allocator, and the game frees them.
 
+`save_write_file` is atomic. It writes `path.tmp`, then renames it over `path`.
+A crash during the write leaves the old file intact.
+
 A missing file is a normal result: `save_read_file` returns `.Not_Found` and
 leaves the destination at the zero value. Corrupt JSON and an empty file return
-`.Invalid_Data`. The engine never chooses a game path.
+`.Invalid_Data`. The engine never chooses a game path. A game may keep settings
+and encoded input bindings in one file.
 
 ## Arena rules
 
@@ -218,6 +251,14 @@ ownership of both maps, must destroy both as usual, and both maps must use
 compatible allocators that outlive the bindings. The swap moves the allocator
 field too, so each map keeps the allocator that built its lists.
 
+`input_map_encode` writes one `Action<TAB>binding` line per binding.
+`input_map_decode` replaces the bindings of every action named in the lines and
+skips a malformed line with a warning. An action that no line names keeps its
+current bindings, so defaults survive an older file. `input_map_lines_destroy`
+frees the lines.
+The demo stores the lines in `settings.json`; the template uses
+`game_settings.json`. Both keep the lines with the other settings.
+
 ## Fixed step
 
 `Scene_Manager` runs `Scene.scene_fixed_update` on a fixed clock.
@@ -230,9 +271,10 @@ field too, so each map keeps the allocator that built its lists.
 - If `scene_fixed_update` is nil, the manager skips the clock and leaves
   `fixed_alpha` at zero.
 
-`Engine_State.fixed_delta_time` holds the step length. `fixed_alpha` holds the
-fraction from 0 to 1 between the last step and the next one. A scene may use
-`fixed_alpha` to interpolate drawing between steps.
+`Engine_State.time.fixed_delta` holds the step length. `time.fixed_alpha` holds
+the fraction from 0 to 1 between the last step and the next one. A scene may use
+`time.fixed_alpha` to interpolate drawing between steps. `time.delta` holds the
+previous frame time, and `time.elapsed` holds seconds since engine start.
 
 Use fixed update for held input, axis input, physics, and other simulation.
 Keep edge-triggered input in `scene_update`, because one frame can run several
@@ -240,8 +282,9 @@ fixed steps.
 
 ## Signal handling and leak report
 
-`debug_install_sigint_handler` installs one handler at startup. The handler only
-sets an atomic request flag. It does not allocate, lock, format, or call karl2d.
+`engine_runtime.run` calls `debug_install_sigint_handler` once at startup. The
+handler only sets an atomic request flag. It does not allocate, lock, format, or
+call karl2d.
 
 - Linux and macOS use `core:sys/posix` `sigaction` with `SIGINT` and `SA_RESTART`.
 - Windows uses `SetConsoleCtrlHandler` for `CTRL_C_EVENT` and

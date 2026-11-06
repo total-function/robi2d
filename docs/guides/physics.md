@@ -21,7 +21,7 @@ clock:
 - A frame may run at most 5 steps.
 - Frame time is clamped to 0.25 s.
 - Time left after the cap is dropped, so the loop cannot spiral.
-- `Engine_State.fixed_alpha` holds the leftover fraction for render
+- `Engine_State.time.fixed_alpha` holds the leftover fraction for render
   interpolation.
 - Edge-triggered input belongs in `scene_update`. Fixed update uses held and
   axis queries.
@@ -167,6 +167,6 @@ its HUD.
 - **No manifolds or warm starting.** Contacts are rebuilt each step and last
   step's impulses are not reused. Resting contacts can jitter, and stacks are
   less stable.
-- **No render interpolation.** `Engine_State.fixed_alpha` is exposed, but the demo
-  draws the current fixed-step state. Motion can look stepped when the render
-  rate and fixed rate differ.
+- **No render interpolation.** `Engine_State.time.fixed_alpha` is exposed, but
+  the demo draws the current fixed-step state. Motion can look stepped when the
+  render rate and fixed rate differ.

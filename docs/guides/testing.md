@@ -76,7 +76,7 @@ What headless does not do:
 `SHOT_PATH` and `SCREENSHOT_FRAME` to change the path and frame.
 
 The game reads `--shot <path>` and `--shot-frame <n>`, so the same capture works
-without Make. The minimal template includes this code.
+without Make. The starter template includes this code.
 
 A screenshot needs a real GL context. `make headless` uses the nil renderer and
 cannot capture pixels. Offscreen capture with no visible window is still open in

@@ -19,6 +19,8 @@ Audio_Sound :: struct {
 // Audio_Sound_None is the zero sound. It has no handle and owns no clip.
 Audio_Sound_None :: Audio_Sound{}
 
+// audio_sound_load_from_file loads a clip from filename and creates a sound that
+// owns the clip. Destroy it with audio_sound_destroy.
 @(require_results)
 audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err: Asset_Error) {
 	clip, clip_err := audio_clip_load_from_file(filename)
@@ -28,6 +30,8 @@ audio_sound_load_from_file :: proc(filename: string) -> (sound: Audio_Sound, err
 	return _audio_sound_from_clip(clip, filename, true, AUDIO_BUS_MASTER)
 }
 
+// audio_sound_load_from_bytes decodes encoded bytes and creates a sound that owns
+// the new clip.
 @(require_results)
 audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: Asset_Error) {
 	clip, clip_err := audio_clip_load_from_bytes(bytes)
@@ -37,6 +41,8 @@ audio_sound_load_from_bytes :: proc(bytes: []u8) -> (sound: Audio_Sound, err: As
 	return _audio_sound_from_clip(clip, "", true, AUDIO_BUS_MASTER)
 }
 
+// audio_sound_load_from_bytes_raw creates a sound from raw samples. sample_rate
+// is in hertz. The sound owns the new clip.
 @(require_results)
 audio_sound_load_from_bytes_raw :: proc(
 	bytes: []u8,

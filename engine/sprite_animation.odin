@@ -2,6 +2,8 @@ package engine
 
 import "core:math"
 
+// Sprite_Animation_Player plays one Texture_Atlas_Animation. elapsed is in
+// seconds and speed is a playback multiplier.
 Sprite_Animation_Player :: struct {
 	animation: Texture_Atlas_Animation,
 	elapsed:   f32,
@@ -12,6 +14,8 @@ Sprite_Animation_Player :: struct {
 	finished:  bool,
 }
 
+// sprite_animation_player_init returns a playing player for animation. looping
+// repeats the animation after the last frame.
 sprite_animation_player_init :: proc(
 	animation: Texture_Atlas_Animation,
 	looping := true,
@@ -19,6 +23,8 @@ sprite_animation_player_init :: proc(
 	return {animation = animation, speed = 1, playing = true, looping = looping}
 }
 
+// sprite_animation_player_play starts or resumes playback. A finished player
+// restarts from frame 0.
 sprite_animation_player_play :: proc(player: ^Sprite_Animation_Player) {
 	if player.finished {
 		player.elapsed = 0
@@ -28,10 +34,13 @@ sprite_animation_player_play :: proc(player: ^Sprite_Animation_Player) {
 	player.playing = true
 }
 
+// sprite_animation_player_pause stops advancing and keeps the current frame and
+// elapsed time.
 sprite_animation_player_pause :: proc(player: ^Sprite_Animation_Player) {
 	player.playing = false
 }
 
+// sprite_animation_player_stop pauses and rewinds to frame 0.
 sprite_animation_player_stop :: proc(player: ^Sprite_Animation_Player) {
 	player.playing = false
 	player.finished = false
@@ -39,6 +48,7 @@ sprite_animation_player_stop :: proc(player: ^Sprite_Animation_Player) {
 	player.frame = 0
 }
 
+// sprite_animation_player_restart rewinds to frame 0 and starts playing.
 sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player) {
 	player.elapsed = 0
 	player.frame = 0
@@ -46,6 +56,8 @@ sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player) {
 	player.playing = true
 }
 
+// sprite_animation_player_set_animation switches to animation. restart rewinds
+// when true.
 sprite_animation_player_set_animation :: proc(
 	player: ^Sprite_Animation_Player,
 	animation: Texture_Atlas_Animation,
@@ -57,6 +69,8 @@ sprite_animation_player_set_animation :: proc(
 	}
 }
 
+// sprite_animation_player_update advances by delta_time seconds. It reports a
+// frame change and a non-looping finish.
 sprite_animation_player_update :: proc(
 	player: ^Sprite_Animation_Player,
 	delta_time: f32,
@@ -93,6 +107,8 @@ sprite_animation_player_update :: proc(
 	return frame_changed, finished
 }
 
+// sprite_animation_player_frame_source returns the current frame rectangle. It
+// returns an empty rect when the animation has no frames.
 sprite_animation_player_frame_source :: proc(player: Sprite_Animation_Player) -> Rect {
 	if len(player.animation.sources) == 0 {
 		return {}
@@ -101,6 +117,8 @@ sprite_animation_player_frame_source :: proc(player: Sprite_Animation_Player) ->
 	return player.animation.sources[frame]
 }
 
+// sprite_animation_player_frame_origin returns the current frame origin. It
+// returns zero when the animation has no origins.
 sprite_animation_player_frame_origin :: proc(player: Sprite_Animation_Player) -> Vec2 {
 	if len(player.animation.origins) == 0 {
 		return {}
@@ -109,6 +127,8 @@ sprite_animation_player_frame_origin :: proc(player: Sprite_Animation_Player) ->
 	return player.animation.origins[frame]
 }
 
+// sprite_animation_player_draw draws the current frame at position with
+// rotation in radians and tint.
 sprite_animation_player_draw :: proc(
 	texture_atlas: Texture_Atlas,
 	player: Sprite_Animation_Player,

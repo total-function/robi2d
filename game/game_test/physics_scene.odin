@@ -206,7 +206,11 @@ physics_scene_fixed_update :: proc(
 ) {
 	data := &game_scene_data.(Physics_Scene_Data)
 	if data.dragging {
-		physics_scene_drag(data, engine_state.mouse_world_position, fixed_delta_time)
+		physics_scene_drag(
+			data,
+			engine.mouse_get_world_position(&engine_state.camera),
+			fixed_delta_time,
+		)
 	}
 	engine.xpbd_solver_step(&data.solver, fixed_delta_time)
 	engine.xpbd_solver_collide_particles(
@@ -261,7 +265,7 @@ physics_scene_update :: proc(
 	if engine.mouse_button_went_down(&engine_state.input_manager, .Gameplay, .Left) {
 		body, particle, found := physics_scene_find_particle(
 			data,
-			engine_state.mouse_world_position,
+			engine.mouse_get_world_position(&engine_state.camera),
 		)
 		data.drag_body = body
 		data.drag_particle = particle
@@ -282,7 +286,7 @@ physics_scene_update :: proc(
 	}
 	if engine.mouse_button_went_down(&engine_state.input_manager, .Gameplay, .Right) ||
 	   engine.keyboard_key_went_down(&engine_state.input_manager, .Gameplay, .Space) {
-		physics_scene_shoot(data, engine_state.mouse_world_position)
+		physics_scene_shoot(data, engine.mouse_get_world_position(&engine_state.camera))
 	}
 }
 
@@ -312,7 +316,7 @@ physics_scene_draw :: proc(
 
 	engine.shapes_draw_line(
 		PHYSICS_CANNON_POSITION,
-		engine_state.mouse_world_position,
+		engine.mouse_get_world_position(&engine_state.camera),
 		1,
 		engine.COLOR_GRAY,
 	)

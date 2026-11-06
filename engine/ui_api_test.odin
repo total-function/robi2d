@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 // Compile-only checks for the public UI API. `make test` builds this file, so a

@@ -39,6 +39,10 @@ start_scene_draw :: proc(
 
 		engine.ui_layout_row(ctx, {-1}, 60)
 		if .SUBMIT in engine.ui_button(ctx, "Start Game") {
+			// The Test scene is the shooting demo. Start it with a clean
+			// interactive camera, even after a Follow camera in World Demo.
+			engine.camera_reset(&engine_state.camera)
+			engine_state.camera.mode = .Interactive
 			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.Test)
 		}
 

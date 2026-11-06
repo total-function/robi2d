@@ -178,7 +178,7 @@ debug_overlay_event_kind :: proc(
 
 @(private)
 debug_overlay_log_events :: proc(engine_state: ^engine.Engine_State) {
-	now := engine_state.elapsed_time
+	now := engine_state.time.elapsed
 	for event in engine_state.input_manager.events {
 		kind, log_event := debug_overlay_event_kind(event)
 		if !log_event {
@@ -232,12 +232,12 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	ctx := &engine_state.ui.ctx
 	shared := &game_data
 	fps: f32 = 0
-	if engine_state.delta_time > 0 {
-		fps = 1 / engine_state.delta_time
+	if engine_state.time.delta > 0 {
+		fps = 1 / engine_state.time.delta
 	}
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("fps: %.0f (%.2f ms)", fps, engine_state.delta_time * 1000),
+		fmt.tprintf("fps: %.0f (%.2f ms)", fps, engine_state.time.delta * 1000),
 	)
 	draw_label_size_to_text(
 		ctx,
@@ -250,11 +250,11 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("mouse screen: %.0f", engine_state.mouse_screen_position),
+		fmt.tprintf("mouse screen: %.0f", engine.mouse_get_physical_position()),
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("mouse world: %.0f", engine_state.mouse_world_position),
+		fmt.tprintf("mouse world: %.0f", engine.mouse_get_world_position(&engine_state.camera)),
 	)
 	draw_label_size_to_text(
 		ctx,
@@ -277,7 +277,7 @@ debug_overlay_draw_events :: proc(engine_state: ^engine.Engine_State) {
 	if debug_overlay_event_row_count == 0 {
 		draw_label_size_to_text(ctx, "none")
 	}
-	now := engine_state.elapsed_time
+	now := engine_state.time.elapsed
 	for index := debug_overlay_event_row_count - 1; index >= 0; index -= 1 {
 		row := debug_overlay_event_rows[index]
 		text := string(row.text[:row.text_len])

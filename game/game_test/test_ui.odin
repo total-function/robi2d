@@ -51,8 +51,8 @@ test_ui_stats :: proc(
 		ctx,
 		fmt.tprintf(
 			"fps: %.0f (%.3f ms)",
-			1 / engine_state.delta_time,
-			engine_state.delta_time * 1000,
+			1 / engine_state.time.delta,
+			engine_state.time.delta * 1000,
 		),
 	)
 	draw_label_size_to_text(
@@ -91,7 +91,7 @@ test_ui_stats :: proc(
 	)
 	draw_label_size_to_text(
 		ctx,
-		fmt.tprintf("mouse world: %.0f", engine_state.mouse_world_position),
+		fmt.tprintf("mouse world: %.0f", engine.mouse_get_world_position(&engine_state.camera)),
 	)
 }
 
@@ -125,8 +125,8 @@ test_ui_camera :: proc(
 	engine.ui_layout_row(ctx, {-1})
 	if .SUBMIT in engine.ui_button(ctx, "Shoot Bullet") {
 		direction := math.atan2_f32(
-			engine_state.mouse_world_position.y - engine_state.camera.target.y,
-			engine_state.mouse_world_position.x - engine_state.camera.target.x,
+			engine.mouse_get_world_position(&engine_state.camera).y - engine_state.camera.target.y,
+			engine.mouse_get_world_position(&engine_state.camera).x - engine_state.camera.target.x,
 		)
 		bullet_pool_spawn_to_direction(
 			bullet_pool,
@@ -363,10 +363,10 @@ test_ui_widgets :: proc(
 		engine.ui_label(ctx, "Large text")
 		engine.ui_pop_font(ctx)
 		engine.ui_layout_row(ctx, {-1}, 20)
-		health := f32(math.sin_f32(f32(engine_state.elapsed_time) * 1.5)) * 0.5 + 0.5
+		health := f32(math.sin_f32(f32(engine_state.time.elapsed) * 1.5)) * 0.5 + 0.5
 		engine.ui_progressbar(ctx, health, 1, fmt.tprintf("HP: %.0f%%", health * 100))
 		engine.ui_layout_row(ctx, {-1}, 20)
-		power := f32(math.sin_f32(f32(engine_state.elapsed_time) * 0.75)) * 0.5 + 0.5
+		power := f32(math.sin_f32(f32(engine_state.time.elapsed) * 0.75)) * 0.5 + 0.5
 		engine.ui_progressbar(ctx, power, 1, fmt.tprintf("Power: %.0f%%", power * 100))
 	}
 }

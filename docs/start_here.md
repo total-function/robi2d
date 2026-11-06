@@ -1,7 +1,8 @@
 # Start here
 
 This page is the first stop for a new game or a new contributor. It names the
-gate commands, the scene lifecycle, where state lives, and the example to copy.
+gate commands, the frame loop, the scene lifecycle, where state lives, and the
+example to copy.
 
 ## Gate
 
@@ -14,21 +15,53 @@ make fmt
 ```
 
 `make check` checks the game, the integration tests, the generated API index,
-and the minimal template. `make test` runs the unit and integration tests.
+and the starter template. `make test` runs the unit and integration tests.
 `make fmt` rewrites the source and must leave no diff. On a machine with SDL3,
 also run `make SDL3=1 check` and `make SDL3=1 test`.
 
 ## First example
 
-The smallest runnable game is `game/_template/main.odin`. Copy it with:
+The starter game is `game/_template/`. Copy it with:
 
 ```sh
 make new GAME=my_game
 make run GAME=my_game
 ```
 
-`make new` refuses to replace an existing directory. The copy has init, step,
-and shutdown, one scene with update and draw, a camera, and an empty UI window.
+`make new` refuses to replace an existing directory. The copy has a menu scene,
+a play scene, a settings panel, input bindings, audio buses, saved settings, and
+a fullscreen toggle. Settings is a panel, and pause is an overlay. The
+`desktop/` subpackage is the optional SDL3 wrapper.
+
+`init` calls `engine.engine_start` with an `Engine_Start_Config`. It initializes
+the arenas, window, camera, and UI in one call.
+
+## Frame loop
+
+`engine_runtime.run` installs the SIGINT handler and, in a debug build, the
+tracking allocator. It then calls the game's `init`, `step`, and `shutdown`.
+The template's `main` passes its procs to `run`. A desktop wrapper passes the
+SDL3 `Platform`.
+
+Each `step` runs in this order:
+
+1. `engine_update` polls events and returns false on a close request.
+2. Check `debug_sigint_received` and return false on Ctrl+C.
+3. `engine_state_update` refreshes `engine_state.time.delta` and
+   `engine_state.time.elapsed`.
+4. `platform_update` runs the optional backend hook.
+5. `input_begin` snapshots input.
+6. Read game actions.
+7. `ui_begin` starts the UI frame.
+8. `camera_update` applies camera input and animation.
+9. `scene_manager_update_scene` runs the fixed-step hook and `scene_update`.
+10. Draw the scene, then call `ui_end` and `ui_render`.
+11. `screen_present`, then `free_all(context.temp_allocator)`.
+
+The loop does not store a mouse position. Call
+`engine.mouse_get_world_position(&engine_state.camera)` after `camera_update`
+when you need world space. It reads the mouse when called, so the camera is
+already final.
 
 ## Scene lifecycle
 
@@ -52,8 +85,9 @@ first switch.
 
 ## Where state lives
 
-- `Engine_State` holds engine services: timing, window, UI, input manager,
-  camera, camera action map, and the two arenas. The engine owns it.
+- `Engine_State` holds engine services: `engine_state.time`, window, UI, input
+  manager, camera, camera action map, and the two arenas. The engine owns it.
+  `Time_State` holds `delta`, `fixed_delta`, `fixed_alpha`, and `elapsed`.
 - `Scene_Data` holds the data for one scene. It is passed to every scene
   callback and usually allocated from `scene_arena`.
 - Shared game data lives in one game-owned struct. `Scene_Manager` holds a
@@ -67,11 +101,11 @@ struct.
 
 - `docs/reference/api_index.md` lists every public engine proc with its signature and a
   one-line intent. Run `make api-index` after a public API change.
-- `docs/recipes/` has a short recipe for scene, sprite, UI panel, input action,
-  asset load, physics body, and save file. Each recipe points at a compiled
-  source.
-- `docs/guides/architecture.md` covers the frame order, the module graph, and
-  the arena rules.
+- `docs/recipes/` has short recipes for scene, sprite, UI panel, input action,
+  asset load, physics body, save file, settings menu, pause menu, autosave, and
+  audio playback. Each recipe points at a compiled source.
+- `docs/guides/architecture.md` covers the frame order, runtime and platform
+  hooks, the module graph, and the arena rules.
 - `docs/guides/coding.md` covers naming, visibility, pointers, allocation,
   errors, units, style, formatting, and tests.
 - `docs/guides/testing.md` covers engine, game, and headless tests.

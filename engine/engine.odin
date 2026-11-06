@@ -32,6 +32,49 @@ engine_init :: proc(
 	return state
 }
 
+// Engine_Start_Config holds the common startup values. engine_start uses it to
+// initialize the arenas, window, renderer, camera, and UI in one call.
+Engine_Start_Config :: struct {
+	// width and height size the drawable area.
+	width:       int,
+	height:      int,
+	// title is the OS window title.
+	title:       string,
+	// window_mode is the initial window mode.
+	window_mode: Window_Mode,
+	// ui_theme styles the immediate-mode UI.
+	ui_theme:    UI_Style,
+}
+
+// engine_start initializes the engine services a game needs at startup.
+// It creates the scene and gameplay arenas, opens the window, creates the
+// camera, and initializes the UI with `config.ui_theme`.
+//
+// Call engine_shutdown and destroy the arenas and UI when done, or use
+// engine_runtime.run, which does that through the game's shutdown callback.
+engine_start :: proc(
+	engine_state: ^Engine_State,
+	config: Engine_Start_Config,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Engine_Runtime_State {
+	arena_init(&engine_state.scene_arena)
+	arena_init(&engine_state.gameplay_arena)
+	state := engine_init(
+		config.width,
+		config.height,
+		config.title,
+		{window_mode = config.window_mode},
+		allocator,
+		loc,
+	)
+	window_init(&engine_state.window, config.title, config.window_mode)
+	camera_init(&engine_state.camera, {f32(config.width), f32(config.height)})
+	ui_init(&engine_state.ui)
+	ui_set_theme(&engine_state.ui, config.ui_theme)
+	return state
+}
+
 // HEADLESS_FRAME_LIMIT stops the loop after this many frames. It is zero in a
 // normal build. `make headless` sets it so a headless run exits by itself.
 HEADLESS_FRAME_LIMIT :: #config(ROBI2D_HEADLESS_FRAMES, 0)

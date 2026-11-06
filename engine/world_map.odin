@@ -4,34 +4,47 @@ import "base:runtime"
 import "core:math"
 import "core:slice"
 
+// Tile_Position is a tile coordinate as {x, y}. Negative values are valid.
 Tile_Position :: [2]int
+// Pixel_Position is an integer pixel coordinate as {x, y}.
 Pixel_Position :: [2]int
 
+// World_Map_Config describes a new world map. tile_size is in pixels and chunk
+// sizes are in tiles.
 World_Map_Config :: struct($Tile: typeid) {
 	tile_size:    int,
 	layer_count:  int, // 0 means 1
+	// chunk_width and chunk_height are in tiles.
 	chunk_width:  int,
 	chunk_height: int,
+	// extent is the world size in chunks. Empty means unbounded.
 	extent:       Maybe(Tile_Position),
 	allocator:    runtime.Allocator, // zero value means context.allocator
 }
 
+// World_Map_Chunk holds one tile layer array for a chunk.
 World_Map_Chunk :: struct($Tile: typeid) {
 	layers: [dynamic]_Tile_Layer(Tile),
 }
 
+// World_Map_Chunk_Entry pairs a chunk with its chunk coordinate.
 World_Map_Chunk_Entry :: struct($Tile: typeid) {
 	position: Tile_Position,
 	chunk:    World_Map_Chunk(Tile),
 }
 
+// World_Map is a chunked tile map. tile_size is in pixels and chunk sizes are in
+// tiles.
 World_Map :: struct($Tile: typeid) {
 	tile_size:       int,
 	chunk_width:     int,
 	chunk_height:    int,
 	layer_count:     int,
+	// world_extent is the world size in chunks. Empty means unbounded.
 	world_extent:    Maybe(Tile_Position),
+	// chunks holds the loaded chunks, sorted by position.
 	chunks:          [dynamic]World_Map_Chunk_Entry(Tile),
+	// free_chunks holds dropped chunks that can be reused.
 	free_chunks:     [dynamic]World_Map_Chunk(Tile),
 	allocator:       runtime.Allocator,
 	// on_chunk_load runs after a chunk is allocated, including a chunk reused
@@ -154,6 +167,8 @@ _world_map_assert_layer :: proc(world_map: World_Map($Tile), layer: int) {
 	)
 }
 
+// world_map_init sets the map config and allocates empty chunk lists from
+// config.allocator. Call world_map_destroy when done.
 world_map_init :: proc(world_map: ^World_Map($Tile), config: World_Map_Config(Tile)) {
 	layer_count := config.layer_count
 	if layer_count <= 0 {
@@ -180,6 +195,7 @@ world_map_init :: proc(world_map: ^World_Map($Tile), config: World_Map_Config(Ti
 	world_map.free_chunks = make([dynamic]World_Map_Chunk(Tile), allocator)
 }
 
+// world_map_destroy frees every loaded and recycled chunk, then the chunk lists.
 world_map_destroy :: proc(world_map: ^World_Map($Tile)) {
 	for chunk_entry in world_map.chunks {
 		_world_map_chunk_destroy(chunk_entry.chunk)
@@ -250,6 +266,8 @@ world_map_tile_rect :: proc(world_map: World_Map($Tile), tile_position: Tile_Pos
 	return {f32(pixel.x), f32(pixel.y), f32(world_map.tile_size), f32(world_map.tile_size)}
 }
 
+// world_map_tile_to_chunk returns the chunk that holds a tile position. Negative
+// tiles use floor division.
 world_map_tile_to_chunk :: proc(
 	world_map: World_Map($Tile),
 	tile_position: Tile_Position,
@@ -502,6 +520,8 @@ _world_map_drop_far_chunks :: proc(
 	}
 }
 
+// world_map_update loads chunks in the camera view plus load_ring and drops
+// chunks beyond unload_ring. Rings are measured in chunks.
 world_map_update :: proc(
 	world_map: ^World_Map($Tile),
 	camera: Camera,

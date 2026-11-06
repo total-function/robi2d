@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 import "base:runtime"
@@ -484,7 +485,7 @@ scene_manager_fixed_update_runs_one_step_for_one_step_of_time :: proc(t: ^testin
 	manager, engine_state := test_scene_manager_new()
 	defer test_scene_manager_cleanup(&manager, engine_state)
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
-	engine_state.delta_time = manager.fixed_delta_time
+	engine_state.time.delta = manager.fixed_delta_time
 
 	// When
 	scene_manager_update_scene(&manager, engine_state)
@@ -494,9 +495,9 @@ scene_manager_fixed_update_runs_one_step_for_one_step_of_time :: proc(t: ^testin
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
 	testing.expectf(
 		t,
-		abs(engine_state.fixed_alpha) < 0.001,
+		abs(engine_state.time.fixed_alpha) < 0.001,
 		"fixed_alpha should be near 0, got %v",
-		engine_state.fixed_alpha,
+		engine_state.time.fixed_alpha,
 	)
 }
 
@@ -506,7 +507,7 @@ scene_manager_fixed_update_keeps_remainder_between_frames :: proc(t: ^testing.T)
 	manager, engine_state := test_scene_manager_new()
 	defer test_scene_manager_cleanup(&manager, engine_state)
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
-	engine_state.delta_time = manager.fixed_delta_time / 2
+	engine_state.time.delta = manager.fixed_delta_time / 2
 
 	// When
 	scene_manager_update_scene(&manager, engine_state)
@@ -515,9 +516,9 @@ scene_manager_fixed_update_keeps_remainder_between_frames :: proc(t: ^testing.T)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
 	testing.expectf(
 		t,
-		abs(engine_state.fixed_alpha - 0.5) < 0.001,
+		abs(engine_state.time.fixed_alpha - 0.5) < 0.001,
 		"fixed_alpha should be near 0.5, got %v",
-		engine_state.fixed_alpha,
+		engine_state.time.fixed_alpha,
 	)
 }
 
@@ -527,7 +528,7 @@ scene_manager_fixed_update_runs_multiple_steps_for_one_frame :: proc(t: ^testing
 	manager, engine_state := test_scene_manager_new()
 	defer test_scene_manager_cleanup(&manager, engine_state)
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
-	engine_state.delta_time = manager.fixed_delta_time * 3
+	engine_state.time.delta = manager.fixed_delta_time * 3
 
 	// When
 	scene_manager_update_scene(&manager, engine_state)
@@ -543,7 +544,7 @@ scene_manager_fixed_update_drops_time_at_the_step_cap :: proc(t: ^testing.T) {
 	manager, engine_state := test_scene_manager_new()
 	defer test_scene_manager_cleanup(&manager, engine_state)
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
-	engine_state.delta_time = 1
+	engine_state.time.delta = 1
 
 	// When
 	scene_manager_update_scene(&manager, engine_state)
@@ -555,7 +556,7 @@ scene_manager_fixed_update_drops_time_at_the_step_cap :: proc(t: ^testing.T) {
 		manager.max_fixed_steps,
 	)
 	testing.expect_value(t, manager.fixed_accumulator, f32(0))
-	testing.expect_value(t, engine_state.fixed_alpha, f32(0))
+	testing.expect_value(t, engine_state.time.fixed_alpha, f32(0))
 }
 
 @(test)
@@ -566,7 +567,7 @@ scene_manager_fixed_update_skips_a_scene_without_a_hook :: proc(t: ^testing.T) {
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
 	scene := &manager.scene_map[Test_Scene_Id.A]
 	scene.scene_fixed_update = nil
-	engine_state.delta_time = 1
+	engine_state.time.delta = 1
 
 	// When
 	scene_manager_update_scene(&manager, engine_state)
@@ -575,8 +576,8 @@ scene_manager_fixed_update_skips_a_scene_without_a_hook :: proc(t: ^testing.T) {
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).fixed_updates, 0)
 	testing.expect_value(t, test_scene_manager_counter(&manager, .A).updates, 1)
 	testing.expect_value(t, manager.fixed_accumulator, f32(0))
-	testing.expect_value(t, engine_state.fixed_delta_time, manager.fixed_delta_time)
-	testing.expect_value(t, engine_state.fixed_alpha, f32(0))
+	testing.expect_value(t, engine_state.time.fixed_delta, manager.fixed_delta_time)
+	testing.expect_value(t, engine_state.time.fixed_alpha, f32(0))
 }
 
 @(test)
@@ -585,12 +586,12 @@ scene_manager_switch_resets_the_fixed_accumulator :: proc(t: ^testing.T) {
 	manager, engine_state := test_scene_manager_new()
 	defer test_scene_manager_cleanup(&manager, engine_state)
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.A, engine_state)
-	engine_state.delta_time = manager.fixed_delta_time / 2
+	engine_state.time.delta = manager.fixed_delta_time / 2
 	scene_manager_update_scene(&manager, engine_state)
 
 	// When
 	scene_manager_switch_scene_instant(&manager, Test_Scene_Id.B, engine_state)
-	engine_state.delta_time = manager.fixed_delta_time
+	engine_state.time.delta = manager.fixed_delta_time
 	scene_manager_update_scene(&manager, engine_state)
 
 	// Then

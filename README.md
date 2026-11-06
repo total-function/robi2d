@@ -4,8 +4,9 @@ A small 2D game engine in Odin, built on [karl2d](https://github.com/karl-zylins
 It gives a game scenes, fixed-step updates, input actions, immediate-mode UI,
 assets, audio, tile maps, and XPBD physics.
 
-The engine is one package, `engine/`. A game imports it and owns the frame loop.
-The repository includes a demo and a minimal game template.
+The engine is the `engine/` package. `engine_runtime/` runs the frame loop and
+an optional platform backend. The repository includes a demo and a starter
+template.
 
 ## Requirements
 
@@ -15,6 +16,7 @@ The repository includes a demo and a minimal game template.
 - OpenGL and a window system (Wayland or X11 on Linux)
 - ALSA development files on Linux (`alsa-lib-devel` on Fedora, `libasound2-dev` on Debian)
 - Optional: `pkg-config` and `SDL3-devel` for the SDL3 gamepad and clipboard wrapper
+- Optional: `wasm-ld` from LLVM lld for the web build (`lld` on Arch and Debian)
 
 The Makefile downloads the pinned Odin compiler and `odinfmt` into `.tools/` on
 first use. You do not need Odin on your `PATH`.
@@ -34,11 +36,17 @@ make run
 ```sh
 make new GAME=my_game
 make run GAME=my_game
+make run GAME=my_game SDL3=1
 ```
 
 `make new` copies `game/_template/` to `game/my_game/`. It refuses to replace
-an existing directory. The template has the full frame loop, one scene, a
-camera, and an empty UI window.
+an existing directory. The template has a menu scene, a play scene, a settings
+panel, input bindings, audio buses, and saved settings. Its `desktop/`
+subpackage is the SDL3 wrapper.
+
+`make run GAME=my_game` builds `game/my_game` into `bin/my_game`.
+`make run GAME=my_game SDL3=1` builds the wrapper in `game/my_game/desktop`
+into `bin/my_game_desktop`.
 
 Run `make new` again for each new game. Build and run with `GAME=my_game`.
 
@@ -70,22 +78,44 @@ make fmt
 
 | Target | What it does |
 |---|---|
-| `make build` | Builds the game to `bin/$(GAME)` |
+| `make build` | Builds the game to `bin/$(GAME)`, or `bin/$(GAME)_desktop` with `SDL3=1` |
 | `make debug` | Builds with debug checks and no optimization |
 | `make release` | Builds with aggressive optimization |
+| `make run GAME=my_game SDL3=1` | Builds `game/my_game/desktop` and runs the SDL3 wrapper |
 | `make run TARGET=web` | Builds the web target and serves `bin/web` |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
 | `make clean` | Removes `bin/` |
+
+The web build needs `wasm-ld`. Install LLVM lld first:
+
+```sh
+sudo pacman -S lld      # Arch
+sudo apt install lld    # Debian and Ubuntu
+brew install llvm       # macOS
+```
+
+Then build and serve the demo:
+
+```sh
+make run TARGET=web GAME=game_test
+```
+
+The command serves `bin/web` at `http://localhost:8000`. Open that address in a
+browser. Use a different `GAME` to build another game.
+
+Limits on web: settings do not persist because the engine has no browser storage
+backend, and screenshots return false. The game still runs.
 
 ## Repository layout
 
 | Path | What lives there |
 |---|---|
 | `engine/` | The engine package, its tests, and shaders |
+| `engine_runtime/` | The game loop, platform hooks, SIGINT handler, and debug allocator |
 | `engine_sdl3/` | Optional SDL3 wrapper for gamepad and clipboard |
 | `game/game_test/` | The demo game and the engine's dogfood surface |
-| `game/game_test_desktop/` | The demo with the SDL3 wrapper |
-| `game/_template/` | The minimal game copied by `make new` |
+| `game/_template/` | The starter game copied by `make new` |
+| `game/<game>/desktop/` | The SDL3 desktop wrapper built with `SDL3=1` |
 | `tests/integration/` | Engine integration tests against a karl2d fake |
 | `tools/` | Toolchain setup, API index generator, vendor sync, patches |
 | `docs/` | Guides, recipes, generated API index, and plans |
@@ -99,7 +129,7 @@ the first example.
 - `docs/guides/architecture.md`: frame order, module graph, arenas
 - `docs/guides/coding.md`: naming, pointers, allocation, errors, tests
 - `docs/reference/api_index.md`: every public proc with a one-line intent
-- `docs/recipes/`: task snippets for scene, sprite, UI, input, assets, physics, save
+- `docs/recipes/`: task snippets for scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, and audio
 - `docs/guides/assets.md`: asset loading, cache, and ownership
 - `docs/guides/physics.md`: XPBD bodies, units, and contacts
 - `docs/guides/testing.md`: unit, game, and headless tests

@@ -12,11 +12,13 @@ Asset_Kind :: enum {
 	Audio_Sound,
 }
 
+// Asset_Cache_Key identifies one cached resource by kind and path.
 Asset_Cache_Key :: struct {
 	kind: Asset_Kind,
 	path: string,
 }
 
+// Asset_Value holds any cached resource type.
 Asset_Value :: union {
 	Texture,
 	Shader,
@@ -24,6 +26,8 @@ Asset_Value :: union {
 	Audio_Sound,
 }
 
+// Asset_Cache_Entry is one cached resource plus its reference count and destroy
+// callback.
 Asset_Cache_Entry :: struct {
 	key:          Asset_Cache_Key,
 	ref_count:    int,
@@ -54,11 +58,14 @@ Asset_Cache :: struct {
 	allocator: runtime.Allocator,
 }
 
+// asset_cache_init creates an empty cache. Destroy it with asset_cache_destroy.
 asset_cache_init :: proc(cache: ^Asset_Cache, allocator := context.allocator) {
 	cache.entries = make(map[Asset_Cache_Key]Asset_Cache_Entry, allocator)
 	cache.allocator = allocator
 }
 
+// asset_cache_destroy destroys every cached resource, frees the paths, and
+// empties the cache.
 asset_cache_destroy :: proc(cache: ^Asset_Cache) {
 	for _, entry in cache.entries {
 		entry.destroy(entry.destroy_data, entry.value)
@@ -102,6 +109,8 @@ asset_cache_load_texture :: proc(
 	return loaded, {}
 }
 
+// asset_cache_load_shader loads or reuses a shader from two file paths. Release
+// it with asset_cache_release_shader.
 @(require_results)
 asset_cache_load_shader :: proc(
 	cache: ^Asset_Cache,
@@ -135,6 +144,8 @@ asset_cache_load_shader :: proc(
 	return loaded, {}
 }
 
+// asset_cache_load_audio_clip loads or reuses an audio clip. Release it with
+// asset_cache_release and the .Audio_Clip kind.
 @(require_results)
 asset_cache_load_audio_clip :: proc(
 	cache: ^Asset_Cache,
@@ -156,6 +167,8 @@ asset_cache_load_audio_clip :: proc(
 	return loaded, {}
 }
 
+// asset_cache_load_audio_sound loads or reuses an audio sound. Release it with
+// asset_cache_release and the .Audio_Sound kind.
 @(require_results)
 asset_cache_load_audio_sound :: proc(
 	cache: ^Asset_Cache,
@@ -198,6 +211,8 @@ asset_cache_release :: proc(
 	return _asset_cache_release_key(cache, Asset_Cache_Key{kind = kind, path = path})
 }
 
+// asset_cache_release_shader drops one reference to a shader and returns true
+// when it freed the resource.
 asset_cache_release_shader :: proc(
 	cache: ^Asset_Cache,
 	vertex_path: string,

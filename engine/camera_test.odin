@@ -1,3 +1,4 @@
+#+build !js
 package engine
 
 import "core:math"
@@ -187,7 +188,7 @@ camera_update_go_to_animates_zoom :: proc(t: ^testing.T) {
 
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 1
+	engine_state.time.delta = 1
 
 	// When
 	camera_update(&camera, engine_state)
@@ -447,7 +448,7 @@ camera_update_follow_animates_target :: proc(t: ^testing.T) {
 
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0.1
+	engine_state.time.delta = 0.1
 
 	// When
 	camera_update(&camera, engine_state)
@@ -472,7 +473,7 @@ camera_update_static_is_no_op :: proc(t: ^testing.T) {
 
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 1
+	engine_state.time.delta = 1
 
 	// When
 	camera_update(&camera, engine_state)
@@ -591,7 +592,7 @@ camera_update_interactive_with_empty_action_map_is_no_op :: proc(t: ^testing.T) 
 
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 1
+	engine_state.time.delta = 1
 	engine_state.input_manager.input_layer_block_set = {.Gameplay}
 
 	// When
@@ -677,7 +678,7 @@ camera_shake_offset_is_non_zero_and_finite_while_running :: proc(t: ^testing.T) 
 	camera_shake(&camera, 10, 0.5)
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0.1
+	engine_state.time.delta = 0.1
 
 	// When one frame advances the shake
 	camera_update(&camera, engine_state)
@@ -698,7 +699,7 @@ camera_shake_offset_reaches_zero_after_duration :: proc(t: ^testing.T) {
 	camera_shake(&camera, 10, 0.5)
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0.5
+	engine_state.time.delta = 0.5
 
 	// When the frame covers the whole duration
 	camera_update(&camera, engine_state)
@@ -717,7 +718,7 @@ camera_shake_zero_duration_does_nothing :: proc(t: ^testing.T) {
 	camera.mode = .Static
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0.1
+	engine_state.time.delta = 0.1
 
 	// When a zero-duration shake is started
 	camera_shake(&camera, 10, 0)
@@ -737,7 +738,7 @@ camera_shake_zero_delta_time_stays_finite :: proc(t: ^testing.T) {
 	camera_shake(&camera, 10, 0.5)
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0
+	engine_state.time.delta = 0
 
 	// When the frame has no time
 	camera_update(&camera, engine_state)
@@ -760,7 +761,7 @@ camera_shake_keeps_mouse_pick_on_the_same_world_point :: proc(t: ^testing.T) {
 	camera_shake(&camera, 15, 1)
 	engine_state := new(Engine_State)
 	defer free(engine_state)
-	engine_state.delta_time = 0.1
+	engine_state.time.delta = 0.1
 	camera_update(&camera, engine_state)
 	screen_point := Vec2{300, 220}
 

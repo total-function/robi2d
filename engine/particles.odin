@@ -3,34 +3,46 @@ package engine
 import "core:math"
 import "core:math/rand"
 
+// PARTICLE_MAX_SPAWNS_PER_UPDATE caps how many particles one emitter may spawn
+// in one update.
 PARTICLE_MAX_SPAWNS_PER_UPDATE :: 64
 
+// Particle is one live particle. Times are in seconds and sizes are in pixels.
 Particle :: struct {
+	// position is in pixels and velocity is in pixels per second.
 	position:     Vec2,
 	velocity:     Vec2,
+	// acceleration is in pixels per second squared.
 	acceleration: Vec2,
+	// age and lifetime are in seconds.
 	age:          f32,
 	lifetime:     f32,
 	start_color:  Color,
 	end_color:    Color,
 	start_size:   Vec2,
 	end_size:     Vec2,
+	// rotation and spin are in radians and radians per second.
 	rotation:     f32,
 	spin:         f32,
 	tile:         Texture_Atlas_Tile,
 }
 
+// Particle_Pool holds up to capacity live particles in one dynamic array.
 Particle_Pool :: struct {
 	particles: [dynamic]Particle,
 	capacity:  int,
 }
 
+// Particle_Emitter_Config describes how an emitter spawns particles. Speeds are
+// in pixels per second and lifetimes in seconds.
 Particle_Emitter_Config :: struct {
+	// spawn_rate is particles per second.
 	spawn_rate:   f32,
 	lifetime_min: f32,
 	lifetime_max: f32,
 	speed_min:    f32,
 	speed_max:    f32,
+	// angle and spread are in radians.
 	angle:        f32,
 	spread:       f32,
 	acceleration: Vec2,
@@ -38,11 +50,13 @@ Particle_Emitter_Config :: struct {
 	end_color:    Color,
 	start_size:   Vec2,
 	end_size:     Vec2,
+	// spin_min and spin_max are in radians per second.
 	spin_min:     f32,
 	spin_max:     f32,
 	tile:         Texture_Atlas_Tile,
 }
 
+// Particle_Emitter spawns particles from position with its config.
 Particle_Emitter :: struct {
 	config:            Particle_Emitter_Config,
 	position:          Vec2,
@@ -50,6 +64,8 @@ Particle_Emitter :: struct {
 	rng_state:         rand.Default_Random_State,
 }
 
+// particle_pool_init allocates room for capacity particles from allocator. Call
+// particle_pool_destroy when done.
 particle_pool_init :: proc(
 	particle_pool: ^Particle_Pool,
 	capacity: int,
@@ -60,23 +76,29 @@ particle_pool_init :: proc(
 	particle_pool.particles = make([dynamic]Particle, 0, capacity, allocator)
 }
 
+// particle_pool_destroy frees the particle array and zeroes the pool.
 particle_pool_destroy :: proc(particle_pool: ^Particle_Pool) {
 	delete(particle_pool.particles)
 	particle_pool^ = {}
 }
 
+// particle_pool_clear removes every live particle and keeps the capacity.
 particle_pool_clear :: proc(particle_pool: ^Particle_Pool) {
 	clear(&particle_pool.particles)
 }
 
+// particle_pool_len returns the live particle count.
 particle_pool_len :: proc(particle_pool: ^Particle_Pool) -> int {
 	return len(particle_pool.particles)
 }
 
+// particle_pool_capacity returns the maximum particle count.
 particle_pool_capacity :: proc(particle_pool: ^Particle_Pool) -> int {
 	return particle_pool.capacity
 }
 
+// particle_pool_spawn appends one particle. It returns false when the pool is
+// full.
 particle_pool_spawn :: proc(particle_pool: ^Particle_Pool, particle: Particle) -> bool {
 	if len(particle_pool.particles) >= particle_pool.capacity {
 		return false
@@ -85,6 +107,8 @@ particle_pool_spawn :: proc(particle_pool: ^Particle_Pool, particle: Particle) -
 	return true
 }
 
+// particle_pool_update ages particles, applies velocity and acceleration, and
+// removes dead particles. delta_time is in seconds.
 particle_pool_update :: proc(particle_pool: ^Particle_Pool, delta_time: f32) {
 	if delta_time <= 0 {
 		return
@@ -104,6 +128,8 @@ particle_pool_update :: proc(particle_pool: ^Particle_Pool, delta_time: f32) {
 	}
 }
 
+// particle_pool_draw draws each live particle from texture_atlas, blending size,
+// color, and rotation over its lifetime.
 particle_pool_draw :: proc(particle_pool: ^Particle_Pool, texture_atlas: Texture_Atlas) {
 	for particle in particle_pool.particles {
 		if particle.lifetime <= 0 {
@@ -123,6 +149,7 @@ particle_pool_draw :: proc(particle_pool: ^Particle_Pool, texture_atlas: Texture
 	}
 }
 
+// particle_emitter_init copies config and seeds the emitter random generator.
 particle_emitter_init :: proc(
 	emitter: ^Particle_Emitter,
 	config: Particle_Emitter_Config,
@@ -133,6 +160,8 @@ particle_emitter_init :: proc(
 	emitter.rng_state = rand.create(seed)
 }
 
+// particle_emitter_update spawns particles at config.spawn_rate per second into
+// particle_pool.
 particle_emitter_update :: proc(
 	emitter: ^Particle_Emitter,
 	particle_pool: ^Particle_Pool,
@@ -156,6 +185,8 @@ particle_emitter_update :: proc(
 	}
 }
 
+// particle_emitter_burst spawns count particles at once. It stops early when the
+// pool is full.
 particle_emitter_burst :: proc(
 	emitter: ^Particle_Emitter,
 	particle_pool: ^Particle_Pool,

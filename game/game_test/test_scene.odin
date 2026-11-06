@@ -116,8 +116,8 @@ test_scene_update :: proc(
 		   Game_Action.Fire,
 	   ) {
 		direction := math.atan2_f32(
-			engine_state.mouse_world_position.y - engine_state.camera.target.y,
-			engine_state.mouse_world_position.x - engine_state.camera.target.x,
+			engine.mouse_get_world_position(&engine_state.camera).y - engine_state.camera.target.y,
+			engine.mouse_get_world_position(&engine_state.camera).x - engine_state.camera.target.x,
 		)
 		bullet_pool_spawn_to_direction(
 			&test_scene_data.bullet_pool,
@@ -134,9 +134,9 @@ test_scene_update :: proc(
 		)
 	}
 	bullet_pool_update(&test_scene_data.bullet_pool, engine_state)
-	engine.particle_pool_update(&test_scene_data.particle_pool, engine_state.delta_time)
+	engine.particle_pool_update(&test_scene_data.particle_pool, engine_state.time.delta)
 
-	test_scene_data.camera_demo_angle += engine_state.delta_time * 0.5
+	test_scene_data.camera_demo_angle += engine_state.time.delta * 0.5
 	camera_demo_target = engine.Vec2 {
 		math.cos_f32(test_scene_data.camera_demo_angle) * 200,
 		math.sin_f32(test_scene_data.camera_demo_angle) * 200,
@@ -163,19 +163,19 @@ test_scene_draw :: proc(
 		texture = shared.texture_atlas.texture,
 		source  = tree_tile.source,
 	}
-	engine.sprite_draw(spinning_sprite, {-200, 100}, 2, f32(engine_state.elapsed_time) * 0.4)
+	engine.sprite_draw(spinning_sprite, {-200, 100}, 2, f32(engine_state.time.elapsed) * 0.4)
 	engine.texture_atlas_draw_animation(
 		shared.texture_atlas,
 		imp_animation,
 		{50, 50},
-		engine_state.elapsed_time,
+		engine_state.time.elapsed,
 	)
 	if animation, ok := spinner_animation.?; ok {
 		engine.texture_atlas_draw_animation(
 			shared.texture_atlas,
 			animation,
 			{100, 50},
-			engine_state.elapsed_time,
+			engine_state.time.elapsed,
 		)
 	}
 	if animation, ok := flag_animation.?; ok {
@@ -183,7 +183,7 @@ test_scene_draw :: proc(
 			shared.texture_atlas,
 			animation,
 			{150, 50},
-			engine_state.elapsed_time,
+			engine_state.time.elapsed,
 		)
 	}
 	if animation, ok := drop_animation.?; ok {
@@ -191,7 +191,7 @@ test_scene_draw :: proc(
 			shared.texture_atlas,
 			animation,
 			{200, 50},
-			engine_state.elapsed_time,
+			engine_state.time.elapsed,
 		)
 	}
 

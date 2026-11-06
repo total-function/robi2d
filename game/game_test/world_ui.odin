@@ -14,8 +14,8 @@ world_ui_world :: proc(
 		ctx,
 		fmt.tprintf(
 			"fps: %.0f (%.3f ms)",
-			1 / engine_state.delta_time,
-			engine_state.delta_time * 1000,
+			1 / engine_state.time.delta,
+			engine_state.time.delta * 1000,
 		),
 	)
 	draw_label_size_to_text(
@@ -37,7 +37,7 @@ world_ui_world :: proc(
 
 	hover_tile := engine.world_map_pixel_vec_to_tile(
 		data.world_map,
-		engine_state.mouse_world_position,
+		engine.mouse_get_world_position(&engine_state.camera),
 	)
 	hover_chunk := engine.world_map_tile_to_chunk(data.world_map, hover_tile)
 	draw_label_size_to_text(ctx, fmt.tprintf("hover: tile %v chunk %v", hover_tile, hover_chunk))

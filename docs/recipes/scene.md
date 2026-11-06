@@ -5,6 +5,8 @@ Goal: register a scene, give it a data struct, and make it current.
 A scene is a `Scene(Scene_Data, Game_Data)` value. The manager owns the value. The
 callbacks receive the scene data and the game's shared data. `scene_init`
 runs on every switch, and `scene_destroy` runs before the next scene starts.
+The starter template registers two scenes, `Menu` and `Play`, from
+`menu_scene_create` and `play_scene_create`.
 
 Create the scene and its callbacks:
 
@@ -53,5 +55,5 @@ engine.scene_manager_switch_scene_instant(
 button or another scene callback. A scene that needs a `scene_fixed_update`
 callback adds that field to the same struct.
 
-Source: `game/game_test/start_scene.odin` (`start_scene_create`) and
-`game/game_test/game.odin` (`init`).
+Source: `game/game_test/start_scene.odin` (`start_scene_create`),
+`game/game_test/game.odin` (`init`), and `game/_template/main.odin` (`init`).

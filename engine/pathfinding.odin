@@ -3,17 +3,24 @@ package engine
 import "base:runtime"
 import "core:math"
 
+// Path_Bounds is an inclusive tile rectangle to search. The search never leaves
+// it.
 Path_Bounds :: struct {
 	min: Tile_Position,
 	max: Tile_Position,
 }
 
+// Path_Options controls the search. allow_diagonal also checks diagonal moves;
+// max_nodes 0 means no limit.
 Path_Options :: struct {
 	allow_diagonal: bool,
 	max_nodes:      int,
 	allocator:      runtime.Allocator,
 }
 
+// pathfinding_find_path runs A* over tiles in bounds. It returns a tile path
+// from start to goal, or nil and false. The caller owns path and frees it with
+// options.allocator. is_walkable decides each tile.
 pathfinding_find_path :: proc(
 	world_map: ^World_Map($Tile),
 	start: Tile_Position,

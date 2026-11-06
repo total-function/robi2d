@@ -2,12 +2,16 @@ package engine
 
 import "core:math"
 
+// Ray starts at origin and travels along direction up to max_distance pixels.
+// The direction length does not matter.
 Ray :: struct {
 	origin:       Vec2,
 	direction:    Vec2,
 	max_distance: f32,
 }
 
+// Ray_Hit is a ray hit. distance is in pixels and normal points out of the hit
+// shape.
 Ray_Hit :: struct {
 	hit:      bool,
 	distance: f32,
@@ -15,6 +19,7 @@ Ray_Hit :: struct {
 	normal:   Vec2,
 }
 
+// ray_rect returns the first hit where ray enters rect.
 ray_rect :: proc(ray: Ray, rect: Rect) -> (hit: Ray_Hit) {
 	direction_length := math.sqrt_f32(_collision_distance_squared(ray.direction))
 	if direction_length <= 1e-6 || ray.max_distance < 0 {
@@ -79,6 +84,8 @@ ray_rect :: proc(ray: Ray, rect: Rect) -> (hit: Ray_Hit) {
 	}
 }
 
+// ray_circle returns the nearest hit on the circle surface. It returns false
+// when the ray misses or the circle has no radius.
 ray_circle :: proc(ray: Ray, circle: Circle) -> (hit: Ray_Hit) {
 	direction_length := math.sqrt_f32(_collision_distance_squared(ray.direction))
 	if direction_length <= 1e-6 || ray.max_distance < 0 || circle.radius <= 0 {
@@ -109,6 +116,7 @@ ray_circle :: proc(ray: Ray, circle: Circle) -> (hit: Ray_Hit) {
 	}
 }
 
+// ray_segment returns the hit on the segment line. The normal faces the ray.
 ray_segment :: proc(ray: Ray, segment: Line) -> (hit: Ray_Hit) {
 	direction_length := math.sqrt_f32(_collision_distance_squared(ray.direction))
 	if direction_length <= 1e-6 || ray.max_distance < 0 {
@@ -136,6 +144,8 @@ ray_segment :: proc(ray: Ray, segment: Line) -> (hit: Ray_Hit) {
 	return Ray_Hit{hit = true, distance = distance, point = intersection.point, normal = normal}
 }
 
+// ray_world_map walks tiles until is_solid returns true. It returns the hit, the
+// solid tile, and found. The walk stops after 4096 steps.
 ray_world_map :: proc(
 	world_map: ^World_Map($Tile),
 	ray: Ray,
