@@ -3,9 +3,11 @@
 > Roadmap for the Odin engine after the coding-guide cleanup.
 > Phases 0, 1, 2, and 3 are done. Phase 4 tracks 4.1 to 4.7 are done.
 > ECS (4.8) is not scheduled.
-> Repair work after Phase 4 is in `docs/plans/roadmap.md` (phases 5 to 8).
-> Phase 8 is mostly done. The readiness table in `docs/plans/roadmap.md` lists the
-> open sub-items and the two tracks that have not started.
+> Repair work after Phase 4 is archived in
+> `docs/archive/roadmap_phase_5_8.md` (phases 5 to 8).
+> Active work is in `docs/plans/roadmap.md`.
+> Phase 8 is complete. The archived readiness table lists the sub-items that
+> stayed open when the repair pass ended.
 
 ## Ground rules
 
@@ -917,7 +919,8 @@ in `vendor/karl2d/platform_linux_window_wayland.odin`. Track 5.1 in
   `DISPLAY` is set. SDL's Wayland clipboard needs a focused SDL window, which
   this integration does not have. An explicit `SDL_VIDEODRIVER` wins, and a
   failed X11 init falls back to the default driver.
-- 2026-11-01: Added `docs/plans/roadmap.md` for phases 5 to 8. Phase 5 fixes the
+- 2026-11-01: Added the phase 5 to 8 plan, now archived at
+  `docs/archive/roadmap_phase_5_8.md`. Phase 5 fixes the
   defects from the code review. Phase 6 keeps the tracking docs true. Phase 7
   raises test coverage. Phase 8 is the backlog, scheduled by game need.
 - 2026-11-01: Phase 5 done. All eight repair tracks landed with one commit each.

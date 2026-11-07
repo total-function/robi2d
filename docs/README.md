@@ -16,6 +16,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `plans/roadmap.md` | Maintainer | Active plan |
 | `plans/backlog.md` | Maintainer | Active backlog |
 | `archive/phase_plan.md` | Maintainer | History |
+| `archive/roadmap_phase_5_8.md` | Maintainer | History |
 | `vendor/karl2d_changes.md` | Engine developer | Current |
 
 ## Recipes
@@ -39,5 +40,6 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `plans/roadmap.md` holds the current phases and the decision log.
 - `plans/backlog.md` holds open engine, UI, tooling, and demo items. A shipped
   item becomes a short summary, not a long history.
-- `archive/phase_plan.md` is read-only history. Do not update it.
+- `archive/phase_plan.md` and `archive/roadmap_phase_5_8.md` are read-only
+  history. Do not update them.
 - A change updates the doc that describes it in the same commit.

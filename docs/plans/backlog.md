@@ -2,8 +2,9 @@
 
 > Planned work for the engine, UI, agent docs, and in-game tools. This file
 > tracks features and open gaps. Open defects and their fix order stay in
-> `docs/plans/roadmap.md`. Shipped items appear as short summaries at the end of
-> each section, with any design rule that still matters.
+> `docs/plans/roadmap.md` or the archived plan that covered them. Shipped items
+> appear as short summaries at the end of each section, with any design rule
+> that still matters.
 
 ## Legend
 
@@ -76,7 +77,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **No builder for `Engine_Init_Options`**: `engine_init_options` starts a builder, the `engine_init_options_set_*` procs override fields, and `engine_init_options_build` returns the options.
 - [x] **No factory for `Camera`**: `camera_new` returns an initialized `Camera`.
-- [ ] **Sprawling draw signatures**: `shapes.odin` and `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the `docs/plans/roadmap.md` track 8.7 done condition, and the draw signatures are unchanged in this pass.
+- [ ] **Sprawling draw signatures**: `shapes.odin` and `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the phase 8.7 done condition in `docs/archive/roadmap_phase_5_8.md`, and the draw signatures are unchanged in this pass. Phase 13.1 of `docs/plans/roadmap.md` plans it.
 
 ### Done
 
