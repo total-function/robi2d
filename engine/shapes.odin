@@ -24,7 +24,12 @@ shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, col
 // shapes_draw_rectangle fills rect. origin is the rotation pivot and rotation is
 // in radians.
 shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0) {
-	k2.draw_rect(rect, color, origin, rotation)
+	shapes_draw_rectangle_with_options(rect, color, {origin = origin, rotation = rotation})
+}
+
+// shapes_draw_rectangle_with_options fills rect with the transform in options.
+shapes_draw_rectangle_with_options :: proc(rect: Rect, color: Color, options: Draw_Options) {
+	k2.draw_rect(rect, color, options.origin, options.rotation)
 }
 
 // shapes_draw_rectangle_outline draws a rect border thickness pixels wide.
@@ -34,6 +39,21 @@ shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color) 
 
 // shapes_draw_circle fills a circle from segments triangle wedges.
 shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16) {
+	shapes_draw_circle_with_options(center, radius, color, {segments = segments})
+}
+
+// shapes_draw_circle_with_options fills a circle. options.segments sets the
+// wedge count, and 0 uses 16.
+shapes_draw_circle_with_options :: proc(
+	center: Vec2,
+	radius: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 16
+	}
 	k2.draw_circle(center, radius, color, segments)
 }
 
@@ -45,7 +65,28 @@ shapes_draw_circle_outline :: proc(
 	color: Color,
 	segments := 16,
 ) {
+	shapes_draw_circle_outline_with_options(
+		center,
+		radius,
+		thickness,
+		color,
+		{segments = segments},
+	)
+}
 
+// shapes_draw_circle_outline_with_options draws a ring. options.segments sets the
+// wedge count, and 0 uses 16.
+shapes_draw_circle_outline_with_options :: proc(
+	center: Vec2,
+	radius: f32,
+	thickness: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 16
+	}
 	k2.draw_circle_outline(center, radius, thickness, color, segments)
 }
 
@@ -151,7 +192,22 @@ shapes_arc_points :: proc(
 // shapes_draw_rounded_rect fills a rounded rectangle. The radius is clamped to
 // half of the shorter side. It allocates its points from `context.temp_allocator`.
 shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4) {
-	points := shapes_rounded_rect_points(rect, radius, segments_per_corner)
+	shapes_draw_rounded_rect_with_options(rect, radius, color, {segments = segments_per_corner})
+}
+
+// shapes_draw_rounded_rect_with_options fills a rounded rectangle.
+// options.segments is the per-corner segment count, and 0 uses 4.
+shapes_draw_rounded_rect_with_options :: proc(
+	rect: Rect,
+	radius: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 4
+	}
+	points := shapes_rounded_rect_points(rect, radius, segments)
 	defer delete(points, context.temp_allocator)
 	shapes_draw_polygon(points, color)
 }
@@ -165,7 +221,29 @@ shapes_draw_rounded_rect_outline :: proc(
 	color: Color,
 	segments_per_corner := 4,
 ) {
-	points := shapes_rounded_rect_points(rect, radius, segments_per_corner)
+	shapes_draw_rounded_rect_outline_with_options(
+		rect,
+		radius,
+		thickness,
+		color,
+		{segments = segments_per_corner},
+	)
+}
+
+// shapes_draw_rounded_rect_outline_with_options draws the edge of a rounded
+// rectangle. options.segments is the per-corner segment count, and 0 uses 4.
+shapes_draw_rounded_rect_outline_with_options :: proc(
+	rect: Rect,
+	radius: f32,
+	thickness: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 4
+	}
+	points := shapes_rounded_rect_points(rect, radius, segments)
 	defer delete(points, context.temp_allocator)
 	shapes_draw_polygon_outline(points, thickness, color)
 }
@@ -173,6 +251,21 @@ shapes_draw_rounded_rect_outline :: proc(
 // shapes_draw_ellipse fills an ellipse. It allocates its points from
 // `context.temp_allocator`.
 shapes_draw_ellipse :: proc(center: Vec2, radius: Vec2, color: Color, segments := 32) {
+	shapes_draw_ellipse_with_options(center, radius, color, {segments = segments})
+}
+
+// shapes_draw_ellipse_with_options fills an ellipse. options.segments sets the
+// point count, and 0 uses 32.
+shapes_draw_ellipse_with_options :: proc(
+	center: Vec2,
+	radius: Vec2,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 32
+	}
 	points := shapes_ellipse_points(center, radius, segments)
 	defer delete(points, context.temp_allocator)
 	shapes_draw_polygon(points, color)
@@ -187,6 +280,28 @@ shapes_draw_ellipse_outline :: proc(
 	color: Color,
 	segments := 32,
 ) {
+	shapes_draw_ellipse_outline_with_options(
+		center,
+		radius,
+		thickness,
+		color,
+		{segments = segments},
+	)
+}
+
+// shapes_draw_ellipse_outline_with_options draws the edge of an ellipse.
+// options.segments sets the point count, and 0 uses 32.
+shapes_draw_ellipse_outline_with_options :: proc(
+	center: Vec2,
+	radius: Vec2,
+	thickness: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 32
+	}
 	points := shapes_ellipse_points(center, radius, segments)
 	defer delete(points, context.temp_allocator)
 	shapes_draw_polygon_outline(points, thickness, color)
@@ -203,6 +318,32 @@ shapes_draw_arc :: proc(
 	color: Color,
 	segments := 16,
 ) {
+	shapes_draw_arc_with_options(
+		center,
+		radius,
+		start_angle,
+		end_angle,
+		thickness,
+		color,
+		{segments = segments},
+	)
+}
+
+// shapes_draw_arc_with_options draws a line along an arc. options.segments sets
+// the point count, and 0 uses 16.
+shapes_draw_arc_with_options :: proc(
+	center: Vec2,
+	radius: f32,
+	start_angle: f32,
+	end_angle: f32,
+	thickness: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	segments := options.segments
+	if segments <= 0 {
+		segments = 16
+	}
 	points := shapes_arc_points(center, radius, start_angle, end_angle, segments)
 	defer delete(points, context.temp_allocator)
 	shapes_draw_polyline(points, thickness, color)

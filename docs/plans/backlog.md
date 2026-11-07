@@ -79,7 +79,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **No builder for `Engine_Init_Options`**: `engine_init_options` starts a builder, the `engine_init_options_set_*` procs override fields, and `engine_init_options_build` returns the options.
 - [x] **No factory for `Camera`**: `camera_new` returns an initialized `Camera`.
-- [ ] **Sprawling draw signatures**: `shapes.odin` and `texture.odin` use many optional params instead of a `Draw_Options` struct. This stays open: it is outside the phase 8.7 done condition in `docs/archive/roadmap_phase_5_8.md`, and the draw signatures are unchanged in this pass. Phase 13.1 of `docs/plans/roadmap.md` plans it.
+- [x] **Draw options**: `Draw_Options` holds origin, rotation, tint, and segments. `*_with_options` procs cover shapes, textures, and sprites, and the old signatures are thin wrappers. A test compares the queued vertex bytes of both paths. See `engine/draw.odin`.
 
 ### Done
 

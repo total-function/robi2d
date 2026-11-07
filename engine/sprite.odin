@@ -43,6 +43,23 @@ sprite_draw :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
+	sprite_draw_with_options(sprite, position, scale, {rotation = rotation, tint = tint})
+}
+
+// sprite_draw_with_options draws the sprite centered on position. options.rotation
+// and options.tint apply. The pivot stays the sprite center, so options.origin is
+// ignored.
+sprite_draw_with_options :: proc(
+	sprite: Sprite,
+	position: Vec2,
+	scale: f32,
+	options: Draw_Options,
+) {
 	rect := sprite_draw_rect(sprite, position, scale)
-	texture_draw_fit(sprite.texture, sprite.source, rect.destination, rect.origin, rotation, tint)
+	texture_draw_fit_with_options(
+		sprite.texture,
+		sprite.source,
+		rect.destination,
+		{origin = rect.origin, rotation = options.rotation, tint = options.tint},
+	)
 }

@@ -135,7 +135,23 @@ texture_draw :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
-	k2.draw_texture(texture, position, origin, rotation, tint)
+	texture_draw_with_options(
+		texture,
+		position,
+		{origin = origin, rotation = rotation, tint = tint},
+	)
+}
+
+// texture_draw_with_options draws the whole texture at position. The options
+// carry the origin, rotation, and tint. An unset tint means COLOR_WHITE.
+texture_draw_with_options :: proc(texture: Texture, position: Vec2, options: Draw_Options) {
+	k2.draw_texture(
+		texture,
+		position,
+		options.origin,
+		options.rotation,
+		_draw_options_tint(options),
+	)
 }
 
 // texture_draw_rect draws the source pixel rectangle at position without scaling.
@@ -149,7 +165,30 @@ texture_draw_rect :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
-	k2.draw_texture_rect(texture, source, position, origin, rotation, tint)
+	texture_draw_rect_with_options(
+		texture,
+		source,
+		position,
+		{origin = origin, rotation = rotation, tint = tint},
+	)
+}
+
+// texture_draw_rect_with_options draws a source rectangle at position. The
+// options carry the origin, rotation, and tint. An unset tint means COLOR_WHITE.
+texture_draw_rect_with_options :: proc(
+	texture: Texture,
+	source: Rect,
+	position: Vec2,
+	options: Draw_Options,
+) {
+	k2.draw_texture_rect(
+		texture,
+		source,
+		position,
+		options.origin,
+		options.rotation,
+		_draw_options_tint(options),
+	)
 }
 
 // texture_draw_fit draws the source pixel rectangle into destination and stretches it to fit.
@@ -163,5 +202,28 @@ texture_draw_fit :: proc(
 	rotation: f32 = 0,
 	tint: Color = COLOR_WHITE,
 ) {
-	k2.draw_texture_fit(texture, source, destination, origin, rotation, tint)
+	texture_draw_fit_with_options(
+		texture,
+		source,
+		destination,
+		{origin = origin, rotation = rotation, tint = tint},
+	)
+}
+
+// texture_draw_fit_with_options draws a source rectangle into destination. The
+// options carry the origin, rotation, and tint. An unset tint means COLOR_WHITE.
+texture_draw_fit_with_options :: proc(
+	texture: Texture,
+	source: Rect,
+	destination: Rect,
+	options: Draw_Options,
+) {
+	k2.draw_texture_fit(
+		texture,
+		source,
+		destination,
+		options.origin,
+		options.rotation,
+		_draw_options_tint(options),
+	)
 }

@@ -2,6 +2,29 @@ package engine
 
 import k2 "../vendor/karl2d"
 
+// Draw_Options holds the optional values for one shape, texture, or sprite draw.
+// The zero value means no origin shift, no rotation, the proc's default curve
+// detail, and COLOR_WHITE tint.
+Draw_Options :: struct {
+	// origin shifts the draw position and is the rotation pivot.
+	origin:   Vec2,
+	// rotation is in radians.
+	rotation: f32,
+	// tint multiplies texture colors. nil means COLOR_WHITE.
+	tint:     Maybe(Color),
+	// segments is the curve detail for shapes. 0 means the proc default.
+	segments: int,
+}
+
+// _draw_options_tint returns the texture tint, or COLOR_WHITE when unset.
+@(private)
+_draw_options_tint :: proc(options: Draw_Options) -> Color {
+	if tint, ok := options.tint.?; ok {
+		return tint
+	}
+	return COLOR_WHITE
+}
+
 // Draw_State describes the draw calls and vertices waiting in the current batch.
 Draw_State :: struct {
 	// draw_count is the number of queued draw calls.

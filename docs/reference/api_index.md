@@ -204,18 +204,26 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shader_set_vec4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec4)` | shader_set_vec4 writes a four-component float uniform. |
 | `shapes_arc_points :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, segments := 16, allocator := context.temp_allocator, ) -> []Vec2` | shapes_arc_points returns points along an arc, including both ends. |
 | `shapes_draw_arc :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_arc draws a line along an arc of a circle. |
+| `shapes_draw_arc_with_options :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_arc_with_options draws a line along an arc. |
 | `shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16)` | shapes_draw_circle fills a circle from segments triangle wedges. |
 | `shapes_draw_circle_outline :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_circle_outline draws a ring thickness pixels wide. |
+| `shapes_draw_circle_outline_with_options :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_circle_outline_with_options draws a ring. |
+| `shapes_draw_circle_with_options :: proc( center: Vec2, radius: f32, color: Color, options: Draw_Options, )` | shapes_draw_circle_with_options fills a circle. |
 | `shapes_draw_ellipse :: proc(center: Vec2, radius: Vec2, color: Color, segments := 32)` | shapes_draw_ellipse fills an ellipse. |
 | `shapes_draw_ellipse_outline :: proc( center: Vec2, radius: Vec2, thickness: f32, color: Color, segments := 32, )` | shapes_draw_ellipse_outline draws the edge of an ellipse. |
+| `shapes_draw_ellipse_outline_with_options :: proc( center: Vec2, radius: Vec2, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_ellipse_outline_with_options draws the edge of an ellipse. |
+| `shapes_draw_ellipse_with_options :: proc( center: Vec2, radius: Vec2, color: Color, options: Draw_Options, )` | shapes_draw_ellipse_with_options fills an ellipse. |
 | `shapes_draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color)` | shapes_draw_line draws a line from start to end, thickness pixels wide. |
 | `shapes_draw_polygon :: proc(points: []Vec2, color: Color)` | shapes_draw_polygon fills a convex polygon with a triangle fan. |
 | `shapes_draw_polygon_outline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polygon_outline draws the closed edge of a polygon. |
 | `shapes_draw_polyline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polyline draws connected lines through the points. |
 | `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect. |
 | `shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color)` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
+| `shapes_draw_rectangle_with_options :: proc(rect: Rect, color: Color, options: Draw_Options)` | shapes_draw_rectangle_with_options fills rect with the transform in options. |
 | `shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4)` | shapes_draw_rounded_rect fills a rounded rectangle. |
 | `shapes_draw_rounded_rect_outline :: proc( rect: Rect, radius: f32, thickness: f32, color: Color, segments_per_corner := 4, )` | shapes_draw_rounded_rect_outline draws the edge of a rounded rectangle. |
+| `shapes_draw_rounded_rect_outline_with_options :: proc( rect: Rect, radius: f32, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_rounded_rect_outline_with_options draws the edge of a rounded rectangle. |
+| `shapes_draw_rounded_rect_with_options :: proc( rect: Rect, radius: f32, color: Color, options: Draw_Options, )` | shapes_draw_rounded_rect_with_options fills a rounded rectangle. |
 | `shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, color: Color)` | shapes_draw_triangle fills a triangle at position. |
 | `shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color)` | shapes_draw_triangle_vertices fills the triangle a, b, c with color. |
 | `shapes_ellipse_points :: proc( center: Vec2, radius: Vec2, segments := 32, allocator := context.temp_allocator, ) -> []Vec2` | shapes_ellipse_points returns points around an ellipse. |
@@ -240,6 +248,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `sprite_animation_state_machine_update :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), delta_time: f32, )` | sprite_animation_state_machine_update advances the player and queues frame and finish events. |
 | `sprite_draw :: proc( sprite: Sprite, position: Vec2, scale: f32 = 1, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_draw draws the sprite centered on position. |
 | `sprite_draw_rect :: proc(sprite: Sprite, position: Vec2, scale: f32) -> Sprite_Draw_Rect` | sprite_draw_rect returns the destination and pivot for a sprite drawn at position. |
+| `sprite_draw_with_options :: proc( sprite: Sprite, position: Vec2, scale: f32, options: Draw_Options, )` | sprite_draw_with_options draws the sprite centered on position. |
 | `text_destroy_font :: proc(font: Text_Font)` | text_destroy_font frees a loaded font. |
 | `text_draw :: proc( text: string, position: Vec2, font_size: f32, color: Color, font: Text_Font = TEXT_FONT_DEFAULT, )` | text_draw draws text with its top-left corner at position. |
 | `text_load_font_from_bytes :: proc(data: []u8, options: Text_Font_Options = {}) -> Text_Font` | text_load_font_from_bytes loads a dynamic font from TTF or TTC data. |
@@ -259,7 +268,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `texture_destroy :: proc(texture: Texture)` | texture_destroy frees the GPU memory used by the texture. |
 | `texture_draw :: proc( texture: Texture, position: Vec2, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw draws the whole texture at position. |
 | `texture_draw_fit :: proc( texture: Texture, source: Rect, destination: Rect, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw_fit draws the source pixel rectangle into destination and stretches it to fit. |
+| `texture_draw_fit_with_options :: proc( texture: Texture, source: Rect, destination: Rect, options: Draw_Options, )` | texture_draw_fit_with_options draws a source rectangle into destination. |
 | `texture_draw_rect :: proc( texture: Texture, source: Rect, position: Vec2, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw_rect draws the source pixel rectangle at position without scaling. |
+| `texture_draw_rect_with_options :: proc( texture: Texture, source: Rect, position: Vec2, options: Draw_Options, )` | texture_draw_rect_with_options draws a source rectangle at position. |
+| `texture_draw_with_options :: proc(texture: Texture, position: Vec2, options: Draw_Options)` | texture_draw_with_options draws the whole texture at position. |
 | `texture_get_rect :: proc(texture: Texture) -> Rect` | texture_get_rect returns the full texture rectangle at {0, 0} with the texture size. |
 | `texture_load_from_bytes :: proc( bytes: []u8, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_bytes decodes image bytes and uploads the image to the GPU. |
 | `texture_load_from_bytes_raw :: proc( bytes: []u8, width: int, height: int, format: k2.Pixel_Format, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_bytes_raw uploads raw pixels with no decoding. |
