@@ -1,0 +1,524 @@
+# Game examples plan
+
+## Goal
+
+Build a set of small, playable game examples that also stress the engine and
+test the agentic asset workflow. Each example is a vertical slice, not a full
+game. A slice proves one game loop, one set of engine features, and one test.
+
+The examples are:
+
+1. Bullet heaven
+2. Auto chess
+3. Trials-like 2D physics
+4. Factory
+5. Real-time strategy
+6. Colony simulation like RimWorld
+7. 4X strategy
+
+Plus one benchmark:
+
+- Bunnymark
+
+Bunnymark is not a game example. It is a sprite throughput benchmark.
+
+## Decisions
+
+- Use one app: `game/examples`.
+- Use one Odin package, many files. `Scene_Manager` needs one `Scene_Data`
+  union that every scene can see. Child packages would cause an import cycle.
+- Keep the shared shell small. Examples own their rules.
+- Use assets, but keep the pack small and shared where possible.
+- Use assets to test the full agentic workflow: generate, post-process,
+  validate, integrate, screenshot, review, record tool gaps.
+- Do not add CI. The gate stays local.
+
+## Scope guard
+
+Do not build these unless a slice proves it needs them:
+
+- Networking, matchmaking, accounts, or meta progression.
+- Map editors, mod loaders, or a full asset pipeline UI.
+- More than one map, one opponent, or one win/lose state per slice.
+- Finished art, full soundtracks, or voice acting.
+- ECS, scene graph, or a rigid body layer before an example fails without it.
+
+Each slice must run with public engine API only. The examples double as API
+validation.
+
+## Package layout
+
+```text
+game/examples/
+  main.odin
+  example_game.odin              # Example_Id, Example_Data, Scene_Data union
+  example_shell_settings.odin
+  example_shell_pause.odin
+  example_shell_debug.odin
+  example_shell_save.odin
+  example_launcher_scene.odin
+  bullet_heaven_scene.odin
+  bullet_heaven_world.odin
+  auto_chess_scene.odin
+  auto_chess_rules.odin
+  trials_scene.odin
+  trials_level.odin
+  factory_scene.odin
+  factory_grid.odin
+  rts_scene.odin
+  rts_units.odin
+  colony_scene.odin
+  colony_jobs.odin
+  four_x_scene.odin
+  four_x_turns.odin
+  bunnymark_scene.odin
+```
+
+## Shared shell
+
+The shell must stay under about 800 lines.
+
+- `Example_Id` enum: launcher, seven examples, bunnymark.
+- `Example_Data`: settings, action map, audio buses, save path, quit flag.
+- Launcher scene with a short label and a button per example.
+- Pause and settings panel.
+- Debug overlay: frame time, draw calls, pool counts, current example.
+- Versioned save file for settings only.
+- One helper to switch examples.
+
+Do not put example rules in the shell.
+
+## Example roster
+
+| Example | Wave | Smallest slice | Engine pressure | Status |
+|---|---|---|---|---|
+| Bullet heaven | 1 | One player, auto-fire, 1000 enemies, XP drops, one upgrade | Object pool, spatial hash, particles, batch counts | Planned |
+| Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Planned |
+| Trials physics | 1 | One bike or ragdoll blob, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Planned |
+| Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Planned |
+| Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Planned |
+| RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Planned |
+| Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Planned |
+| 4X | 3 | 20x20 map, 3 cities, 2 units, turn loop, fog, one AI | World map, turns, fog, large UI, save | Planned |
+
+## Wave 1
+
+### Shell
+
+Build this first.
+
+Done when:
+
+- `make run GAME=examples` opens the launcher.
+- Every example scene is registered.
+- Settings save and load on exit and start.
+- Pause and debug overlay work from every scene.
+- A headless test checks that every example id is registered.
+
+### Bullet heaven
+
+Scope:
+
+- One player with auto-fire.
+- 1000 enemies from a pool.
+- XP gems that move to the player.
+- One upgrade choice.
+- One win or lose state.
+
+Done when:
+
+- 1000 enemies run at 60 fps on the dev machine.
+- A headless test spawns, hits, and culls enemies.
+- The debug overlay shows enemy count, projectile count, and draw calls.
+- The docs page records frame time and the main cost.
+
+Pressure report: object pool size, spatial hash query cost, particle count,
+draw calls, vertex count.
+
+### Auto chess
+
+Scope:
+
+- 8x8 board.
+- Three unit types.
+- Buy phase and auto battle.
+- One opponent.
+- One win or lose state.
+
+Done when:
+
+- The same seed and inputs give the same battle result.
+- A headless test resolves a battle twice and compares the result.
+- A test checks unit placement and bench limits.
+
+Pressure report: turn state, grid queries, RNG use, UI needs.
+
+### Trials physics
+
+Scope:
+
+- One bike or ragdoll blob.
+- Three obstacles.
+- Timer and reset.
+- One finish line.
+
+Done when:
+
+- The body settles on a slope without exploding.
+- Reset restores every body and the timer.
+- A test checks contact count and rest position.
+- The docs page says whether XPBD, shape matching, or the rigid body layer
+  was enough.
+
+Pressure report: contact stability, shape error, fixed step cost, camera feel.
+
+### Bunnymark
+
+Bunnymark is a benchmark scene in the examples app. It is not one of the seven
+games.
+
+Scope:
+
+- One bunny sprite.
+- Spawn 1000, 5000, 10000, and 20000 sprites.
+- Live controls to add and remove sprites.
+- Printed metrics: sprites, frame time, draw calls, vertex count.
+
+Done when:
+
+- A visible run prints the metrics once per second.
+- A headless smoke test spawns 1000 sprites and culls them.
+- The docs page records results per sprite count.
+
+Do not put exact hardware numbers in the gate. Hardware varies.
+
+## Wave 2
+
+### Factory
+
+Scope:
+
+- 16x16 grid.
+- Miner, belt, assembler, chest.
+- One recipe.
+- Fixed tick and pause.
+
+Done when:
+
+- Items move on belts and reach the chest.
+- A fixed-tick test produces the same result twice.
+- Save and load restore the grid.
+- The docs page records tick cost.
+
+Not yet: multiple recipes, fluids, power, blueprints.
+
+### RTS
+
+Scope:
+
+- 20 units per side.
+- Box select.
+- Move and attack commands.
+- One enemy wave.
+- Minimap.
+
+Done when:
+
+- Units path around a simple obstacle.
+- Selection and commands work with the group.
+- Minimap shows units and camera rect.
+- A headless test checks command assignment and path result.
+
+Not yet: build queues, tech trees, fog, multiple factions.
+
+## Wave 3
+
+### Colony sim
+
+Scope:
+
+- 8 colonists.
+- Three needs: food, rest, mood.
+- Four jobs: haul, build, farm, rest.
+- Day cycle.
+- One raid.
+
+Done when:
+
+- Colonists choose and finish jobs.
+- Needs rise and fall with the day.
+- Save and load restore colonists, jobs, and needs.
+- A headless test runs one day without starvation or deadlock.
+
+Not yet: relationships, injuries, large maps, mods.
+
+### 4X
+
+Scope:
+
+- 20x20 map.
+- Three cities.
+- Two unit types.
+- Turn loop.
+- Fog of war.
+- One simple AI.
+
+Done when:
+
+- A turn resolves movement, combat, and city growth.
+- Fog updates from unit and city vision.
+- Save and load restore the turn number, map, and fog.
+- A headless test plays ten turns without errors.
+
+Not yet: diplomacy, research tree, multiple victory types, large worlds.
+
+## Asset plan
+
+### Should we make assets?
+
+Yes. Use a small pack to test the asset pipeline, atlas, audio, screenshots, and
+the agentic workflow. Keep the pack small. Do not block a slice on art.
+
+### What we can make
+
+- 2D images: yes. Use the image generation tool for concepts, backgrounds,
+  portraits, and cover art. Use scripts and ImageMagick for exact pixel art,
+  sprite sheets, tiles, UI frames, and icons.
+- Music: yes, simple loops. Use procedural synthesis. This is not orchestral
+  music.
+- Sound effects: yes. Use procedural synthesis for clicks, hits, pickups,
+  explosions, builds, and errors.
+- Audio formats: WAV and OGG. karl2d decodes both.
+
+### Available tools
+
+- `python3` for scripts, WAV synthesis, and manifest checks.
+- `ffmpeg` for OGG and audio inspection.
+- `ImageMagick` (`magick`, `convert`) for PNG work, resizing, palette limits,
+  and composition.
+- The image generation tool for concept and texture work.
+- Pillow and numpy are not installed. Add them only if the scripts need them.
+  Prefer Python stdlib plus ImageMagick.
+
+### Style
+
+- Pixel art at 16x16 or 32x32.
+- One shared palette.
+- Transparent PNG for sprites.
+- Nearest-neighbor filtering.
+- UI frames usable as 9-slices.
+- Short SFX under 1 second.
+- Music loops 8 to 16 seconds.
+- 44.1 kHz or 22.05 kHz audio.
+
+### Asset layout
+
+```text
+assets/examples/
+  README.md
+  shared/
+    palette.json
+    atlas.png
+    atlas.json
+    ui.png
+    sfx/
+      click.wav
+      pickup.wav
+      hit.wav
+      explosion.wav
+      build.wav
+      error.wav
+    music/
+      menu_loop.ogg
+  bullet_heaven/
+    ...
+  auto_chess/
+    ...
+  trials/
+    ...
+  factory/
+    ...
+  rts/
+    ...
+  colony/
+    ...
+  four_x/
+    ...
+  bunnymark/
+    bunny.png
+```
+
+### Image workflow
+
+1. Write a short asset brief: size, palette, silhouette, animation frames.
+2. Use the image generation tool for concept art or backgrounds.
+3. Use a Python or SVG script for exact sprites, tiles, and UI frames.
+4. Rasterize and compose with ImageMagick.
+5. Limit the palette and check alpha.
+6. Pack the atlas and write JSON metadata.
+7. Validate dimensions and names.
+8. Load the asset in the example and take a screenshot.
+9. Inspect the screenshot and iterate.
+10. Commit the final asset and the script that made it.
+
+Use image generation where it adds value. Do not ask it for exact sprite sheets
+if a script can draw the shape faster and more reliably.
+
+### Audio workflow
+
+1. Write a short sound brief: length, pitch, feel, loop or one-shot.
+2. Synthesize a WAV with a Python stdlib script. Use sine, square, triangle,
+   noise, envelopes, and a seeded random source.
+3. Convert music loops to OGG with ffmpeg.
+4. Check duration, sample rate, channels, and peak level with ffprobe.
+5. Load the clip in the example and play it through an audio bus.
+6. Take a screenshot of the sound test panel if one exists.
+7. Commit the final audio and the script.
+
+### Manifest and validation
+
+- One manifest lists every asset, its type, size, and load options.
+- `tools/assets/validate_assets.py` checks:
+  - File exists.
+  - PNG dimensions and alpha.
+  - Palette size.
+  - Audio format and duration.
+  - Manifest has no missing or unused entry.
+- Add `make assets` to regenerate procedural assets.
+- Add `make check-assets` to validate checked-in assets.
+- Add `check-assets` to `make check` only if it is fast and deterministic.
+  Image generation is never part of the gate.
+
+### Provenance
+
+- Record the tool, prompt, script, and date for each generated asset in
+  `assets/examples/README.md` or a sidecar JSON.
+- Use the project license for assets unless a tool requires otherwise.
+- Do not add assets with unclear rights.
+- Keep prompts and scripts in the repo, so an asset can be reviewed or redone.
+
+### Agentic workflow test
+
+Use one example as the pilot: bullet heaven.
+
+Stages:
+
+1. Planner writes the asset brief and file list.
+2. Asset agent generates the shared palette, sprites, and SFX.
+3. Integration agent adds the manifest and loads the assets.
+4. Reviewer agent runs the scene and inspects a screenshot.
+5. Fix pass updates sizes, palette, or alignment.
+6. Record time, retries, manual fixes, and missing tools.
+
+Metrics:
+
+- Time to first usable asset.
+- Number of generation retries.
+- Number of manual fixes.
+- Files that failed validation.
+- Gate failures caused by assets.
+- Conflicts between parallel agents.
+- Reproducibility: can the script rebuild the same asset?
+
+Record the result in `docs/guides/assets.md` and a short lessons file. The
+lesson file should say which tools are missing, for example sprite slicing,
+palette checking, or audio preview.
+
+### Parallel agents
+
+- Build the shell first. Only one agent touches it.
+- After the shell, one agent per example file set.
+- One agent owns assets and the manifest.
+- One reviewer runs the gate and screenshots.
+- Never let two agents edit the same shared file.
+
+## Testing and gate
+
+- `make check`
+- `make test`
+- `make fmt`
+- `make SDL3=1 check`
+- `make test-game GAME=examples`
+- `make screenshot GAME=examples` for visual review
+- `make check-assets` for asset validation
+- A visible or headless bunnymark run for performance
+
+Unit tests should cover rules, not rendering. Integration tests should cover
+the karl2d fake path only where it matters.
+
+## Performance budgets
+
+| Example | Budget |
+|---|---|
+| Bullet heaven | 1000 enemies at 60 fps on the dev machine |
+| Bunnymark | Print metrics, do not gate on hardware numbers |
+| Auto chess | One battle resolves in under 16 ms |
+| Trials | 60 fixed steps without NaN or explosion |
+| Factory | One fixed tick under 2 ms for a 16x16 grid |
+| RTS | 40 units path and update under 4 ms |
+| Colony sim | 8 colonists and jobs under 2 ms |
+| 4X | One turn under 16 ms on a 20x20 map |
+
+## Docs
+
+- One page per example: controls, loop, engine features, pressure report.
+- One page for the examples launcher.
+- One asset page: style, tools, manifest, validation, provenance, lessons.
+- One bunnymark page: how to run it and what it measures.
+- Update `docs/plans/backlog.md` when an example exposes a real engine gap.
+- Update `docs/plans/roadmap.md` only when an example meets a phase entry
+  criterion.
+
+## Roadmap connection
+
+Examples provide evidence, not speculation.
+
+- Trials can justify 9.2 or 9.4.
+- Bullet heaven can justify batch and pool work.
+- RTS can justify 12.1 and 12.2.
+- Factory can justify 11.x.
+- Colony sim and 4X can justify 15.x and 16.x.
+
+Until a slice hits a wall, keep the engine unchanged.
+
+## Milestones
+
+| Milestone | Work | Done when |
+|---|---|---|
+| 0 | This plan and asset style guide | Plan is agreed |
+| 1 | Shared shell and launcher | Launcher runs and settings save |
+| 2 | Bullet heaven and bunnymark | 1000 enemies and benchmark metrics |
+| 3 | Auto chess | Deterministic battle test passes |
+| 4 | Trials | Physics slice settles and resets |
+| 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot |
+| 6 | Factory | Fixed tick and save pass |
+| 7 | RTS | Selection, pathfinding, and minimap pass |
+| 8 | Colony sim | One day runs without deadlock |
+| 9 | 4X | Ten turns run and save |
+| 10 | Review | Keep, promote, or park each example |
+
+Each sub-item is one commit with its test and its backlog update.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Seven games become seven unfinished games | Vertical slices only. Stop at one loop. |
+| Shared shell grows too large | Keep it under 800 lines. Examples own their rules. |
+| Assets slow down code work | Build the shell and slices first. Add assets per slice. |
+| Image generation makes unusable sprites | Use scripts for exact sprites. Use image generation for art. |
+| Audio work expands | Only short SFX and one loop per example. |
+| Examples force engine work too early | Log the wall. Do not start a roadmap phase on a guess. |
+| Parallel agents conflict | One owner per file set. Shell first. |
+| Benchmarks are misread | Print hardware and settings. Do not gate on exact numbers. |
+
+## Open decisions
+
+- Should the examples app be named `examples` or `sandbox`? Recommendation:
+  `examples`.
+- Should bunnymark stay in the examples app or become its own app? Recommendation:
+  keep it as a scene with a dedicated target.
+- Should assets be shared across examples or per example? Recommendation:
+  share palette, UI, SFX, and music; keep game art per example.
+- Should we add Pillow and numpy to the toolchain? Recommendation: add only if
+  ImageMagick and Python stdlib become too slow or awkward.
