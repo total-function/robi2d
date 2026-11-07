@@ -289,10 +289,11 @@ half the smallest shape feature in one substep. A thin wall counts by its
 smallest local extent, not its long bounding radius. The count is capped at 64
 substeps. This keeps a fast circle from crossing a thin wall inside one step.
 
-When the cap is reached, a fast dynamic circle is swept against static circles,
-polygons, and chains. The sweep moves it to the first hit and removes the
-normal velocity. A 60000 px/s circle stops at a thin wall instead of crossing
-it. Only circles are swept, and only against static shapes.
+When the cap is reached, a fast dynamic circle is swept against the other
+circles, polygons, and chains. Moving targets use relative motion, and a
+dynamic hit applies an inelastic impulse to both bodies. A 60000 px/s circle
+stops at a thin static wall and at a thin moving box instead of crossing them.
+Only circles are swept.
 
 ### Soft and rigid coupling
 
@@ -317,8 +318,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
   candidate pairs.
 - Large statics use a sorted sweep. A scene where many huge statics all overlap
   still costs per dynamic body.
-- A swept circle handles extreme-speed circles against static shapes. Other
-  shapes and dynamic-dynamic fast pairs still rely on the 64-substep cap.
+- A swept circle handles extreme-speed circles against static and dynamic
+  shapes. Non-circle fast shapes still rely on the 64-substep cap.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
 ## Limits

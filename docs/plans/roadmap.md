@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.16 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.17 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 746 engine cases passing. Trials and the physics demo use one
+Tests keep the 747 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -384,8 +384,28 @@ chains before the substep loop. It stops at the first hit and removes the
 normal velocity. A 60000 px/s bullet stops at a thin wall. Without the sweep it
 tunneled to x=997.
 
-**Wall:** Only dynamic circles against static shapes are swept. Dynamic-dynamic
-pairs and non-circle shapes still rely on the cap.
+**Wall:** Only dynamic circles against static shapes were swept. Dynamic pairs
+and non-circle shapes still relied on the cap.
+
+### 9.17 Extreme-speed dynamic pair sweep (M)
+
+**Problem:** The extreme-speed sweep skipped dynamic targets, so a fast circle
+could tunnel through a thin moving body.
+
+**Entry criterion:** a game needs fast projectiles against moving bodies, or a
+dynamic-pair tunneling bug appears.
+
+**Files:** `engine/physics_rigid.odin`, `engine/rigid_body_test.odin`,
+`docs/guides/physics.md`.
+
+**Depends on:** 9.16.
+
+**Done:** The sweep uses relative motion for moving targets and applies an
+inelastic impulse to both bodies. A 60000 px/s bullet stops at a thin moving
+box. Without the sweep it tunneled to x=1198.
+
+**Wall:** Only dynamic circles are swept. Fast polygons still rely on the cap.
+The dynamic impulse ignores target rotation.
 
 ### Deferred
 
@@ -714,10 +734,11 @@ iteration, and the demo has one ECS scene.
 | 17 | 9.14 Large static AABB broad phase | many large statics | Done |
 | 18 | 9.15 Soft body island sleeping | resting soft groups | Done |
 | 19 | 9.16 Extreme-speed rigid sweep | fast projectile need | Done |
-| 20 | 11.x Assets | game need | P2 |
-| 21 | 14.x Web | game need | P2 |
-| 22 | 15.x Scene graph and prefabs | game need | P3 |
-| 23 | 16.x ECS | game need | P3 |
+| 20 | 9.17 Extreme-speed dynamic pair sweep | fast projectile need | Done |
+| 21 | 11.x Assets | game need | P2 |
+| 22 | 14.x Web | game need | P2 |
+| 23 | 15.x Scene graph and prefabs | game need | P3 |
+| 24 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -786,6 +807,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.16 is complete. Fast dynamic circles sweep against static
   shapes before the substep loop. A 60000 px/s bullet stops at a thin wall
   instead of tunneling through it.
+
+- 2026-11-07: 9.17 is complete. The sweep uses relative motion for dynamic
+  targets and applies an inelastic impulse to both bodies. A 60000 px/s bullet
+  stops at a thin moving box.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

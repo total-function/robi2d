@@ -247,15 +247,40 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 		start := body.position
 		best_time: f32 = 2
 		best_normal: Vec2
+		best_other: ^Rigid_Body
+		best_other_velocity: Vec2
+
 		for &other in world.rigid_bodies {
-			if other.kind != .Static || other.handle.index == body.handle.index {
+			if other.handle.index == body.handle.index {
 				continue
 			}
+			if _rigid_bodies_joined(world, body.handle, other.handle) {
+				continue
+			}
+			// A fast circle pair is handled by the lower index, so a moving
+			// circle against a slow body still runs here.
+			if other.kind == .Dynamic && other.shape.kind == .Circle && !other.sleeping {
+				other_motion := other.velocity * delta_time
+				if vec_length(other_motion) > other.shape.radius &&
+				   other.handle.index < body.handle.index {
+					continue
+				}
+			}
+
+			other_motion: Vec2
+			other_velocity: Vec2
+			if other.kind == .Dynamic && !other.sleeping {
+				other_motion = other.velocity * delta_time
+				other_velocity = other.velocity
+			}
+			relative_motion := motion - other_motion
+			saved_time := best_time
+
 			switch other.shape.kind {
 			case .Circle:
 				if _swept_circle_point(
 					start,
-					motion,
+					relative_motion,
 					other.position,
 					body.shape.radius + other.shape.radius,
 					&best_time,
@@ -270,7 +295,7 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 					)
 					if _swept_circle_segment(
 						start,
-						motion,
+						relative_motion,
 						point_a,
 						point_b,
 						body.shape.radius,
@@ -282,7 +307,7 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 				for index in 0 ..< len(other.shape.points) - 1 {
 					if _swept_circle_segment(
 						start,
-						motion,
+						relative_motion,
 						other.shape.points[index],
 						other.shape.points[index + 1],
 						body.shape.radius,
@@ -291,12 +316,30 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 					) {}
 				}
 			}
+
+			if best_time < saved_time {
+				best_other = &other
+				best_other_velocity = other_velocity
+			}
 		}
+
 		if best_time <= 1 {
 			body.position = start + motion * best_time
-			normal_velocity := vec_dot(body.velocity, best_normal)
-			if normal_velocity < 0 {
-				body.velocity -= best_normal * normal_velocity
+			relative_velocity := body.velocity - best_other_velocity
+			normal_velocity := vec_dot(relative_velocity, best_normal)
+			weight_a := body.inverse_mass
+			weight_b: f32
+			if best_other != nil && best_other.kind == .Dynamic {
+				weight_b = best_other.inverse_mass
+			}
+			total_weight := weight_a + weight_b
+			if normal_velocity < 0 && total_weight > 0 {
+				body.velocity -= best_normal * (normal_velocity * weight_a / total_weight)
+				if weight_b > 0 {
+					best_other.velocity +=
+						best_normal * (normal_velocity * weight_b / total_weight)
+					_rigid_wake_body(best_other)
+				}
 			}
 			body.sleeping = false
 			body.sleep_time = 0
