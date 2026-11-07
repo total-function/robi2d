@@ -592,6 +592,20 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `frame_stats_add :: proc(stats: ^Frame_Stats, delta_time: f32)` | frame_stats_add adds one frame time in seconds. |
 | `frame_stats_average :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_average returns the mean frame time in seconds, or zero when no sample has been added. |
 | `frame_stats_fps :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_fps returns the average frames per second, or zero when no sample has been added. |
+| `rigid_body_add_chain :: proc(world: ^Rigid_World, points: []Vec2) -> Rigid_Body_Handle` | rigid_body_add_chain adds a static one-sided surface. |
+| `rigid_body_add_circle :: proc( world: ^Rigid_World, position: Vec2, radius: f32, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | rigid_body_add_circle adds a circle body. |
+| `rigid_body_add_polygon :: proc( world: ^Rigid_World, position: Vec2, points: []Vec2, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | rigid_body_add_polygon adds a convex polygon body. |
+| `rigid_body_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32)` | rigid_body_apply_angular_impulse adds an angular impulse. |
+| `rigid_body_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2)` | rigid_body_apply_impulse adds an impulse at a world point. |
+| `rigid_body_apply_torque :: proc(body: ^Rigid_Body, torque: f32, delta_time: f32)` | rigid_body_apply_torque adds torque for delta_time seconds. |
+| `rigid_body_get :: proc( world: ^Rigid_World, handle: Rigid_Body_Handle, ) -> ( body: ^Rigid_Body, found: bool, )` | rigid_body_get returns the body for a handle. |
+| `rigid_body_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2` | rigid_body_local_point converts a world point to local space. |
+| `rigid_body_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2` | rigid_body_world_point converts a local point to world space. |
+| `rigid_joint_add_revolute :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | rigid_joint_add_revolute joins two bodies at a world point. |
+| `rigid_world_clear :: proc(world: ^Rigid_World)` | rigid_world_clear removes every body, joint, and contact but keeps the allocated storage. |
+| `rigid_world_destroy :: proc(world: ^Rigid_World)` | rigid_world_destroy frees every body shape and the world arrays. |
+| `rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator)` | rigid_world_init creates an empty world. |
+| `rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32)` | rigid_world_step advances one fixed step. |
 | `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
 | `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |
 | `scoped_timer_seconds :: proc(timer: Scoped_Timer) -> f64` | scoped_timer_seconds returns the seconds elapsed since the timer started. |

@@ -201,19 +201,21 @@ Pressure report: turn state, grid queries, RNG use, UI needs.
 
 Scope:
 
-- One bike: a physics rear wheel, a cosmetic front wheel, a frame, and a rider.
+- One bike: a rigid triangle chassis, two circle wheels, two revolute joints,
+  a frame, and a rider.
 - Three smooth obstacles: a rise, a hill, and a roller.
 - Timer and reset.
 - One finish line.
 
 Done when:
 
-- The bike settles on a slope without exploding.
+- The bike settles on the course without exploding.
 - The bike rolls over the whole course and reaches the finish without snagging.
+- Lean and brake change the pitch and speed.
 - Reset restores the bike and the timer.
-- A test checks contact count, rest position, and a full drive to the finish.
-- The docs page says whether XPBD, shape matching, or the rigid body layer
-  was enough.
+- Tests check rest contact, a full drive to the finish, lean pitch, and braking.
+- The docs page records that XPBD was not enough and the rigid body layer was
+  needed.
 
 Pressure report: contact stability, shape error, fixed step cost, camera feel.
 
@@ -251,7 +253,7 @@ The shell and all four wave 1 slices are in `game/examples`. The gate passes:
 - Bunnymark reaches 20,000 sprites at about 24.5 ms per frame on the dev
   machine.
 - Auto chess resolves the same seeded battle to the same ticks and winner.
-- Trials settles the bike on a smooth course, resets it, and drives the full course to the finish in the regression test.
+- Trials settles the rigid bike on a smooth course, leans and brakes, resets it, and drives the full course to the finish in the regression test.
 
 The one wall is draw accounting. `draw_get_state` reports the unflushed batch,
 so a frame with more than one batch cannot report total draw calls or vertices.
@@ -559,8 +561,9 @@ the karl2d fake path only where it matters.
 
 Examples provide evidence, not speculation.
 
-- Trials can justify 9.2 or 9.4. The arcade slice ships without either. Real
-  lean, weight transfer, and suspension are the entry criterion for 9.4.
+- Trials justified 9.4. The bike-first rigid slice has landed: chassis, wheels,
+  joints, contacts, lean, and braking. Box stacking, soft and rigid coupling,
+  and the demo toggle remain.
 - Bullet heaven can justify batch and pool work.
 - RTS can justify 12.1 and 12.2.
 - Factory can justify 11.x.

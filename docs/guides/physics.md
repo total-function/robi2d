@@ -177,6 +177,61 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
 `xpbd_solver_draw` draws points and constraints. The physics demo toggles it from
 its HUD.
 
+## Rigid bodies
+
+`engine/rigid_body.odin` is a separate solver for hard bodies. It does not use
+the XPBD arrays. Use it for a chassis, a wheel, a crate, or a plank.
+
+```odin
+world: engine.Rigid_World
+engine.rigid_world_init(&world)
+world.gravity = {0, 9.81 * 32}
+
+chassis := engine.rigid_body_add_polygon(
+	&world,
+	{120, 560},
+	[]engine.Vec2{{-32, 8}, {0, -22}, {32, 8}},
+	2.2,
+	.Dynamic,
+	0.4,
+)
+wheel := engine.rigid_body_add_circle(
+	&world,
+	{88, 568},
+	16,
+	0.45,
+	.Dynamic,
+	1.0,
+)
+_ = engine.rigid_joint_add_revolute(&world, chassis, wheel, {88, 568})
+engine.rigid_world_step(&world, 1.0 / 60.0)
+```
+
+- Bodies store position, rotation, linear and angular velocity, mass, inertia,
+  friction, and restitution.
+- Shapes are a circle, a convex polygon, or a static one-sided chain. Polygons
+  are limited to `RIGID_MAX_POLYGON_POINTS` (16).
+- Contacts use sequential impulses with normal and tangent impulses, a position
+  bias, and restitution. Static bodies have infinite mass and inertia.
+- `rigid_joint_add_revolute` pins two local anchors together and lets both
+  bodies rotate. Jointed pairs do not collide.
+- `rigid_body_apply_impulse`, `rigid_body_apply_angular_impulse`, and
+  `rigid_body_apply_torque` add forces between steps.
+- `rigid_world_clear` rebuilds a scene without reallocating the arrays.
+
+The Trials bike is the first user: a triangle chassis, two circle wheels, and
+two revolute joints. Throttle and brake torques drive the rear wheel, and lean
+applies a chassis torque.
+
+### Limits
+
+- One contact point per polygon pair. A stack of boxes needs two-point
+  manifolds, so box stacking still tips.
+- Brute-force pair checks. A spatial hash can replace them when a scene has
+  many bodies.
+- No sleeping, continuous collision, or soft and rigid coupling.
+- The chain is one-sided and static. It is for terrain, not for a closed mesh.
+
 ## Limits
 
 - Contacts use particle and edge pushout.

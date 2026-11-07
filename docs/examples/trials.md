@@ -1,7 +1,8 @@
 # Trials physics
 
-One bike, a smooth course, a timer, reset, and a finish line. The slice answers
-whether the XPBD solver and shape matching are enough for a Trials-like run.
+One bike, a smooth course, a timer, reset, and a finish line. The bike uses the
+engine's rigid body layer: a triangle chassis, two circle wheels, and two
+revolute joints.
 
 ## Controls
 
@@ -12,126 +13,101 @@ whether the XPBD solver and shape matching are enough for a Trials-like run.
 
 ## Bike
 
-The physics body is the rear tire: a 16-particle XPBD ring with shape matching
-at 1.0. The tire sprite comes from `assets/examples/trials/atlas.png`.
+The bike has three rigid bodies:
 
-The rest of the bike is drawn in code around the physics body:
+| Body | Shape | Mass | Role |
+|---|---|---|---|
+| Chassis | Triangle polygon | 2.2 | Frame, rider mount |
+| Rear wheel | Circle, 16 px | 0.45 | Drive wheel |
+| Front wheel | Circle, 16 px | 0.45 | Rolling wheel |
 
-- a cosmetic front tire that follows the terrain height;
-- a frame from the rear axle to the seat, foot peg, handlebar, and front fork;
-- a rider with a body, arm, leg, and helmet.
+Two revolute joints connect the chassis corners to the wheel centers. The
+joints allow the wheels to spin and keep the axles on the frame. The pair does
+not collide with itself.
 
-The bike pitch comes from the rear and front tire centers, so it follows the
-slope. `A`/`D` add a lean angle around the rear contact. Leaning back lifts the
-cosmetic front tire; leaning forward keeps it on the ground. The front tire is
-not simulated. That keeps the slice to one soft body while the bike still reads
-as a bike.
+- **Throttle**: torque on the rear wheel. The tire friction turns the torque
+  into forward force.
+- **Brake**: an opposing torque on both wheels, limited by the brake torque.
+- **Lean**: a PD torque on the chassis toward the terrain pitch plus up to
+  0.35 rad. The torque is large enough to lift a wheel, so left and right shift
+  weight instead of only tilting a drawing.
+- **Rider**: a visual attached to the chassis. It leans with the real body.
 
-The lean is visual. It does not move mass, change traction, or lift the rear
-wheel, because the physics body is a single circular wheel.
+The tire sprite comes from `assets/examples/trials/atlas.png`. Both tires are
+drawn at the wheel body position and rotation, so the spokes turn as the wheels
+roll.
 
 ## Course
 
-The course is a piecewise-linear height field from x = 0 to x = 1280:
+The course is a piecewise-linear chain from x = 0 to x = 1280:
 
 - a long rise and dip;
 - a steeper hill;
 - a roller before the finish.
 
-The level has no tile steps. The original tile staircase snagged the tire on
-each 90-degree corner. The course is now drawn as a filled height field and a
-polyline, and collision uses the same segments.
+The chain is static and one-sided. A wheel can leave the surface but cannot fall
+through it.
 
-## Collision
+## Physics module
 
-Each fixed step:
+The bike uses `engine.Rigid_World` from `engine/rigid_body.odin`:
 
-1. Add throttle velocity to every wheel particle.
-2. Run `xpbd_solver_step`.
-3. Resolve each particle against the terrain segments.
-4. Clamp each particle to the terrain height.
+- sequential impulse contacts with friction, restitution, and position bias;
+- circle, convex polygon, and static chain shapes;
+- revolute joints;
+- mass and inertia per body.
 
-The height clamp is the important part. A segment pass with a 4 px particle
-radius is thin: a fast wheel can pass the line in one step and then fall through.
-The clamp keeps every particle at or above the surface, so the tire cannot sink
-into a slope. Contact friction slows the tangential velocity so the wheel rolls
-instead of sliding.
+The world has three dynamic bodies and one static chain. Brute-force pair checks
+are enough at this size.
 
-## Physics settings
+## Tests
 
-| Setting | Value |
-|---|---|
-| Wheel | 16 particles, 22 px radius, 4 px contact radius |
-| Shape matching | 1.0 |
-| Gravity | 9.81 * 32 px/s² |
-| Fixed step | 1/60 s |
-| Substeps | solver default, 8 |
-| Terrain | segments plus height clamp |
-| Friction | 4 * fixed delta, capped at 0.2 |
+`trials_bike_settles_on_the_course` runs 180 fixed steps with no input and checks
+both wheels rest near the ground, the chassis stays finite, and contacts exist.
 
-## Files
+`trials_reset_restores_bike_and_timer` runs the bike, resets, and checks the
+timer is zero and the chassis is back at spawn.
 
-| File | Role |
-|---|---|
-| `trials_level.odin` | Terrain, solver, reset, step, collision, contact count |
-| `trials_scene.odin` | Input, bike drawing, camera fit, HUD, music |
+`trials_bike_drives_over_the_course` holds throttle for up to 60 seconds and
+requires the bike to reach the finish. This is the regression test for the
+whole course.
 
-The world has no input or drawing dependency, so the tests run headless.
+`trials_lean_changes_pitch` settles the bike, leans back for one second, and
+checks the chassis pitches up. It repeats with lean forward and checks the
+opposite sign.
 
-## Test
-
-`trials_settles_on_slope_without_exploding`:
-
-- teleports the wheel onto the slope;
-- runs 240 fixed steps;
-- checks every particle is finite and bounded;
-- checks the center rests above the course;
-- checks at least one particle touches the terrain.
-
-`trials_reset_restores_body_and_timer` moves the wheel, runs 30 steps, resets,
-and checks the timer is zero and the center is back at spawn.
-
-`trials_wheel_drives_over_the_hill` starts before the hill and throttles right.
-It runs up to 3600 fixed steps and requires the bike to reach the finish. This
-is the regression test for the snagging tire.
-
-## XPBD or rigid body?
-
-The wheel body is stiff enough for this slice. A settled wheel keeps its
-22 px radius to within about 0.4 px, so shape matching behaves like a rigid ring.
-The floating-wheel bug was not a physics problem: the atlas fit draw used the
-tile origin as a pivot and shifted every sprite up and left. Drawing the source
-rect with a zero origin fixed it.
-
-The frame and lean are example-owned visuals. XPBD has no mass, inertia, or
-joints, so it cannot model a real bike:
-
-- no weight transfer between the two wheels;
-- no wheelie or stoppie that changes the contact patch and traction;
-- no suspension travel or damping;
-- no wheel joint or motor torque.
-
-The current slice is an arcade bike. A physically correct Trials bike needs the
-separate rigid body layer in roadmap 9.4: a chassis with position, rotation,
-mass, and inertia, two wheel circles with joints, and friction at the contacts.
-XPBD alone is enough to look right and to keep the course playable, but not to
-simulate the bike.
+`trials_brake_slows_the_bike` accelerates, brakes for 90 steps, and checks the
+forward speed drops.
 
 ## Pressure report
 
 | Measure | Result |
 |---|---|
-| Contact stability | 3 contact points at rest on flat ground |
-| Shape error | about 0.4 px at shape matching 1.0 |
-| Lean | visual, plus or minus 0.42 rad around the rear contact |
-| Fixed step cost | 16 particles and 16 terrain segments, no measurable cost |
+| Bodies | 3 dynamic, 1 static chain |
+| Contacts | 2 at rest, one per wheel |
+| Fixed step cost | no measurable cost for 3 bodies and 10 iterations |
+| Drive test | reaches the finish in about 9.5 s |
+| Lean | PD target of plus or minus 0.35 rad, 140k stiffness, 12k damping |
 | Course render | one 320-strip fill and one polyline per frame |
-| Drive test | reaches the finish inside the 60 s cap |
 | Music | own `trials/music.ogg` loop |
+
+## XPBD or rigid body?
+
+The earlier XPBD version was a single soft ring plus a drawn frame. Shape
+matching kept the ring nearly round, but it had no mass, inertia, or joints, so
+the frame could not carry the rider or lift a wheel.
+
+The rigid version fixes that. The chassis is a real body, the wheels are jointed
+to it, and lean and braking change the contact patch. The cost is a new engine
+module and more tuning.
 
 ## Wall
 
-The slice works as an arcade bike. Real lean, weight transfer, suspension, and
-wheel joints are the wall. They need the rigid body layer in roadmap 9.4, which
-is not started. Until then, the lean is visual and the rear wheel carries the
-whole simulation.
+The rigid layer is a bike-first slice. Still open from roadmap 9.4:
+
+- stable box stacking needs two-point polygon contact manifolds;
+- soft cloth falling on a rigid body needs contact coupling;
+- a demo toggle for rigid bodies.
+
+The bike does not need those. It uses circles, one convex chassis, revolute
+joints, and a static chain.

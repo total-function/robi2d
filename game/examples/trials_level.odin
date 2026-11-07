@@ -7,13 +7,26 @@ import "core:math"
 // Trials slice constants. Sizes are world pixels and the timer is seconds.
 TRIALS_FINISH_X :: 1180
 TRIALS_SPAWN :: engine.Vec2{120, 560}
-TRIALS_WHEEL_RADIUS :: 22
-TRIALS_WHEEL_SEGMENTS :: 16
-TRIALS_MOVE_ACCEL :: 900
-TRIALS_MAX_SPEED :: 360
+TRIALS_WHEEL_RADIUS :: 16
+TRIALS_CHASSIS_MASS :: 2.2
+TRIALS_WHEEL_MASS :: 0.45
+TRIALS_MOTOR_TORQUE :: 3200
+TRIALS_MOTOR_REACTION :: 0.45
+TRIALS_BRAKE_TORQUE :: 4200
+TRIALS_BRAKE_REACTION :: 0.4
+TRIALS_LEAN_ANGLE :: 0.35
+TRIALS_LEAN_STIFFNESS :: 140000
+TRIALS_LEAN_DAMPING :: 12000
+TRIALS_MAX_WHEEL_SPEED :: 38
+
+// TRIALS_CHASSIS is the triangle frame. The two lower vertices are the wheel
+// axles. The points are local and centered near the center of mass.
+TRIALS_CHASSIS := [?]engine.Vec2{{-32, 8}, {0, -22}, {32, 8}}
+TRIALS_REAR_AXLE :: engine.Vec2{-32, 8}
+TRIALS_FRONT_AXLE :: engine.Vec2{32, 8}
 
 // TRIALS_TERRAIN is the smooth course surface. The last point is the end of the
-// course and every point is a vertex of the drawn and collided line.
+// course and every point is a vertex of the drawn and collided chain.
 TRIALS_TERRAIN := [?]engine.Vec2 {
 	{0, 640},
 	{220, 640},
@@ -34,158 +47,201 @@ TRIALS_TERRAIN := [?]engine.Vec2 {
 	{1280, 640},
 }
 
-// Trials_World holds the solver, the wheel, and the run state. It has no input
-// or drawing dependency, so a headless test can settle, drive, reset, and
-// measure it.
+// Trials_World owns the rigid world and the bike handles. It has no input or
+// drawing dependency, so a headless test can settle, drive, reset, and measure
+// the bike.
 Trials_World :: struct {
-	solver:   engine.XPBD_Solver,
-	wheel:    engine.XPBD_Body_Handle,
-	alloc:    runtime.Allocator,
-	timer:    f32,
-	finished: bool,
+	world:         engine.Rigid_World,
+	chassis:       engine.Rigid_Body_Handle,
+	rear_wheel:    engine.Rigid_Body_Handle,
+	front_wheel:   engine.Rigid_Body_Handle,
+	alloc:         runtime.Allocator,
+	timer:         f32,
+	finished:      bool,
+	contact_count: int,
 }
 
-// trials_world_init creates the solver and the wheel.
+// trials_world_init creates the rigid world.
 trials_world_init :: proc(world: ^Trials_World, allocator: runtime.Allocator) {
 	world.alloc = allocator
 	trials_world_reset(world)
 }
 
-// trials_world_reset rebuilds the solver and the wheel, and clears the timer.
+// trials_world_reset rebuilds the terrain, chassis, wheels, and joints.
 trials_world_reset :: proc(world: ^Trials_World) {
-	if world.solver.allocator.procedure != nil {
-		engine.xpbd_solver_destroy(&world.solver)
+	if world.world.allocator.procedure != nil {
+		engine.rigid_world_destroy(&world.world)
 	}
-	engine.xpbd_solver_init(&world.solver, world.alloc)
-	world.solver.gravity = {0, 9.81 * 32}
-	world.wheel = engine.xpbd_body_add_blob(
-		&world.solver,
+	engine.rigid_world_init(&world.world, world.alloc)
+	world.world.gravity = {0, 9.81 * 32}
+
+	_ = engine.rigid_body_add_chain(&world.world, TRIALS_TERRAIN[:])
+	world.chassis = engine.rigid_body_add_polygon(
+		&world.world,
 		TRIALS_SPAWN,
-		TRIALS_WHEEL_RADIUS,
-		TRIALS_WHEEL_SEGMENTS,
-		particle_radius = 4,
+		TRIALS_CHASSIS[:],
+		TRIALS_CHASSIS_MASS,
+		.Dynamic,
+		0.4,
 	)
-	engine.xpbd_body_set_shape_stiffness(&world.solver, world.wheel, 1.0)
+	rear_position := TRIALS_SPAWN + TRIALS_REAR_AXLE
+	front_position := TRIALS_SPAWN + TRIALS_FRONT_AXLE
+	world.rear_wheel = engine.rigid_body_add_circle(
+		&world.world,
+		rear_position,
+		TRIALS_WHEEL_RADIUS,
+		TRIALS_WHEEL_MASS,
+		.Dynamic,
+		1.0,
+	)
+	world.front_wheel = engine.rigid_body_add_circle(
+		&world.world,
+		front_position,
+		TRIALS_WHEEL_RADIUS,
+		TRIALS_WHEEL_MASS,
+		.Dynamic,
+		1.0,
+	)
+	_ = engine.rigid_joint_add_revolute(
+		&world.world,
+		world.chassis,
+		world.rear_wheel,
+		rear_position,
+	)
+	_ = engine.rigid_joint_add_revolute(
+		&world.world,
+		world.chassis,
+		world.front_wheel,
+		front_position,
+	)
+
+	if body, found := engine.rigid_body_get(&world.world, world.chassis); found {
+		body.linear_damping = 0.05
+		body.angular_damping = 0.35
+		body.restitution = 0.05
+	}
+	if body, found := engine.rigid_body_get(&world.world, world.rear_wheel); found {
+		body.angular_damping = 0.12
+	}
+	if body, found := engine.rigid_body_get(&world.world, world.front_wheel); found {
+		body.angular_damping = 0.12
+	}
+
 	world.timer = 0
 	world.finished = false
+	world.contact_count = 0
 }
 
-// trials_world_destroy frees the solver.
+// trials_world_destroy frees the rigid world.
 trials_world_destroy :: proc(world: ^Trials_World) {
-	if world.solver.allocator.procedure != nil {
-		engine.xpbd_solver_destroy(&world.solver)
+	if world.world.allocator.procedure != nil {
+		engine.rigid_world_destroy(&world.world)
 	}
 	world^ = {}
 }
 
-// trials_world_step advances one fixed step. move is -1, 0, or 1.
-trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, move: f32) {
+// trials_world_step advances one fixed step. throttle and lean are -1, 0, or 1.
+trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, throttle: f32, lean: f32) {
 	if world.finished {
 		return
 	}
-	trials_world_apply_move(world, move, fixed_delta_time)
-	engine.xpbd_solver_step(&world.solver, fixed_delta_time)
-	trials_world_collide_terrain(world, fixed_delta_time)
+	chassis, chassis_found := engine.rigid_body_get(&world.world, world.chassis)
+	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
+	if !chassis_found || !rear_found {
+		return
+	}
 
+	if throttle > 0 {
+		engine.rigid_body_apply_torque(rear, TRIALS_MOTOR_TORQUE * throttle, fixed_delta_time)
+		rear.angular_velocity = clamp(
+			rear.angular_velocity,
+			-TRIALS_MAX_WHEEL_SPEED,
+			TRIALS_MAX_WHEEL_SPEED,
+		)
+		engine.rigid_body_apply_torque(
+			chassis,
+			-TRIALS_MOTOR_TORQUE * TRIALS_MOTOR_REACTION * throttle,
+			fixed_delta_time,
+		)
+	} else if throttle < 0 {
+		brake_impulse := trials_brake_body(&world.world, world.rear_wheel, fixed_delta_time)
+		_ = trials_brake_body(&world.world, world.front_wheel, fixed_delta_time)
+		engine.rigid_body_apply_angular_impulse(chassis, -brake_impulse * TRIALS_BRAKE_REACTION)
+	}
+
+	if lean != 0 {
+		// Aim for the terrain pitch plus a bounded lean angle. A constant torque
+		// would keep rotating and loop the bike out.
+		target_pitch := trials_level_slope(chassis.position.x) + lean * TRIALS_LEAN_ANGLE
+		error := target_pitch - chassis.rotation
+		for error > math.PI {
+			error -= 2 * math.PI
+		}
+		for error < -math.PI {
+			error += 2 * math.PI
+		}
+		error = clamp(error, -0.8, 0.8)
+		torque := error * TRIALS_LEAN_STIFFNESS - chassis.angular_velocity * TRIALS_LEAN_DAMPING
+		torque = clamp(torque, -50000, 50000)
+		engine.rigid_body_apply_torque(chassis, torque, fixed_delta_time)
+	}
+
+	engine.rigid_world_step(&world.world, fixed_delta_time)
+	world.contact_count = len(world.world.contacts)
 	world.timer += fixed_delta_time
-	center := trials_world_center(world)
-	if center.x >= TRIALS_FINISH_X {
+	if chassis.position.x >= TRIALS_FINISH_X {
 		world.finished = true
 	}
 }
 
-// trials_world_apply_move accelerates on positive input and brakes on
-// negative input. Down must slow the wheel, not drive it backward.
-trials_world_apply_move :: proc(world: ^Trials_World, move: f32, fixed_delta_time: f32) {
-	if move == 0 {
-		return
-	}
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
+// trials_brake_body applies a brake torque against the wheel spin. It returns
+// the angular impulse so the caller can add the reaction to the chassis.
+@(private)
+trials_brake_body :: proc(
+	world: ^engine.Rigid_World,
+	handle: engine.Rigid_Body_Handle,
+	delta_time: f32,
+) -> f32 {
+	body, found := engine.rigid_body_get(world, handle)
 	if !found {
-		return
+		return 0
 	}
-	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		particle := &world.solver.particles[index]
-		if move > 0 {
-			particle.velocity.x += move * TRIALS_MOVE_ACCEL * fixed_delta_time
-			particle.velocity.x = clamp(particle.velocity.x, -TRIALS_MAX_SPEED, TRIALS_MAX_SPEED)
-		} else {
-			particle.velocity.x *= max(1 - fixed_delta_time * 7, 0)
-			if abs(particle.velocity.x) < 2 {
-				particle.velocity.x = 0
-			}
-		}
-	}
+	maximum := TRIALS_BRAKE_TORQUE * delta_time
+	impulse := clamp(-body.angular_velocity * body.inertia, -maximum, maximum)
+	engine.rigid_body_apply_angular_impulse(body, impulse)
+	return impulse
 }
 
-// trials_world_collide_terrain resolves every wheel particle against the smooth
-// terrain segments. Segment contacts do not snag on a tile corner.
-trials_world_collide_terrain :: proc(world: ^Trials_World, fixed_delta_time: f32) {
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
+// trials_world_center returns the chassis center.
+trials_world_center :: proc(world: ^Trials_World) -> engine.Vec2 {
+	body, found := engine.rigid_body_get(&world.world, world.chassis)
 	if !found {
-		return
+		return TRIALS_SPAWN
 	}
-	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		particle := &world.solver.particles[index]
-		for segment_index in 0 ..< len(TRIALS_TERRAIN) - 1 {
-			a := TRIALS_TERRAIN[segment_index]
-			b := TRIALS_TERRAIN[segment_index + 1]
-			closest := trials_segment_closest_point(particle.position, a, b)
-			delta := particle.position - closest
-			distance := engine.vec_length(delta)
-			if distance >= particle.radius {
-				continue
-			}
-
-			normal: engine.Vec2
-			if distance > 0.0001 {
-				normal = delta / distance
-			} else {
-				segment := engine.vec_normalize(b - a)
-				normal = {-segment.y, segment.x}
-			}
-			if normal.y > 0 {
-				normal = -normal
-			}
-
-			particle.position += normal * (particle.radius - distance)
-			normal_velocity := engine.vec_dot(particle.velocity, normal)
-			if normal_velocity < 0 {
-				particle.velocity -= normal * normal_velocity
-			}
-			tangent_velocity :=
-				particle.velocity - normal * engine.vec_dot(particle.velocity, normal)
-			particle.velocity -= tangent_velocity * clamp(fixed_delta_time * 4, 0, 0.2)
-		}
-
-		// The segment pass is thin. A particle can pass it in one step, so the
-		// height field also clamps every particle to the surface. This is what
-		// keeps the tire from sinking into a slope.
-		height := trials_level_height(particle.position.x)
-		limit := height - particle.radius
-		if particle.position.y > limit {
-			particle.position.y = limit
-			if particle.velocity.y > 0 {
-				particle.velocity.y = 0
-			}
-			particle.velocity.x *= 0.995
-		}
-	}
+	return body.position
 }
 
-// trials_segment_closest_point returns the closest point on segment a to b.
-trials_segment_closest_point :: proc(
-	point: engine.Vec2,
-	a: engine.Vec2,
-	b: engine.Vec2,
-) -> engine.Vec2 {
-	segment := b - a
-	length_squared := engine.vec_length_squared(segment)
-	if length_squared <= 0.0001 {
-		return a
+// trials_world_rotation returns the chassis rotation in radians.
+trials_world_rotation :: proc(world: ^Trials_World) -> f32 {
+	body, found := engine.rigid_body_get(&world.world, world.chassis)
+	if !found {
+		return 0
 	}
-	t := clamp(engine.vec_dot(point - a, segment) / length_squared, 0, 1)
-	return a + segment * t
+	return body.rotation
+}
+
+// trials_world_speed returns the forward speed in pixels per second.
+trials_world_speed :: proc(world: ^Trials_World) -> f32 {
+	body, found := engine.rigid_body_get(&world.world, world.chassis)
+	if !found {
+		return 0
+	}
+	return body.velocity.x
+}
+
+// trials_world_contacts returns the contact count of the last step.
+trials_world_contacts :: proc(world: ^Trials_World) -> int {
+	return world.contact_count
 }
 
 // trials_level_height returns the terrain height at x.
@@ -207,52 +263,4 @@ trials_level_slope :: proc(x: f32) -> f32 {
 	ahead := trials_level_height(x + 12)
 	behind := trials_level_height(x - 12)
 	return math.atan2(ahead - behind, 24)
-}
-
-// trials_world_center returns the average particle position of the wheel.
-trials_world_center :: proc(world: ^Trials_World) -> engine.Vec2 {
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
-	if !found {
-		return TRIALS_SPAWN
-	}
-	center := engine.Vec2{0, 0}
-	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		center += world.solver.particles[index].position
-	}
-	return center / f32(body.particle_count)
-}
-
-// trials_world_teleport moves the wheel center to position. It returns false
-// when the body is missing.
-trials_world_teleport :: proc(world: ^Trials_World, position: engine.Vec2) -> bool {
-	_, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
-	if !found {
-		return false
-	}
-	center := trials_world_center(world)
-	return engine.xpbd_body_translate(&world.solver, world.wheel, position - center)
-}
-
-// trials_world_contacts counts wheel particles that touch the terrain.
-trials_world_contacts :: proc(world: ^Trials_World) -> int {
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
-	if !found {
-		return 0
-	}
-	contacts := 0
-	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		particle := world.solver.particles[index]
-		for segment_index in 0 ..< len(TRIALS_TERRAIN) - 1 {
-			closest := trials_segment_closest_point(
-				particle.position,
-				TRIALS_TERRAIN[segment_index],
-				TRIALS_TERRAIN[segment_index + 1],
-			)
-			if engine.vec_distance(particle.position, closest) <= particle.radius + 0.5 {
-				contacts += 1
-				break
-			}
-		}
-	}
-	return contacts
 }

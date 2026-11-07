@@ -3,17 +3,14 @@ package game
 import "../../engine"
 import "base:runtime"
 import "core:fmt"
-import "core:math"
 
-// Trials_Scene_Data owns the physics world, the tire atlas, and the display
-// state that does not belong to the simulation.
+// Trials_Scene_Data owns the rigid world and the tire atlas.
 Trials_Scene_Data :: struct {
 	world:       Trials_World,
 	atlas:       engine.Texture_Atlas,
 	has_atlas:   bool,
 	tire_tile:   engine.Texture_Atlas_Tile,
 	has_tire:    bool,
-	lean:        f32,
 	print_accum: f32,
 }
 
@@ -55,7 +52,7 @@ trials_scene_update :: proc(
 		trials_world_reset(&scene.world)
 	}
 
-	game_data.debug_stats.entities = 1
+	game_data.debug_stats.entities = 3
 }
 
 trials_scene_fixed_update :: proc(
@@ -78,19 +75,17 @@ trials_scene_fixed_update :: proc(
 		throttle -= 1
 	}
 
-	lean_input: f32
+	lean: f32
 	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
-		lean_input -= 1
+		lean -= 1
 	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
-		lean_input += 1
+		lean += 1
 	}
-	target_lean := lean_input * 0.42
-	scene.lean += (target_lean - scene.lean) * clamp(fixed_delta_time * 9, 0, 1)
 
-	trials_world_step(&scene.world, fixed_delta_time, throttle)
+	trials_world_step(&scene.world, fixed_delta_time, throttle, lean)
 }
 
 trials_scene_draw :: proc(
@@ -127,19 +122,17 @@ trials_scene_draw :: proc(
 	)
 
 	trials_draw_bike(scene, world)
-
 	engine.camera_end()
 
 	scene.print_accum += engine_state.time.delta
 	if scene.print_accum >= 1 {
 		scene.print_accum -= 1
-		center := trials_world_center(world)
 		engine.logger_infof(
-			"trials: time=%.1f x=%.0f y=%.0f ground=%.0f contacts=%d",
+			"trials: time=%.1f x=%.0f speed=%.0f pitch=%.2f contacts=%d",
 			world.timer,
-			center.x,
-			center.y,
-			trials_level_height(center.x),
+			trials_world_center(world).x,
+			trials_world_speed(world),
+			trials_world_rotation(world),
 			trials_world_contacts(world),
 		)
 	}
@@ -159,70 +152,68 @@ trials_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) 
 	return {
 		scene_data = Trials_Scene_Data{},
 		scene_init = trials_scene_init,
-		scene_update = trials_scene_update,
 		scene_fixed_update = trials_scene_fixed_update,
+		scene_update = trials_scene_update,
 		scene_draw = trials_scene_draw,
 		scene_destroy = trials_scene_destroy,
 	}
 }
 
-// trials_draw_bike draws the tire from the atlas and a bike frame and rider on
-// top of it. The physics body is the rear tire; the front tire follows the
-// terrain, so the bike pitch matches the slope.
+// trials_draw_bike draws the triangle chassis, both wheel tires, and the rider.
 @(private)
 trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
-	rear := trials_world_center(world)
-	front_x := rear.x + 64
-	front_y := trials_level_height(front_x) - TRIALS_WHEEL_RADIUS
-	base_pitch := math.atan2(front_y - rear.y, front_x - rear.x)
-	pitch := base_pitch + scene.lean
-
-	local :: proc(origin: engine.Vec2, pitch: f32, point: engine.Vec2) -> engine.Vec2 {
-		return origin + engine.vec_rotate(point, pitch)
+	chassis, chassis_found := engine.rigid_body_get(&world.world, world.chassis)
+	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
+	front, front_found := engine.rigid_body_get(&world.world, world.front_wheel)
+	if !chassis_found || !rear_found || !front_found {
+		return
 	}
 
-	seat := local(rear, pitch, {-12, -42})
-	bar := local(rear, pitch, {46, -52})
-	peg := local(rear, pitch, {-2, -16})
-	front := local(rear, pitch, {64, 0})
-	// A forward lean must not push the cosmetic front tire through the ground.
-	front.y = min(front.y, trials_level_height(front.x) - TRIALS_WHEEL_RADIUS)
+	points: [len(TRIALS_CHASSIS)]engine.Vec2
+	for point, index in TRIALS_CHASSIS {
+		points[index] = engine.rigid_body_world_point(chassis^, point)
+	}
+	engine.shapes_draw_polygon(points[:], engine.COLOR_ORANGE)
+	engine.shapes_draw_polygon_outline(points[:], 2, engine.COLOR_BLACK)
 
-	frame_color := engine.COLOR_ORANGE
-	engine.shapes_draw_line(rear, seat, 4, frame_color)
-	engine.shapes_draw_line(seat, bar, 4, frame_color)
-	engine.shapes_draw_line(seat, peg, 3, engine.COLOR_GRAY)
-	engine.shapes_draw_line(peg, rear, 3, engine.COLOR_GRAY)
-	engine.shapes_draw_line(bar, front, 5, engine.COLOR_LIGHT_GRAY)
-	engine.shapes_draw_line(bar, local(rear, pitch, {52, -60}), 3, engine.COLOR_LIGHT_GRAY)
+	local_to_world :: proc(body: engine.Rigid_Body, local: engine.Vec2) -> engine.Vec2 {
+		return engine.rigid_body_world_point(body, local)
+	}
 
-	trials_draw_tire(scene, rear, TRIALS_WHEEL_RADIUS * 2)
-	trials_draw_tire(scene, front, TRIALS_WHEEL_RADIUS * 2)
+	seat_a := local_to_world(chassis^, {-18, -12})
+	seat_b := local_to_world(chassis^, {2, -10})
+	engine.shapes_draw_line(seat_a, seat_b, 4, engine.COLOR_DARK_GRAY)
+	bar_a := local_to_world(chassis^, {20, -22})
+	bar_b := local_to_world(chassis^, {28, -28})
+	engine.shapes_draw_line(bar_a, bar_b, 3, engine.COLOR_LIGHT_GRAY)
+	fork_a := local_to_world(chassis^, {20, -18})
+	fork_b := local_to_world(chassis^, TRIALS_FRONT_AXLE)
+	engine.shapes_draw_line(fork_a, fork_b, 4, engine.COLOR_GRAY)
 
-	hip := local(rear, pitch, {-6, -48})
-	shoulder := local(rear, pitch, {12, -74})
-	head := local(rear, pitch, {20, -86})
-	engine.shapes_draw_line(hip, shoulder, 8, engine.COLOR_YELLOW)
-	engine.shapes_draw_line(shoulder, bar, 4, engine.COLOR_WHITE)
-	engine.shapes_draw_line(hip, peg, 5, engine.COLOR_WHITE)
-	engine.shapes_draw_circle(head, 9, engine.COLOR_CYAN, 12)
-	engine.shapes_draw_circle_outline(head, 9, 2, engine.COLOR_BLACK, 12)
+	trials_draw_tire(scene, rear^)
+	trials_draw_tire(scene, front^)
+
+	hip := local_to_world(chassis^, {-6, -20})
+	shoulder := local_to_world(chassis^, {6, -38})
+	head := local_to_world(chassis^, {12, -47})
+	hand := local_to_world(chassis^, {24, -25})
+	peg := local_to_world(chassis^, {-2, -8})
+	engine.shapes_draw_line(hip, shoulder, 6, engine.COLOR_YELLOW)
+	engine.shapes_draw_line(shoulder, hand, 3, engine.COLOR_WHITE)
+	engine.shapes_draw_line(hip, peg, 4, engine.COLOR_WHITE)
+	engine.shapes_draw_circle(head, 5, engine.COLOR_CYAN, 10)
+	engine.shapes_draw_circle_outline(head, 5, 1, engine.COLOR_BLACK, 10)
 }
 
 @(private)
-trials_draw_tire :: proc(scene: ^Trials_Scene_Data, center: engine.Vec2, diameter: f32) {
+trials_draw_tire :: proc(scene: ^Trials_Scene_Data, body: engine.Rigid_Body) {
 	if scene.has_tire {
-		engine.texture_draw_fit(
-			scene.atlas.texture,
-			scene.tire_tile.source,
-			engine.rect_from_center_size(center, {diameter, diameter}),
-		)
+		engine.texture_atlas_draw_tile(scene.atlas, scene.tire_tile, body.position, body.rotation)
 		return
 	}
-	engine.shapes_draw_circle(center, diameter / 2, engine.COLOR_BLACK, 14)
-	engine.shapes_draw_circle(center, diameter / 2 - 4, engine.COLOR_GRAY, 14)
-	engine.shapes_draw_circle(center, diameter / 2 - 9, engine.COLOR_DARK_RED, 14)
-	engine.shapes_draw_circle(center, 4, engine.COLOR_YELLOW, 8)
+	engine.shapes_draw_circle(body.position, TRIALS_WHEEL_RADIUS, engine.COLOR_BLACK, 16)
+	engine.shapes_draw_circle(body.position, TRIALS_WHEEL_RADIUS - 4, engine.COLOR_GRAY, 16)
+	engine.shapes_draw_circle(body.position, 4, engine.COLOR_YELLOW, 8)
 }
 
 // trials_hud_draw draws the timer, speed, contacts, and controls.
@@ -236,7 +227,7 @@ trials_hud_draw :: proc(
 	center := trials_world_center(world)
 	hud_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
-		{410, 220},
+		{430, 210},
 		.Top_Center,
 		EXAMPLE_PANEL_MARGIN,
 	)
@@ -252,9 +243,10 @@ trials_hud_draw :: proc(
 		engine.ui_label(
 			ctx,
 			fmt.tprintf(
-				"X %.0f / %d   Contacts %d",
+				"X %.0f / %d   Speed %.0f   Contacts %d",
 				center.x,
 				TRIALS_FINISH_X,
+				trials_world_speed(world),
 				trials_world_contacts(world),
 			),
 		)

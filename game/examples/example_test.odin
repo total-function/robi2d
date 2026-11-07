@@ -147,40 +147,44 @@ bunnymark_spawns_and_culls :: proc(t: ^testing.T) {
 }
 
 @(test)
-trials_settles_on_slope_without_exploding :: proc(t: ^testing.T) {
+trials_bike_settles_on_the_course :: proc(t: ^testing.T) {
 	world: Trials_World
 	trials_world_init(&world, context.allocator)
 	defer trials_world_destroy(&world)
 
-	testing.expect(t, trials_world_teleport(&world, {690, 470}), "teleport onto the slope")
-	for _ in 0 ..< 240 {
-		trials_world_step(&world, 1.0 / 60.0, 0)
-	}
-
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
-	testing.expect(t, found)
-	if found {
-		for index in body.particle_start ..< body.particle_start + body.particle_count {
-			position := world.solver.particles[index].position
-			testing.expect(t, position.x == position.x && position.y == position.y, "no NaN")
-			testing.expect(t, abs(position.x) < 10000 && abs(position.y) < 10000, "no explosion")
-		}
+	for _ in 0 ..< 180 {
+		trials_world_step(&world, 1.0 / 60.0, 0, 0)
 	}
 
 	center := trials_world_center(&world)
-	testing.expect(t, center.y < 700, "the blob rests on the course")
-	testing.expect(t, trials_world_contacts(&world) > 0, "the blob touches solid tiles")
+	testing.expect(t, center.x == center.x && center.y == center.y, "no NaN")
+	testing.expectf(t, center.y < 700, "the bike rests on the course: %v", center)
+	testing.expect(t, trials_world_contacts(&world) > 0, "the wheels touch the course")
+
+	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
+	front, front_found := engine.rigid_body_get(&world.world, world.front_wheel)
+	testing.expect(t, rear_found && front_found)
+	if rear_found {
+		testing.expectf(t, abs(rear.position.y - 624) < 8, "rear wheel rest: %v", rear.position.y)
+	}
+	if front_found {
+		testing.expectf(
+			t,
+			abs(front.position.y - 624) < 8,
+			"front wheel rest: %v",
+			front.position.y,
+		)
+	}
 }
 
 @(test)
-trials_reset_restores_body_and_timer :: proc(t: ^testing.T) {
+trials_reset_restores_bike_and_timer :: proc(t: ^testing.T) {
 	world: Trials_World
 	trials_world_init(&world, context.allocator)
 	defer trials_world_destroy(&world)
 
-	trials_world_teleport(&world, {400, 300})
 	for _ in 0 ..< 30 {
-		trials_world_step(&world, 1.0 / 60.0, 0)
+		trials_world_step(&world, 1.0 / 60.0, 1, 0)
 	}
 	testing.expect(t, world.timer > 0)
 
@@ -191,26 +195,86 @@ trials_reset_restores_body_and_timer :: proc(t: ^testing.T) {
 	testing.expectf(
 		t,
 		abs(center.x - TRIALS_SPAWN.x) < 0.5 && abs(center.y - TRIALS_SPAWN.y) < 0.5,
-		"reset returns the blob to spawn: %v",
+		"reset returns the bike to spawn: %v",
 		center,
 	)
 }
 
 @(test)
-trials_wheel_drives_over_the_hill :: proc(t: ^testing.T) {
+trials_bike_drives_over_the_course :: proc(t: ^testing.T) {
 	world: Trials_World
 	trials_world_init(&world, context.allocator)
 	defer trials_world_destroy(&world)
 
-	testing.expect(t, trials_world_teleport(&world, {650, 560}), "place before the hill")
 	for _ in 0 ..< 3600 {
-		trials_world_step(&world, 1.0 / 60.0, 1)
+		trials_world_step(&world, 1.0 / 60.0, 1, 0)
 		if world.finished {
 			break
 		}
 	}
 
 	center := trials_world_center(&world)
-	testing.expectf(t, world.finished, "the wheel must reach the finish: %v", center)
-	testing.expect(t, center.y == center.y, "the wheel stays finite")
+	testing.expectf(t, world.finished, "the bike must reach the finish: %v", center)
+	testing.expect(t, center.y == center.y, "the bike stays finite")
+}
+
+@(test)
+trials_lean_changes_pitch :: proc(t: ^testing.T) {
+	world: Trials_World
+	trials_world_init(&world, context.allocator)
+	defer trials_world_destroy(&world)
+
+	for _ in 0 ..< 120 {
+		trials_world_step(&world, 1.0 / 60.0, 0, 0)
+	}
+	testing.expect(t, abs(trials_world_rotation(&world)) < 0.25, "the bike starts near level")
+
+	for _ in 0 ..< 60 {
+		trials_world_step(&world, 1.0 / 60.0, 0, -1)
+	}
+	testing.expectf(
+		t,
+		trials_world_rotation(&world) < -0.08,
+		"lean back pitches the bike up: %.3f",
+		trials_world_rotation(&world),
+	)
+
+	trials_world_reset(&world)
+	for _ in 0 ..< 120 {
+		trials_world_step(&world, 1.0 / 60.0, 0, 0)
+	}
+	for _ in 0 ..< 60 {
+		trials_world_step(&world, 1.0 / 60.0, 0, 1)
+	}
+	testing.expectf(
+		t,
+		trials_world_rotation(&world) > 0.08,
+		"lean forward pitches the bike down: %.3f",
+		trials_world_rotation(&world),
+	)
+}
+
+@(test)
+trials_brake_slows_the_bike :: proc(t: ^testing.T) {
+	world: Trials_World
+	trials_world_init(&world, context.allocator)
+	defer trials_world_destroy(&world)
+
+	for _ in 0 ..< 150 {
+		trials_world_step(&world, 1.0 / 60.0, 1, 0)
+	}
+	speed_before := trials_world_speed(&world)
+	testing.expectf(t, speed_before > 80, "the bike must be moving: %.0f", speed_before)
+
+	for _ in 0 ..< 90 {
+		trials_world_step(&world, 1.0 / 60.0, -1, 0)
+	}
+	speed_after := trials_world_speed(&world)
+	testing.expectf(
+		t,
+		speed_after < speed_before - 40,
+		"braking must slow the bike: %.0f -> %.0f",
+		speed_before,
+		speed_after,
+	)
 }

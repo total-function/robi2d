@@ -12,8 +12,8 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.2, 9.4, and 11 onward are not started. Each
-  phase has an entry criterion.
+- Phase 10 is complete. Phase 9.4 is in progress with a bike-first slice.
+  Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -121,8 +121,15 @@ in one solver. Mass-ratio and ordering bugs are easier to contain.
 
 **Depends on:** 9.1 for a shared contact pattern.
 
+**Bike-first slice (done):** circles, convex polygons, a static one-sided chain,
+sequential impulse contacts with friction, revolute joints, impulses and
+torques, and the Trials bike. Tests cover a circle on a chain, a polygon on a
+chain, a wheel roll, joint drift, joint rotation, and inertia.
+
 **Done when:** a stack of boxes settles, a box rests on a slope with friction,
-soft cloth falls on a box, and the demo has a rigid body toggle.
+soft cloth falls on a box, and the demo has a rigid body toggle. The remaining
+work is a two-point polygon contact manifold, soft and rigid coupling, and the
+demo toggle.
 
 ### Deferred
 
@@ -440,13 +447,19 @@ iteration, and the demo has one ECS scene.
 | 4 | 9.3 Shape matching | none | P2 |
 | 5 | 12.x UI polish | game need | P2 |
 | 6 | 9.2 SAT if needed | 9.1 | P1 |
-| 7 | 9.4 Rigid layer | game need | P2 |
+| 7 | 9.4 Rigid layer | game need | In progress |
 | 8 | 11.x Assets | game need | P2 |
 | 9 | 14.x Web | game need | P2 |
 | 10 | 15.x Scene graph and prefabs | game need | P3 |
 | 11 | 16.x ECS | game need | P3 |
 
 ## Decision log
+
+- 2026-11-07: 9.4 starts with a bike-first slice. The Trials example needed a
+  real chassis, wheel joints, and weight transfer, which XPBD cannot model. The
+  slice adds circles, convex polygons, a static one-sided chain, sequential
+  impulse contacts, and revolute joints. Box stacking, soft and rigid coupling,
+  and the demo toggle stay open.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It
