@@ -6,6 +6,7 @@ whether the XPBD solver and shape matching are enough for a Trials-like run.
 ## Controls
 
 - `A`/`D` or the left/right arrows throttle the bike.
+- `W`/`Up` leans back, `S`/`Down` leans forward.
 - `R` resets the bike and the timer.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
 
@@ -21,8 +22,13 @@ The rest of the bike is drawn in code around the physics body:
 - a rider with a body, arm, leg, and helmet.
 
 The bike pitch comes from the rear and front tire centers, so it follows the
-slope. The front tire is not simulated. That keeps the slice to one soft body
-while the bike still reads as a bike.
+slope. `W` and `S` add a lean angle around the rear contact. Leaning back lifts
+the cosmetic front tire; leaning forward keeps it on the ground. The front tire
+is not simulated. That keeps the slice to one soft body while the bike still
+reads as a bike.
+
+The lean is visual. It does not move mass, change traction, or lift the rear
+wheel, because the physics body is a single circular wheel.
 
 ## Course
 
@@ -89,12 +95,35 @@ and checks the timer is zero and the center is back at spawn.
 It runs up to 3600 fixed steps and requires the bike to reach the finish. This
 is the regression test for the snagging tire.
 
+## XPBD or rigid body?
+
+The wheel body is stiff enough for this slice. A settled wheel keeps its
+22 px radius to within about 0.4 px, so shape matching behaves like a rigid ring.
+The floating-wheel bug was not a physics problem: the atlas fit draw used the
+tile origin as a pivot and shifted every sprite up and left. Drawing the source
+rect with a zero origin fixed it.
+
+The frame and lean are example-owned visuals. XPBD has no mass, inertia, or
+joints, so it cannot model a real bike:
+
+- no weight transfer between the two wheels;
+- no wheelie or stoppie that changes the contact patch and traction;
+- no suspension travel or damping;
+- no wheel joint or motor torque.
+
+The current slice is an arcade bike. A physically correct Trials bike needs the
+separate rigid body layer in roadmap 9.4: a chassis with position, rotation,
+mass, and inertia, two wheel circles with joints, and friction at the contacts.
+XPBD alone is enough to look right and to keep the course playable, but not to
+simulate the bike.
+
 ## Pressure report
 
 | Measure | Result |
 |---|---|
 | Contact stability | 3 contact points at rest on flat ground |
-| Shape error | the wheel keeps its 22 px ring at shape matching 1.0 |
+| Shape error | about 0.4 px at shape matching 1.0 |
+| Lean | visual, plus or minus 0.42 rad around the rear contact |
 | Fixed step cost | 16 particles and 16 terrain segments, no measurable cost |
 | Course render | one 320-strip fill and one polyline per frame |
 | Drive test | reaches the finish inside the 60 s cap |
@@ -102,7 +131,7 @@ is the regression test for the snagging tire.
 
 ## Wall
 
-None. XPBD and shape matching were enough. The engine tile collider is not
-used for the course because it only resolves axis-aligned tiles; a smooth
-height field is example-owned. A mesh collider would be the engine step if a
-later slice needs arbitrary polygons.
+The slice works as an arcade bike. Real lean, weight transfer, suspension, and
+wheel joints are the wall. They need the rigid body layer in roadmap 9.4, which
+is not started. Until then, the lean is visual and the rear wheel carries the
+whole simulation.

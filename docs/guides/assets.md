@@ -98,6 +98,21 @@ than `max_width`, and `padding` is the gap between placements. An empty input
 returns `ok = true` with no placements. The caller owns `result` and calls
 `atlas_pack_destroy` when done.
 
+### Fit draws and tile origins
+
+`texture_atlas_draw_tile` uses `tile.origin` as the draw offset and rotation
+point. A centered origin is right when the caller passes a center position.
+
+`texture_atlas_draw_tile_fit` forwards the same origin as a destination offset.
+A centered origin therefore shifts a stretched sprite away from the destination
+rect. The Trials and bullet heaven atlases hit this: the tires and sprites sat
+up and left of their physics positions. For a fit draw, pass the tile source to
+`texture_draw_fit` with the default zero origin:
+
+```odin
+engine.texture_draw_fit(atlas.texture, tile.source, destination)
+```
+
 ## Audio ownership
 
 `audio_sound_load_from_file`, `audio_sound_load_from_bytes`, and

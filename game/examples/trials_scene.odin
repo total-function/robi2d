@@ -13,6 +13,7 @@ Trials_Scene_Data :: struct {
 	has_atlas:   bool,
 	tire_tile:   engine.Texture_Atlas_Tile,
 	has_tire:    bool,
+	lean:        f32,
 	print_accum: f32,
 }
 
@@ -74,6 +75,19 @@ trials_scene_fixed_update :: proc(
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
 		move += 1
 	}
+
+	lean_input: f32
+	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
+		lean_input -= 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .S) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Down) {
+		lean_input += 1
+	}
+	target_lean := lean_input * 0.42
+	scene.lean += (target_lean - scene.lean) * clamp(fixed_delta_time * 9, 0, 1)
+
 	trials_world_step(&scene.world, fixed_delta_time, move)
 }
 
@@ -111,6 +125,7 @@ trials_scene_draw :: proc(
 	)
 
 	trials_draw_bike(scene, world)
+
 	engine.camera_end()
 
 	scene.print_accum += engine_state.time.delta
@@ -157,7 +172,8 @@ trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
 	rear := trials_world_center(world)
 	front_x := rear.x + 64
 	front_y := trials_level_height(front_x) - TRIALS_WHEEL_RADIUS
-	pitch := math.atan2(front_y - rear.y, front_x - rear.x)
+	base_pitch := math.atan2(front_y - rear.y, front_x - rear.x)
+	pitch := base_pitch + scene.lean
 
 	local :: proc(origin: engine.Vec2, pitch: f32, point: engine.Vec2) -> engine.Vec2 {
 		return origin + engine.vec_rotate(point, pitch)
@@ -166,7 +182,9 @@ trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
 	seat := local(rear, pitch, {-12, -42})
 	bar := local(rear, pitch, {46, -52})
 	peg := local(rear, pitch, {-2, -16})
-	front := engine.Vec2{front_x, front_y}
+	front := local(rear, pitch, {64, 0})
+	// A forward lean must not push the cosmetic front tire through the ground.
+	front.y = min(front.y, trials_level_height(front.x) - TRIALS_WHEEL_RADIUS)
 
 	frame_color := engine.COLOR_ORANGE
 	engine.shapes_draw_line(rear, seat, 4, frame_color)
@@ -192,9 +210,9 @@ trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
 @(private)
 trials_draw_tire :: proc(scene: ^Trials_Scene_Data, center: engine.Vec2, diameter: f32) {
 	if scene.has_tire {
-		engine.texture_atlas_draw_tile_fit(
-			scene.atlas,
-			scene.tire_tile,
+		engine.texture_draw_fit(
+			scene.atlas.texture,
+			scene.tire_tile.source,
 			engine.rect_from_center_size(center, {diameter, diameter}),
 		)
 		return
@@ -239,7 +257,7 @@ trials_hud_draw :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "A/D or arrows throttle. R resets.")
+		engine.ui_label(ctx, "A/D or arrows throttle. W/S lean. R resets.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

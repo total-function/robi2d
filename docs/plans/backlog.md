@@ -55,6 +55,8 @@
 
 The engine has its own physics plan. It does not wrap a third-party rigid-body engine. Extended Position Based Dynamics (XPBD) handles soft bodies such as cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the scene.
 
+- [ ] **Rigid bike chassis (9.4 entry criterion)**: The Trials slice uses one XPBD wheel plus a cosmetic frame and lean. Real weight transfer, a lifting rear wheel, suspension travel, and wheel joints need a rigid chassis with mass, inertia, and joints. Track this under roadmap 9.4 when the example should stop being arcade.
+
 - [x] **Contact stability**: Particle contacts cache the previous normal and correction. A small slop, a resting restitution cutoff, and warm-started position correction remove resting jitter. See `engine/xpbd.odin`.
 - [x] **Blob edge contacts**: Blob to blob contacts use the ring edges, with an inside test for overlapping polygons. The bounding circle is a broad-phase test only, so a squashed blob no longer collides as a circle. See `docs/guides/physics.md`.
 - [x] **Shape matching**: `xpbd_body_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.

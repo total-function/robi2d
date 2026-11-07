@@ -146,9 +146,9 @@ bullet_heaven_scene_draw :: proc(
 			continue
 		}
 		if scene.has_tiles {
-			engine.texture_atlas_draw_tile_fit(
-				scene.atlas,
-				scene.gem_tile,
+			engine.texture_draw_fit(
+				scene.atlas.texture,
+				scene.gem_tile.source,
 				engine.rect_from_center_size(gem.position, {10, 10}),
 			)
 		} else {
@@ -160,9 +160,9 @@ bullet_heaven_scene_draw :: proc(
 		life := 1 - particle.age / particle.lifetime
 		if scene.has_tiles {
 			size := 10 * life
-			engine.texture_atlas_draw_tile_fit(
-				scene.atlas,
-				scene.particle_tile,
+			engine.texture_draw_fit(
+				scene.atlas.texture,
+				scene.particle_tile.source,
 				engine.rect_from_center_size(particle.position, {size, size}),
 			)
 		} else {
@@ -176,9 +176,9 @@ bullet_heaven_scene_draw :: proc(
 			continue
 		}
 		if scene.has_tiles {
-			engine.texture_atlas_draw_tile_fit(
-				scene.atlas,
-				scene.enemy_tile,
+			engine.texture_draw_fit(
+				scene.atlas.texture,
+				scene.enemy_tile.source,
 				engine.rect_from_center_size(enemy.position, {18, 18}),
 			)
 		} else {
@@ -192,9 +192,9 @@ bullet_heaven_scene_draw :: proc(
 			continue
 		}
 		if scene.has_tiles {
-			engine.texture_atlas_draw_tile_fit(
-				scene.atlas,
-				scene.shot_tile,
+			engine.texture_draw_fit(
+				scene.atlas.texture,
+				scene.shot_tile.source,
 				engine.rect_from_center_size(projectile.position, {10, 10}),
 			)
 		} else {
@@ -203,9 +203,9 @@ bullet_heaven_scene_draw :: proc(
 	}
 
 	if scene.has_tiles {
-		engine.texture_atlas_draw_tile_fit(
-			scene.atlas,
-			scene.player_tile,
+		engine.texture_draw_fit(
+			scene.atlas.texture,
+			scene.player_tile.source,
 			engine.rect_from_center_size(world.player_pos, {26, 26}),
 		)
 	} else {

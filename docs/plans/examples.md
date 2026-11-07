@@ -559,7 +559,8 @@ the karl2d fake path only where it matters.
 
 Examples provide evidence, not speculation.
 
-- Trials can justify 9.2 or 9.4.
+- Trials can justify 9.2 or 9.4. The arcade slice ships without either. Real
+  lean, weight transfer, and suspension are the entry criterion for 9.4.
 - Bullet heaven can justify batch and pool work.
 - RTS can justify 12.1 and 12.2.
 - Factory can justify 11.x.
