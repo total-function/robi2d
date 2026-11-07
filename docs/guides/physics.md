@@ -284,12 +284,12 @@ Each world has one static ground and one row of boxes.
 | Rigid bodies | Per step |
 |---|---|
 | 20 | 1.6 ms |
-| 100 | 24 ms |
-| 400 | 341 ms |
+| 100 | 8.6 ms |
+| 400 | 20 ms |
 
-The cost is dominated by the brute-force body pair loop. Add a broad phase
-before a scene needs more than about 50 rigid bodies. The numbers are a rough
-guide, not a gate.
+Dynamic bodies use a spatial hash, so each body only tests nearby candidates.
+Static bodies still test every dynamic body, which is cheap when a scene has
+few large static shapes. The numbers are a rough guide, not a gate.
 
 ## Deferred
 

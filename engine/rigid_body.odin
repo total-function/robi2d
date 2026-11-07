@@ -510,24 +510,124 @@ _rigid_bodies_joined :: proc(world: ^Physics_World, a, b: Rigid_Body_Handle) -> 
 }
 
 @(private)
-_rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
-	for a_index in 0 ..< len(world.rigid_bodies) {
-		a := &world.rigid_bodies[a_index]
-		if a.shape.kind == .Chain {
+_rigid_body_bounding_radius :: proc(body: Rigid_Body) -> f32 {
+	switch body.shape.kind {
+	case .Circle:
+		return body.shape.radius
+	case .Polygon:
+		radius: f32
+		for point in body.shape.points {
+			radius = max(radius, vec_length(point))
+		}
+		return radius
+	case .Chain:
+		return 0
+	}
+	return 0
+}
+
+@(private)
+_rigid_ensure_hash :: proc(world: ^Physics_World, count: int) {
+	if count <= world.rigid_hash_capacity {
+		return
+	}
+	if world.rigid_hash_capacity > 0 {
+		spatial_hash_destroy(&world.rigid_spatial_hash)
+	}
+	capacity := max(count, 32)
+	spatial_hash_init(
+		&world.rigid_spatial_hash,
+		world.rigid_hash_cell_size,
+		capacity,
+		world.allocator,
+	)
+	world.rigid_hash_capacity = capacity
+}
+
+// _rigid_prepare_broad_phase fills the dynamic body hash and returns the
+// largest dynamic bounding radius.
+@(private)
+_rigid_prepare_broad_phase :: proc(world: ^Physics_World) -> f32 {
+	count := 0
+	maximum_radius: f32
+	for &body in world.rigid_bodies {
+		if body.kind != .Dynamic || body.shape.kind == .Chain {
 			continue
 		}
-		for b_index in a_index + 1 ..< len(world.rigid_bodies) {
-			b := &world.rigid_bodies[b_index]
-			if b.shape.kind == .Chain {
+		count += 1
+		maximum_radius = max(maximum_radius, _rigid_body_bounding_radius(body))
+	}
+	_rigid_ensure_hash(world, count)
+	if count == 0 {
+		return 0
+	}
+	spatial_hash_clear(&world.rigid_spatial_hash)
+	for &body, index in world.rigid_bodies {
+		if body.kind != .Dynamic || body.shape.kind == .Chain {
+			continue
+		}
+		if !spatial_hash_insert(&world.rigid_spatial_hash, body.position, index) {
+			break
+		}
+	}
+	return maximum_radius
+}
+
+@(private)
+_rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
+	maximum_dynamic_radius := _rigid_prepare_broad_phase(world)
+
+	// Static against dynamic first, so ground contacts keep their order.
+	for &static_body in world.rigid_bodies {
+		if static_body.kind != .Static || static_body.shape.kind == .Chain {
+			continue
+		}
+		static_radius := _rigid_body_bounding_radius(static_body)
+		for &dynamic_body in world.rigid_bodies {
+			if dynamic_body.kind != .Dynamic || dynamic_body.shape.kind == .Chain {
 				continue
 			}
-			if a.kind == .Static && b.kind == .Static {
+			dynamic_radius := _rigid_body_bounding_radius(dynamic_body)
+			reach := static_radius + dynamic_radius
+			if vec_length_squared(dynamic_body.position - static_body.position) > reach * reach {
 				continue
 			}
-			if _rigid_bodies_joined(world, a.handle, b.handle) {
+			if _rigid_bodies_joined(world, static_body.handle, dynamic_body.handle) {
 				continue
 			}
-			_rigid_pair_contacts(world, a, b, delta_time)
+			_rigid_pair_contacts(world, &static_body, &dynamic_body, delta_time)
+		}
+	}
+
+	// Dynamic against dynamic through the spatial hash.
+	if maximum_dynamic_radius > 0 {
+		for &a, a_index in world.rigid_bodies {
+			if a.kind != .Dynamic || a.shape.kind == .Chain {
+				continue
+			}
+			radius_a := _rigid_body_bounding_radius(a)
+			extent := radius_a + maximum_dynamic_radius
+			clear(&world.rigid_contact_scratch)
+			query := Rect{a.position.x - extent, a.position.y - extent, extent * 2, extent * 2}
+			spatial_hash_query(&world.rigid_spatial_hash, query, &world.rigid_contact_scratch)
+			for b_index in world.rigid_contact_scratch {
+				if b_index <= a_index {
+					continue
+				}
+				b := &world.rigid_bodies[b_index]
+				if b.kind != .Dynamic || b.shape.kind == .Chain {
+					continue
+				}
+				radius_b := _rigid_body_bounding_radius(b^)
+				reach := radius_a + radius_b
+				if vec_length_squared(b.position - a.position) > reach * reach {
+					continue
+				}
+				if _rigid_bodies_joined(world, a.handle, b.handle) {
+					continue
+				}
+				_rigid_pair_contacts(world, &a, b, delta_time)
+			}
 		}
 	}
 

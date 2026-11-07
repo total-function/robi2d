@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4, 9.5, and 9.6 are complete.
+- Phase 10 is complete. Phases 9.4, 9.5, 9.6, and 9.7 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -177,6 +177,27 @@ Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
 Tests keep the 734 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
+
+### 9.7 Rigid broad phase (M)
+
+**Problem:** The rigid contact pass checked every body pair. The step cost was
+24 ms at 100 bodies and 341 ms at 400.
+
+**Entry criterion:** a scene needs more than about 50 rigid bodies, or the
+measured step cost passes the frame budget.
+
+**Files:** `engine/rigid_body.odin`, `engine/physics.odin`,
+`engine/spatial_hash.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.6.
+
+**Done:** Dynamic bodies are inserted into a spatial hash by center and tested
+by bounding circle. Static bodies test each dynamic body, which is cheap for a
+few large shapes. The step cost is now 8.6 ms at 100 bodies and 20 ms at 400.
+The benchmark row is in the physics guide.
+
+**Wall:** Static against dynamic is still linear in the number of static bodies.
+Sleeping is the next likely win for resting scenes.
 
 ### Deferred
 
@@ -495,10 +516,11 @@ iteration, and the demo has one ECS scene.
 | 7 | 9.4 Rigid layer | game need | Done |
 | 8 | 9.5 Unified XPBD rigid layer | 9.4 | Done |
 | 9 | 9.6 One Physics_World | 9.5 | Done |
-| 10 | 11.x Assets | game need | P2 |
-| 11 | 14.x Web | game need | P2 |
-| 12 | 15.x Scene graph and prefabs | game need | P3 |
-| 13 | 16.x ECS | game need | P3 |
+| 10 | 9.7 Rigid broad phase | body count | Done |
+| 11 | 11.x Assets | game need | P2 |
+| 12 | 14.x Web | game need | P2 |
+| 13 | 15.x Scene graph and prefabs | game need | P3 |
+| 14 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -522,6 +544,10 @@ iteration, and the demo has one ECS scene.
   `physics_world_step` runs one substep loop for soft and rigid bodies and
   solves coupling inside each substep. Public names no longer carry XPBD or a
   separate rigid world.
+
+- 2026-11-07: 9.7 is complete. Dynamic rigid bodies use a spatial hash and a
+  bounding-circle test. Static bodies test each dynamic body. The measured step
+  cost fell from 24 ms to 8.6 ms at 100 bodies and from 341 ms to 20 ms at 400.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

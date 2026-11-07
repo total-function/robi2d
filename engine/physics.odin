@@ -51,6 +51,11 @@ Physics_World :: struct {
 	soft_spatial_hash:        Spatial_Hash(int),
 	soft_hash_capacity:       int,
 	soft_hash_cell_size:      f32,
+	// Rigid broad phase. The hash holds dynamic body centers.
+	rigid_spatial_hash:       Spatial_Hash(int),
+	rigid_hash_capacity:      int,
+	rigid_hash_cell_size:     f32,
+	rigid_contact_scratch:    [dynamic]int,
 	terrain:                  Physics_Terrain,
 	// rigid_solver holds private rigid solver state. Do not modify it.
 	rigid_solver:             _Rigid_Physics_World,
@@ -79,6 +84,7 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 		soft_collide_blobs       = true,
 		soft_collide_edges       = true,
 		soft_hash_cell_size      = 32,
+		rigid_hash_cell_size     = 64,
 		allocator                = allocator,
 	}
 	world.particles = make([dynamic]Physics_Particle, 0, 0, allocator)
@@ -89,6 +95,7 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 	world.soft_free_slots = make([dynamic]int, 0, 0, allocator)
 	world.soft_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.soft_contact_cache = make(map[u64]_XPBD_Contact, allocator)
+	world.rigid_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.rigid_bodies = make([dynamic]Rigid_Body, 0, 8, allocator)
 	world.rigid_joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
 	world.rigid_contacts = make([dynamic]Rigid_Contact, 0, 32, allocator)
@@ -112,6 +119,10 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_clear(&world.soft_spatial_hash)
 	}
+	if world.rigid_hash_capacity > 0 {
+		spatial_hash_clear(&world.rigid_spatial_hash)
+	}
+	clear(&world.rigid_contact_scratch)
 	world.terrain = {}
 	clear(&world.rigid_bodies)
 	clear(&world.rigid_joints)
@@ -134,6 +145,10 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_destroy(&world.soft_spatial_hash)
 	}
+	if world.rigid_hash_capacity > 0 {
+		spatial_hash_destroy(&world.rigid_spatial_hash)
+	}
+	delete(world.rigid_contact_scratch)
 	delete(world.rigid_bodies)
 	delete(world.rigid_joints)
 	delete(world.rigid_contacts)
