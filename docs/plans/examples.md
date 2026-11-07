@@ -1,5 +1,48 @@
 # Game examples plan
 
+## Start here
+
+Read in this order:
+
+1. `AGENTS.md`
+2. `docs/start_here.md`
+3. `docs/guides/architecture.md`
+4. `docs/plans/examples.md` (this file)
+5. `docs/plans/roadmap.md` and `docs/plans/backlog.md`
+
+Start with milestone 1, the shared shell. Do not start an example before the
+shell passes the gate.
+
+One owner per file set:
+
+- Shell agent: `game/examples/main.odin`, `example_game.odin`,
+  `example_shell_*.odin`
+- Example agent: one `*_scene.odin` and its rules files
+- Asset agent: `assets/examples/` and `tools/assets/`
+- Reviewer: runs the gate and screenshots, does not edit
+
+Rules:
+
+- One commit per sub-item. Put the test in the same commit.
+- Update `docs/plans/backlog.md` when a checkbox changes.
+- Do not change the engine until an example fails. Record the wall first.
+- Use public engine API only.
+- Run `make check`, `make test`, `make fmt`, and `make SDL3=1 check`.
+
+Report back with:
+
+- milestone and files changed
+- tests run and gate result
+- engine wall, if any
+- next step
+
+Example prompt for the next agent:
+
+```text
+Read docs/plans/examples.md. Implement milestone 1 only. Do not start an
+example. Run the gate and report the result.
+```
+
 ## Goal
 
 Build a set of small, playable game examples that also stress the engine and
