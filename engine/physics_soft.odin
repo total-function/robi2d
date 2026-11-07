@@ -137,62 +137,58 @@ _XPBD_Contact :: struct {
 	correction: f32,
 }
 
-// physics_world_step advances the simulation by delta_time seconds. It splits
-// the step into substeps and ignores a zero or negative delta_time.
-_physics_soft_step :: proc(solver: ^Physics_World, delta_time: f32) {
-	// A zero step would divide by zero below and fill the solver with NaN.
-	// `!(> 0)` also rejects NaN.
-	if !(delta_time > 0) {
-		return
-	}
-	assert(solver.substeps > 0, "physics_world_step: substeps must be > 0")
-	assert(solver.soft_iterations > 0, "physics_world_step: iterations must be > 0")
-
-	substep_delta_time := delta_time / f32(solver.substeps)
-	solver.stepping = true
-	defer solver.stepping = false
+// _physics_soft_prepare records the draw start position for every particle.
+_physics_soft_prepare :: proc(solver: ^Physics_World) {
 	for &particle in solver.particles {
 		particle.step_start = particle.position
 	}
-	for _ in 0 ..< solver.substeps {
-		for &particle in solver.particles {
-			if particle.inverse_mass <= 0 {
-				particle.previous = particle.position
-				particle.velocity = {}
-				continue
-			}
+}
+
+// _physics_soft_predict integrates soft particles for one substep.
+_physics_soft_predict :: proc(solver: ^Physics_World, substep_time: f32) {
+	for &particle in solver.particles {
+		if particle.inverse_mass <= 0 {
 			particle.previous = particle.position
-			particle.velocity += solver.gravity * (substep_delta_time * particle.gravity_scale)
-			particle.position += particle.velocity * substep_delta_time
+			particle.velocity = {}
+			continue
 		}
+		particle.previous = particle.position
+		particle.velocity += solver.gravity * (substep_time * particle.gravity_scale)
+		particle.position += particle.velocity * substep_time
+	}
+}
 
+// _physics_soft_solve runs soft constraints and shape matching for one substep.
+_physics_soft_solve :: proc(solver: ^Physics_World, substep_time: f32) {
+	for &constraint in solver.constraints {
+		constraint.lambda = 0
+	}
+	for _ in 0 ..< solver.soft_iterations {
 		for &constraint in solver.constraints {
-			constraint.lambda = 0
-		}
-		for _ in 0 ..< solver.soft_iterations {
-			for &constraint in solver.constraints {
-				switch constraint.kind {
-				case .Distance:
-					_xpbd_solver_solve_distance(solver, &constraint, substep_delta_time)
-				case .Area:
-					_xpbd_solver_solve_area(solver, &constraint, substep_delta_time)
-				}
+			switch constraint.kind {
+			case .Distance:
+				_xpbd_solver_solve_distance(solver, &constraint, substep_time)
+			case .Area:
+				_xpbd_solver_solve_area(solver, &constraint, substep_time)
 			}
 		}
+	}
 
-		for &body in solver.soft_bodies {
-			if body.shape_stiffness > 0 {
-				_xpbd_solver_solve_shape_matching(solver, &body)
-			}
+	for &body in solver.soft_bodies {
+		if body.shape_stiffness > 0 {
+			_xpbd_solver_solve_shape_matching(solver, &body)
 		}
+	}
+}
 
-		for &particle in solver.particles {
-			if particle.inverse_mass <= 0 {
-				continue
-			}
-			particle.velocity = (particle.position - particle.previous) / substep_delta_time
-			particle.velocity *= solver.damping
+// _physics_soft_recover derives soft particle velocity from the pose change.
+_physics_soft_recover :: proc(solver: ^Physics_World, substep_time: f32) {
+	for &particle in solver.particles {
+		if particle.inverse_mass <= 0 {
+			continue
 		}
+		particle.velocity = (particle.position - particle.previous) / substep_time
+		particle.velocity *= solver.damping
 	}
 }
 
@@ -537,8 +533,123 @@ physics_soft_translate :: proc(
 	return true
 }
 
+@(private)
+_physics_resolve_tile_contact :: proc(
+	particle: ^Physics_Particle,
+	rect: Rect,
+	radius: f32,
+	friction: f32,
+) {
+	contact, hit := collision_circle_rect(
+		Circle{center = particle.position, radius = radius},
+		rect,
+	)
+	if !hit {
+		return
+	}
+	particle.position += contact.normal * contact.depth
+	normal_velocity := _collision_dot(particle.velocity, contact.normal)
+	if normal_velocity < 0 {
+		particle.velocity -= contact.normal * normal_velocity
+	}
+	if friction > 0 {
+		tangential_velocity :=
+			particle.velocity - contact.normal * _collision_dot(particle.velocity, contact.normal)
+		particle.velocity -= tangential_velocity * clamp(friction, 0, 1)
+	}
+}
+
+// _physics_soft_contacts runs the enabled soft contact passes once per fixed
+// step. These are body and terrain contacts, not the per-substep soft to rigid
+// coupling.
+@(private)
+_physics_soft_contacts :: proc(world: ^Physics_World) {
+	if world.soft_collide_particles {
+		_physics_ensure_soft_hash(world)
+		if world.soft_hash_capacity > 0 {
+			physics_collide_particles(
+				world,
+				&world.soft_spatial_hash,
+				world.soft_max_particle_radius,
+				world.soft_self_collision,
+				world.soft_restitution,
+				world.soft_correction_factor,
+			)
+		}
+	}
+	if world.soft_collide_blobs {
+		physics_collide_blobs(world, world.soft_restitution, world.soft_correction_factor)
+	}
+	if world.soft_collide_edges {
+		physics_collide_edges(
+			world,
+			world.soft_restitution,
+			world.soft_correction_factor,
+			world.soft_self_collision,
+		)
+	}
+	if world.terrain.is_solid != nil {
+		_physics_collide_terrain(world)
+	}
+}
+
+@(private)
+_physics_ensure_soft_hash :: proc(world: ^Physics_World) {
+	if len(world.particles) <= world.soft_hash_capacity {
+		return
+	}
+	if world.soft_hash_capacity > 0 {
+		spatial_hash_destroy(&world.soft_spatial_hash)
+	}
+	capacity := max(len(world.particles), 32)
+	spatial_hash_init(
+		&world.soft_spatial_hash,
+		world.soft_hash_cell_size,
+		capacity,
+		world.allocator,
+	)
+	world.soft_hash_capacity = capacity
+}
+
+@(private)
+_physics_collide_terrain :: proc(world: ^Physics_World) {
+	terrain := world.terrain
+	if terrain.is_solid == nil || terrain.tile_size <= 0 {
+		return
+	}
+	tile_size := terrain.tile_size
+	for &particle in world.particles {
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		radius := terrain.particle_radius
+		if radius <= 0 {
+			radius = particle.radius
+		}
+		tile_x := int(math.floor(particle.position.x / tile_size))
+		tile_y := int(math.floor(particle.position.y / tile_size))
+		for offset_y in -1 ..= 1 {
+			for offset_x in -1 ..= 1 {
+				world_x := tile_x + offset_x
+				world_y := tile_y + offset_y
+				if !terrain.is_solid(terrain.user_data, world_x, world_y) {
+					continue
+				}
+				rect := Rect {
+					f32(world_x) * tile_size,
+					f32(world_y) * tile_size,
+					tile_size,
+					tile_size,
+				}
+				_physics_resolve_tile_contact(&particle, rect, radius, terrain.friction)
+			}
+		}
+	}
+}
+
 // `is_solid` decides which tiles block particles. The callback keeps the
 // engine free of game tile names.
+@(private)
 physics_collide_tiles :: proc(
 	solver: ^Physics_World,
 	world_map: ^World_Map($Tile),
@@ -571,24 +682,7 @@ physics_collide_tiles :: proc(
 				if radius <= 0 {
 					radius = particle.radius
 				}
-				contact, hit := collision_circle_rect(
-					Circle{center = particle.position, radius = radius},
-					rect,
-				)
-				if !hit {
-					continue
-				}
-				particle.position += contact.normal * contact.depth
-				normal_velocity := _collision_dot(particle.velocity, contact.normal)
-				if normal_velocity < 0 {
-					particle.velocity -= contact.normal * normal_velocity
-				}
-				if friction > 0 {
-					tangential_velocity :=
-						particle.velocity -
-						contact.normal * _collision_dot(particle.velocity, contact.normal)
-					particle.velocity -= tangential_velocity * clamp(friction, 0, 1)
-				}
+				_physics_resolve_tile_contact(&particle, rect, radius, friction)
 			}
 		}
 	}
@@ -601,8 +695,10 @@ physics_collide_tiles :: proc(
 _xpbd_solver_fill_particle_hash :: proc(solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int)) {
 	spatial_hash_clear(spatial_hash)
 	for particle, index in solver.particles {
-		if solver.soft_bodies[particle.body_index].collision_radius > 0 {
-			continue
+		if particle.body_index >= 0 && particle.body_index < len(solver.soft_bodies) {
+			if solver.soft_bodies[particle.body_index].collision_radius > 0 {
+				continue
+			}
 		}
 		if !spatial_hash_insert(spatial_hash, particle.position, index) {
 			break
@@ -612,6 +708,7 @@ _xpbd_solver_fill_particle_hash :: proc(solver: ^Physics_World, spatial_hash: ^S
 
 // Pushes particles from different bodies apart. The caller sizes the spatial
 // hash for the particle count. Self-collision is off by default.
+@(private)
 physics_collide_particles :: proc(
 	solver: ^Physics_World,
 	spatial_hash: ^Spatial_Hash(int),
@@ -1238,6 +1335,7 @@ _xpbd_solver_solve_shape_matching :: proc(solver: ^Physics_World, body: ^Soft_Bo
 // Closed blobs collide through their ring edges. A circle around each blob is
 // the broad-phase test, so a pair only runs the edge pass when the circles
 // overlap. Blob to cloth, rope, and point-body contacts still use the circle.
+@(private)
 physics_collide_blobs :: proc(
 	solver: ^Physics_World,
 	restitution: f32 = 0,
@@ -1674,6 +1772,7 @@ _xpbd_solver_collide_blob_particle :: proc(
 // Resolves particle-edge and edge-edge contacts between different bodies.
 // This is slower than the particle pass, but it keeps a soft-body surface
 // closed between its particles.
+@(private)
 physics_collide_edges :: proc(
 	solver: ^Physics_World,
 	restitution: f32 = 0,

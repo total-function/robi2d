@@ -231,7 +231,6 @@ rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
 
 	for _ in 0 ..< 180 {
 		physics_world_step(&world, 1.0 / 60.0)
-		physics_collide_soft_rigid(&world, 0.2)
 	}
 
 	body, found := physics_soft_get(&world, cloth)
@@ -371,7 +370,6 @@ rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
 
 	for _ in 0 ..< 180 {
 		physics_world_step(&world, 1.0 / 60.0)
-		physics_collide_soft_rigid(&world, 0.2)
 		body, _ := physics_rigid_get(&world, box)
 		if body.position.y > 20.5 {
 			break

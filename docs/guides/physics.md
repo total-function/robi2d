@@ -29,7 +29,8 @@ clock:
 
 ## Solver
 
-The defaults are 8 substeps and 1 iteration per substep. Reset the constraint
+The defaults are 8 substeps and 1 soft iteration per substep. Rigid bodies use
+10 position iterations per substep by default. Reset the soft constraint
 multiplier each substep. Compliance is applied as `compliance / dt²`.
 A delta time that is zero or negative returns without stepping, so a paused
 solver cannot divide by zero.
@@ -52,7 +53,7 @@ rope := engine.physics_soft_add_rope(&solver, {-300, -180}, {-300, -20}, 12, tru
 blob := engine.physics_soft_add_blob(&solver, {100, -140}, 26, 12)
 ```
 
-The solver owns the particles. One `Object_Pool` entry should hold one body
+The world owns the particles. One `Object_Pool` entry should hold one body
 handle, not one particle. The Physics demo uses `Physics_Body_Pool` for this.
 Read vertices through `physics_soft_vertex_count` and
 `physics_soft_particle_position`.
@@ -133,45 +134,51 @@ The cannon is at the left side of the floor. A gray line shows its aim.
 
 ## Contacts
 
-Step the solver in `scene_fixed_update`:
+Step the world in `scene_fixed_update`:
 
 ```odin
-engine.physics_world_step(&solver, fixed_delta_time)
-engine.physics_collide_particles(&solver, &spatial_hash, 6)
-engine.physics_collide_blobs(&solver)
-engine.physics_collide_edges(&solver)
-engine.physics_collide_tiles(&solver, &world_map, is_solid, 0)
+engine.physics_world_step(&world, fixed_delta_time)
 ```
 
-- `physics_collide_particles` uses each pair's summed particle radii. The
-  radius argument is the largest particle radius, used only for the broad-phase
-  query. It also resolves normal velocity. Pass `restitution` to add bounce and
-  `correction_factor` to soften positional separation.
-- `physics_collide_blobs` uses each blob's bounding circle as a broad-phase
-  test. When two circles overlap, the blobs collide through their ring edges:
-  a ring particle inside the other ring is pushed out along the nearest edge,
-  outside particles use particle-edge contacts, and crossing edges use
-  edge-edge contacts. The circle is not a second pushout, so a contact is not
-  resolved twice and a squashed blob no longer leaves a circle-shaped gap. Blob
-  to cloth or rope contacts use the circle against the other body's edges. Point
-  bodies such as bullets collide with the blob circle, so they cannot slip
-  between ring particles. Blob particles stay out of the particle pass.
-- `physics_collide_edges` resolves particle-edge and edge-edge contacts for
-  cloth and rope. Blob ring edges are skipped because `collide_blobs` owns them.
-- `physics_collide_tiles` takes a game callback for solid tiles. Pass
-  `friction` to stop sliding and rolling. Pass 0 as the radius to use each
-  particle's own radius.
-- A low `correction_factor` reduces the pop when bodies overlap. The demo uses
-  `0.2`.
-- The particle pass caches the contact normal and last correction for each pair.
-  A pair keeps its normal while the two particles stay on the same side. The
-  cache leaves a small slop, turns restitution off at low closing speed, and
-  reuses half of the last correction. This removes resting jitter.
-- Contacts with pinned particles push the free particle.
-- Run particle and body contacts before tile contacts, so a body push cannot
-  leave a particle inside a wall.
-- Self-collision is off by default. Pass `self_collision = true` to enable it.
-- The spatial hash must have room for every particle.
+One call runs soft constraints, soft body and terrain contacts, rigid bodies,
+and the soft to rigid coupling. The built-in soft contact passes are controlled
+by `Physics_World` fields:
+
+- `soft_collide_particles`, `soft_collide_blobs`, and `soft_collide_edges`
+  enable the passes. All three default to true.
+- `soft_self_collision` includes contacts inside one body. It defaults to false.
+- `soft_restitution` and `soft_correction_factor` tune bounce and positional
+  softness. `correction_factor` of 0.2 reduces the pop when bodies overlap.
+- `soft_max_particle_radius` is the broad-phase radius margin for the particle
+  pass.
+- `terrain` sets a tile grid and a tile callback for soft particle collision.
+  Set `terrain.is_solid` to nil to disable it.
+- `soft_rigid_friction` sets the coupling friction.
+
+The particle pass uses each pair's summed particle radii. The radius argument
+is the largest particle radius, used only for the broad-phase query. It also
+resolves normal velocity.
+
+Blobs use their bounding circle as a broad-phase test. When two circles
+overlap, the blobs collide through their ring edges. Blob to cloth or rope
+contacts use the circle against the other body's edges. Point bodies such as
+bullets collide with the blob circle. Blob particles stay out of the particle
+pass.
+
+The edge pass resolves particle-edge and edge-edge contacts for cloth and
+rope. Blob ring edges are skipped because the blob pass owns them.
+
+The terrain pass takes a game callback for solid tiles. It applies friction to
+stop sliding and rolling. A radius of 0 uses each particle's own radius.
+
+The particle pass caches the contact normal and last correction for each pair.
+A pair keeps its normal while the two particles stay on the same side. The
+cache leaves a small slop, turns restitution off at low closing speed, and
+reuses half of the last correction. This removes resting jitter.
+
+Contacts with pinned particles push the free particle. Soft body and terrain
+contacts run once per fixed step, after the substep loop. Rigid contacts run
+inside every substep.
 
 ## Debug view
 
@@ -238,24 +245,21 @@ lean applies a chassis torque, and the springs absorb the bumps.
 
 ### Soft and rigid coupling
 
-Call `physics_collide_soft_rigid` after `physics_world_step`:
+Coupling runs inside every substep of `physics_world_step`. The particle and a
+dynamic body share the position correction and the contact impulse by inverse
+mass. A static body leaves the whole correction to the particle. Use it for
+cloth on a crate or a soft body on a moving platform.
 
-```odin
-engine.physics_world_step(&world, fixed_delta_time)
-engine.physics_collide_soft_rigid(&world, 0.2)
-```
-
-The contact pass is two-way and sequential. The particle and a dynamic body
-share the position correction and the contact impulse by inverse mass. A static
-body leaves the whole correction to the particle. Use it for cloth on a crate
-or a soft body on a moving platform.
+The pass is sequential inside the step, not one shared contact constraint. A
+very heavy body or a stiff cloth may need a smaller step or more substeps.
 
 ### Limits
 
 - Up to two contact points per polygon pair with reference face clipping. A
   six-box stack settles with the default substeps and iterations.
-- Coupling is a separate pass, not one shared contact solve. A very heavy body
-  or a stiff cloth may need a smaller step or more substeps.
+- Coupling is a position projection inside the substep, not one shared contact
+  constraint. A very heavy body or a stiff cloth may need a smaller step or
+  more substeps.
 - Brute-force pair checks. A spatial hash can replace them when a scene has
   many bodies.
 - No sleeping or continuous collision.

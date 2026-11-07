@@ -2,52 +2,84 @@ package engine
 
 import "base:runtime"
 
+// Physics_Terrain describes a game tile grid for soft particle collision. Set
+// is_solid to nil to disable it. user_data is passed back to is_solid unchanged.
+Physics_Terrain :: struct {
+	user_data:       rawptr,
+	tile_size:       f32,
+	particle_radius: f32,
+	friction:        f32,
+	is_solid:        proc(user_data: rawptr, tile_x, tile_y: int) -> bool,
+}
+
 // Physics_World owns soft bodies, rigid bodies, joints, and contacts. All
 // physics state lives here, and physics_world_step advances it.
 Physics_World :: struct {
 	// Soft body state.
-	particles:            [dynamic]Physics_Particle,
-	constraints:          [dynamic]Physics_Constraint,
-	edges:                [dynamic]Physics_Edge,
-	soft_bodies:          [dynamic]Soft_Body,
-	soft_body_slots:      [dynamic]Soft_Body_Slot,
-	soft_free_slots:      [dynamic]int,
+	particles:                [dynamic]Physics_Particle,
+	constraints:              [dynamic]Physics_Constraint,
+	edges:                    [dynamic]Physics_Edge,
+	soft_bodies:              [dynamic]Soft_Body,
+	soft_body_slots:          [dynamic]Soft_Body_Slot,
+	soft_free_slots:          [dynamic]int,
 	// Rigid body state.
-	rigid_bodies:         [dynamic]Rigid_Body,
-	rigid_joints:         [dynamic]Rigid_Joint,
-	rigid_contacts:       [dynamic]Rigid_Contact,
+	rigid_bodies:             [dynamic]Rigid_Body,
+	rigid_joints:             [dynamic]Rigid_Joint,
+	rigid_contacts:           [dynamic]Rigid_Contact,
 	// gravity is applied to every particle and rigid body in pixels per second
 	// squared.
-	gravity:              Vec2,
+	gravity:                  Vec2,
 	// damping multiplies soft particle velocity after each substep. 1 keeps all
 	// speed.
-	damping:              f32,
-	substeps:             int,
-	soft_iterations:      int,
-	rigid_iterations:     int,
+	damping:                  f32,
+	substeps:                 int,
+	soft_iterations:          int,
+	rigid_iterations:         int,
 	// contact_scratch holds contact indices for physics_collide_particles.
-	soft_contact_scratch: [dynamic]int,
+	soft_contact_scratch:     [dynamic]int,
 	// soft_contact_cache keeps the normal and correction for each touching pair.
-	soft_contact_cache:   map[u64]_XPBD_Contact,
+	soft_contact_cache:       map[u64]_XPBD_Contact,
+	// Soft contact settings. The step runs the enabled passes once per fixed
+	// step, after the substep loop.
+	soft_self_collision:      bool,
+	soft_restitution:         f32,
+	soft_correction_factor:   f32,
+	soft_max_particle_radius: f32,
+	soft_collide_particles:   bool,
+	soft_collide_blobs:       bool,
+	soft_collide_edges:       bool,
+	soft_spatial_hash:        Spatial_Hash(int),
+	soft_hash_capacity:       int,
+	soft_hash_cell_size:      f32,
+	terrain:                  Physics_Terrain,
 	// rigid_solver holds private rigid solver state. Do not modify it.
-	rigid_solver:         _Rigid_Physics_World,
+	rigid_solver:             _Rigid_Physics_World,
 	// rigid_enabled lets a scene skip rigid bodies while keeping them for draw.
-	rigid_enabled:        bool,
-	allocator:            runtime.Allocator,
+	rigid_enabled:            bool,
+	// soft_rigid_friction is the viscous friction for soft to rigid contacts.
+	soft_rigid_friction:      f32,
+	allocator:                runtime.Allocator,
 	// stepping is true inside physics_world_step. Body removal asserts it is false.
-	stepping:             bool,
+	stepping:                 bool,
 }
 
 // physics_world_init creates an empty world. Call physics_world_destroy when
 // done.
 physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator) {
 	world^ = Physics_World {
-		damping          = 1,
-		substeps         = PHYSICS_DEFAULT_SUBSTEPS,
-		soft_iterations  = PHYSICS_DEFAULT_ITERATIONS,
-		rigid_iterations = PHYSICS_RIGID_DEFAULT_ITERATIONS,
-		rigid_enabled    = true,
-		allocator        = allocator,
+		damping                  = 1,
+		substeps                 = PHYSICS_DEFAULT_SUBSTEPS,
+		soft_iterations          = PHYSICS_DEFAULT_ITERATIONS,
+		rigid_iterations         = PHYSICS_RIGID_DEFAULT_ITERATIONS,
+		rigid_enabled            = true,
+		soft_rigid_friction      = 0.2,
+		soft_correction_factor   = 1,
+		soft_max_particle_radius = 1,
+		soft_collide_particles   = true,
+		soft_collide_blobs       = true,
+		soft_collide_edges       = true,
+		soft_hash_cell_size      = 32,
+		allocator                = allocator,
 	}
 	world.particles = make([dynamic]Physics_Particle, 0, 0, allocator)
 	world.constraints = make([dynamic]Physics_Constraint, 0, 0, allocator)
@@ -77,6 +109,10 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	clear(&world.soft_free_slots)
 	clear(&world.soft_contact_scratch)
 	clear(&world.soft_contact_cache)
+	if world.soft_hash_capacity > 0 {
+		spatial_hash_clear(&world.soft_spatial_hash)
+	}
+	world.terrain = {}
 	clear(&world.rigid_bodies)
 	clear(&world.rigid_joints)
 	clear(&world.rigid_contacts)
@@ -95,6 +131,9 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	delete(world.soft_free_slots)
 	delete(world.soft_contact_scratch)
 	delete(world.soft_contact_cache)
+	if world.soft_hash_capacity > 0 {
+		spatial_hash_destroy(&world.soft_spatial_hash)
+	}
 	delete(world.rigid_bodies)
 	delete(world.rigid_joints)
 	delete(world.rigid_contacts)
@@ -102,15 +141,39 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	world^ = {}
 }
 
-// physics_world_step advances the simulation by delta_time seconds. It steps
-// soft constraints, rigid bodies, and the soft-to-rigid coupling in one call.
+// physics_world_step advances the simulation by delta_time seconds. Soft and
+// rigid bodies share one substep loop, and soft-to-rigid contacts are solved
+// inside each substep. Soft body and terrain contacts run once after the loop.
 // A zero or negative delta time is ignored.
 physics_world_step :: proc(world: ^Physics_World, delta_time: f32) {
 	if !(delta_time > 0) {
 		return
 	}
-	_physics_soft_step(world, delta_time)
-	if world.rigid_enabled {
-		_rigid_xpbd_step(world, delta_time)
+	assert(world.substeps > 0, "physics_world_step: substeps must be > 0")
+	assert(world.soft_iterations > 0, "physics_world_step: soft_iterations must be > 0")
+
+	substep_time := delta_time / f32(world.substeps)
+	world.stepping = true
+	defer world.stepping = false
+	_physics_soft_prepare(world)
+
+	for _ in 0 ..< world.substeps {
+		_physics_soft_predict(world, substep_time)
+		if world.rigid_enabled {
+			_rigid_xpbd_predict(world, substep_time)
+		}
+
+		_physics_soft_solve(world, substep_time)
+		if world.rigid_enabled {
+			_rigid_xpbd_solve(world, substep_time)
+		}
+
+		_physics_soft_recover(world, substep_time)
+		if world.rigid_enabled {
+			_rigid_xpbd_recover(world, substep_time)
+			physics_collide_soft_rigid(world, world.soft_rigid_friction)
+		}
 	}
+
+	_physics_soft_contacts(world)
 }

@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 and 9.5 are complete.
+- Phase 10 is complete. Phases 9.4, 9.5, and 9.6 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -140,24 +140,43 @@ Box2D-style impulse solver beside XPBD. The method can model rigid bodies.
 should have one solver. The Trials example and the physics demo both use the
 rigid layer.
 
-**Files:** `engine/rigid_body.odin`, new `engine/rigid_body_xpbd.odin`,
+**Files:** `engine/rigid_body.odin`, new `engine/physics_rigid.odin`,
 `engine/rigid_body_test.odin`, `docs/guides/physics.md`.
 
 **Depends on:** 9.4.
 
 **Done:** rigid bodies run on XPBD position constraints with 8 substeps and
-`world.iterations` passes per substep. The public `Physics_World` API is
-unchanged. Contacts use predicted anchors for normal pushout and start anchors
-for friction, with two-point polygon manifolds. Restitution is a velocity pass.
-Revolute joints and slider springs are position constraints.
-`physics_collide_soft_rigid` is two-way and shares the correction and the
+`world.rigid_iterations` passes per substep. Contacts use predicted anchors for
+normal pushout and start anchors for friction, with two-point polygon
+manifolds. Restitution is a velocity pass. Revolute joints and slider springs
+are position constraints. Coupling is two-way and shares the correction and the
 impulse.
 
 Tests add a six-box stack, a dynamic box pushed by cloth, and a restitution
 bounce. The Trials bike and the physics demo still pass.
 
-**Wall:** coupling is a separate sequential pass. Deep stacks depend on the
-substep and iteration budget.
+**Wall:** soft body and terrain contacts run once per fixed step. Deep stacks
+depend on the substep and iteration budget.
+
+### 9.6 One Physics_World entry point (M)
+
+**Problem:** Soft and rigid state lived in two public types with two step
+loops. XPBD leaked into public names that users should not need to know.
+
+**Files:** `engine/physics.odin`, `engine/physics_soft.odin`,
+`engine/physics_rigid.odin`, `engine/rigid_body.odin`, game examples, physics
+demo, docs.
+
+**Depends on:** 9.5.
+
+**Done:** `Physics_World` is the only public physics entry point.
+`physics_world_step` runs one substep loop for soft and rigid bodies, solves
+soft-to-rigid coupling inside each substep, and runs the enabled soft body and
+terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
+Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
+
+Tests keep the 734 engine cases passing. Trials and the physics demo use one
+world step and no manual contact calls.
 
 ### Deferred
 
@@ -475,10 +494,11 @@ iteration, and the demo has one ECS scene.
 | 6 | 9.2 SAT if needed | 9.1 | P1 |
 | 7 | 9.4 Rigid layer | game need | Done |
 | 8 | 9.5 Unified XPBD rigid layer | 9.4 | Done |
-| 9 | 11.x Assets | game need | P2 |
-| 10 | 14.x Web | game need | P2 |
-| 11 | 15.x Scene graph and prefabs | game need | P3 |
-| 12 | 16.x ECS | game need | P3 |
+| 9 | 9.6 One Physics_World | 9.5 | Done |
+| 10 | 11.x Assets | game need | P2 |
+| 11 | 14.x Web | game need | P2 |
+| 12 | 15.x Scene graph and prefabs | game need | P3 |
+| 13 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -493,10 +513,15 @@ iteration, and the demo has one ECS scene.
   the rigid solver onto XPBD behind the `Physics_World` facade. The public API
   did not change. See `docs/plans/xpbd_rigid_spike.md`.
 
-- 2026-11-07: 9.5 is complete. `engine/rigid_body_xpbd.odin` replaces sequential
+- 2026-11-07: 9.5 is complete. `engine/physics_rigid.odin` replaces sequential
   impulses with predicted poses, position constraints, and velocity recovery.
   The rigid tests, the Trials bike, and the physics demo pass. Coupling is now
   two-way and sequential.
+
+- 2026-11-07: 9.6 is complete. `Physics_World` is the only public physics type.
+  `physics_world_step` runs one substep loop for soft and rigid bodies and
+  solves coupling inside each substep. Public names no longer carry XPBD or a
+  separate rigid world.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

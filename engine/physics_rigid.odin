@@ -58,81 +58,79 @@ _rigid_xpbd_destroy :: proc(solver: ^_Rigid_Physics_World) {
 	solver^ = {}
 }
 
-// _rigid_xpbd_step advances one fixed step. It replaces the sequential impulse
-// solve with a position solve. Contacts are rebuilt each substep.
-_rigid_xpbd_step :: proc(world: ^Physics_World, delta_time: f32) {
-	if !(delta_time > 0) {
-		return
+// _rigid_xpbd_predict integrates rigid bodies for one substep and rebuilds
+// contacts against the predicted poses.
+_rigid_xpbd_predict :: proc(world: ^Physics_World, substep_time: f32) {
+	if len(world.rigid_solver.previous_position) < len(world.rigid_bodies) {
+		resize(&world.rigid_solver.previous_position, len(world.rigid_bodies))
+		resize(&world.rigid_solver.previous_rotation, len(world.rigid_bodies))
 	}
-	substeps := world.substeps > 0 ? world.substeps : 1
+
+	for &body, index in world.rigid_bodies {
+		world.rigid_solver.previous_position[index] = body.position
+		world.rigid_solver.previous_rotation[index] = body.rotation
+		if body.kind == .Static {
+			continue
+		}
+		body.velocity += world.gravity * substep_time
+		if body.linear_damping > 0 {
+			body.velocity *= 1 / (1 + body.linear_damping * substep_time)
+		}
+		if body.angular_damping > 0 {
+			body.angular_velocity *= 1 / (1 + body.angular_damping * substep_time)
+		}
+	}
+
+	// Springs change velocity before the pose prediction, so the change
+	// shows up in the position and is kept by the velocity recovery.
+	_rigid_apply_joint_springs(world, substep_time)
+
+	for &body in world.rigid_bodies {
+		if body.kind == .Static {
+			continue
+		}
+		body.position += body.velocity * substep_time
+		body.rotation += body.angular_velocity * substep_time
+	}
+
+	clear(&world.rigid_contacts)
+	_rigid_world_generate_contacts(world, substep_time)
+	_rigid_xpbd_build_contacts(world)
+}
+
+// _rigid_xpbd_solve runs rigid joints and contacts for one substep.
+_rigid_xpbd_solve :: proc(world: ^Physics_World, _substep_time: f32) {
 	iterations := world.rigid_iterations > 0 ? world.rigid_iterations : 1
-	substep_time := delta_time / f32(substeps)
-
-	for _ in 0 ..< substeps {
-		if len(world.rigid_solver.previous_position) < len(world.rigid_bodies) {
-			resize(&world.rigid_solver.previous_position, len(world.rigid_bodies))
-			resize(&world.rigid_solver.previous_rotation, len(world.rigid_bodies))
-		}
-
-		for &body, index in world.rigid_bodies {
-			world.rigid_solver.previous_position[index] = body.position
-			world.rigid_solver.previous_rotation[index] = body.rotation
-			if body.kind == .Static {
-				continue
-			}
-			body.velocity += world.gravity * substep_time
-			if body.linear_damping > 0 {
-				body.velocity *= 1 / (1 + body.linear_damping * substep_time)
-			}
-			if body.angular_damping > 0 {
-				body.angular_velocity *= 1 / (1 + body.angular_damping * substep_time)
+	for _ in 0 ..< iterations {
+		for &joint in world.rigid_joints {
+			switch joint.kind {
+			case .Revolute:
+				_rigid_xpbd_solve_revolute(world, &joint)
+			case .Slider:
+				_rigid_xpbd_solve_slider(world, &joint)
 			}
 		}
-
-		// Springs change velocity before the pose prediction, so the change
-		// shows up in the position and is kept by the velocity recovery.
-		_rigid_apply_joint_springs(world, substep_time)
-
-		for &body in world.rigid_bodies {
-			if body.kind == .Static {
-				continue
-			}
-			body.position += body.velocity * substep_time
-			body.rotation += body.angular_velocity * substep_time
+		for &contact in world.rigid_solver.contacts {
+			_rigid_xpbd_solve_contact(world, &contact)
 		}
-
-		clear(&world.rigid_contacts)
-		_rigid_world_generate_contacts(world, substep_time)
-		_rigid_xpbd_build_contacts(world)
-
-		for _ in 0 ..< iterations {
-			for &joint in world.rigid_joints {
-				switch joint.kind {
-				case .Revolute:
-					_rigid_xpbd_solve_revolute(world, &joint)
-				case .Slider:
-					_rigid_xpbd_solve_slider(world, &joint)
-				}
-			}
-			for &contact in world.rigid_solver.contacts {
-				_rigid_xpbd_solve_contact(world, &contact)
-			}
-		}
-
-		for &body, index in world.rigid_bodies {
-			if body.kind == .Static {
-				body.velocity = {}
-				body.angular_velocity = 0
-				continue
-			}
-			body.velocity =
-				(body.position - world.rigid_solver.previous_position[index]) / substep_time
-			body.angular_velocity =
-				(body.rotation - world.rigid_solver.previous_rotation[index]) / substep_time
-		}
-
-		_rigid_xpbd_apply_restitution(world)
 	}
+}
+
+// _rigid_xpbd_recover derives rigid velocity from the pose change, then adds
+// restitution.
+_rigid_xpbd_recover :: proc(world: ^Physics_World, substep_time: f32) {
+	for &body, index in world.rigid_bodies {
+		if body.kind == .Static {
+			body.velocity = {}
+			body.angular_velocity = 0
+			continue
+		}
+		body.velocity =
+			(body.position - world.rigid_solver.previous_position[index]) / substep_time
+		body.angular_velocity =
+			(body.rotation - world.rigid_solver.previous_rotation[index]) / substep_time
+	}
+	_rigid_xpbd_apply_restitution(world)
 }
 
 // _rigid_xpbd_build_contacts copies the narrow phase contacts into local

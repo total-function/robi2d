@@ -1300,3 +1300,29 @@ xpbd_particle_interpolation_clamps_alpha :: proc(t: ^testing.T) {
 	testing.expect_value(t, middle, Vec2{20, 30})
 	testing.expect_value(t, after, Vec2{30, 40})
 }
+
+@(test)
+physics_step_runs_soft_contacts :: proc(t: ^testing.T) {
+	// Given two overlapping point bodies and no manual contact call.
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+	world.substeps = 1
+	a := physics_soft_add_point(&world, {0, 0}, 1, 0, 2)
+	b := physics_soft_add_point(&world, {1, 0}, 1, 0, 2)
+
+	// When
+	physics_world_step(&world, 1.0 / 60.0)
+
+	// Then
+	position_a, found_a := physics_soft_particle_position(&world, a, 0)
+	position_b, found_b := physics_soft_particle_position(&world, b, 0)
+	testing.expect(t, found_a && found_b)
+	testing.expectf(
+		t,
+		vec_distance(position_a, position_b) > 3.5,
+		"step separates the points: %v",
+		vec_distance(position_a, position_b),
+	)
+}

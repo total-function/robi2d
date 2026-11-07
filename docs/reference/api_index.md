@@ -573,7 +573,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_collide_blobs :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs collide through their ring edges. |
 | `physics_collide_edges :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
 | `physics_collide_particles :: proc( solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |
-| `physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2)` | physics_collide_soft_rigid resolves XPBD particles against rigid circles and polygons. |
+| `physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2)` | physics_collide_soft_rigid resolves soft particles against rigid circles and polygons. |
 | `physics_collide_tiles :: proc( solver: ^Physics_World, world_map: ^World_Map($Tile), is_solid: proc(tile: Tile) -> bool, particle_radius: f32 = 0, friction: f32 = 0, )` | `is_solid` decides which tiles block particles. |
 | `physics_debug_draw :: proc( solver: ^Physics_World, point_radius: f32 = 2, point_color: Color = COLOR_RED, line_color: Color = COLOR_WHITE, )` | physics_debug_draw draws every constraint as a line and every particle as a circle. |
 | `physics_joint_add_revolute :: proc( world: ^Physics_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | physics_joint_add_revolute joins two bodies at a world point. |

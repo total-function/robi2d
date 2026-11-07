@@ -310,11 +310,12 @@ physics_joint_add_slider :: proc(
 	return true
 }
 
-// physics_collide_soft_rigid resolves XPBD particles against rigid circles
+// physics_collide_soft_rigid resolves soft particles against rigid circles
 // and polygons. It is a two-way, sequential coupling: the particle and a
 // dynamic body share the position correction and the impulse. Chain bodies are
 // skipped because the XPBD solver owns its terrain collision. Call it after
 // physics_world_step.
+@(private)
 physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2) {
 	for &particle in world.particles {
 		if particle.inverse_mass <= 0 {

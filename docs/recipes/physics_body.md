@@ -1,19 +1,20 @@
 # Physics body recipe
 
-Goal: make a solver and add one body to it.
+Goal: make a physics world and add one soft body to it.
 
-Bodies are built from particles, so create the solver first. Call
-`physics_world_step` from `scene_fixed_update`, not once per draw.
+Bodies are built from particles, so create the world first. Call
+`physics_world_step` from `scene_fixed_update`, not once per draw. The step
+also runs the contact passes and any rigid bodies in the same world.
 
 ```odin
-solver: Physics_World
-physics_world_init(&solver)
-defer physics_world_destroy(&solver)
-solver.gravity = {0, 300}
-rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+world: Physics_World
+physics_world_init(&world)
+defer physics_world_destroy(&world)
+world.gravity = {0, 300}
+rope := physics_soft_add_rope(&world, {0, 0}, {0, 30}, 3, true)
 ```
 
-Add a blob with `physics_soft_add_blob(&solver, center, radius, segment_count)`,
+Add a blob with `physics_soft_add_blob(&world, center, radius, segment_count)`,
 a cloth with `physics_soft_add_cloth`, or a single point with
 `physics_soft_add_point`. The returned `Soft_Body_Handle` is stable until body
 removal; use `physics_soft_get` to read its particle range.

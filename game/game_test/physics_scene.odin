@@ -55,7 +55,6 @@ Physics_Scene_Data :: struct {
 	physics_arena:      engine.Arena,
 	body_pool:          Physics_Body_Pool,
 	solver:             engine.Physics_World,
-	spatial_hash:       engine.Spatial_Hash(int),
 	cloth:              engine.Object_Handle,
 	rope:               engine.Object_Handle,
 	blob:               engine.Object_Handle,
@@ -70,12 +69,14 @@ Physics_Scene_Data :: struct {
 	drag_whole_body:    bool,
 	dragging:           bool,
 	show_solver:        bool,
-	self_collision:     bool,
 	camera_initialized: bool,
 }
 
-physics_tile_is_solid :: proc(tile: Physics_Tile) -> bool {
-	return tile == .Solid
+@(private)
+physics_tile_is_solid_at :: proc(user_data: rawptr, tile_x, tile_y: int) -> bool {
+	world_map := cast(^engine.World_Map(Physics_Tile))user_data
+	tile, found := engine.world_map_get(world_map, {tile_x, tile_y})
+	return found && tile == .Solid
 }
 
 physics_scene_init :: proc(
@@ -146,6 +147,16 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.998
 	data.solver.soft_iterations = 3
+	data.solver.soft_restitution = PHYSICS_RESTITUTION
+	data.solver.soft_correction_factor = 0.2
+	data.solver.soft_max_particle_radius = PHYSICS_MAX_PARTICLE_RADIUS
+	data.solver.soft_rigid_friction = 0.2
+	data.solver.terrain = engine.Physics_Terrain {
+		user_data = &data.world_map,
+		tile_size = PHYSICS_TILE_SIZE,
+		friction  = PHYSICS_FRICTION,
+		is_solid  = physics_tile_is_solid_at,
+	}
 
 	cloth_body := engine.physics_soft_add_cloth(
 		&data.solver,
@@ -187,13 +198,6 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	)
 	data.blob_drop = physics_scene_add_body(data, blob_drop_body, .Blob)
 
-	engine.spatial_hash_init(
-		&data.spatial_hash,
-		32,
-		len(data.solver.particles) + PHYSICS_MAX_BULLETS,
-		physics_allocator,
-	)
-
 	_ = engine.physics_rigid_add_chain(&data.solver, []engine.Vec2{{-960, 192}, {960, 192}})
 	box_points := []engine.Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
 	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 60}, box_points, 1, .Dynamic, 0.7)
@@ -233,35 +237,6 @@ physics_scene_fixed_update :: proc(
 		)
 	}
 	engine.physics_world_step(&data.solver, fixed_delta_time)
-	engine.physics_collide_particles(
-		&data.solver,
-		&data.spatial_hash,
-		PHYSICS_MAX_PARTICLE_RADIUS,
-		self_collision = data.self_collision,
-		restitution = PHYSICS_RESTITUTION,
-		correction_factor = 0.2,
-	)
-	engine.physics_collide_blobs(
-		&data.solver,
-		restitution = PHYSICS_RESTITUTION,
-		correction_factor = 0.2,
-	)
-	engine.physics_collide_edges(
-		&data.solver,
-		self_collision = data.self_collision,
-		restitution = PHYSICS_RESTITUTION,
-		correction_factor = 0.2,
-	)
-	engine.physics_collide_tiles(
-		&data.solver,
-		&data.world_map,
-		physics_tile_is_solid,
-		0,
-		PHYSICS_FRICTION,
-	)
-	if data.solver.rigid_enabled {
-		engine.physics_collide_soft_rigid(&data.solver, 0.2)
-	}
 }
 
 physics_scene_update :: proc(
@@ -482,7 +457,7 @@ physics_scene_draw_ui :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Show solver", &data.show_solver)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_toggle(ctx, "Self collision", &data.self_collision)
+		engine.ui_toggle(ctx, "Self collision", &data.solver.soft_self_collision)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Rigid bodies", &data.solver.rigid_enabled)
 		engine.ui_label(ctx, "Left drag: pull a body or point.")
@@ -787,7 +762,6 @@ physics_scene_draw_blob :: proc(
 
 physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {
 	data := &game_scene_data.(Physics_Scene_Data)
-	engine.spatial_hash_destroy(&data.spatial_hash)
 	engine.physics_world_destroy(&data.solver)
 	engine.object_pool_destroy(&data.body_pool)
 	engine.arena_destroy(&data.physics_arena)
