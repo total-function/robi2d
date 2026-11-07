@@ -263,6 +263,16 @@ false to keep every body awake. The other tuning fields are
 `rigid_sleep_linear_speed`, `rigid_sleep_angular_speed`, and
 `rigid_sleep_time`.
 
+### Fast bodies
+
+The step raises the substep count when a fast rigid body would move more than
+half the smallest shape feature in one substep. A thin wall counts by its
+smallest local extent, not its long bounding radius. The count is capped at 64
+substeps. This keeps a fast circle from crossing a thin wall inside one step.
+
+Extreme speeds can still tunnel at the cap. The adaptive count is based on the
+velocity at the start of the fixed step.
+
 ### Soft and rigid coupling
 
 Coupling runs inside every substep of `physics_world_step`. The particle and a
@@ -280,9 +290,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 - Coupling is a position projection inside the substep, not one shared contact
   constraint. A very heavy body or a stiff cloth may need a smaller step or
   more substeps.
-- Brute-force pair checks. A spatial hash can replace them when a scene has
-  many bodies.
-- No sleeping or continuous collision.
+- Soft bodies do not sleep. A settled cloth or blob still runs every substep.
+- Adaptive rigid substepping is capped at 64. Extreme speeds can still tunnel.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
 ## Limits

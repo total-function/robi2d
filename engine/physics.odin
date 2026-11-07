@@ -177,12 +177,13 @@ physics_world_step :: proc(world: ^Physics_World, delta_time: f32) {
 	assert(world.substeps > 0, "physics_world_step: substeps must be > 0")
 	assert(world.soft_iterations > 0, "physics_world_step: soft_iterations must be > 0")
 
-	substep_time := delta_time / f32(world.substeps)
+	substeps := _physics_substep_count(world, delta_time)
+	substep_time := delta_time / f32(substeps)
 	world.stepping = true
 	defer world.stepping = false
 	_physics_soft_prepare(world)
 
-	for _ in 0 ..< world.substeps {
+	for _ in 0 ..< substeps {
 		_physics_soft_predict(world, substep_time)
 		if world.rigid_enabled {
 			_rigid_xpbd_predict(world, substep_time)

@@ -512,3 +512,29 @@ rigid_joint_wakes_a_sleeping_partner :: proc(t: ^testing.T) {
 	testing.expect(t, !chassis_body.sleeping, "the impulse wakes the chassis")
 	testing.expect(t, !wheel_body.sleeping, "the joint wakes the wheel")
 }
+
+@(test)
+rigid_fast_circle_does_not_tunnel :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+
+	wall_points := []Vec2{{-4, -100}, {4, -100}, {4, 100}, {-4, 100}}
+	_ = physics_rigid_add_polygon(&world, {200, 0}, wall_points, 1, .Static, 0.5)
+	circle := physics_rigid_add_circle(&world, {-100, 0}, 5, 1, .Dynamic, 0.5)
+	body, found := physics_rigid_get(&world, circle)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	body.velocity = {6000, 0}
+
+	for _ in 0 ..< 10 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	testing.expectf(t, body.position.x > 0, "circle travels toward the wall: %v", body.position.x)
+	testing.expectf(t, body.position.x < 215, "circle stays before the wall: %v", body.position.x)
+	testing.expect(t, body.position.x == body.position.x, "circle stays finite")
+}

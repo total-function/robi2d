@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.8 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.9 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 737 engine cases passing. Trials and the physics demo use one
+Tests keep the 738 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -218,8 +218,29 @@ wake on an impulse, a moving contact, a moving joint partner, or a soft
 particle. `physics_rigid_wake` handles direct field changes. A settled
 400-body scene now costs 2.4 ms per step.
 
-**Wall:** Very fast bodies can still tunnel. Speculative contacts are the next
-item.
+**Wall:** Very fast bodies could still tunnel. Roadmap 9.9 adds adaptive
+substepping.
+
+### 9.9 Continuous rigid collision (M)
+
+**Problem:** A fast body could cross a thin shape inside one substep. The
+fixed substep count did not scale with speed or shape size.
+
+**Entry criterion:** a game needs fast projectiles or thin platforms, or a
+tunneling bug appears.
+
+**Files:** `engine/physics_rigid.odin`, `engine/physics.odin`,
+`engine/rigid_body_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.7.
+
+**Done:** The step raises the substep count when a fast rigid body would move
+more than half the smallest shape feature in one substep. The feature is the
+smallest local extent, so a thin wall counts by its thickness. The count is
+capped at 64. A fast circle at 6000 px/s hits a thin wall without crossing it.
+
+**Wall:** Extreme speeds can still tunnel at the cap. The count uses the
+velocity at the start of the fixed step.
 
 ### Deferred
 
@@ -540,10 +561,11 @@ iteration, and the demo has one ECS scene.
 | 9 | 9.6 One Physics_World | 9.5 | Done |
 | 10 | 9.7 Rigid broad phase | body count | Done |
 | 11 | 9.8 Rigid sleeping | resting body count | Done |
-| 12 | 11.x Assets | game need | P2 |
-| 13 | 14.x Web | game need | P2 |
-| 14 | 15.x Scene graph and prefabs | game need | P3 |
-| 15 | 16.x ECS | game need | P3 |
+| 12 | 9.9 Continuous rigid collision | fast body need | Done |
+| 13 | 11.x Assets | game need | P2 |
+| 14 | 14.x Web | game need | P2 |
+| 15 | 15.x Scene graph and prefabs | game need | P3 |
+| 16 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -575,6 +597,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.8 is complete. Dynamic bodies sleep after a quiet period and
   wake on impulse, moving contact, moving joint partner, or soft coupling. A
   settled 400-body scene fell from 20 ms to 2.4 ms per step.
+
+- 2026-11-07: 9.9 is complete. The step raises its substep count when a fast
+  rigid body would move more than half the smallest shape feature. The count is
+  capped at 64. A fast circle no longer crosses a thin wall in one step.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

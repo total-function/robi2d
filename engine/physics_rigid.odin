@@ -111,6 +111,73 @@ _rigid_dormant :: proc(body: ^Rigid_Body) -> bool {
 	return body.kind == .Static || body.sleeping
 }
 
+// _RIGID_MAX_SUBSTEPS bounds the adaptive substep count.
+@(private)
+_RIGID_MAX_SUBSTEPS :: 64
+
+// _rigid_body_feature_size returns the smallest local extent of a shape. A
+// fast body must not travel more than half of this in one substep.
+@(private)
+_rigid_body_feature_size :: proc(body: Rigid_Body) -> f32 {
+	switch body.shape.kind {
+	case .Circle:
+		return body.shape.radius * 2
+	case .Polygon:
+		if len(body.shape.points) == 0 {
+			return 0
+		}
+		minimum_x := body.shape.points[0].x
+		maximum_x := minimum_x
+		minimum_y := body.shape.points[0].y
+		maximum_y := minimum_y
+		for point in body.shape.points[1:] {
+			minimum_x = min(minimum_x, point.x)
+			maximum_x = max(maximum_x, point.x)
+			minimum_y = min(minimum_y, point.y)
+			maximum_y = max(maximum_y, point.y)
+		}
+		return min(maximum_x - minimum_x, maximum_y - minimum_y)
+	case .Chain:
+		return 0
+	}
+	return 0
+}
+
+// _physics_substep_count raises the substep count when a fast rigid body would
+// move more than half the smallest shape feature in one substep.
+@(private)
+_physics_substep_count :: proc(world: ^Physics_World, delta_time: f32) -> int {
+	base := max(world.substeps, 1)
+	if !world.rigid_enabled {
+		return base
+	}
+	maximum_travel: f32
+	minimum_feature: f32 = 1e30
+	for &body in world.rigid_bodies {
+		if body.shape.kind == .Chain {
+			continue
+		}
+		feature := _rigid_body_feature_size(body)
+		if feature > 0 {
+			minimum_feature = min(minimum_feature, feature)
+		}
+		if body.kind != .Dynamic || body.sleeping {
+			continue
+		}
+		linear := vec_length(body.velocity)
+		angular := abs(body.angular_velocity) * _rigid_body_bounding_radius(body)
+		maximum_travel = max(maximum_travel, (linear + angular) * delta_time)
+	}
+	if maximum_travel <= 0 {
+		return base
+	}
+	if minimum_feature == 1e30 || minimum_feature < 1 {
+		minimum_feature = 1
+	}
+	needed := int(maximum_travel / (minimum_feature * 0.5)) + 1
+	return clamp(max(base, needed), base, _RIGID_MAX_SUBSTEPS)
+}
+
 // _rigid_body_is_moving reports that a body is awake and above the sleep
 // speed. A slow awake body must not wake its resting neighbors, or a stack
 // can trade sleep back and forth forever.
