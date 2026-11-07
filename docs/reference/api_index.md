@@ -573,9 +573,21 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_collide_blobs :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs collide through their ring edges. |
 | `physics_collide_edges :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
 | `physics_collide_particles :: proc( solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |
+| `physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2)` | physics_collide_soft_rigid resolves XPBD particles against rigid circles and polygons. |
 | `physics_collide_tiles :: proc( solver: ^Physics_World, world_map: ^World_Map($Tile), is_solid: proc(tile: Tile) -> bool, particle_radius: f32 = 0, friction: f32 = 0, )` | `is_solid` decides which tiles block particles. |
 | `physics_debug_draw :: proc( solver: ^Physics_World, point_radius: f32 = 2, point_color: Color = COLOR_RED, line_color: Color = COLOR_WHITE, )` | physics_debug_draw draws every constraint as a line and every particle as a circle. |
+| `physics_joint_add_revolute :: proc( world: ^Physics_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | physics_joint_add_revolute joins two bodies at a world point. |
+| `physics_joint_add_slider :: proc( world: ^Physics_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor_a: Vec2, world_anchor_b: Vec2, world_axis: Vec2, rest_offset: f32, stiffness: f32, damping: f32, min_offset: f32, max_offset: f32, ) -> bool` | physics_joint_add_slider keeps the body_b anchor on a line through the body_a anchor along world_axis, and adds a spring along that line. |
 | `physics_particle_interpolated_position :: proc(particle: Physics_Particle, alpha: f32) -> Vec2` | physics_particle_interpolated_position returns the draw position between the last two fixed steps. |
+| `physics_rigid_add_chain :: proc(world: ^Physics_World, points: []Vec2) -> Rigid_Body_Handle` | physics_rigid_add_chain adds a static one-sided surface. |
+| `physics_rigid_add_circle :: proc( world: ^Physics_World, position: Vec2, radius: f32, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | physics_rigid_add_circle adds a circle body. |
+| `physics_rigid_add_polygon :: proc( world: ^Physics_World, position: Vec2, points: []Vec2, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | physics_rigid_add_polygon adds a convex polygon body. |
+| `physics_rigid_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32)` | physics_rigid_apply_angular_impulse adds an angular impulse. |
+| `physics_rigid_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2)` | physics_rigid_apply_impulse adds an impulse at a world point. |
+| `physics_rigid_apply_torque :: proc(body: ^Rigid_Body, torque: f32, delta_time: f32)` | physics_rigid_apply_torque adds torque for delta_time seconds. |
+| `physics_rigid_get :: proc( world: ^Physics_World, handle: Rigid_Body_Handle, ) -> ( body: ^Rigid_Body, found: bool, )` | physics_rigid_get returns the body for a handle. |
+| `physics_rigid_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2` | physics_rigid_local_point converts a world point to local space. |
+| `physics_rigid_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2` | physics_rigid_world_point converts a local point to world space. |
 | `physics_soft_add_blob :: proc( solver: ^Physics_World, center: Vec2, radius: f32, segment_count: int, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, area_compliance: f32 = 0.00001, particle_radius: f32 = 2, ) -> Soft_Body_Handle` | physics_soft_add_blob adds a closed ring of segment_count particles around center with the given radius in pixels. |
 | `physics_soft_add_cloth :: proc( solver: ^Physics_World, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: bool, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, ) -> Soft_Body_Handle` | physics_soft_add_cloth adds a grid cloth of column_count by row_count particles, spaced by spacing pixels. |
 | `physics_soft_add_point :: proc( solver: ^Physics_World, position: Vec2, inverse_mass: f32 = 1, gravity_scale: f32 = 1, particle_radius: f32 = 2, ) -> Soft_Body_Handle` | physics_soft_add_point adds a single particle. |
@@ -589,25 +601,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_soft_set_velocity :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, velocity: Vec2, )` | physics_soft_set_velocity sets every particle velocity in the body to velocity in pixels per second. |
 | `physics_soft_translate :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, delta: Vec2, ) -> bool` | physics_soft_translate moves every particle by delta pixels and clears the velocity. |
 | `physics_soft_vertex_count :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) -> int` | physics_soft_vertex_count returns the particle count, or 0 for an unknown handle. |
-| `physics_world_destroy :: proc(solver: ^Physics_World)` | physics_world_destroy frees every solver array and zeroes solver. |
-| `physics_world_init :: proc(solver: ^Physics_World, allocator := context.allocator)` | physics_world_init sets the solver defaults and allocates its arrays from allocator. |
-| `physics_world_step :: proc(solver: ^Physics_World, delta_time: f32)` | physics_world_step advances the simulation by delta_time seconds. |
-| `rigid_body_add_chain :: proc(world: ^Rigid_World, points: []Vec2) -> Rigid_Body_Handle` | rigid_body_add_chain adds a static one-sided surface. |
-| `rigid_body_add_circle :: proc( world: ^Rigid_World, position: Vec2, radius: f32, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | rigid_body_add_circle adds a circle body. |
-| `rigid_body_add_polygon :: proc( world: ^Rigid_World, position: Vec2, points: []Vec2, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | rigid_body_add_polygon adds a convex polygon body. |
-| `rigid_body_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32)` | rigid_body_apply_angular_impulse adds an angular impulse. |
-| `rigid_body_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2)` | rigid_body_apply_impulse adds an impulse at a world point. |
-| `rigid_body_apply_torque :: proc(body: ^Rigid_Body, torque: f32, delta_time: f32)` | rigid_body_apply_torque adds torque for delta_time seconds. |
-| `rigid_body_get :: proc( world: ^Rigid_World, handle: Rigid_Body_Handle, ) -> ( body: ^Rigid_Body, found: bool, )` | rigid_body_get returns the body for a handle. |
-| `rigid_body_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2` | rigid_body_local_point converts a world point to local space. |
-| `rigid_body_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2` | rigid_body_world_point converts a local point to world space. |
-| `rigid_joint_add_revolute :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | rigid_joint_add_revolute joins two bodies at a world point. |
-| `rigid_joint_add_slider :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor_a: Vec2, world_anchor_b: Vec2, world_axis: Vec2, rest_offset: f32, stiffness: f32, damping: f32, min_offset: f32, max_offset: f32, ) -> bool` | rigid_joint_add_slider keeps the body_b anchor on a line through the body_a anchor along world_axis, and adds a spring along that line. |
-| `rigid_world_clear :: proc(world: ^Rigid_World)` | rigid_world_clear removes every body, joint, and contact but keeps the allocated storage. |
-| `rigid_world_collide_particles :: proc( world: ^Rigid_World, solver: ^Physics_World, friction: f32 = 0.2, )` | rigid_world_collide_particles resolves XPBD particles against rigid circles and polygons. |
-| `rigid_world_destroy :: proc(world: ^Rigid_World)` | rigid_world_destroy frees every body shape and the world arrays. |
-| `rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator)` | rigid_world_init creates an empty world. |
-| `rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32)` | rigid_world_step advances one fixed step with the XPBD position solver. |
+| `physics_world_clear :: proc(world: ^Physics_World)` | physics_world_clear removes every soft and rigid body, joint, and contact but keeps the allocated storage. |
+| `physics_world_destroy :: proc(world: ^Physics_World)` | physics_world_destroy frees every array and rigid shape, then zeroes the world. |
+| `physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator)` | physics_world_init creates an empty world. |
+| `physics_world_step :: proc(world: ^Physics_World, delta_time: f32)` | physics_world_step advances the simulation by delta_time seconds. |
 | `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
 | `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |
 | `scoped_timer_seconds :: proc(timer: Scoped_Timer) -> f64` | scoped_timer_seconds returns the seconds elapsed since the timer started. |

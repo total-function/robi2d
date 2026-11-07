@@ -164,22 +164,22 @@ trials_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) 
 // trials_draw_bike draws the triangle chassis, both wheel tires, and the rider.
 @(private)
 trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
-	chassis, chassis_found := engine.rigid_body_get(&world.world, world.chassis)
-	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
-	front, front_found := engine.rigid_body_get(&world.world, world.front_wheel)
+	chassis, chassis_found := engine.physics_rigid_get(&world.world, world.chassis)
+	rear, rear_found := engine.physics_rigid_get(&world.world, world.rear_wheel)
+	front, front_found := engine.physics_rigid_get(&world.world, world.front_wheel)
 	if !chassis_found || !rear_found || !front_found {
 		return
 	}
 
 	points: [len(TRIALS_CHASSIS)]engine.Vec2
 	for point, index in TRIALS_CHASSIS {
-		points[index] = engine.rigid_body_world_point(chassis^, point)
+		points[index] = engine.physics_rigid_world_point(chassis^, point)
 	}
 	engine.shapes_draw_polygon(points[:], engine.COLOR_ORANGE)
 	engine.shapes_draw_polygon_outline(points[:], 2, engine.COLOR_BLACK)
 
 	local_to_world :: proc(body: engine.Rigid_Body, local: engine.Vec2) -> engine.Vec2 {
-		return engine.rigid_body_world_point(body, local)
+		return engine.physics_rigid_world_point(body, local)
 	}
 
 	seat_a := local_to_world(chassis^, {-18, -12})

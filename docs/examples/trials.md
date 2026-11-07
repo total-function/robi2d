@@ -59,7 +59,7 @@ through it.
 
 ## Physics module
 
-The bike uses `engine.Rigid_World` from `engine/rigid_body.odin`:
+The bike uses `engine.Physics_World` from `engine/rigid_body.odin`:
 
 - XPBD position contacts with friction and restitution;
 - circle, convex polygon, and static chain shapes;

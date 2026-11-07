@@ -161,8 +161,8 @@ trials_bike_settles_on_the_course :: proc(t: ^testing.T) {
 	testing.expectf(t, center.y < 700, "the bike rests on the course: %v", center)
 	testing.expect(t, trials_world_contacts(&world) > 0, "the wheels touch the course")
 
-	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
-	front, front_found := engine.rigid_body_get(&world.world, world.front_wheel)
+	rear, rear_found := engine.physics_rigid_get(&world.world, world.rear_wheel)
+	front, front_found := engine.physics_rigid_get(&world.world, world.front_wheel)
 	testing.expect(t, rear_found && front_found)
 	if rear_found {
 		testing.expectf(t, abs(rear.position.y - 624) < 8, "rear wheel rest: %v", rear.position.y)

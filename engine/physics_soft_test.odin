@@ -168,7 +168,7 @@ xpbd_area_constraint_restores_the_rest_area :: proc(t: ^testing.T) {
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
 	solver.substeps = 1
-	solver.iterations = 20
+	solver.soft_iterations = 20
 	particle_a := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
 	particle_b := _xpbd_solver_add_particle(&solver, {10, 0}, 1)
 	particle_c := _xpbd_solver_add_particle(&solver, {0, 10}, 1)
@@ -924,7 +924,7 @@ physics_soft_handle_matches_the_creation_handle :: proc(t: ^testing.T) {
 
 @(private)
 _xpbd_test_body_ranges_are_valid :: proc(t: ^testing.T, solver: ^Physics_World) {
-	for body, body_index in solver.bodies {
+	for body, body_index in solver.soft_bodies {
 		particle_end := body.particle_start + body.particle_count
 		constraint_end := body.constraint_start + body.constraint_count
 		edge_end := body.edge_start + body.edge_count
@@ -1034,7 +1034,7 @@ xpbd_removing_the_middle_body_keeps_the_others_valid :: proc(t: ^testing.T) {
 
 	// Then the remaining bodies stay valid and their positions do not move
 	testing.expect_value(t, removed, true)
-	testing.expect_value(t, len(solver.bodies), 2)
+	testing.expect_value(t, len(solver.soft_bodies), 2)
 	_xpbd_test_body_ranges_are_valid(t, &solver)
 	_, middle_found := physics_soft_get(&solver, middle)
 	testing.expect_value(t, middle_found, false)
@@ -1065,7 +1065,7 @@ physics_soft_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
 	testing.expect_value(t, removed_first, true)
 	testing.expect_value(t, removed_middle, true)
 	testing.expect_value(t, removed_last, true)
-	testing.expect_value(t, len(solver.bodies), 0)
+	testing.expect_value(t, len(solver.soft_bodies), 0)
 	testing.expect_value(t, len(solver.particles), 0)
 	testing.expect_value(t, len(solver.constraints), 0)
 	testing.expect_value(t, len(solver.edges), 0)
@@ -1128,7 +1128,7 @@ physics_soft_remove_rejects_unknown_handles :: proc(t: ^testing.T) {
 	testing.expect_value(t, removed_none, false)
 	testing.expect_value(t, removed_high, false)
 	testing.expect_value(t, removed_zero, false)
-	testing.expect_value(t, len(solver.bodies), 1)
+	testing.expect_value(t, len(solver.soft_bodies), 1)
 }
 
 @(test)
@@ -1147,14 +1147,14 @@ physics_soft_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing
 	particles_before := len(solver.particles)
 	constraints_before := len(solver.constraints)
 	edges_before := len(solver.edges)
-	bodies_before := len(solver.bodies)
+	bodies_before := len(solver.soft_bodies)
 
 	// When the blob is removed
 	removed := physics_soft_remove(&solver, blob)
 
 	// Then each range shrinks by exactly the removed body's counts
 	testing.expect_value(t, removed, true)
-	testing.expect_value(t, len(solver.bodies), bodies_before - 1)
+	testing.expect_value(t, len(solver.soft_bodies), bodies_before - 1)
 	testing.expect_value(t, len(solver.particles), particles_before - particle_count)
 	testing.expect_value(t, len(solver.constraints), constraints_before - constraint_count)
 	testing.expect_value(t, len(solver.edges), edges_before - edge_count)
@@ -1213,7 +1213,7 @@ xpbd_solver_can_step_and_add_a_body_after_removing_everything :: proc(t: ^testin
 
 	// Then the solver is empty, steps safely, and accepts a new body
 	testing.expect_value(t, all_removed, true)
-	testing.expect_value(t, len(solver.bodies), 0)
+	testing.expect_value(t, len(solver.soft_bodies), 0)
 	testing.expect_value(t, len(solver.particles), 0)
 	physics_world_step(&solver, 1.0 / 60.0)
 	new_body := physics_soft_add_point(&solver, {5, 5})
@@ -1279,7 +1279,7 @@ xpbd_resting_contact_settles_without_jitter :: proc(t: ^testing.T) {
 		"resting particle moved %v in one step",
 		max_step_move,
 	)
-	testing.expect(t, len(solver.contact_cache) == 1, "expected one cached contact")
+	testing.expect(t, len(solver.soft_contact_cache) == 1, "expected one cached contact")
 }
 
 @(test)

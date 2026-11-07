@@ -59,7 +59,7 @@ TRIALS_TERRAIN := [?]engine.Vec2 {
 // drawing dependency, so a headless test can settle, drive, reset, and measure
 // the bike.
 Trials_World :: struct {
-	world:         engine.Rigid_World,
+	world:         engine.Physics_World,
 	chassis:       engine.Rigid_Body_Handle,
 	rear_wheel:    engine.Rigid_Body_Handle,
 	front_wheel:   engine.Rigid_Body_Handle,
@@ -80,13 +80,13 @@ trials_world_init :: proc(world: ^Trials_World, allocator: runtime.Allocator) {
 // trials_world_reset rebuilds the terrain, chassis, wheels, and joints.
 trials_world_reset :: proc(world: ^Trials_World) {
 	if world.world.allocator.procedure != nil {
-		engine.rigid_world_destroy(&world.world)
+		engine.physics_world_destroy(&world.world)
 	}
-	engine.rigid_world_init(&world.world, world.alloc)
+	engine.physics_world_init(&world.world, world.alloc)
 	world.world.gravity = {0, 9.81 * 32}
 
-	_ = engine.rigid_body_add_chain(&world.world, TRIALS_TERRAIN[:])
-	world.chassis = engine.rigid_body_add_polygon(
+	_ = engine.physics_rigid_add_chain(&world.world, TRIALS_TERRAIN[:])
+	world.chassis = engine.physics_rigid_add_polygon(
 		&world.world,
 		TRIALS_SPAWN,
 		TRIALS_CHASSIS[:],
@@ -100,7 +100,7 @@ trials_world_reset :: proc(world: ^Trials_World) {
 	front_mount := TRIALS_SPAWN + TRIALS_FRONT_MOUNT
 	rear_position := rear_mount + rear_axis * TRIALS_REAR_REST
 	front_position := front_mount + front_axis * TRIALS_FRONT_REST
-	world.rear_wheel = engine.rigid_body_add_circle(
+	world.rear_wheel = engine.physics_rigid_add_circle(
 		&world.world,
 		rear_position,
 		TRIALS_WHEEL_RADIUS,
@@ -108,7 +108,7 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		.Dynamic,
 		1.0,
 	)
-	world.front_wheel = engine.rigid_body_add_circle(
+	world.front_wheel = engine.physics_rigid_add_circle(
 		&world.world,
 		front_position,
 		TRIALS_WHEEL_RADIUS,
@@ -116,8 +116,8 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		.Dynamic,
 		1.0,
 	)
-	world.rear_joint = len(world.world.joints)
-	_ = engine.rigid_joint_add_slider(
+	world.rear_joint = len(world.world.rigid_joints)
+	_ = engine.physics_joint_add_slider(
 		&world.world,
 		world.chassis,
 		world.rear_wheel,
@@ -130,8 +130,8 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		TRIALS_TRAVEL_MIN,
 		TRIALS_TRAVEL_MAX,
 	)
-	world.front_joint = len(world.world.joints)
-	_ = engine.rigid_joint_add_slider(
+	world.front_joint = len(world.world.rigid_joints)
+	_ = engine.physics_joint_add_slider(
 		&world.world,
 		world.chassis,
 		world.front_wheel,
@@ -145,15 +145,15 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		TRIALS_TRAVEL_MAX,
 	)
 
-	if body, found := engine.rigid_body_get(&world.world, world.chassis); found {
+	if body, found := engine.physics_rigid_get(&world.world, world.chassis); found {
 		body.linear_damping = 0.05
 		body.angular_damping = 0.35
 		body.restitution = 0.05
 	}
-	if body, found := engine.rigid_body_get(&world.world, world.rear_wheel); found {
+	if body, found := engine.physics_rigid_get(&world.world, world.rear_wheel); found {
 		body.angular_damping = 0.12
 	}
-	if body, found := engine.rigid_body_get(&world.world, world.front_wheel); found {
+	if body, found := engine.physics_rigid_get(&world.world, world.front_wheel); found {
 		body.angular_damping = 0.12
 	}
 
@@ -165,7 +165,7 @@ trials_world_reset :: proc(world: ^Trials_World) {
 // trials_world_destroy frees the rigid world.
 trials_world_destroy :: proc(world: ^Trials_World) {
 	if world.world.allocator.procedure != nil {
-		engine.rigid_world_destroy(&world.world)
+		engine.physics_world_destroy(&world.world)
 	}
 	world^ = {}
 }
@@ -175,20 +175,20 @@ trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, throttle:
 	if world.finished {
 		return
 	}
-	chassis, chassis_found := engine.rigid_body_get(&world.world, world.chassis)
-	rear, rear_found := engine.rigid_body_get(&world.world, world.rear_wheel)
+	chassis, chassis_found := engine.physics_rigid_get(&world.world, world.chassis)
+	rear, rear_found := engine.physics_rigid_get(&world.world, world.rear_wheel)
 	if !chassis_found || !rear_found {
 		return
 	}
 
 	if throttle > 0 {
-		engine.rigid_body_apply_torque(rear, TRIALS_MOTOR_TORQUE * throttle, fixed_delta_time)
+		engine.physics_rigid_apply_torque(rear, TRIALS_MOTOR_TORQUE * throttle, fixed_delta_time)
 		rear.angular_velocity = clamp(
 			rear.angular_velocity,
 			-TRIALS_MAX_WHEEL_SPEED,
 			TRIALS_MAX_WHEEL_SPEED,
 		)
-		engine.rigid_body_apply_torque(
+		engine.physics_rigid_apply_torque(
 			chassis,
 			-TRIALS_MOTOR_TORQUE * TRIALS_MOTOR_REACTION * throttle,
 			fixed_delta_time,
@@ -196,7 +196,7 @@ trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, throttle:
 	} else if throttle < 0 {
 		brake_impulse := trials_brake_body(&world.world, world.rear_wheel, fixed_delta_time)
 		_ = trials_brake_body(&world.world, world.front_wheel, fixed_delta_time)
-		engine.rigid_body_apply_angular_impulse(chassis, -brake_impulse * TRIALS_BRAKE_REACTION)
+		engine.physics_rigid_apply_angular_impulse(chassis, -brake_impulse * TRIALS_BRAKE_REACTION)
 	}
 
 	if lean != 0 {
@@ -213,11 +213,11 @@ trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, throttle:
 		error = clamp(error, -0.8, 0.8)
 		torque := error * TRIALS_LEAN_STIFFNESS - chassis.angular_velocity * TRIALS_LEAN_DAMPING
 		torque = clamp(torque, -50000, 50000)
-		engine.rigid_body_apply_torque(chassis, torque, fixed_delta_time)
+		engine.physics_rigid_apply_torque(chassis, torque, fixed_delta_time)
 	}
 
-	engine.rigid_world_step(&world.world, fixed_delta_time)
-	world.contact_count = len(world.world.contacts)
+	engine.physics_world_step(&world.world, fixed_delta_time)
+	world.contact_count = len(world.world.rigid_contacts)
 	world.timer += fixed_delta_time
 	if chassis.position.x >= TRIALS_FINISH_X {
 		world.finished = true
@@ -228,23 +228,23 @@ trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, throttle:
 // the angular impulse so the caller can add the reaction to the chassis.
 @(private)
 trials_brake_body :: proc(
-	world: ^engine.Rigid_World,
+	world: ^engine.Physics_World,
 	handle: engine.Rigid_Body_Handle,
 	delta_time: f32,
 ) -> f32 {
-	body, found := engine.rigid_body_get(world, handle)
+	body, found := engine.physics_rigid_get(world, handle)
 	if !found {
 		return 0
 	}
 	maximum := TRIALS_BRAKE_TORQUE * delta_time
 	impulse := clamp(-body.angular_velocity * body.inertia, -maximum, maximum)
-	engine.rigid_body_apply_angular_impulse(body, impulse)
+	engine.physics_rigid_apply_angular_impulse(body, impulse)
 	return impulse
 }
 
 // trials_world_center returns the chassis center.
 trials_world_center :: proc(world: ^Trials_World) -> engine.Vec2 {
-	body, found := engine.rigid_body_get(&world.world, world.chassis)
+	body, found := engine.physics_rigid_get(&world.world, world.chassis)
 	if !found {
 		return TRIALS_SPAWN
 	}
@@ -253,7 +253,7 @@ trials_world_center :: proc(world: ^Trials_World) -> engine.Vec2 {
 
 // trials_world_rotation returns the chassis rotation in radians.
 trials_world_rotation :: proc(world: ^Trials_World) -> f32 {
-	body, found := engine.rigid_body_get(&world.world, world.chassis)
+	body, found := engine.physics_rigid_get(&world.world, world.chassis)
 	if !found {
 		return 0
 	}
@@ -262,7 +262,7 @@ trials_world_rotation :: proc(world: ^Trials_World) -> f32 {
 
 // trials_world_speed returns the forward speed in pixels per second.
 trials_world_speed :: proc(world: ^Trials_World) -> f32 {
-	body, found := engine.rigid_body_get(&world.world, world.chassis)
+	body, found := engine.physics_rigid_get(&world.world, world.chassis)
 	if !found {
 		return 0
 	}
@@ -271,18 +271,18 @@ trials_world_speed :: proc(world: ^Trials_World) -> f32 {
 
 // trials_world_rear_travel returns the rear suspension offset.
 trials_world_rear_travel :: proc(world: ^Trials_World) -> f32 {
-	if world.rear_joint < 0 || world.rear_joint >= len(world.world.joints) {
+	if world.rear_joint < 0 || world.rear_joint >= len(world.world.rigid_joints) {
 		return 0
 	}
-	return world.world.joints[world.rear_joint].offset
+	return world.world.rigid_joints[world.rear_joint].offset
 }
 
 // trials_world_front_travel returns the front suspension offset.
 trials_world_front_travel :: proc(world: ^Trials_World) -> f32 {
-	if world.front_joint < 0 || world.front_joint >= len(world.world.joints) {
+	if world.front_joint < 0 || world.front_joint >= len(world.world.rigid_joints) {
 		return 0
 	}
-	return world.world.joints[world.front_joint].offset
+	return world.world.rigid_joints[world.front_joint].offset
 }
 
 // trials_world_contacts returns the contact count of the last step.

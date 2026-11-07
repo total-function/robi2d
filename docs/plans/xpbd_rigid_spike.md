@@ -15,7 +15,7 @@ and shipped only with the tests. The file was removed after the migration.
 
 It reuses the existing engine pieces:
 
-- `Rigid_World` owns the bodies, shapes, joints, and contact list.
+- `Physics_World` owns the bodies, shapes, joints, and contact list.
 - `_rigid_world_generate_contacts` builds the two-point contact manifolds.
 - Revolute joints keep their local anchors and use a 2x2 block solve.
 - Circle, polygon, and chain shapes are the same ones the impulse layer uses.
@@ -59,7 +59,7 @@ The spike does not prove the full migration:
   so stacking stability depends on the iteration budget.
 - Contacts are rebuilt each substep with no cache or warm start. Other gravity
   values and timesteps may need retuning.
-- `Rigid_World` is still the storage. The spike swaps the solver, not the whole
+- `Physics_World` is still the storage. The spike swaps the solver, not the whole
   world model.
 - Static chain contacts are skipped. Only circle and polygon contacts run.
 - Pair checks are brute force, as in the current layer.
@@ -68,7 +68,7 @@ The spike does not prove the full migration:
 
 Roadmap 9.5 followed the staged order:
 
-1. `Rigid_World` kept its public API and moved integration, contacts, and joints
+1. `Physics_World` kept its public API and moved integration, contacts, and joints
    onto `engine/rigid_body_xpbd.odin`.
 2. The rigid tests and the spike cases moved to the public solver.
 3. The one-way particle pushout became a two-way sequential coupling pass.

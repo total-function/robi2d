@@ -146,11 +146,11 @@ rigid layer.
 **Depends on:** 9.4.
 
 **Done:** rigid bodies run on XPBD position constraints with 8 substeps and
-`world.iterations` passes per substep. The public `Rigid_World` API is
+`world.iterations` passes per substep. The public `Physics_World` API is
 unchanged. Contacts use predicted anchors for normal pushout and start anchors
 for friction, with two-point polygon manifolds. Restitution is a velocity pass.
 Revolute joints and slider springs are position constraints.
-`rigid_world_collide_particles` is two-way and shares the correction and the
+`physics_collide_soft_rigid` is two-way and shares the correction and the
 impulse.
 
 Tests add a six-box stack, a dynamic box pushed by cloth, and a restitution
@@ -490,7 +490,7 @@ iteration, and the demo has one ECS scene.
 
 - 2026-11-07: An XPBD rigid spike passed. It stacks six boxes, holds a revolute
   anchor, and turns wheel spin into rolling. The spike led to 9.5, which moves
-  the rigid solver onto XPBD behind the `Rigid_World` facade. The public API
+  the rigid solver onto XPBD behind the `Physics_World` facade. The public API
   did not change. See `docs/plans/xpbd_rigid_spike.md`.
 
 - 2026-11-07: 9.5 is complete. `engine/rigid_body_xpbd.odin` replaces sequential

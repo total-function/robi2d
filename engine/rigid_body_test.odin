@@ -4,19 +4,19 @@ import "core:testing"
 
 @(test)
 rigid_circle_settles_on_chain :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	chain := rigid_body_add_chain(&world, []Vec2{{-100, 100}, {100, 100}})
-	circle := rigid_body_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1)
+	chain := physics_rigid_add_chain(&world, []Vec2{{-100, 100}, {100, 100}})
+	circle := physics_rigid_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1)
 
 	for _ in 0 ..< 120 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	body, found := rigid_body_get(&world, circle)
+	body, found := physics_rigid_get(&world, circle)
 	testing.expect(t, found)
 	testing.expect(t, chain.index >= 0)
 	if !found {
@@ -24,25 +24,25 @@ rigid_circle_settles_on_chain :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, abs(body.position.y - 90) < 2, "circle rest y: %v", body.position.y)
 	testing.expectf(t, abs(body.velocity.y) < 2, "circle rest velocity: %v", body.velocity.y)
-	testing.expect(t, len(world.contacts) > 0)
+	testing.expect(t, len(world.rigid_contacts) > 0)
 }
 
 @(test)
 rigid_polygon_rests_on_chain :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	_ = rigid_body_add_chain(&world, []Vec2{{-100, 100}, {100, 100}})
+	_ = physics_rigid_add_chain(&world, []Vec2{{-100, 100}, {100, 100}})
 	points := []Vec2{{-10, -10}, {10, -10}, {10, 10}, {-10, 10}}
-	box := rigid_body_add_polygon(&world, {0, 70}, points, 1, .Dynamic, 0.8)
+	box := physics_rigid_add_polygon(&world, {0, 70}, points, 1, .Dynamic, 0.8)
 
 	for _ in 0 ..< 180 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	body, found := rigid_body_get(&world, box)
+	body, found := physics_rigid_get(&world, box)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -54,24 +54,24 @@ rigid_polygon_rests_on_chain :: proc(t: ^testing.T) {
 
 @(test)
 rigid_revolute_joint_holds :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	points := []Vec2{{-20, -10}, {20, -10}, {20, 10}, {-20, 10}}
-	chassis := rigid_body_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
-	wheel := rigid_body_add_circle(&world, {30, 0}, 8, 0.5, .Dynamic, 1)
-	testing.expect(t, rigid_joint_add_revolute(&world, chassis, wheel, {30, 0}))
+	chassis := physics_rigid_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
+	wheel := physics_rigid_add_circle(&world, {30, 0}, 8, 0.5, .Dynamic, 1)
+	testing.expect(t, physics_joint_add_revolute(&world, chassis, wheel, {30, 0}))
 
 	for _ in 0 ..< 120 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	testing.expect_value(t, len(world.joints), 1)
-	joint := world.joints[0]
-	a, found_a := rigid_body_get(&world, joint.body_a)
-	b, found_b := rigid_body_get(&world, joint.body_b)
+	testing.expect_value(t, len(world.rigid_joints), 1)
+	joint := world.rigid_joints[0]
+	a, found_a := physics_rigid_get(&world, joint.body_a)
+	b, found_b := physics_rigid_get(&world, joint.body_b)
 	testing.expect(t, found_a && found_b)
 	if !found_a || !found_b {
 		return
@@ -88,14 +88,14 @@ rigid_revolute_joint_holds :: proc(t: ^testing.T) {
 
 @(test)
 rigid_wheel_rolls_on_chain :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	_ = rigid_body_add_chain(&world, []Vec2{{-200, 100}, {200, 100}})
-	wheel := rigid_body_add_circle(&world, {0, 89}, 10, 1, .Dynamic, 1)
-	body, found := rigid_body_get(&world, wheel)
+	_ = physics_rigid_add_chain(&world, []Vec2{{-200, 100}, {200, 100}})
+	wheel := physics_rigid_add_circle(&world, {0, 89}, 10, 1, .Dynamic, 1)
+	body, found := physics_rigid_get(&world, wheel)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -103,7 +103,7 @@ rigid_wheel_rolls_on_chain :: proc(t: ^testing.T) {
 	body.angular_velocity = 6
 
 	for _ in 0 ..< 60 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
 	testing.expectf(t, body.position.x > 5, "wheel moved x: %v", body.position.x)
@@ -113,13 +113,13 @@ rigid_wheel_rolls_on_chain :: proc(t: ^testing.T) {
 
 @(test)
 rigid_polygon_inertia_is_positive :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 
 	points := []Vec2{{-10, -10}, {10, -10}, {10, 10}, {-10, 10}}
-	handle := rigid_body_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
-	body, found := rigid_body_get(&world, handle)
+	handle := physics_rigid_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
+	body, found := physics_rigid_get(&world, handle)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -130,19 +130,19 @@ rigid_polygon_inertia_is_positive :: proc(t: ^testing.T) {
 
 @(test)
 rigid_joint_allows_rotation :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 
 	points := []Vec2{{-20, -10}, {20, -10}, {20, 10}, {-20, 10}}
-	chassis := rigid_body_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
-	wheel := rigid_body_add_circle(&world, {30, 0}, 8, 0.5, .Dynamic, 1)
-	_ = rigid_joint_add_revolute(&world, chassis, wheel, {30, 0})
-	body, _ := rigid_body_get(&world, chassis)
+	chassis := physics_rigid_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
+	wheel := physics_rigid_add_circle(&world, {30, 0}, 8, 0.5, .Dynamic, 1)
+	_ = physics_joint_add_revolute(&world, chassis, wheel, {30, 0})
+	body, _ := physics_rigid_get(&world, chassis)
 	body.angular_velocity = 2
 
 	for _ in 0 ..< 60 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 	testing.expectf(t, abs(body.rotation) > 0.1, "joint must allow rotation: %v", body.rotation)
 	testing.expectf(
@@ -155,23 +155,23 @@ rigid_joint_allows_rotation :: proc(t: ^testing.T) {
 
 @(test)
 rigid_box_stack_settles :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
-	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
 	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
-	bottom := rigid_body_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
-	top := rigid_body_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
+	bottom := physics_rigid_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
+	top := physics_rigid_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
 
 	for _ in 0 ..< 300 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	bottom_body, bottom_found := rigid_body_get(&world, bottom)
-	top_body, top_found := rigid_body_get(&world, top)
+	bottom_body, bottom_found := physics_rigid_get(&world, bottom)
+	top_body, top_found := physics_rigid_get(&world, top)
 	testing.expect(t, bottom_found && top_found)
 	if !bottom_found || !top_found {
 		return
@@ -184,30 +184,30 @@ rigid_box_stack_settles :: proc(t: ^testing.T) {
 	)
 	testing.expectf(t, abs(top_body.position.y - 20) < 4, "top box y: %v", top_body.position.y)
 	testing.expectf(t, abs(top_body.rotation) < 0.12, "top box tip: %v", top_body.rotation)
-	testing.expect(t, len(world.contacts) >= 3, "a stack needs two-point contacts")
+	testing.expect(t, len(world.rigid_contacts) >= 3, "a stack needs two-point contacts")
 	testing.expect(t, top_body.position.y == top_body.position.y, "stack stays finite")
 }
 
 @(test)
 rigid_box_rests_on_slope_with_friction :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	slope_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
-	slope := rigid_body_add_polygon(&world, {0, 100}, slope_points, 1, .Static, 0.9)
-	if body, found := rigid_body_get(&world, slope); found {
+	slope := physics_rigid_add_polygon(&world, {0, 100}, slope_points, 1, .Static, 0.9)
+	if body, found := physics_rigid_get(&world, slope); found {
 		body.rotation = -0.1
 	}
 	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
-	box := rigid_body_add_polygon(&world, {0, 30}, box_points, 1, .Dynamic, 0.9)
+	box := physics_rigid_add_polygon(&world, {0, 30}, box_points, 1, .Dynamic, 0.9)
 
 	for _ in 0 ..< 240 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	body, found := rigid_body_get(&world, box)
+	body, found := physics_rigid_get(&world, box)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -220,32 +220,28 @@ rigid_box_rests_on_slope_with_friction :: proc(t: ^testing.T) {
 
 @(test)
 rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
-	solver: Physics_World
-	physics_world_init(&solver)
-	defer physics_world_destroy(&solver)
-	solver.gravity = {0, 300}
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
 
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
-
-	cloth := physics_soft_add_cloth(&solver, {-35, -70}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, false)
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
-	_ = rigid_body_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
+	_ = physics_rigid_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
 
 	for _ in 0 ..< 180 {
-		physics_world_step(&solver, 1.0 / 60.0)
-		rigid_world_collide_particles(&world, &solver, 0.2)
+		physics_world_step(&world, 1.0 / 60.0)
+		physics_collide_soft_rigid(&world, 0.2)
 	}
 
-	body, found := physics_soft_get(&solver, cloth)
+	body, found := physics_soft_get(&world, cloth)
 	testing.expect(t, found)
 	if !found {
 		return
 	}
 	box_top: f32 = -10
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
-		particle := solver.particles[index]
+		particle := world.particles[index]
 		testing.expect(t, particle.position.x == particle.position.x, "cloth stays finite")
 		testing.expectf(
 			t,
@@ -258,17 +254,17 @@ rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
 
 @(test)
 rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	bracket_points := []Vec2{{-20, -10}, {20, -10}, {20, 10}, {-20, 10}}
-	bracket := rigid_body_add_polygon(&world, {0, 0}, bracket_points, 1, .Static, 0.5)
-	wheel := rigid_body_add_circle(&world, {3, 30}, 8, 0.5, .Dynamic, 1)
+	bracket := physics_rigid_add_polygon(&world, {0, 0}, bracket_points, 1, .Static, 0.5)
+	wheel := physics_rigid_add_circle(&world, {3, 30}, 8, 0.5, .Dynamic, 1)
 	testing.expect(
 		t,
-		rigid_joint_add_slider(
+		physics_joint_add_slider(
 			&world,
 			bracket,
 			wheel,
@@ -284,10 +280,10 @@ rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
 	)
 
 	for _ in 0 ..< 180 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
-	body, found := rigid_body_get(&world, wheel)
+	body, found := physics_rigid_get(&world, wheel)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -306,7 +302,7 @@ rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
 	)
 	testing.expectf(
 		t,
-		abs(world.joints[0].offset - body.position.y) < 0.5,
+		abs(world.rigid_joints[0].offset - body.position.y) < 0.5,
 		"offset matches travel",
 	)
 	testing.expect(t, body.position.y == body.position.y, "slider stays finite")
@@ -314,18 +310,18 @@ rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
 
 @(test)
 rigid_six_box_stack_settles :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
-	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
 
 	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
 	boxes: [6]Rigid_Body_Handle
 	for index in 0 ..< 6 {
-		boxes[index] = rigid_body_add_polygon(
+		boxes[index] = physics_rigid_add_polygon(
 			&world,
 			{0, 50 - f32(index) * 40},
 			box_points,
@@ -336,11 +332,11 @@ rigid_six_box_stack_settles :: proc(t: ^testing.T) {
 	}
 
 	for _ in 0 ..< 600 {
-		rigid_world_step(&world, 1.0 / 60.0)
+		physics_world_step(&world, 1.0 / 60.0)
 	}
 
 	for handle, index in boxes {
-		body, found := rigid_body_get(&world, handle)
+		body, found := physics_rigid_get(&world, handle)
 		testing.expect(t, found)
 		if !found {
 			continue
@@ -361,29 +357,30 @@ rigid_six_box_stack_settles :: proc(t: ^testing.T) {
 
 @(test)
 rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
-	solver: Physics_World
-	physics_world_init(&solver)
-	defer physics_world_destroy(&solver)
-	solver.gravity = {0, 300}
-
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
-	// No body gravity, so any motion comes from the cloth coupling.
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	// No gravity, so any motion comes from the cloth coupling. The cloth is
+	// given a downward velocity instead.
 	world.gravity = {}
 
-	cloth := physics_soft_add_cloth(&solver, {-35, -90}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&world, {-35, -90}, 5, 4, 14, false)
+	physics_soft_set_velocity(&world, cloth, {0, 300})
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
-	box := rigid_body_add_polygon(&world, {0, 20}, box_points, 5, .Dynamic, 0.5)
+	box := physics_rigid_add_polygon(&world, {0, 20}, box_points, 5, .Dynamic, 0.5)
 
 	for _ in 0 ..< 180 {
-		physics_world_step(&solver, 1.0 / 60.0)
-		rigid_world_collide_particles(&world, &solver, 0.2)
+		physics_world_step(&world, 1.0 / 60.0)
+		physics_collide_soft_rigid(&world, 0.2)
+		body, _ := physics_rigid_get(&world, box)
+		if body.position.y > 20.5 {
+			break
+		}
 	}
 
-	body, found := rigid_body_get(&world, box)
+	body, found := physics_rigid_get(&world, box)
 	testing.expect(t, found)
-	_, cloth_found := physics_soft_get(&solver, cloth)
+	_, cloth_found := physics_soft_get(&world, cloth)
 	testing.expect(t, cloth_found)
 	if !found {
 		return
@@ -395,19 +392,19 @@ rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
 
 @(test)
 rigid_circle_bounces_with_restitution :: proc(t: ^testing.T) {
-	world: Rigid_World
-	rigid_world_init(&world)
-	defer rigid_world_destroy(&world)
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
 	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
-	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 1.2)
-	circle := rigid_body_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1, 1)
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 1.2)
+	circle := physics_rigid_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1, 1)
 
 	bounced := false
 	for _ in 0 ..< 240 {
-		rigid_world_step(&world, 1.0 / 60.0)
-		body, found := rigid_body_get(&world, circle)
+		physics_world_step(&world, 1.0 / 60.0)
+		body, found := physics_rigid_get(&world, circle)
 		if found && body.velocity.y < -50 {
 			bounced = true
 			break

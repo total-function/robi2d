@@ -1,6 +1,5 @@
 package engine
 
-import "base:runtime"
 import "core:math"
 
 // Positions are in world pixels. Compliance values are tuned at that scale.
@@ -138,72 +137,16 @@ _XPBD_Contact :: struct {
 	correction: f32,
 }
 
-// Physics_World simulates particles, constraints, and bodies. See
-// physics_world_init for setup and physics_world_step for advancing time.
-Physics_World :: struct {
-	particles:       [dynamic]Physics_Particle,
-	constraints:     [dynamic]Physics_Constraint,
-	edges:           [dynamic]Physics_Edge,
-	bodies:          [dynamic]Soft_Body,
-	body_slots:      [dynamic]Soft_Body_Slot,
-	free_slots:      [dynamic]int,
-	// gravity is applied to every particle in pixels per second squared.
-	gravity:         Vec2,
-	// damping multiplies the velocity after each substep. 1 keeps all speed.
-	damping:         f32,
-	substeps:        int,
-	iterations:      int,
-	// contact_scratch holds contact indices for collide_particles.
-	contact_scratch: [dynamic]int,
-	// contact_cache keeps the normal and correction for each touching pair.
-	contact_cache:   map[u64]_XPBD_Contact,
-	allocator:       runtime.Allocator,
-	// stepping is true inside physics_world_step. Body removal asserts it is false.
-	stepping:        bool,
-}
-
-// physics_world_init sets the solver defaults and allocates its arrays from
-// allocator. Call physics_world_destroy when done.
-physics_world_init :: proc(solver: ^Physics_World, allocator := context.allocator) {
-	solver^ = Physics_World {
-		damping    = 1,
-		substeps   = PHYSICS_DEFAULT_SUBSTEPS,
-		iterations = PHYSICS_DEFAULT_ITERATIONS,
-		allocator  = allocator,
-	}
-	solver.particles = make([dynamic]Physics_Particle, 0, 0, allocator)
-	solver.constraints = make([dynamic]Physics_Constraint, 0, 0, allocator)
-	solver.edges = make([dynamic]Physics_Edge, 0, 0, allocator)
-	solver.bodies = make([dynamic]Soft_Body, 0, 0, allocator)
-	solver.body_slots = make([dynamic]Soft_Body_Slot, 0, 0, allocator)
-	solver.free_slots = make([dynamic]int, 0, 0, allocator)
-	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
-	solver.contact_cache = make(map[u64]_XPBD_Contact, allocator)
-}
-
-// physics_world_destroy frees every solver array and zeroes solver.
-physics_world_destroy :: proc(solver: ^Physics_World) {
-	delete(solver.particles)
-	delete(solver.constraints)
-	delete(solver.edges)
-	delete(solver.bodies)
-	delete(solver.body_slots)
-	delete(solver.free_slots)
-	delete(solver.contact_scratch)
-	delete(solver.contact_cache)
-	solver^ = {}
-}
-
 // physics_world_step advances the simulation by delta_time seconds. It splits
 // the step into substeps and ignores a zero or negative delta_time.
-physics_world_step :: proc(solver: ^Physics_World, delta_time: f32) {
+_physics_soft_step :: proc(solver: ^Physics_World, delta_time: f32) {
 	// A zero step would divide by zero below and fill the solver with NaN.
 	// `!(> 0)` also rejects NaN.
 	if !(delta_time > 0) {
 		return
 	}
 	assert(solver.substeps > 0, "physics_world_step: substeps must be > 0")
-	assert(solver.iterations > 0, "physics_world_step: iterations must be > 0")
+	assert(solver.soft_iterations > 0, "physics_world_step: iterations must be > 0")
 
 	substep_delta_time := delta_time / f32(solver.substeps)
 	solver.stepping = true
@@ -226,7 +169,7 @@ physics_world_step :: proc(solver: ^Physics_World, delta_time: f32) {
 		for &constraint in solver.constraints {
 			constraint.lambda = 0
 		}
-		for _ in 0 ..< solver.iterations {
+		for _ in 0 ..< solver.soft_iterations {
 			for &constraint in solver.constraints {
 				switch constraint.kind {
 				case .Distance:
@@ -237,7 +180,7 @@ physics_world_step :: proc(solver: ^Physics_World, delta_time: f32) {
 			}
 		}
 
-		for &body in solver.bodies {
+		for &body in solver.soft_bodies {
 			if body.shape_stiffness > 0 {
 				_xpbd_solver_solve_shape_matching(solver, &body)
 			}
@@ -658,7 +601,7 @@ physics_collide_tiles :: proc(
 _xpbd_solver_fill_particle_hash :: proc(solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int)) {
 	spatial_hash_clear(spatial_hash)
 	for particle, index in solver.particles {
-		if solver.bodies[particle.body_index].collision_radius > 0 {
+		if solver.soft_bodies[particle.body_index].collision_radius > 0 {
 			continue
 		}
 		if !spatial_hash_insert(spatial_hash, particle.position, index) {
@@ -678,8 +621,8 @@ physics_collide_particles :: proc(
 	correction_factor: f32 = 1,
 ) {
 	_xpbd_solver_fill_particle_hash(solver, spatial_hash)
-	if len(solver.contact_cache) > _XPBD_CONTACT_MAX_CACHE {
-		clear(&solver.contact_cache)
+	if len(solver.soft_contact_cache) > _XPBD_CONTACT_MAX_CACHE {
+		clear(&solver.soft_contact_cache)
 	}
 
 	correction := clamp(correction_factor, 0, 1)
@@ -688,15 +631,15 @@ physics_collide_particles :: proc(
 			continue
 		}
 		query_radius := particle_a.radius + max_particle_radius
-		clear(&solver.contact_scratch)
+		clear(&solver.soft_contact_scratch)
 		query_rect := Rect {
 			particle_a.position.x - query_radius,
 			particle_a.position.y - query_radius,
 			query_radius * 2,
 			query_radius * 2,
 		}
-		spatial_hash_query(spatial_hash, query_rect, &solver.contact_scratch)
-		for index_b in solver.contact_scratch {
+		spatial_hash_query(spatial_hash, query_rect, &solver.soft_contact_scratch)
+		for index_b in solver.soft_contact_scratch {
 			if index_b <= index_a {
 				continue
 			}
@@ -726,15 +669,15 @@ physics_collide_particles :: proc(
 			continue
 		}
 		query_radius := pinned.radius + max_particle_radius
-		clear(&solver.contact_scratch)
+		clear(&solver.soft_contact_scratch)
 		query_rect := Rect {
 			pinned.position.x - query_radius,
 			pinned.position.y - query_radius,
 			query_radius * 2,
 			query_radius * 2,
 		}
-		spatial_hash_query(spatial_hash, query_rect, &solver.contact_scratch)
-		for index_b in solver.contact_scratch {
+		spatial_hash_query(spatial_hash, query_rect, &solver.soft_contact_scratch)
+		for index_b in solver.soft_contact_scratch {
 			particle_b := &solver.particles[index_b]
 			if particle_b.inverse_mass <= 0 {
 				continue
@@ -787,7 +730,7 @@ _xpbd_solver_resolve_particle_contact :: proc(
 	}
 
 	key := _xpbd_contact_key(index_a, index_b)
-	cached, cached_found := solver.contact_cache[key]
+	cached, cached_found := solver.soft_contact_cache[key]
 	cached_normal: Vec2
 	if cached_found {
 		cached_normal = index_a < index_b ? cached.normal : -cached.normal
@@ -834,7 +777,7 @@ _xpbd_solver_resolve_particle_contact :: proc(
 		particle_b.velocity += normal * (impulse * particle_b.inverse_mass)
 	}
 
-	solver.contact_cache[key] = _XPBD_Contact {
+	solver.soft_contact_cache[key] = _XPBD_Contact {
 		normal     = index_a < index_b ? normal : -normal,
 		correction = applied,
 	}
@@ -850,27 +793,27 @@ physics_soft_get :: proc(
 	body: ^Soft_Body,
 	found: bool,
 ) {
-	if handle.index < 0 || handle.index >= len(solver.body_slots) {
+	if handle.index < 0 || handle.index >= len(solver.soft_body_slots) {
 		return nil, false
 	}
-	slot := solver.body_slots[handle.index]
+	slot := solver.soft_body_slots[handle.index]
 	if !slot.alive || slot.generation != handle.generation {
 		return nil, false
 	}
-	if slot.body_index < 0 || slot.body_index >= len(solver.bodies) {
+	if slot.body_index < 0 || slot.body_index >= len(solver.soft_bodies) {
 		return nil, false
 	}
-	return &solver.bodies[slot.body_index], true
+	return &solver.soft_bodies[slot.body_index], true
 }
 
 // physics_soft_handle returns the stable handle for a dense body index.
 // It returns SOFT_BODY_HANDLE_NONE when the index is out of range. Keep the
 // handle from body creation when one is available.
 physics_soft_handle :: proc(solver: ^Physics_World, body_index: int) -> Soft_Body_Handle {
-	if body_index < 0 || body_index >= len(solver.bodies) {
+	if body_index < 0 || body_index >= len(solver.soft_bodies) {
 		return SOFT_BODY_HANDLE_NONE
 	}
-	for slot, index in solver.body_slots {
+	for slot, index in solver.soft_body_slots {
 		if slot.alive && slot.body_index == body_index {
 			return Soft_Body_Handle{index = index, generation = slot.generation}
 		}
@@ -893,10 +836,10 @@ physics_soft_remove :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) ->
 	}
 
 	// Particle indices shift below, so every cached pair is invalid.
-	clear(&solver.contact_cache)
+	clear(&solver.soft_contact_cache)
 
 	// Read the ranges before any array changes invalidates the body pointer.
-	body_index := solver.body_slots[handle.index].body_index
+	body_index := solver.soft_body_slots[handle.index].body_index
 	particle_start := body.particle_start
 	particle_count := body.particle_count
 	particle_end := particle_start + particle_count
@@ -910,7 +853,7 @@ physics_soft_remove :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) ->
 	_xpbd_solver_remove_range(&solver.particles, particle_start, particle_count)
 	_xpbd_solver_remove_range(&solver.constraints, constraint_start, constraint_count)
 	_xpbd_solver_remove_range(&solver.edges, edge_start, edge_count)
-	_xpbd_solver_remove_range(&solver.bodies, body_index, 1)
+	_xpbd_solver_remove_range(&solver.soft_bodies, body_index, 1)
 
 	for &particle in solver.particles {
 		if particle.body_index > body_index {
@@ -938,7 +881,7 @@ physics_soft_remove :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) ->
 			edge.b -= particle_count
 		}
 	}
-	for &remaining_body in solver.bodies {
+	for &remaining_body in solver.soft_bodies {
 		if remaining_body.particle_start >= particle_end {
 			remaining_body.particle_start -= particle_count
 		}
@@ -949,17 +892,17 @@ physics_soft_remove :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) ->
 			remaining_body.edge_start -= edge_count
 		}
 	}
-	for &slot in solver.body_slots {
+	for &slot in solver.soft_body_slots {
 		if slot.alive && slot.body_index > body_index {
 			slot.body_index -= 1
 		}
 	}
 
-	slot := &solver.body_slots[handle.index]
+	slot := &solver.soft_body_slots[handle.index]
 	slot.alive = false
 	slot.generation += 1
 	slot.body_index = -1
-	append(&solver.free_slots, handle.index)
+	append(&solver.soft_free_slots, handle.index)
 	return true
 }
 
@@ -1119,7 +1062,7 @@ _xpbd_solver_add_body :: proc(
 	edge_start: int = -1,
 	collision_radius: f32 = 0,
 ) -> Soft_Body_Handle {
-	body_index := len(solver.bodies)
+	body_index := len(solver.soft_bodies)
 	edge_begin := edge_start
 	if edge_begin < 0 {
 		edge_begin = len(solver.edges)
@@ -1128,7 +1071,7 @@ _xpbd_solver_add_body :: proc(
 		solver.particles[index].body_index = body_index
 	}
 	append(
-		&solver.bodies,
+		&solver.soft_bodies,
 		Soft_Body {
 			particle_start = particle_start,
 			particle_count = len(solver.particles) - particle_start,
@@ -1141,13 +1084,13 @@ _xpbd_solver_add_body :: proc(
 	)
 
 	slot_index: int
-	if len(solver.free_slots) > 0 {
-		slot_index = pop(&solver.free_slots)
+	if len(solver.soft_free_slots) > 0 {
+		slot_index = pop(&solver.soft_free_slots)
 	} else {
-		slot_index = len(solver.body_slots)
-		append(&solver.body_slots, Soft_Body_Slot{})
+		slot_index = len(solver.soft_body_slots)
+		append(&solver.soft_body_slots, Soft_Body_Slot{})
 	}
-	slot := &solver.body_slots[slot_index]
+	slot := &solver.soft_body_slots[slot_index]
 	slot.generation += 1
 	slot.body_index = body_index
 	slot.alive = true
@@ -1301,14 +1244,14 @@ physics_collide_blobs :: proc(
 	correction_factor: f32 = 1,
 ) {
 	correction := clamp(correction_factor, 0, 1)
-	for body_index in 0 ..< len(solver.bodies) {
-		body_a := &solver.bodies[body_index]
+	for body_index in 0 ..< len(solver.soft_bodies) {
+		body_a := &solver.soft_bodies[body_index]
 		if body_a.collision_radius <= 0 {
 			continue
 		}
 		center_a := _xpbd_solver_body_center(solver, body_index)
-		for other_index in body_index + 1 ..< len(solver.bodies) {
-			body_b := &solver.bodies[other_index]
+		for other_index in body_index + 1 ..< len(solver.soft_bodies) {
+			body_b := &solver.soft_bodies[other_index]
 			if body_b.collision_radius <= 0 {
 				continue
 			}
@@ -1329,7 +1272,7 @@ physics_collide_blobs :: proc(
 			if edge_body_index == body_index {
 				continue
 			}
-			if solver.bodies[edge_body_index].collision_radius > 0 {
+			if solver.soft_bodies[edge_body_index].collision_radius > 0 {
 				continue
 			}
 			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, restitution, correction)
@@ -1340,7 +1283,7 @@ physics_collide_blobs :: proc(
 			if particle.body_index == body_index {
 				continue
 			}
-			particle_body := &solver.bodies[particle.body_index]
+			particle_body := &solver.soft_bodies[particle.body_index]
 			if particle_body.collision_radius > 0 || particle_body.particle_count != 1 {
 				continue
 			}
@@ -1741,7 +1684,7 @@ physics_collide_edges :: proc(
 	for edge_index in 0 ..< len(solver.edges) {
 		edge := &solver.edges[edge_index]
 		body_a := solver.particles[edge.a].body_index
-		if solver.bodies[body_a].collision_radius > 0 {
+		if solver.soft_bodies[body_a].collision_radius > 0 {
 			continue
 		}
 		for particle_index in 0 ..< len(solver.particles) {
@@ -1749,7 +1692,7 @@ physics_collide_edges :: proc(
 				continue
 			}
 			particle := &solver.particles[particle_index]
-			if solver.bodies[particle.body_index].collision_radius > 0 {
+			if solver.soft_bodies[particle.body_index].collision_radius > 0 {
 				continue
 			}
 			if !self_collision && particle.body_index == body_a {
@@ -1768,13 +1711,13 @@ physics_collide_edges :: proc(
 	for edge_index in 0 ..< len(solver.edges) {
 		edge_a := &solver.edges[edge_index]
 		body_a := solver.particles[edge_a.a].body_index
-		if solver.bodies[body_a].collision_radius > 0 {
+		if solver.soft_bodies[body_a].collision_radius > 0 {
 			continue
 		}
 		for other_index in edge_index + 1 ..< len(solver.edges) {
 			edge_b := &solver.edges[other_index]
 			body_b := solver.particles[edge_b.a].body_index
-			if solver.bodies[body_b].collision_radius > 0 {
+			if solver.soft_bodies[body_b].collision_radius > 0 {
 				continue
 			}
 			if !self_collision && body_a == body_b {
@@ -1965,10 +1908,10 @@ _xpbd_solver_apply_edge_particle :: proc(
 
 @(private)
 _xpbd_solver_body_center :: proc(solver: ^Physics_World, body_index: int) -> Vec2 {
-	if body_index < 0 || body_index >= len(solver.bodies) {
+	if body_index < 0 || body_index >= len(solver.soft_bodies) {
 		return {}
 	}
-	body := solver.bodies[body_index]
+	body := solver.soft_bodies[body_index]
 	if body.particle_count == 0 {
 		return {}
 	}

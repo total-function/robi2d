@@ -3,11 +3,8 @@ package engine
 // The rigid layer runs on the same extended position based dynamics (XPBD)
 // model as the soft bodies. Each fixed step predicts body poses, solves joint
 // and contact constraints by position, then recovers velocity from the pose
-// change. Rigid_World keeps the same public API, so callers do not change.
+// change. Physics_World keeps the same public API, so callers do not change.
 
-// _RIGID_XPBD_SUBSTEPS is the substep count per fixed step. More substeps make
-// stacks and fast wheels steadier at a higher cost.
-_RIGID_XPBD_SUBSTEPS :: 8
 // _RIGID_XPBD_SLOP is the contact overlap left uncorrected, in pixels.
 _RIGID_XPBD_SLOP :: 0.05
 // _RIGID_XPBD_RESTITUTION_SPEED is the approach speed, in pixels per second,
@@ -35,16 +32,14 @@ _Rigid_XPBD_Contact :: struct {
 	tangent_lambda:      f32,
 }
 
-// _Rigid_Physics_World is the private solver state of a Rigid_World.
+// _Rigid_Physics_World is the private solver state of a Physics_World.
 _Rigid_Physics_World :: struct {
 	contacts:          [dynamic]_Rigid_XPBD_Contact,
 	previous_position: [dynamic]Vec2,
 	previous_rotation: [dynamic]f32,
-	substeps:          int,
 }
 
 _rigid_xpbd_init :: proc(solver: ^_Rigid_Physics_World, allocator := context.allocator) {
-	solver.substeps = _RIGID_XPBD_SUBSTEPS
 	solver.contacts = make([dynamic]_Rigid_XPBD_Contact, 0, 32, allocator)
 	solver.previous_position = make([dynamic]Vec2, 0, 8, allocator)
 	solver.previous_rotation = make([dynamic]f32, 0, 8, allocator)
@@ -65,23 +60,23 @@ _rigid_xpbd_destroy :: proc(solver: ^_Rigid_Physics_World) {
 
 // _rigid_xpbd_step advances one fixed step. It replaces the sequential impulse
 // solve with a position solve. Contacts are rebuilt each substep.
-_rigid_xpbd_step :: proc(world: ^Rigid_World, delta_time: f32) {
+_rigid_xpbd_step :: proc(world: ^Physics_World, delta_time: f32) {
 	if !(delta_time > 0) {
 		return
 	}
-	substeps := world.solver.substeps > 0 ? world.solver.substeps : 1
-	iterations := world.iterations > 0 ? world.iterations : 1
+	substeps := world.substeps > 0 ? world.substeps : 1
+	iterations := world.rigid_iterations > 0 ? world.rigid_iterations : 1
 	substep_time := delta_time / f32(substeps)
 
 	for _ in 0 ..< substeps {
-		if len(world.solver.previous_position) < len(world.bodies) {
-			resize(&world.solver.previous_position, len(world.bodies))
-			resize(&world.solver.previous_rotation, len(world.bodies))
+		if len(world.rigid_solver.previous_position) < len(world.rigid_bodies) {
+			resize(&world.rigid_solver.previous_position, len(world.rigid_bodies))
+			resize(&world.rigid_solver.previous_rotation, len(world.rigid_bodies))
 		}
 
-		for &body, index in world.bodies {
-			world.solver.previous_position[index] = body.position
-			world.solver.previous_rotation[index] = body.rotation
+		for &body, index in world.rigid_bodies {
+			world.rigid_solver.previous_position[index] = body.position
+			world.rigid_solver.previous_rotation[index] = body.rotation
 			if body.kind == .Static {
 				continue
 			}
@@ -98,7 +93,7 @@ _rigid_xpbd_step :: proc(world: ^Rigid_World, delta_time: f32) {
 		// shows up in the position and is kept by the velocity recovery.
 		_rigid_apply_joint_springs(world, substep_time)
 
-		for &body in world.bodies {
+		for &body in world.rigid_bodies {
 			if body.kind == .Static {
 				continue
 			}
@@ -106,12 +101,12 @@ _rigid_xpbd_step :: proc(world: ^Rigid_World, delta_time: f32) {
 			body.rotation += body.angular_velocity * substep_time
 		}
 
-		clear(&world.contacts)
+		clear(&world.rigid_contacts)
 		_rigid_world_generate_contacts(world, substep_time)
 		_rigid_xpbd_build_contacts(world)
 
 		for _ in 0 ..< iterations {
-			for &joint in world.joints {
+			for &joint in world.rigid_joints {
 				switch joint.kind {
 				case .Revolute:
 					_rigid_xpbd_solve_revolute(world, &joint)
@@ -119,20 +114,21 @@ _rigid_xpbd_step :: proc(world: ^Rigid_World, delta_time: f32) {
 					_rigid_xpbd_solve_slider(world, &joint)
 				}
 			}
-			for &contact in world.solver.contacts {
+			for &contact in world.rigid_solver.contacts {
 				_rigid_xpbd_solve_contact(world, &contact)
 			}
 		}
 
-		for &body, index in world.bodies {
+		for &body, index in world.rigid_bodies {
 			if body.kind == .Static {
 				body.velocity = {}
 				body.angular_velocity = 0
 				continue
 			}
-			body.velocity = (body.position - world.solver.previous_position[index]) / substep_time
+			body.velocity =
+				(body.position - world.rigid_solver.previous_position[index]) / substep_time
 			body.angular_velocity =
-				(body.rotation - world.solver.previous_rotation[index]) / substep_time
+				(body.rotation - world.rigid_solver.previous_rotation[index]) / substep_time
 		}
 
 		_rigid_xpbd_apply_restitution(world)
@@ -141,27 +137,27 @@ _rigid_xpbd_step :: proc(world: ^Rigid_World, delta_time: f32) {
 
 // _rigid_xpbd_build_contacts copies the narrow phase contacts into local
 // anchors for the position solve.
-_rigid_xpbd_build_contacts :: proc(world: ^Rigid_World) {
-	clear(&world.solver.contacts)
-	for contact in world.contacts {
-		body_a, found_a := rigid_body_get(world, contact.body_a)
+_rigid_xpbd_build_contacts :: proc(world: ^Physics_World) {
+	clear(&world.rigid_solver.contacts)
+	for contact in world.rigid_contacts {
+		body_a, found_a := physics_rigid_get(world, contact.body_a)
 		if !found_a || body_a.kind != .Dynamic {
 			continue
 		}
 		body_b: ^Rigid_Body
 		if contact.body_b.index >= 0 {
-			body_b, _ = rigid_body_get(world, contact.body_b)
+			body_b, _ = physics_rigid_get(world, contact.body_b)
 		}
 
 		start_a := Rigid_Body {
-			position = world.solver.previous_position[contact.body_a.index],
-			rotation = world.solver.previous_rotation[contact.body_a.index],
+			position = world.rigid_solver.previous_position[contact.body_a.index],
+			rotation = world.rigid_solver.previous_rotation[contact.body_a.index],
 		}
 		start_b: Rigid_Body
 		if body_b != nil {
 			start_b = Rigid_Body {
-				position = world.solver.previous_position[contact.body_b.index],
-				rotation = world.solver.previous_rotation[contact.body_b.index],
+				position = world.rigid_solver.previous_position[contact.body_b.index],
+				rotation = world.rigid_solver.previous_rotation[contact.body_b.index],
 			}
 		}
 
@@ -170,23 +166,23 @@ _rigid_xpbd_build_contacts :: proc(world: ^Rigid_World) {
 			restitution = max(restitution, body_b.restitution)
 		}
 
-		ra := vec_rotate(rigid_body_local_point(body_a^, contact.point), body_a.rotation)
+		ra := vec_rotate(physics_rigid_local_point(body_a^, contact.point), body_a.rotation)
 		va := _rigid_point_velocity(body_a^, ra)
 		vb := Vec2{}
 		if body_b != nil {
-			rb := vec_rotate(rigid_body_local_point(body_b^, contact.point), body_b.rotation)
+			rb := vec_rotate(physics_rigid_local_point(body_b^, contact.point), body_b.rotation)
 			vb = _rigid_point_velocity(body_b^, rb)
 		}
 
 		append(
-			&world.solver.contacts,
+			&world.rigid_solver.contacts,
 			_Rigid_XPBD_Contact {
 				body_a = contact.body_a,
 				body_b = contact.body_b,
-				local_a = rigid_body_local_point(body_a^, contact.point),
-				local_b = body_b != nil ? rigid_body_local_point(body_b^, contact.point) : {},
-				start_local_a = rigid_body_local_point(start_a, contact.point),
-				start_local_b = body_b != nil ? rigid_body_local_point(start_b, contact.point) : {},
+				local_a = physics_rigid_local_point(body_a^, contact.point),
+				local_b = body_b != nil ? physics_rigid_local_point(body_b^, contact.point) : {},
+				start_local_a = physics_rigid_local_point(start_a, contact.point),
+				start_local_b = body_b != nil ? physics_rigid_local_point(start_b, contact.point) : {},
 				normal = contact.normal,
 				world_point = contact.point,
 				penetration = max(contact.penetration - _RIGID_XPBD_SLOP, 0),
@@ -200,9 +196,9 @@ _rigid_xpbd_build_contacts :: proc(world: ^Rigid_World) {
 
 // _rigid_xpbd_solve_revolute projects two anchors together with a 2x2 block
 // solve. error is the vector from anchor_b to anchor_a.
-_rigid_xpbd_solve_revolute :: proc(world: ^Rigid_World, joint: ^Rigid_Joint) {
-	a, found_a := rigid_body_get(world, joint.body_a)
-	b, found_b := rigid_body_get(world, joint.body_b)
+_rigid_xpbd_solve_revolute :: proc(world: ^Physics_World, joint: ^Rigid_Joint) {
+	a, found_a := physics_rigid_get(world, joint.body_a)
+	b, found_b := physics_rigid_get(world, joint.body_b)
 	if !found_a || !found_b {
 		return
 	}
@@ -239,9 +235,9 @@ _rigid_xpbd_solve_revolute :: proc(world: ^Rigid_World, joint: ^Rigid_Joint) {
 // _rigid_xpbd_solve_slider keeps the body_b anchor on the line through the
 // body_a anchor. The spring itself is a velocity force applied before the
 // prediction, so this pass only removes the perpendicular error.
-_rigid_xpbd_solve_slider :: proc(world: ^Rigid_World, joint: ^Rigid_Joint) {
-	a, found_a := rigid_body_get(world, joint.body_a)
-	b, found_b := rigid_body_get(world, joint.body_b)
+_rigid_xpbd_solve_slider :: proc(world: ^Physics_World, joint: ^Rigid_Joint) {
+	a, found_a := physics_rigid_get(world, joint.body_a)
+	b, found_b := physics_rigid_get(world, joint.body_b)
 	if !found_a || !found_b {
 		return
 	}
@@ -277,14 +273,14 @@ _rigid_xpbd_solve_slider :: proc(world: ^Rigid_World, joint: ^Rigid_Joint) {
 // _rigid_xpbd_solve_contact solves the normal constraint, then a tangent
 // constraint clamped by the normal response. The lambda values accumulate
 // across iterations inside one substep.
-_rigid_xpbd_solve_contact :: proc(world: ^Rigid_World, contact: ^_Rigid_XPBD_Contact) {
-	a, found_a := rigid_body_get(world, contact.body_a)
+_rigid_xpbd_solve_contact :: proc(world: ^Physics_World, contact: ^_Rigid_XPBD_Contact) {
+	a, found_a := physics_rigid_get(world, contact.body_a)
 	if !found_a {
 		return
 	}
 	body_b: ^Rigid_Body
 	if contact.body_b.index >= 0 {
-		body_b, _ = rigid_body_get(world, contact.body_b)
+		body_b, _ = physics_rigid_get(world, contact.body_b)
 	}
 
 	ra := vec_rotate(contact.local_a, a.rotation)
@@ -359,21 +355,21 @@ _rigid_xpbd_solve_contact :: proc(world: ^Rigid_World, contact: ^_Rigid_XPBD_Con
 
 // _rigid_xpbd_apply_restitution adds separation speed after the position solve
 // when a contact was approaching fast enough.
-_rigid_xpbd_apply_restitution :: proc(world: ^Rigid_World) {
-	for &contact in world.solver.contacts {
+_rigid_xpbd_apply_restitution :: proc(world: ^Physics_World) {
+	for &contact in world.rigid_solver.contacts {
 		if contact.restitution <= 0 {
 			continue
 		}
 		if contact.pre_normal_velocity > -_RIGID_XPBD_RESTITUTION_SPEED {
 			continue
 		}
-		a, found_a := rigid_body_get(world, contact.body_a)
+		a, found_a := physics_rigid_get(world, contact.body_a)
 		if !found_a {
 			continue
 		}
 		body_b: ^Rigid_Body
 		if contact.body_b.index >= 0 {
-			body_b, _ = rigid_body_get(world, contact.body_b)
+			body_b, _ = physics_rigid_get(world, contact.body_b)
 		}
 		ra := vec_rotate(contact.local_a, a.rotation)
 		va := _rigid_point_velocity(a^, ra)

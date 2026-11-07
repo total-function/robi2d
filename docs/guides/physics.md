@@ -180,17 +180,16 @@ its HUD.
 
 ## Rigid bodies
 
-`engine/rigid_body.odin` adds hard bodies to the same XPBD model. It keeps its
-own body list, but the step has the same shape as the soft solver: predict,
-solve position constraints, recover velocity. Use it for a chassis, a wheel, a
-crate, or a plank.
+`engine/rigid_body.odin` adds hard bodies to the same XPBD model and the same
+`Physics_World`. The step shares the world gravity, substep count, allocator,
+and contact list. Use rigid bodies for a chassis, a wheel, a crate, or a plank.
 
 ```odin
-world: engine.Rigid_World
-engine.rigid_world_init(&world)
+world: engine.Physics_World
+engine.physics_world_init(&world)
 world.gravity = {0, 9.81 * 32}
 
-chassis := engine.rigid_body_add_polygon(
+chassis := engine.physics_rigid_add_polygon(
 	&world,
 	{120, 560},
 	[]engine.Vec2{{-32, 8}, {0, -22}, {32, 8}},
@@ -198,7 +197,7 @@ chassis := engine.rigid_body_add_polygon(
 	.Dynamic,
 	0.4,
 )
-wheel := engine.rigid_body_add_circle(
+wheel := engine.physics_rigid_add_circle(
 	&world,
 	{88, 568},
 	16,
@@ -206,8 +205,8 @@ wheel := engine.rigid_body_add_circle(
 	.Dynamic,
 	1.0,
 )
-_ = engine.rigid_joint_add_revolute(&world, chassis, wheel, {88, 568})
-engine.rigid_world_step(&world, 1.0 / 60.0)
+_ = engine.physics_joint_add_revolute(&world, chassis, wheel, {88, 568})
+engine.physics_world_step(&world, 1.0 / 60.0)
 ```
 
 - Bodies store position, rotation, linear and angular velocity, mass, inertia,
@@ -216,22 +215,22 @@ engine.rigid_world_step(&world, 1.0 / 60.0)
   are limited to `RIGID_MAX_POLYGON_POINTS` (16).
 - Each fixed step runs 8 substeps. Each substep predicts position and rotation,
   rebuilds contacts, solves joints and contacts by position, then recovers
-  velocity from the pose change. `Rigid_World.iterations` sets the position
-  pass count per substep. The default is 10.
+  velocity from the pose change. `Physics_World.rigid_iterations` sets the
+  position pass count per substep. The default is 10.
 - Contacts push along the predicted anchors. Friction uses anchors captured at
   the start of the substep, so the motion of the substep becomes the tangent
   error. The tangent response is clamped by the normal response.
 - Restitution is a velocity pass after the position solve. It only applies
   above a minimum approach speed, so a resting body does not bounce.
-- `rigid_joint_add_revolute` pins two local anchors together and lets both
+- `physics_joint_add_revolute` pins two local anchors together and lets both
   bodies rotate. Jointed pairs do not collide.
-- `rigid_joint_add_slider` keeps one anchor on a line through the other and
+- `physics_joint_add_slider` keeps one anchor on a line through the other and
   adds a spring along it. Use it for suspension: the wheel slides on the line,
   spins freely, and the spring stiffness and damping carry the chassis.
   `joint.offset` holds the last travel for display and tests.
-- `rigid_body_apply_impulse`, `rigid_body_apply_angular_impulse`, and
-  `rigid_body_apply_torque` add forces between steps.
-- `rigid_world_clear` rebuilds a scene without reallocating the arrays.
+- `physics_rigid_apply_impulse`, `physics_rigid_apply_angular_impulse`, and
+  `physics_rigid_apply_torque` add forces between steps.
+- `physics_world_clear` rebuilds a scene without reallocating the arrays.
 
 The Trials bike is the first user: a triangle chassis, two circle wheels, and
 two slider spring joints. Throttle and brake torques drive the rear wheel,
@@ -239,12 +238,11 @@ lean applies a chassis torque, and the springs absorb the bumps.
 
 ### Soft and rigid coupling
 
-Call `rigid_world_collide_particles` after `physics_world_step`:
+Call `physics_collide_soft_rigid` after `physics_world_step`:
 
 ```odin
-engine.physics_world_step(&solver, fixed_delta_time)
-engine.rigid_world_step(&world, fixed_delta_time)
-engine.rigid_world_collide_particles(&world, &solver, 0.2)
+engine.physics_world_step(&world, fixed_delta_time)
+engine.physics_collide_soft_rigid(&world, 0.2)
 ```
 
 The contact pass is two-way and sequential. The particle and a dynamic body

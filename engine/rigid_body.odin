@@ -1,11 +1,10 @@
 package engine
 
-import "base:runtime"
 import "core:math"
 
-// RIGID_WORLD_DEFAULT_ITERATIONS is the default position iteration count per
+// PHYSICS_RIGID_DEFAULT_ITERATIONS is the default position iteration count per
 // substep. More iterations make stacks steadier at a higher cost.
-RIGID_WORLD_DEFAULT_ITERATIONS :: 10
+PHYSICS_RIGID_DEFAULT_ITERATIONS :: 10
 // RIGID_MAX_POLYGON_POINTS is the largest polygon a rigid body accepts.
 RIGID_MAX_POLYGON_POINTS :: 16
 
@@ -25,8 +24,8 @@ Rigid_Shape_Kind :: enum {
 	Chain,
 }
 
-// Rigid_Body_Handle identifies one body in a Rigid_World. The index stays valid
-// until rigid_world_clear.
+// Rigid_Body_Handle identifies one body in a Physics_World. The index stays valid
+// until physics_world_clear.
 Rigid_Body_Handle :: struct {
 	index: int,
 }
@@ -106,55 +105,10 @@ Rigid_Contact :: struct {
 	friction:    f32,
 }
 
-// Rigid_World owns rigid bodies, joints, and the contacts of the current step.
-Rigid_World :: struct {
-	bodies:     [dynamic]Rigid_Body,
-	joints:     [dynamic]Rigid_Joint,
-	contacts:   [dynamic]Rigid_Contact,
-	// gravity is in pixels per second squared.
-	gravity:    Vec2,
-	iterations: int,
-	// solver holds the private XPBD state. Do not modify it.
-	solver:     _Rigid_Physics_World,
-	allocator:  runtime.Allocator,
-}
-
-// rigid_world_init creates an empty world. Call rigid_world_destroy when done.
-rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator) {
-	world.allocator = allocator
-	world.bodies = make([dynamic]Rigid_Body, 0, 8, allocator)
-	world.joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
-	world.contacts = make([dynamic]Rigid_Contact, 0, 32, allocator)
-	world.iterations = RIGID_WORLD_DEFAULT_ITERATIONS
-	_rigid_xpbd_init(&world.solver, allocator)
-}
-
-// rigid_world_clear removes every body, joint, and contact but keeps the
-// allocated storage.
-rigid_world_clear :: proc(world: ^Rigid_World) {
-	for body in world.bodies {
-		delete(body.shape.points, world.allocator)
-	}
-	clear(&world.bodies)
-	clear(&world.joints)
-	clear(&world.contacts)
-	_rigid_xpbd_clear(&world.solver)
-}
-
-// rigid_world_destroy frees every body shape and the world arrays.
-rigid_world_destroy :: proc(world: ^Rigid_World) {
-	rigid_world_clear(world)
-	delete(world.bodies)
-	delete(world.joints)
-	delete(world.contacts)
-	_rigid_xpbd_destroy(&world.solver)
-	world^ = {}
-}
-
-// rigid_body_add_circle adds a circle body. The position is the center of mass.
+// physics_rigid_add_circle adds a circle body. The position is the center of mass.
 @(require_results)
-rigid_body_add_circle :: proc(
-	world: ^Rigid_World,
+physics_rigid_add_circle :: proc(
+	world: ^Physics_World,
 	position: Vec2,
 	radius: f32,
 	mass: f32,
@@ -162,8 +116,8 @@ rigid_body_add_circle :: proc(
 	friction: f32 = 0.5,
 	restitution: f32 = 0,
 ) -> Rigid_Body_Handle {
-	assert(radius > 0, "rigid_body_add_circle: radius must be > 0")
-	assert(kind == .Static || mass > 0, "rigid_body_add_circle: mass must be > 0")
+	assert(radius > 0, "physics_rigid_add_circle: radius must be > 0")
+	assert(kind == .Static || mass > 0, "physics_rigid_add_circle: mass must be > 0")
 
 	body := Rigid_Body {
 		kind = kind,
@@ -174,19 +128,19 @@ rigid_body_add_circle :: proc(
 	}
 	_rigid_body_set_mass(&body, mass)
 	body.handle = Rigid_Body_Handle {
-		index = len(world.bodies),
+		index = len(world.rigid_bodies),
 	}
-	append(&world.bodies, body)
+	append(&world.rigid_bodies, body)
 	return body.handle
 }
 
-// rigid_body_add_polygon adds a convex polygon body. points are local positions
+// physics_rigid_add_polygon adds a convex polygon body. points are local positions
 // and must contain 3 to RIGID_MAX_POLYGON_POINTS vertices. The body origin is
 // the center of mass, so center the points before the call. The points are
 // copied into the world allocator.
 @(require_results)
-rigid_body_add_polygon :: proc(
-	world: ^Rigid_World,
+physics_rigid_add_polygon :: proc(
+	world: ^Physics_World,
 	position: Vec2,
 	points: []Vec2,
 	mass: f32,
@@ -196,9 +150,9 @@ rigid_body_add_polygon :: proc(
 ) -> Rigid_Body_Handle {
 	assert(
 		len(points) >= 3 && len(points) <= RIGID_MAX_POLYGON_POINTS,
-		"rigid_body_add_polygon: points must be 3 to RIGID_MAX_POLYGON_POINTS",
+		"physics_rigid_add_polygon: points must be 3 to RIGID_MAX_POLYGON_POINTS",
 	)
-	assert(kind == .Static || mass > 0, "rigid_body_add_polygon: mass must be > 0")
+	assert(kind == .Static || mass > 0, "physics_rigid_add_polygon: mass must be > 0")
 
 	cloned := make([]Vec2, len(points), world.allocator)
 	copy(cloned, points)
@@ -213,17 +167,17 @@ rigid_body_add_polygon :: proc(
 	}
 	_rigid_body_set_mass(&body, mass)
 	body.handle = Rigid_Body_Handle {
-		index = len(world.bodies),
+		index = len(world.rigid_bodies),
 	}
-	append(&world.bodies, body)
+	append(&world.rigid_bodies, body)
 	return body.handle
 }
 
-// rigid_body_add_chain adds a static one-sided surface. points are world
+// physics_rigid_add_chain adds a static one-sided surface. points are world
 // positions. Contacts push dynamic bodies above the surface, never below it.
 @(require_results)
-rigid_body_add_chain :: proc(world: ^Rigid_World, points: []Vec2) -> Rigid_Body_Handle {
-	assert(len(points) >= 2, "rigid_body_add_chain: points must have at least 2 entries")
+physics_rigid_add_chain :: proc(world: ^Physics_World, points: []Vec2) -> Rigid_Body_Handle {
+	assert(len(points) >= 2, "physics_rigid_add_chain: points must have at least 2 entries")
 	cloned := make([]Vec2, len(points), world.allocator)
 	copy(cloned, points)
 	body := Rigid_Body {
@@ -233,38 +187,38 @@ rigid_body_add_chain :: proc(world: ^Rigid_World, points: []Vec2) -> Rigid_Body_
 		inverse_inertia = 0,
 	}
 	body.handle = Rigid_Body_Handle {
-		index = len(world.bodies),
+		index = len(world.rigid_bodies),
 	}
-	append(&world.bodies, body)
+	append(&world.rigid_bodies, body)
 	return body.handle
 }
 
-// rigid_body_get returns the body for a handle.
-rigid_body_get :: proc(
-	world: ^Rigid_World,
+// physics_rigid_get returns the body for a handle.
+physics_rigid_get :: proc(
+	world: ^Physics_World,
 	handle: Rigid_Body_Handle,
 ) -> (
 	body: ^Rigid_Body,
 	found: bool,
 ) {
-	if handle.index < 0 || handle.index >= len(world.bodies) {
+	if handle.index < 0 || handle.index >= len(world.rigid_bodies) {
 		return nil, false
 	}
-	return &world.bodies[handle.index], true
+	return &world.rigid_bodies[handle.index], true
 }
 
-// rigid_body_world_point converts a local point to world space.
-rigid_body_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2 {
+// physics_rigid_world_point converts a local point to world space.
+physics_rigid_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2 {
 	return body.position + vec_rotate(local, body.rotation)
 }
 
-// rigid_body_local_point converts a world point to local space.
-rigid_body_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2 {
+// physics_rigid_local_point converts a world point to local space.
+physics_rigid_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2 {
 	return vec_rotate(world - body.position, -body.rotation)
 }
 
-// rigid_body_apply_impulse adds an impulse at a world point.
-rigid_body_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2) {
+// physics_rigid_apply_impulse adds an impulse at a world point.
+physics_rigid_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2) {
 	if body.kind == .Static {
 		return
 	}
@@ -273,50 +227,50 @@ rigid_body_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: 
 		body.inverse_inertia * _rigid_cross(world_point - body.position, impulse)
 }
 
-// rigid_body_apply_angular_impulse adds an angular impulse.
-rigid_body_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32) {
+// physics_rigid_apply_angular_impulse adds an angular impulse.
+physics_rigid_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32) {
 	if body.kind == .Static {
 		return
 	}
 	body.angular_velocity += impulse * body.inverse_inertia
 }
 
-// rigid_body_apply_torque adds torque for delta_time seconds.
-rigid_body_apply_torque :: proc(body: ^Rigid_Body, torque: f32, delta_time: f32) {
-	rigid_body_apply_angular_impulse(body, torque * delta_time)
+// physics_rigid_apply_torque adds torque for delta_time seconds.
+physics_rigid_apply_torque :: proc(body: ^Rigid_Body, torque: f32, delta_time: f32) {
+	physics_rigid_apply_angular_impulse(body, torque * delta_time)
 }
 
-// rigid_joint_add_revolute joins two bodies at a world point. The bodies may
+// physics_joint_add_revolute joins two bodies at a world point. The bodies may
 // rotate around the point. The joint also turns off collision between the pair.
-rigid_joint_add_revolute :: proc(
-	world: ^Rigid_World,
+physics_joint_add_revolute :: proc(
+	world: ^Physics_World,
 	body_a: Rigid_Body_Handle,
 	body_b: Rigid_Body_Handle,
 	world_anchor: Vec2,
 ) -> bool {
-	a, found_a := rigid_body_get(world, body_a)
-	b, found_b := rigid_body_get(world, body_b)
+	a, found_a := physics_rigid_get(world, body_a)
+	b, found_b := physics_rigid_get(world, body_b)
 	if !found_a || !found_b {
 		return false
 	}
 	append(
-		&world.joints,
+		&world.rigid_joints,
 		Rigid_Joint {
 			kind = .Revolute,
 			body_a = body_a,
 			body_b = body_b,
-			local_anchor_a = rigid_body_local_point(a^, world_anchor),
-			local_anchor_b = rigid_body_local_point(b^, world_anchor),
+			local_anchor_a = physics_rigid_local_point(a^, world_anchor),
+			local_anchor_b = physics_rigid_local_point(b^, world_anchor),
 		},
 	)
 	return true
 }
 
-// rigid_joint_add_slider keeps the body_b anchor on a line through the body_a
+// physics_joint_add_slider keeps the body_b anchor on a line through the body_a
 // anchor along world_axis, and adds a spring along that line. The travel is
 // clamped softly to min_offset and max_offset. The wheel may still rotate.
-rigid_joint_add_slider :: proc(
-	world: ^Rigid_World,
+physics_joint_add_slider :: proc(
+	world: ^Physics_World,
 	body_a: Rigid_Body_Handle,
 	body_b: Rigid_Body_Handle,
 	world_anchor_a: Vec2,
@@ -328,8 +282,8 @@ rigid_joint_add_slider :: proc(
 	min_offset: f32,
 	max_offset: f32,
 ) -> bool {
-	a, found_a := rigid_body_get(world, body_a)
-	b, found_b := rigid_body_get(world, body_b)
+	a, found_a := physics_rigid_get(world, body_a)
+	b, found_b := physics_rigid_get(world, body_b)
 	if !found_a || !found_b {
 		return false
 	}
@@ -338,13 +292,13 @@ rigid_joint_add_slider :: proc(
 		return false
 	}
 	append(
-		&world.joints,
+		&world.rigid_joints,
 		Rigid_Joint {
 			kind = .Slider,
 			body_a = body_a,
 			body_b = body_b,
-			local_anchor_a = rigid_body_local_point(a^, world_anchor_a),
-			local_anchor_b = rigid_body_local_point(b^, world_anchor_b),
+			local_anchor_a = physics_rigid_local_point(a^, world_anchor_a),
+			local_anchor_b = physics_rigid_local_point(b^, world_anchor_b),
 			local_axis = vec_rotate(axis, -a.rotation),
 			rest_offset = rest_offset,
 			stiffness = stiffness,
@@ -356,21 +310,17 @@ rigid_joint_add_slider :: proc(
 	return true
 }
 
-// rigid_world_collide_particles resolves XPBD particles against rigid circles
+// physics_collide_soft_rigid resolves XPBD particles against rigid circles
 // and polygons. It is a two-way, sequential coupling: the particle and a
 // dynamic body share the position correction and the impulse. Chain bodies are
 // skipped because the XPBD solver owns its terrain collision. Call it after
 // physics_world_step.
-rigid_world_collide_particles :: proc(
-	world: ^Rigid_World,
-	solver: ^Physics_World,
-	friction: f32 = 0.2,
-) {
-	for &particle in solver.particles {
+physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2) {
+	for &particle in world.particles {
 		if particle.inverse_mass <= 0 {
 			continue
 		}
-		for &body in world.bodies {
+		for &body in world.rigid_bodies {
 			normal: Vec2
 			contact_point: Vec2
 			penetration: f32
@@ -472,11 +422,6 @@ rigid_world_collide_particles :: proc(
 	}
 }
 
-// rigid_world_step advances one fixed step with the XPBD position solver.
-rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32) {
-	_rigid_xpbd_step(world, delta_time)
-}
-
 @(private)
 _rigid_body_set_mass :: proc(body: ^Rigid_Body, mass: f32) {
 	if body.kind == .Static || mass <= 0 {
@@ -553,8 +498,8 @@ _rigid_point_velocity :: proc(body: Rigid_Body, r: Vec2) -> Vec2 {
 }
 
 @(private)
-_rigid_bodies_joined :: proc(world: ^Rigid_World, a, b: Rigid_Body_Handle) -> bool {
-	for joint in world.joints {
+_rigid_bodies_joined :: proc(world: ^Physics_World, a, b: Rigid_Body_Handle) -> bool {
+	for joint in world.rigid_joints {
 		if (joint.body_a.index == a.index && joint.body_b.index == b.index) ||
 		   (joint.body_a.index == b.index && joint.body_b.index == a.index) {
 			return true
@@ -564,14 +509,14 @@ _rigid_bodies_joined :: proc(world: ^Rigid_World, a, b: Rigid_Body_Handle) -> bo
 }
 
 @(private)
-_rigid_world_generate_contacts :: proc(world: ^Rigid_World, delta_time: f32) {
-	for a_index in 0 ..< len(world.bodies) {
-		a := &world.bodies[a_index]
+_rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
+	for a_index in 0 ..< len(world.rigid_bodies) {
+		a := &world.rigid_bodies[a_index]
 		if a.shape.kind == .Chain {
 			continue
 		}
-		for b_index in a_index + 1 ..< len(world.bodies) {
-			b := &world.bodies[b_index]
+		for b_index in a_index + 1 ..< len(world.rigid_bodies) {
+			b := &world.rigid_bodies[b_index]
 			if b.shape.kind == .Chain {
 				continue
 			}
@@ -585,11 +530,11 @@ _rigid_world_generate_contacts :: proc(world: ^Rigid_World, delta_time: f32) {
 		}
 	}
 
-	for &chain in world.bodies {
+	for &chain in world.rigid_bodies {
 		if chain.shape.kind != .Chain {
 			continue
 		}
-		for &moving_body in world.bodies {
+		for &moving_body in world.rigid_bodies {
 			if moving_body.kind != .Dynamic || moving_body.shape.kind == .Chain {
 				continue
 			}
@@ -603,7 +548,7 @@ _rigid_world_generate_contacts :: proc(world: ^Rigid_World, delta_time: f32) {
 }
 
 @(private)
-_rigid_pair_contacts :: proc(world: ^Rigid_World, a, b: ^Rigid_Body, delta_time: f32) {
+_rigid_pair_contacts :: proc(world: ^Physics_World, a, b: ^Rigid_Body, delta_time: f32) {
 	if a.shape.kind == .Circle && b.shape.kind == .Circle {
 		circle_a := Circle {
 			center = a.position,
@@ -649,14 +594,18 @@ _rigid_pair_contacts :: proc(world: ^Rigid_World, a, b: ^Rigid_Body, delta_time:
 // _rigid_polygon_polygon_contacts builds up to two contacts with the reference
 // face clipping method. Two points keep a box stack from tipping on one corner.
 @(private)
-_rigid_polygon_polygon_contacts :: proc(world: ^Rigid_World, a, b: ^Rigid_Body, delta_time: f32) {
+_rigid_polygon_polygon_contacts :: proc(
+	world: ^Physics_World,
+	a, b: ^Rigid_Body,
+	delta_time: f32,
+) {
 	points_a: [RIGID_MAX_POLYGON_POINTS]Vec2
 	points_b: [RIGID_MAX_POLYGON_POINTS]Vec2
 	for point, index in a.shape.points {
-		points_a[index] = rigid_body_world_point(a^, point)
+		points_a[index] = physics_rigid_world_point(a^, point)
 	}
 	for point, index in b.shape.points {
-		points_b[index] = rigid_body_world_point(b^, point)
+		points_b[index] = physics_rigid_world_point(b^, point)
 	}
 
 	center_a := _rigid_polygon_center(points_a[:len(a.shape.points)])
@@ -863,7 +812,7 @@ _rigid_circle_polygon_contact :: proc(
 	closest_edge := -1
 	closest_point := Vec2{0, 0}
 	closest_normal := Vec2{0, 0}
-	local_center := rigid_body_local_point(polygon_body, center)
+	local_center := physics_rigid_local_point(polygon_body, center)
 
 	for index in 0 ..< len(points) {
 		p := points[index]
@@ -893,11 +842,11 @@ _rigid_circle_polygon_contact :: proc(
 	if max_distance <= 0 {
 		// The center is inside the polygon. Push out along the nearest edge.
 		world_normal := vec_rotate(closest_normal, polygon_body.rotation)
-		world_point := rigid_body_world_point(polygon_body, closest_point)
+		world_point := physics_rigid_world_point(polygon_body, closest_point)
 		return world_normal, world_point, radius - max_distance, true
 	}
 
-	world_closest := rigid_body_world_point(polygon_body, closest_point)
+	world_closest := physics_rigid_world_point(polygon_body, closest_point)
 	delta := center - world_closest
 	distance := vec_length(delta)
 	if distance > radius {
@@ -913,7 +862,7 @@ _rigid_circle_polygon_contact :: proc(
 
 @(private)
 _rigid_chain_circle_contacts :: proc(
-	world: ^Rigid_World,
+	world: ^Physics_World,
 	chain: ^Rigid_Body,
 	body: ^Rigid_Body,
 	delta_time: f32,
@@ -949,14 +898,14 @@ _rigid_chain_circle_contacts :: proc(
 
 @(private)
 _rigid_chain_polygon_contacts :: proc(
-	world: ^Rigid_World,
+	world: ^Physics_World,
 	chain: ^Rigid_Body,
 	body: ^Rigid_Body,
 	delta_time: f32,
 ) {
 	points := chain.shape.points
 	for local in body.shape.points {
-		vertex := rigid_body_world_point(body^, local)
+		vertex := physics_rigid_world_point(body^, local)
 		for index in 0 ..< len(points) - 1 {
 			p := points[index]
 			q := points[index + 1]
@@ -995,7 +944,7 @@ _rigid_closest_point_on_segment :: proc(point, a, b: Vec2) -> Vec2 {
 
 @(private)
 _rigid_add_contact :: proc(
-	world: ^Rigid_World,
+	world: ^Physics_World,
 	a, b: ^Rigid_Body,
 	normal: Vec2,
 	point: Vec2,
@@ -1019,7 +968,7 @@ _rigid_add_contact :: proc(
 	}
 
 	append(
-		&world.contacts,
+		&world.rigid_contacts,
 		Rigid_Contact {
 			body_a = body_a.handle,
 			body_b = body_b != nil ? body_b.handle : RIGID_BODY_HANDLE_NONE,
@@ -1042,13 +991,13 @@ _rigid_apply_pair_impulse :: proc(a: ^Rigid_Body, b: ^Rigid_Body, impulse: Vec2,
 }
 
 @(private)
-_rigid_apply_joint_springs :: proc(world: ^Rigid_World, delta_time: f32) {
-	for &joint in world.joints {
+_rigid_apply_joint_springs :: proc(world: ^Physics_World, delta_time: f32) {
+	for &joint in world.rigid_joints {
 		if joint.kind != .Slider {
 			continue
 		}
-		a, found_a := rigid_body_get(world, joint.body_a)
-		b, found_b := rigid_body_get(world, joint.body_b)
+		a, found_a := physics_rigid_get(world, joint.body_a)
+		b, found_b := physics_rigid_get(world, joint.body_b)
 		if !found_a || !found_b {
 			continue
 		}

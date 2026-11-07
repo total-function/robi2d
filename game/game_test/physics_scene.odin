@@ -71,8 +71,6 @@ Physics_Scene_Data :: struct {
 	dragging:           bool,
 	show_solver:        bool,
 	self_collision:     bool,
-	rigid_world:        engine.Rigid_World,
-	rigid_enabled:      bool,
 	camera_initialized: bool,
 }
 
@@ -138,8 +136,8 @@ physics_scene_body :: proc(
 
 @(private)
 physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
-	if data.rigid_world.allocator.procedure != nil {
-		engine.rigid_world_destroy(&data.rigid_world)
+	if data.solver.allocator.procedure != nil {
+		engine.physics_world_destroy(&data.solver)
 	}
 	engine.arena_reset(&data.physics_arena)
 	physics_allocator := engine.arena_allocator(&data.physics_arena)
@@ -147,7 +145,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	engine.physics_world_init(&data.solver, physics_allocator)
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.998
-	data.solver.iterations = 3
+	data.solver.soft_iterations = 3
 
 	cloth_body := engine.physics_soft_add_cloth(
 		&data.solver,
@@ -196,23 +194,21 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		physics_allocator,
 	)
 
-	engine.rigid_world_init(&data.rigid_world, physics_allocator)
-	data.rigid_world.gravity = PHYSICS_GRAVITY
-	_ = engine.rigid_body_add_chain(&data.rigid_world, []engine.Vec2{{-960, 192}, {960, 192}})
+	_ = engine.physics_rigid_add_chain(&data.solver, []engine.Vec2{{-960, 192}, {960, 192}})
 	box_points := []engine.Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
-	_ = engine.rigid_body_add_polygon(&data.rigid_world, {300, 60}, box_points, 1, .Dynamic, 0.7)
-	_ = engine.rigid_body_add_polygon(&data.rigid_world, {300, 20}, box_points, 1, .Dynamic, 0.7)
-	_ = engine.rigid_body_add_polygon(&data.rigid_world, {300, -20}, box_points, 1, .Dynamic, 0.7)
-	_ = engine.rigid_body_add_polygon(
-		&data.rigid_world,
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 60}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 20}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, -20}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(
+		&data.solver,
 		{-80, -50},
 		[]engine.Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}},
 		1,
 		.Static,
 		0.5,
 	)
-	_ = engine.rigid_body_add_circle(&data.rigid_world, {460, 70}, 18, 0.5, .Dynamic, 0.9)
-	data.rigid_enabled = true
+	_ = engine.physics_rigid_add_circle(&data.solver, {460, 70}, 18, 0.5, .Dynamic, 0.9)
+	data.solver.rigid_enabled = true
 	data.bullet_count = 0
 	data.bullet_spawn_order = {}
 	data.bullet_spawn_count = 0
@@ -263,9 +259,8 @@ physics_scene_fixed_update :: proc(
 		0,
 		PHYSICS_FRICTION,
 	)
-	if data.rigid_enabled {
-		engine.rigid_world_step(&data.rigid_world, fixed_delta_time)
-		engine.rigid_world_collide_particles(&data.rigid_world, &data.solver, 0.2)
+	if data.solver.rigid_enabled {
+		engine.physics_collide_soft_rigid(&data.solver, 0.2)
 	}
 }
 
@@ -401,7 +396,7 @@ physics_scene_draw :: proc(
 	if data.show_solver {
 		engine.physics_debug_draw(&data.solver, 2, engine.COLOR_RED, engine.COLOR_LIGHT_YELLOW)
 	}
-	if data.rigid_enabled {
+	if data.solver.rigid_enabled {
 		physics_scene_draw_rigid(data)
 	}
 	if data.dragging {
@@ -428,7 +423,7 @@ physics_scene_draw :: proc(
 
 @(private)
 physics_scene_draw_rigid :: proc(data: ^Physics_Scene_Data) {
-	for body in data.rigid_world.bodies {
+	for body in data.solver.rigid_bodies {
 		switch body.shape.kind {
 		case .Chain:
 			continue
@@ -445,7 +440,7 @@ physics_scene_draw_rigid :: proc(data: ^Physics_Scene_Data) {
 		case .Polygon:
 			points: [engine.RIGID_MAX_POLYGON_POINTS]engine.Vec2
 			for point, index in body.shape.points {
-				points[index] = engine.rigid_body_world_point(body, point)
+				points[index] = engine.physics_rigid_world_point(body, point)
 			}
 			color := body.kind == .Static ? engine.COLOR_DARK_GREEN : engine.COLOR_LIGHT_GREEN
 			engine.shapes_draw_polygon(points[:len(body.shape.points)], color)
@@ -476,7 +471,7 @@ physics_scene_draw_ui :: proc(
 			ctx,
 			fmt.tprintf(
 				"bodies: %d / pool %d",
-				len(data.solver.bodies),
+				len(data.solver.soft_bodies),
 				engine.object_pool_len(data.body_pool),
 			),
 		)
@@ -489,7 +484,7 @@ physics_scene_draw_ui :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_toggle(ctx, "Self collision", &data.self_collision)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_toggle(ctx, "Rigid bodies", &data.rigid_enabled)
+		engine.ui_toggle(ctx, "Rigid bodies", &data.solver.rigid_enabled)
 		engine.ui_label(ctx, "Left drag: pull a body or point.")
 		engine.ui_label(ctx, "Right click or Space: fire from the cannon.")
 		engine.ui_layout_row(ctx, {-1})
@@ -514,7 +509,7 @@ physics_scene_find_particle :: proc(
 ) {
 	body = engine.SOFT_BODY_HANDLE_NONE
 	best_distance_squared: f32 = 1e30
-	for body_value, body_index in data.solver.bodies {
+	for body_value, body_index in data.solver.soft_bodies {
 		handle := engine.physics_soft_handle(&data.solver, body_index)
 		if body_value.collision_radius > 0 {
 			center := data.solver.particles[body_value.particle_start].position
@@ -792,9 +787,6 @@ physics_scene_draw_blob :: proc(
 
 physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data, game_data: ^Game_Data) {
 	data := &game_scene_data.(Physics_Scene_Data)
-	if data.rigid_world.allocator.procedure != nil {
-		engine.rigid_world_destroy(&data.rigid_world)
-	}
 	engine.spatial_hash_destroy(&data.spatial_hash)
 	engine.physics_world_destroy(&data.solver)
 	engine.object_pool_destroy(&data.body_pool)
