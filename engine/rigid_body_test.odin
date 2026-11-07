@@ -12,8 +12,12 @@ rigid_circle_settles_on_chain :: proc(t: ^testing.T) {
 	chain := physics_rigid_add_chain(&world, []Vec2{{-100, 100}, {100, 100}})
 	circle := physics_rigid_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1)
 
+	contacts_seen := false
 	for _ in 0 ..< 120 {
 		physics_world_step(&world, 1.0 / 60.0)
+		if len(world.rigid_contacts) > 0 {
+			contacts_seen = true
+		}
 	}
 
 	body, found := physics_rigid_get(&world, circle)
@@ -24,7 +28,7 @@ rigid_circle_settles_on_chain :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, abs(body.position.y - 90) < 2, "circle rest y: %v", body.position.y)
 	testing.expectf(t, abs(body.velocity.y) < 2, "circle rest velocity: %v", body.velocity.y)
-	testing.expect(t, len(world.rigid_contacts) > 0)
+	testing.expect(t, contacts_seen, "the circle touched the chain")
 }
 
 @(test)
@@ -108,6 +112,7 @@ rigid_wheel_rolls_on_chain :: proc(t: ^testing.T) {
 
 	testing.expectf(t, body.position.x > 5, "wheel moved x: %v", body.position.x)
 	testing.expectf(t, abs(body.position.y - 90) < 2, "wheel stays on ground: %v", body.position.y)
+	testing.expect(t, !body.sleeping, "a rolling wheel stays awake")
 	testing.expect(t, body.position.x == body.position.x, "wheel stays finite")
 }
 
@@ -166,8 +171,12 @@ rigid_box_stack_settles :: proc(t: ^testing.T) {
 	bottom := physics_rigid_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
 	top := physics_rigid_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
 
+	stack_contacts_seen := false
 	for _ in 0 ..< 300 {
 		physics_world_step(&world, 1.0 / 60.0)
+		if len(world.rigid_contacts) >= 3 {
+			stack_contacts_seen = true
+		}
 	}
 
 	bottom_body, bottom_found := physics_rigid_get(&world, bottom)
@@ -184,7 +193,7 @@ rigid_box_stack_settles :: proc(t: ^testing.T) {
 	)
 	testing.expectf(t, abs(top_body.position.y - 20) < 4, "top box y: %v", top_body.position.y)
 	testing.expectf(t, abs(top_body.rotation) < 0.12, "top box tip: %v", top_body.rotation)
-	testing.expect(t, len(world.rigid_contacts) >= 3, "a stack needs two-point contacts")
+	testing.expect(t, stack_contacts_seen, "a stack needs two-point contacts")
 	testing.expect(t, top_body.position.y == top_body.position.y, "stack stays finite")
 }
 
@@ -409,4 +418,97 @@ rigid_circle_bounces_with_restitution :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, bounced, "circle leaves the ground after impact")
+}
+
+@(test)
+rigid_stack_sleeps_and_wakes_on_impulse :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	bottom := physics_rigid_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
+	top := physics_rigid_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
+
+	for _ in 0 ..< 240 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	bottom_body, bottom_found := physics_rigid_get(&world, bottom)
+	top_body, top_found := physics_rigid_get(&world, top)
+	testing.expect(t, bottom_found && top_found)
+	if !bottom_found || !top_found {
+		return
+	}
+	testing.expect(t, bottom_body.sleeping, "bottom box sleeps")
+	testing.expect(t, top_body.sleeping, "top box sleeps")
+	testing.expect(t, bottom_body.velocity == Vec2{}, "sleeping body has no velocity")
+
+	physics_rigid_apply_impulse(top_body, {30, 0}, top_body.position)
+	testing.expect(t, !top_body.sleeping, "an impulse wakes the body")
+}
+
+@(test)
+rigid_sleeping_box_wakes_on_contact :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	box := physics_rigid_add_polygon(&world, {0, 60}, box_points, 1, .Dynamic, 0.8)
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	box_body, found := physics_rigid_get(&world, box)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expect(t, box_body.sleeping, "the box settles and sleeps")
+
+	_ = physics_rigid_add_circle(&world, {0, -80}, 10, 1, .Dynamic, 0.5)
+	for _ in 0 ..< 120 {
+		physics_world_step(&world, 1.0 / 60.0)
+		if !box_body.sleeping {
+			break
+		}
+	}
+	testing.expect(t, !box_body.sleeping, "a contacting body wakes the box")
+}
+
+@(test)
+rigid_joint_wakes_a_sleeping_partner :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+
+	points := []Vec2{{-20, -10}, {20, -10}, {20, 10}, {-20, 10}}
+	chassis := physics_rigid_add_polygon(&world, {0, 0}, points, 2, .Dynamic, 0.5)
+	wheel := physics_rigid_add_circle(&world, {30, 0}, 8, 0.5, .Dynamic, 1)
+	_ = physics_joint_add_revolute(&world, chassis, wheel, {30, 0})
+
+	for _ in 0 ..< 120 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	chassis_body, chassis_found := physics_rigid_get(&world, chassis)
+	wheel_body, wheel_found := physics_rigid_get(&world, wheel)
+	testing.expect(t, chassis_found && wheel_found)
+	if !chassis_found || !wheel_found {
+		return
+	}
+	testing.expect(t, chassis_body.sleeping && wheel_body.sleeping, "the pair sleeps")
+
+	physics_rigid_apply_impulse(chassis_body, {100, 0}, chassis_body.position)
+	physics_world_step(&world, 1.0 / 60.0)
+
+	testing.expect(t, !chassis_body.sleeping, "the impulse wakes the chassis")
+	testing.expect(t, !wheel_body.sleeping, "the joint wakes the wheel")
 }

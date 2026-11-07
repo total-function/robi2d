@@ -61,7 +61,9 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **Rigid broad phase**: Dynamic bodies use a spatial hash and a bounding-circle test. Static bodies test each dynamic body, which is cheap for a few large shapes. The step cost fell from 24 ms to 8.6 ms at 100 bodies and from 341 ms to 20 ms at 400. See `docs/guides/physics.md`.
 
-- [ ] **Rigid sleeping**: Resting bodies still run every substep. Add a sleep flag and wake on contact, impulse, or nearby motion, then measure the resting-stack cost.
+- [x] **Rigid sleeping**: Dynamic bodies sleep after a quiet period and wake on impulse, moving contact, moving joint partner, or soft coupling. Set `rigid_sleep_enabled` to false to keep them awake. A settled 400-body scene fell from 20 ms to 2.4 ms per step. See `docs/guides/physics.md`.
+
+- [ ] **Speculative rigid contacts**: A fast body can pass through a thin shape inside one substep. Add speculative contact margin or a swept circle test, then measure.
 
 - [x] **One Physics_World entry point (9.6)**: `Physics_World` owns soft particles, soft bodies, rigid bodies, joints, and contacts. `physics_world_step` runs one substep loop, solves soft-to-rigid coupling inside the substep, and runs soft body and terrain contacts after the loop. The `Rigid_World` and `XPBD_Solver` names are gone, and public names use `physics_*`. See `docs/guides/physics.md`.
 
@@ -243,7 +245,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
 - **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, arena rules, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
 - **Doc comments**: Every exported top-level name in `engine/` has a `//` comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
-- **Tests as documentation**: `engine/` has 56 `*_test.odin` files: 54 hold 734 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Tests as documentation**: `engine/` has 56 `*_test.odin` files: 54 hold 737 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.

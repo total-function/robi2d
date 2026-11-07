@@ -61,6 +61,10 @@ Rigid_Body :: struct {
 	restitution:      f32,
 	linear_damping:   f32,
 	angular_damping:  f32,
+	// sleeping is true when the body is at rest and the solver skips it.
+	sleeping:         bool,
+	// sleep_time is how long the body has been below the sleep thresholds.
+	sleep_time:       f32,
 }
 
 // Rigid_Joint is one revolute joint. The two local anchors stay at the same
@@ -217,21 +221,45 @@ physics_rigid_local_point :: proc(body: Rigid_Body, world: Vec2) -> Vec2 {
 	return vec_rotate(world - body.position, -body.rotation)
 }
 
-// physics_rigid_apply_impulse adds an impulse at a world point.
+@(private)
+_rigid_wake_body :: proc(body: ^Rigid_Body) {
+	if body.kind == .Static {
+		return
+	}
+	body.sleeping = false
+	body.sleep_time = 0
+}
+
+// physics_rigid_wake wakes a sleeping body. Call it after you change a body
+// directly instead of through an apply procedure.
+physics_rigid_wake :: proc(world: ^Physics_World, handle: Rigid_Body_Handle) -> bool {
+	body, found := physics_rigid_get(world, handle)
+	if !found {
+		return false
+	}
+	_rigid_wake_body(body)
+	return true
+}
+
+// physics_rigid_apply_impulse adds an impulse at a world point. It wakes the
+// body.
 physics_rigid_apply_impulse :: proc(body: ^Rigid_Body, impulse: Vec2, world_point: Vec2) {
 	if body.kind == .Static {
 		return
 	}
+	_rigid_wake_body(body)
 	body.velocity += impulse * body.inverse_mass
 	body.angular_velocity +=
 		body.inverse_inertia * _rigid_cross(world_point - body.position, impulse)
 }
 
-// physics_rigid_apply_angular_impulse adds an angular impulse.
+// physics_rigid_apply_angular_impulse adds an angular impulse. It wakes the
+// body.
 physics_rigid_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32) {
 	if body.kind == .Static {
 		return
 	}
+	_rigid_wake_body(body)
 	body.angular_velocity += impulse * body.inverse_inertia
 }
 
@@ -352,6 +380,9 @@ physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2) {
 			}
 			if !hit {
 				continue
+			}
+			if body.kind == .Dynamic && body.sleeping {
+				_rigid_wake_body(&body)
 			}
 
 			r := contact_point - body.position
@@ -587,6 +618,9 @@ _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 			if dynamic_body.kind != .Dynamic || dynamic_body.shape.kind == .Chain {
 				continue
 			}
+			if dynamic_body.sleeping {
+				continue
+			}
 			dynamic_radius := _rigid_body_bounding_radius(dynamic_body)
 			reach := static_radius + dynamic_radius
 			if vec_length_squared(dynamic_body.position - static_body.position) > reach * reach {
@@ -626,6 +660,15 @@ _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 				if _rigid_bodies_joined(world, a.handle, b.handle) {
 					continue
 				}
+				if a.sleeping && b.sleeping {
+					continue
+				}
+				if a.sleeping && _rigid_body_is_moving(world, b) {
+					_rigid_wake_body(&a)
+				}
+				if b.sleeping && _rigid_body_is_moving(world, &a) {
+					_rigid_wake_body(b)
+				}
 				_rigid_pair_contacts(world, &a, b, delta_time)
 			}
 		}
@@ -637,6 +680,9 @@ _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 		}
 		for &moving_body in world.rigid_bodies {
 			if moving_body.kind != .Dynamic || moving_body.shape.kind == .Chain {
+				continue
+			}
+			if moving_body.sleeping {
 				continue
 			}
 			if moving_body.shape.kind == .Circle {
@@ -1095,6 +1141,9 @@ _rigid_apply_pair_impulse :: proc(a: ^Rigid_Body, b: ^Rigid_Body, impulse: Vec2,
 _rigid_apply_joint_springs :: proc(world: ^Physics_World, delta_time: f32) {
 	for &joint in world.rigid_joints {
 		if joint.kind != .Slider {
+			continue
+		}
+		if _rigid_joint_dormant(world, &joint) {
 			continue
 		}
 		a, found_a := physics_rigid_get(world, joint.body_a)

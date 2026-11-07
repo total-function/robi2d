@@ -72,6 +72,11 @@ _rigid_xpbd_predict :: proc(world: ^Physics_World, substep_time: f32) {
 		if body.kind == .Static {
 			continue
 		}
+		if body.sleeping {
+			body.velocity = {}
+			body.angular_velocity = 0
+			continue
+		}
 		body.velocity += world.gravity * substep_time
 		if body.linear_damping > 0 {
 			body.velocity *= 1 / (1 + body.linear_damping * substep_time)
@@ -83,10 +88,11 @@ _rigid_xpbd_predict :: proc(world: ^Physics_World, substep_time: f32) {
 
 	// Springs change velocity before the pose prediction, so the change
 	// shows up in the position and is kept by the velocity recovery.
+	_rigid_wake_jointed_bodies(world)
 	_rigid_apply_joint_springs(world, substep_time)
 
 	for &body in world.rigid_bodies {
-		if body.kind == .Static {
+		if body.kind == .Static || body.sleeping {
 			continue
 		}
 		body.position += body.velocity * substep_time
@@ -98,11 +104,67 @@ _rigid_xpbd_predict :: proc(world: ^Physics_World, substep_time: f32) {
 	_rigid_xpbd_build_contacts(world)
 }
 
+// _rigid_dormant reports that a body is static or sleeping, so it does not
+// need to move or solve a joint.
+@(private)
+_rigid_dormant :: proc(body: ^Rigid_Body) -> bool {
+	return body.kind == .Static || body.sleeping
+}
+
+// _rigid_body_is_moving reports that a body is awake and above the sleep
+// speed. A slow awake body must not wake its resting neighbors, or a stack
+// can trade sleep back and forth forever.
+@(private)
+_rigid_body_is_moving :: proc(world: ^Physics_World, body: ^Rigid_Body) -> bool {
+	if body.kind != .Dynamic || body.sleeping {
+		return false
+	}
+	return(
+		vec_length_squared(body.velocity) >
+			world.rigid_sleep_linear_speed * world.rigid_sleep_linear_speed ||
+		abs(body.angular_velocity) > world.rigid_sleep_angular_speed \
+	)
+}
+
+// _rigid_wake_jointed_bodies wakes a sleeping body when its joint partner is
+// awake. A static partner does not wake a sleeping body.
+@(private)
+_rigid_wake_jointed_bodies :: proc(world: ^Physics_World) {
+	for &joint in world.rigid_joints {
+		a, found_a := physics_rigid_get(world, joint.body_a)
+		b, found_b := physics_rigid_get(world, joint.body_b)
+		if !found_a || !found_b {
+			continue
+		}
+		if a.sleeping && _rigid_body_is_moving(world, b) {
+			_rigid_wake_body(a)
+		}
+		if b.sleeping && _rigid_body_is_moving(world, a) {
+			_rigid_wake_body(b)
+		}
+	}
+}
+
+// _rigid_joint_dormant reports that a joint cannot move this substep.
+@(private)
+_rigid_joint_dormant :: proc(world: ^Physics_World, joint: ^Rigid_Joint) -> bool {
+	a, found_a := physics_rigid_get(world, joint.body_a)
+	b, found_b := physics_rigid_get(world, joint.body_b)
+	if !found_a || !found_b {
+		return true
+	}
+	return _rigid_dormant(a) && _rigid_dormant(b)
+}
+
 // _rigid_xpbd_solve runs rigid joints and contacts for one substep.
 _rigid_xpbd_solve :: proc(world: ^Physics_World, _substep_time: f32) {
+	_rigid_wake_jointed_bodies(world)
 	iterations := world.rigid_iterations > 0 ? world.rigid_iterations : 1
 	for _ in 0 ..< iterations {
 		for &joint in world.rigid_joints {
+			if _rigid_joint_dormant(world, &joint) {
+				continue
+			}
 			switch joint.kind {
 			case .Revolute:
 				_rigid_xpbd_solve_revolute(world, &joint)
@@ -120,7 +182,7 @@ _rigid_xpbd_solve :: proc(world: ^Physics_World, _substep_time: f32) {
 // restitution.
 _rigid_xpbd_recover :: proc(world: ^Physics_World, substep_time: f32) {
 	for &body, index in world.rigid_bodies {
-		if body.kind == .Static {
+		if body.kind == .Static || body.sleeping {
 			body.velocity = {}
 			body.angular_velocity = 0
 			continue
@@ -131,6 +193,51 @@ _rigid_xpbd_recover :: proc(world: ^Physics_World, substep_time: f32) {
 			(body.rotation - world.rigid_solver.previous_rotation[index]) / substep_time
 	}
 	_rigid_xpbd_apply_restitution(world)
+	_rigid_update_sleep(world, substep_time)
+}
+
+// _rigid_update_sleep puts slow bodies to sleep and wakes them when sleeping is
+// disabled.
+@(private)
+_rigid_update_sleep :: proc(world: ^Physics_World, substep_time: f32) {
+	for &body in world.rigid_bodies {
+		if body.kind != .Dynamic {
+			continue
+		}
+		if !world.rigid_sleep_enabled {
+			body.sleeping = false
+			body.sleep_time = 0
+			continue
+		}
+		if body.sleeping {
+			body.velocity = {}
+			body.angular_velocity = 0
+			continue
+		}
+		linear_limit := world.rigid_sleep_linear_speed
+		angular_limit := world.rigid_sleep_angular_speed
+		linear_speed_squared := vec_length_squared(body.velocity)
+		slow :=
+			linear_speed_squared <= linear_limit * linear_limit &&
+			abs(body.angular_velocity) <= angular_limit
+		if slow {
+			body.sleep_time += substep_time
+		} else {
+			// Keep the timer through a small contact transient, but clear it
+			// when the body is clearly moving.
+			tolerated :=
+				linear_speed_squared <= linear_limit * linear_limit * 16 &&
+				abs(body.angular_velocity) <= angular_limit * 4
+			if !tolerated {
+				body.sleep_time = 0
+			}
+		}
+		if body.sleep_time >= world.rigid_sleep_time {
+			body.sleeping = true
+			body.velocity = {}
+			body.angular_velocity = 0
+		}
+	}
 }
 
 // _rigid_xpbd_build_contacts copies the narrow phase contacts into local

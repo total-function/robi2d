@@ -16,76 +16,86 @@ Physics_Terrain :: struct {
 // physics state lives here, and physics_world_step advances it.
 Physics_World :: struct {
 	// Soft body state.
-	particles:                [dynamic]Physics_Particle,
-	constraints:              [dynamic]Physics_Constraint,
-	edges:                    [dynamic]Physics_Edge,
-	soft_bodies:              [dynamic]Soft_Body,
-	soft_body_slots:          [dynamic]Soft_Body_Slot,
-	soft_free_slots:          [dynamic]int,
+	particles:                 [dynamic]Physics_Particle,
+	constraints:               [dynamic]Physics_Constraint,
+	edges:                     [dynamic]Physics_Edge,
+	soft_bodies:               [dynamic]Soft_Body,
+	soft_body_slots:           [dynamic]Soft_Body_Slot,
+	soft_free_slots:           [dynamic]int,
 	// Rigid body state.
-	rigid_bodies:             [dynamic]Rigid_Body,
-	rigid_joints:             [dynamic]Rigid_Joint,
-	rigid_contacts:           [dynamic]Rigid_Contact,
+	rigid_bodies:              [dynamic]Rigid_Body,
+	rigid_joints:              [dynamic]Rigid_Joint,
+	rigid_contacts:            [dynamic]Rigid_Contact,
 	// gravity is applied to every particle and rigid body in pixels per second
 	// squared.
-	gravity:                  Vec2,
+	gravity:                   Vec2,
 	// damping multiplies soft particle velocity after each substep. 1 keeps all
 	// speed.
-	damping:                  f32,
-	substeps:                 int,
-	soft_iterations:          int,
-	rigid_iterations:         int,
+	damping:                   f32,
+	substeps:                  int,
+	soft_iterations:           int,
+	rigid_iterations:          int,
 	// contact_scratch holds contact indices for physics_collide_particles.
-	soft_contact_scratch:     [dynamic]int,
+	soft_contact_scratch:      [dynamic]int,
 	// soft_contact_cache keeps the normal and correction for each touching pair.
-	soft_contact_cache:       map[u64]_XPBD_Contact,
+	soft_contact_cache:        map[u64]_XPBD_Contact,
 	// Soft contact settings. The step runs the enabled passes once per fixed
 	// step, after the substep loop.
-	soft_self_collision:      bool,
-	soft_restitution:         f32,
-	soft_correction_factor:   f32,
-	soft_max_particle_radius: f32,
-	soft_collide_particles:   bool,
-	soft_collide_blobs:       bool,
-	soft_collide_edges:       bool,
-	soft_spatial_hash:        Spatial_Hash(int),
-	soft_hash_capacity:       int,
-	soft_hash_cell_size:      f32,
+	soft_self_collision:       bool,
+	soft_restitution:          f32,
+	soft_correction_factor:    f32,
+	soft_max_particle_radius:  f32,
+	soft_collide_particles:    bool,
+	soft_collide_blobs:        bool,
+	soft_collide_edges:        bool,
+	soft_spatial_hash:         Spatial_Hash(int),
+	soft_hash_capacity:        int,
+	soft_hash_cell_size:       f32,
 	// Rigid broad phase. The hash holds dynamic body centers.
-	rigid_spatial_hash:       Spatial_Hash(int),
-	rigid_hash_capacity:      int,
-	rigid_hash_cell_size:     f32,
-	rigid_contact_scratch:    [dynamic]int,
-	terrain:                  Physics_Terrain,
+	rigid_spatial_hash:        Spatial_Hash(int),
+	rigid_hash_capacity:       int,
+	rigid_hash_cell_size:      f32,
+	rigid_contact_scratch:     [dynamic]int,
+	terrain:                   Physics_Terrain,
 	// rigid_solver holds private rigid solver state. Do not modify it.
-	rigid_solver:             _Rigid_Physics_World,
+	rigid_solver:              _Rigid_Physics_World,
 	// rigid_enabled lets a scene skip rigid bodies while keeping them for draw.
-	rigid_enabled:            bool,
+	rigid_enabled:             bool,
+	// Sleeping. A dynamic body below both speed limits for rigid_sleep_time
+	// sleeps until an impulse, joint, contact, or coupling wakes it.
+	rigid_sleep_enabled:       bool,
+	rigid_sleep_linear_speed:  f32,
+	rigid_sleep_angular_speed: f32,
+	rigid_sleep_time:          f32,
 	// soft_rigid_friction is the viscous friction for soft to rigid contacts.
-	soft_rigid_friction:      f32,
-	allocator:                runtime.Allocator,
+	soft_rigid_friction:       f32,
+	allocator:                 runtime.Allocator,
 	// stepping is true inside physics_world_step. Body removal asserts it is false.
-	stepping:                 bool,
+	stepping:                  bool,
 }
 
 // physics_world_init creates an empty world. Call physics_world_destroy when
 // done.
 physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator) {
 	world^ = Physics_World {
-		damping                  = 1,
-		substeps                 = PHYSICS_DEFAULT_SUBSTEPS,
-		soft_iterations          = PHYSICS_DEFAULT_ITERATIONS,
-		rigid_iterations         = PHYSICS_RIGID_DEFAULT_ITERATIONS,
-		rigid_enabled            = true,
-		soft_rigid_friction      = 0.2,
-		soft_correction_factor   = 1,
-		soft_max_particle_radius = 1,
-		soft_collide_particles   = true,
-		soft_collide_blobs       = true,
-		soft_collide_edges       = true,
-		soft_hash_cell_size      = 32,
-		rigid_hash_cell_size     = 64,
-		allocator                = allocator,
+		damping                   = 1,
+		substeps                  = PHYSICS_DEFAULT_SUBSTEPS,
+		soft_iterations           = PHYSICS_DEFAULT_ITERATIONS,
+		rigid_iterations          = PHYSICS_RIGID_DEFAULT_ITERATIONS,
+		rigid_enabled             = true,
+		rigid_sleep_enabled       = true,
+		rigid_sleep_linear_speed  = 4,
+		rigid_sleep_angular_speed = 0.2,
+		rigid_sleep_time          = 0.5,
+		soft_rigid_friction       = 0.2,
+		soft_correction_factor    = 1,
+		soft_max_particle_radius  = 1,
+		soft_collide_particles    = true,
+		soft_collide_blobs        = true,
+		soft_collide_edges        = true,
+		soft_hash_cell_size       = 32,
+		rigid_hash_cell_size      = 64,
+		allocator                 = allocator,
 	}
 	world.particles = make([dynamic]Physics_Particle, 0, 0, allocator)
 	world.constraints = make([dynamic]Physics_Constraint, 0, 0, allocator)

@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4, 9.5, 9.6, and 9.7 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.8 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 734 engine cases passing. Trials and the physics demo use one
+Tests keep the 737 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -197,7 +197,29 @@ few large shapes. The step cost is now 8.6 ms at 100 bodies and 20 ms at 400.
 The benchmark row is in the physics guide.
 
 **Wall:** Static against dynamic is still linear in the number of static bodies.
-Sleeping is the next likely win for resting scenes.
+
+### 9.8 Rigid sleeping (M)
+
+**Problem:** Resting bodies ran every substep. A settled 400-body scene cost
+20 ms per step.
+
+**Entry criterion:** a scene has many resting bodies, or the measured settled
+cost passes the frame budget.
+
+**Files:** `engine/rigid_body.odin`, `engine/physics_rigid.odin`,
+`engine/physics.odin`, `engine/rigid_body_test.odin`,
+`docs/guides/physics.md`.
+
+**Depends on:** 9.7.
+
+**Done:** Dynamic bodies sleep after `rigid_sleep_time` below both speed
+limits. Sleeping bodies skip gravity, integration, joints, and contacts. They
+wake on an impulse, a moving contact, a moving joint partner, or a soft
+particle. `physics_rigid_wake` handles direct field changes. A settled
+400-body scene now costs 2.4 ms per step.
+
+**Wall:** Very fast bodies can still tunnel. Speculative contacts are the next
+item.
 
 ### Deferred
 
@@ -517,10 +539,11 @@ iteration, and the demo has one ECS scene.
 | 8 | 9.5 Unified XPBD rigid layer | 9.4 | Done |
 | 9 | 9.6 One Physics_World | 9.5 | Done |
 | 10 | 9.7 Rigid broad phase | body count | Done |
-| 11 | 11.x Assets | game need | P2 |
-| 12 | 14.x Web | game need | P2 |
-| 13 | 15.x Scene graph and prefabs | game need | P3 |
-| 14 | 16.x ECS | game need | P3 |
+| 11 | 9.8 Rigid sleeping | resting body count | Done |
+| 12 | 11.x Assets | game need | P2 |
+| 13 | 14.x Web | game need | P2 |
+| 14 | 15.x Scene graph and prefabs | game need | P3 |
+| 15 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -548,6 +571,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.7 is complete. Dynamic rigid bodies use a spatial hash and a
   bounding-circle test. Static bodies test each dynamic body. The measured step
   cost fell from 24 ms to 8.6 ms at 100 bodies and from 341 ms to 20 ms at 400.
+
+- 2026-11-07: 9.8 is complete. Dynamic bodies sleep after a quiet period and
+  wake on impulse, moving contact, moving joint partner, or soft coupling. A
+  settled 400-body scene fell from 20 ms to 2.4 ms per step.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

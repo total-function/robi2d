@@ -243,6 +243,26 @@ The Trials bike is the first user: a triangle chassis, two circle wheels, and
 two slider spring joints. Throttle and brake torques drive the rear wheel,
 lean applies a chassis torque, and the springs absorb the bumps.
 
+### Sleeping
+
+A dynamic body sleeps after `rigid_sleep_time` seconds below both
+`rigid_sleep_linear_speed` and `rigid_sleep_angular_speed`. A sleeping body
+skips gravity, integration, joints, and contacts. Its velocity is zero.
+
+The solver wakes a sleeping body when:
+
+- `physics_rigid_apply_impulse`, `physics_rigid_apply_angular_impulse`, or
+  `physics_rigid_apply_torque` touches it;
+- a moving awake body contacts it;
+- a moving awake joint partner moves;
+- a soft particle touches it.
+
+Call `physics_rigid_wake` after you change `position` or `velocity` directly.
+Read `Rigid_Body.sleeping` to check the state. Set `rigid_sleep_enabled` to
+false to keep every body awake. The other tuning fields are
+`rigid_sleep_linear_speed`, `rigid_sleep_angular_speed`, and
+`rigid_sleep_time`.
+
 ### Soft and rigid coupling
 
 Coupling runs inside every substep of `physics_world_step`. The particle and a
@@ -281,15 +301,16 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 Measured on the development machine with 8 substeps and 10 rigid iterations.
 Each world has one static ground and one row of boxes.
 
-| Rigid bodies | Per step |
-|---|---|
-| 20 | 1.6 ms |
-| 100 | 8.6 ms |
-| 400 | 20 ms |
+| Rigid bodies | Active | Settled |
+|---|---|---|
+| 20 | 1.6 ms | 0.11 ms |
+| 100 | 8.6 ms | 0.62 ms |
+| 400 | 20 ms | 2.4 ms |
 
 Dynamic bodies use a spatial hash, so each body only tests nearby candidates.
 Static bodies still test every dynamic body, which is cheap when a scene has
-few large static shapes. The numbers are a rough guide, not a gate.
+few large static shapes. The settled column has every body asleep. The numbers
+are a rough guide, not a gate.
 
 ## Deferred
 
