@@ -43,20 +43,6 @@ Read docs/plans/examples.md. Implement milestone 1 only. Do not start an
 example. Run the gate and report the result.
 ```
 
-## Agentic workflow
-
-The plan uses bullet heaven as the pilot:
-
-1. Planner writes the asset brief.
-2. Asset agent generates the palette, sprites, and SFX.
-3. Integration agent loads them through a manifest.
-4. Reviewer agent runs the scene and inspects a screenshot.
-5. Fix pass records retries, manual fixes, and missing tools.
-
-The asset agent owns `assets/examples/` and `tools/assets/`. The integration
-agent owns the manifest and the example wiring. The reviewer runs the gate and
-takes screenshots, and does not edit.
-
 ## Goal
 
 Build a set of small, playable game examples that also stress the engine and
@@ -454,10 +440,20 @@ if a script can draw the shape faster and more reliably.
 - Do not add assets with unclear rights.
 - Keep prompts and scripts in the repo, so an asset can be reviewed or redone.
 
-### Pilot metrics and lessons
+### Agentic workflow test
 
-Use bullet heaven as the pilot, following the Agentic workflow section at the
-top. Metrics:
+Use one example as the pilot: bullet heaven.
+
+Stages:
+
+1. Planner writes the asset brief and file list.
+2. Asset agent generates the shared palette, sprites, and SFX.
+3. Integration agent adds the manifest and loads the assets.
+4. Reviewer agent runs the scene and inspects a screenshot.
+5. Fix pass updates sizes, palette, or alignment.
+6. Record time, retries, manual fixes, and missing tools.
+
+Metrics:
 
 - Time to first usable asset.
 - Number of generation retries.
