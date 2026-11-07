@@ -5,6 +5,6 @@ package engine
 // readback and stb_image_write has no stdio path there.
 @(require_results)
 screenshot_capture :: proc(path: string) -> bool {
-	_ = path
+	logger_errorf("screenshot %q: the web build has no backbuffer readback", path)
 	return false
 }

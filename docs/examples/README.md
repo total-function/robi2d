@@ -11,6 +11,8 @@ make run
 make run TARGET=web
 make test-game
 make screenshot
+make shots
+make check-play
 ```
 
 These targets default to `GAME=examples`. The web build embeds the asset pack
@@ -24,10 +26,17 @@ The build accepts these process arguments:
 | Argument | Effect |
 |---|---|
 | `--example <Enum_Name>` | Opens one scene, for example `Bullet_Heaven` |
+| `--list-examples` | Prints every scene name and exits |
 | `--debug` | Starts with the debug overlay open |
 | `--paused` | Starts a game scene paused |
 | `--settings` | Starts with the settings panel open |
 | `--sprites <n>` | Starts bunnymark with `n` sprites |
+| `--scenario <path>` | Plays a JSON scenario, and sets the scene, seed, and frame limit |
+| `--script <path>` | Supplies key steps without a scene |
+| `--trace <path>` | Writes one JSON line per frame |
+| `--frames <n>` | Stops after `n` frames |
+| `--seed <n>` | Overrides the scene seed |
+| `--fixed-delta <s>` | Uses a fixed frame time, default `1/60` in a scripted run |
 | `--shot <path> --shot-frame <n>` | Saves one screenshot, from the engine |
 | `--save-dir <path>` | Overrides the save root for this run |
 
@@ -38,6 +47,31 @@ localStorage, and web screenshots return false.
 ./bin/examples --example Bullet_Heaven --debug \
   --shot shots/examples_bullet_heaven.png --shot-frame 700
 ```
+
+## Scripted play
+
+A scenario is one JSON file. It drives a scene with no window and writes a
+JSONL trace.
+
+```json
+{
+  "scene": "Trials",
+  "seed": 1,
+  "frames": 600,
+  "steps": [{ "frame": 0, "held": ["W"] }],
+  "expect": { "final": { "finished": true } }
+}
+```
+
+Run it with `make play SCENARIO=trials_finish`, or run every scenario with
+`make check-play`. The scenarios are in `game/examples/scenarios/`. Traces go to
+`shots/traces/`.
+
+- `held` stays down until the next step changes it.
+- `pressed` and `released` apply to one frame. Use `pressed` for an action that
+  reacts to a key-down event, such as pause.
+- `expect` supports `final`, `min`, `max`, and `reached`.
+- A scripted run uses a fixed frame time, so it is deterministic on one machine.
 
 ## Shell
 
@@ -59,16 +93,22 @@ rules. The shell files stay under about 800 lines.
 
 ## Gate
 
-The wave 1 gate is:
+The examples gate is:
 
 ```sh
-make check GAME=examples
-make test
-make fmt
-make SDL3=1 check GAME=examples
+make gate
 make test-game GAME=examples
 make headless GAME=examples
+make check-play
+make SDL3=1 check GAME=examples
+```
+
+`make gate` covers check, formatting, engine tests, and game tests. Add the
+asset checks when the pack or generator changes:
+
+```sh
 make check-assets
+make check-assets-repro
 ```
 
 The test checks that every `Example_Id` has a registered scene with a full set

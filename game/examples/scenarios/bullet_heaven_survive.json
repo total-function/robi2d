@@ -1,0 +1,14 @@
+{
+  "scene": "Bullet_Heaven",
+  "seed": 7,
+  "frames": 300,
+  "steps": [
+    { "frame": 0, "held": ["D"] },
+    { "frame": 150, "held": ["A"] }
+  ],
+  "expect": {
+    "reached": { "score": 1 },
+    "min": { "health": 1 },
+    "final": { "finished": false }
+  }
+}

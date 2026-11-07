@@ -1,0 +1,159 @@
+#!/bin/bash
+# Report the tools this repository needs. It does not install or download.
+set -u
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+status=0
+optional_missing=0
+assets_missing=0
+shots_missing=0
+
+have() {
+  command -v "$1" >/dev/null 2>&1
+}
+
+line() {
+  printf '  %-11s %-8s %s\n' "$1" "$2" "$3"
+}
+
+version_of() {
+  case "$1" in
+    ffmpeg | ffprobe) "$1" -version 2>/dev/null | head -n1 ;;
+    unzip) "$1" -v 2>/dev/null | head -n1 ;;
+    *) "$1" --version 2>/dev/null | head -n1 ;;
+  esac
+}
+
+check_required() {
+  name="$1"
+  command_name="$2"
+  hint="$3"
+  if have "$command_name"; then
+    line "$name" "ok" "$(version_of "$command_name")"
+  else
+    line "$name" "missing" "$hint"
+    status=1
+  fi
+}
+
+check_optional() {
+  name="$1"
+  command_name="$2"
+  hint="$3"
+  if have "$command_name"; then
+    line "$name" "ok" "$(version_of "$command_name")"
+  else
+    line "$name" "optional" "$hint"
+    optional_missing=1
+  fi
+}
+
+check_asset() {
+  name="$1"
+  command_name="$2"
+  hint="$3"
+  if have "$command_name"; then
+    line "$name" "ok" "$(version_of "$command_name")"
+  else
+    line "$name" "optional" "$hint"
+    assets_missing=1
+  fi
+}
+
+echo "robi2d doctor"
+echo
+echo "Core"
+for tool in make bash git curl tar unzip; do
+  check_required "$tool" "$tool" "install $tool"
+done
+
+echo
+echo "Build"
+check_required cc cc "install a C compiler"
+check_required ar ar "install binutils"
+odin="${ODIN:-}"
+if [ -z "$odin" ]; then
+  if have odin; then
+    odin="$(command -v odin)"
+  else
+    odin="$root/.tools/odin/odin"
+  fi
+fi
+if [ -x "$odin" ]; then
+  line odin ok "$("$odin" version 2>/dev/null || echo local)"
+else
+  line odin missing "run make odin"
+  status=1
+fi
+odinfmt="${ODINFMT:-}"
+if [ -z "$odinfmt" ]; then
+  if have odinfmt; then
+    odinfmt="$(command -v odinfmt)"
+  else
+    odinfmt="$root/.tools/ols/odinfmt"
+  fi
+fi
+if [ -x "$odinfmt" ]; then
+  line odinfmt ok "$odinfmt"
+else
+  line odinfmt missing "run make ols"
+  status=1
+fi
+if [ "$(uname -s)" = "Linux" ]; then
+  if pkg-config --exists alsa 2>/dev/null; then
+    line alsa ok "pkg-config alsa"
+  else
+    line alsa missing "install ALSA headers (alsa-lib-devel or libasound2-dev)"
+    status=1
+  fi
+fi
+
+echo
+echo "Assets"
+for tool in python3 ffmpeg ffprobe; do
+  check_asset "$tool" "$tool" "install $tool"
+done
+if have magick; then
+  line magick ok "$(version_of magick)"
+else
+  line magick optional "install ImageMagick 7"
+  assets_missing=1
+fi
+
+echo
+echo "Vendor"
+check_optional patch patch "install patch for tools/sync_vendor.sh"
+
+echo
+echo "Review"
+if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  line display ok "${WAYLAND_DISPLAY:-$DISPLAY}"
+else
+  line display optional "no DISPLAY or WAYLAND_DISPLAY; screenshots need one"
+  shots_missing=1
+fi
+check_optional xvfb-run xvfb-run "install xvfb for headless screenshots"
+check_optional wasm-ld wasm-ld "install LLVM lld for the web build"
+if have pkg-config && pkg-config --exists sdl3 2>/dev/null; then
+  line sdl3 ok "pkg-config sdl3"
+else
+  line sdl3 optional "install SDL3 for the desktop wrapper"
+fi
+
+echo
+if [ "$status" -eq 0 ]; then
+  echo "Result: gate ready."
+else
+  echo "Result: gate missing a required tool."
+fi
+if [ "$assets_missing" -eq 0 ]; then
+  echo "Assets ready."
+else
+  echo "Assets missing an optional tool."
+fi
+if [ "$shots_missing" -eq 0 ]; then
+  echo "Screenshots ready."
+else
+  echo "Screenshots need a display."
+fi
+exit "$status"

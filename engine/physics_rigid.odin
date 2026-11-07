@@ -1519,6 +1519,11 @@ _rigid_xpbd_predict :: proc(world: ^Physics_World, substep_time: f32) {
 		}
 		body.position += body.velocity * substep_time
 		body.rotation += body.angular_velocity * substep_time
+		debug_assert_finite(body.position.x, "rigid body position.x")
+		debug_assert_finite(body.position.y, "rigid body position.y")
+		debug_assert_finite(body.velocity.x, "rigid body velocity.x")
+		debug_assert_finite(body.velocity.y, "rigid body velocity.y")
+		debug_assert_finite(body.angular_velocity, "rigid body angular_velocity")
 	}
 
 	clear(&world.rigid_contacts)

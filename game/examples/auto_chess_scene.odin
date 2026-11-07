@@ -21,7 +21,7 @@ auto_chess_scene_init :: proc(
 	allocator: runtime.Allocator,
 ) {
 	scene := &scene_data.(Auto_Chess_Scene_Data)
-	ac_rules_init(&scene.rules, 1234)
+	ac_rules_init(&scene.rules, example_play_seed(1234))
 	scene.message = "Buy units, place them on your half, then start the battle."
 }
 

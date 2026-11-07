@@ -33,6 +33,9 @@ ifeq ($(SDL3),1)
   SDL3_LINK_FLAGS := $(shell pkg-config --libs sdl3 2>/dev/null)
 endif
 
+# Scripted play always uses the plain game package, never the desktop wrapper.
+PLAY_BIN := bin/$(GAME)_play
+
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Linux)
   RENDER_native := gl
@@ -61,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless check check-tests check-tools check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new assets check-assets check-assets-repro preview
+.PHONY: all build run headless build-headless build-play check check-tests check-tools check-api-index check-template check-fmt test test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview
 
 all: run
 
@@ -77,6 +80,10 @@ odin:
 
 ols:
 	@tools/setup-odin.sh --ols-only $(if $(OLS_VERSION),--ols-version "$(OLS_VERSION)") --dir "$(TOOLS_DIR)"
+
+# Report the tools this repository needs. It never installs anything.
+doctor:
+	@tools/doctor.sh
 
 TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
 RENDER_BACKEND := $(RENDER_$(TARGET))
@@ -116,16 +123,72 @@ screenshot: build
 	./$(GAME_BIN) --shot "$(SHOT_PATH)" --shot-frame $(SCREENSHOT_FRAME) $(ARGS)
 	@echo "Wrote $(SHOT_PATH)"
 
+# Capture every example and one contact sheet. Needs a visible window.
+SHOT_SCENES := Launcher:30 Bullet_Heaven:700 Auto_Chess:120 Trials:240 \
+	Bunnymark:120 Factory:30 Rts:30 Colony:30 Four_X:30
+
+shots: build
+	@mkdir -p shots/examples
+	@for entry in $(SHOT_SCENES); do \
+		name="$${entry%%:*}"; frame="$${entry##*:}"; \
+		echo "shots: $$name"; \
+		./$(GAME_BIN) --example "$$name" --shot "shots/examples/$$name.png" \
+			--shot-frame "$$frame" || exit 1; \
+	done
+	@if command -v magick >/dev/null 2>&1; then \
+		files="$$(find shots/examples -maxdepth 1 -name '*.png' ! -name 'contact.png' | sort)"; \
+		magick montage -label "%f" $$files -tile 3x -geometry 480x270+8+8 \
+			shots/examples/contact.png; \
+		echo "Wrote shots/examples/contact.png"; \
+	fi
+
+# Capture the shell panels on one scene.
+shots-ui: build
+	@mkdir -p shots/examples/ui
+	./$(GAME_BIN) --example Bullet_Heaven --debug --shot shots/examples/ui/debug.png --shot-frame 120
+	./$(GAME_BIN) --example Bullet_Heaven --settings --shot shots/examples/ui/settings.png --shot-frame 120
+	./$(GAME_BIN) --example Bullet_Heaven --paused --shot shots/examples/ui/paused.png --shot-frame 120
+
 # Runs without a window, GPU, or audio device. The loop stops after
 # HEADLESS_FRAMES frames. Pair the null platform with the nil backends.
-headless: odin
+build-headless: odin
 	mkdir -p bin
 	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN)_headless \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-define:KARL2D_PLATFORM=null \
 		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) $(ODIN_FLAGS)
+
+headless: build-headless
 	./$(GAME_BIN)_headless $(ARGS)
+
+# Scripted play uses the null platform and no frame cap. A scenario stops it.
+build-play: odin
+	mkdir -p bin
+	$(ODIN) build game/$(GAME) -out:$(PLAY_BIN) \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
+		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
+
+SCENARIO ?= trials_finish
+PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive
+
+play: build-play
+	@mkdir -p shots/traces
+	./$(PLAY_BIN) --scenario game/examples/scenarios/$(SCENARIO).json \
+		--trace shots/traces/$(SCENARIO).jsonl
+	python3 tools/check_trace.py shots/traces/$(SCENARIO).jsonl \
+		game/examples/scenarios/$(SCENARIO).json
+
+check-play: build-play
+	@mkdir -p shots/traces
+	@for scenario in $(PLAY_SCENARIOS); do \
+		echo "play: $$scenario"; \
+		./$(PLAY_BIN) --scenario game/examples/scenarios/$$scenario.json \
+			--trace shots/traces/$$scenario.jsonl || exit 1; \
+		python3 tools/check_trace.py shots/traces/$$scenario.jsonl \
+			game/examples/scenarios/$$scenario.json || exit 1; \
+	done
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
@@ -207,6 +270,17 @@ new: odin
 	$(ODIN) build tools/generate_game.odin -out:$(GENERATE_GAME_TOOL) -file
 	./$(GENERATE_GAME_TOOL) "$(GAME)"
 
+# Generators. Pass the scene name or entity spec with ARGS.
+scene: odin
+	mkdir -p bin
+	$(ODIN) build tools/generate_scene.odin -out:bin/generate_scene -file
+	./bin/generate_scene $(ARGS)
+
+entity: odin
+	mkdir -p bin
+	$(ODIN) build tools/generate_entity.odin -out:$(GENERATE_ENTITY_TOOL) -file
+	./$(GENERATE_ENTITY_TOOL) $(ARGS)
+
 # The integration tests are a separate package, so `odin check` on the game does
 # not see them. This target keeps them under the same vet flags.
 check-tests: odin
@@ -273,6 +347,21 @@ fmt: ols
 	$(ODINFMT) -path:engine_sdl3/ -w
 	$(ODINFMT) -path:tests/ -w
 	$(ODINFMT) -path:tools/ -w
+
+# Formatting check without writing. odinfmt prints the formatted file, so cmp
+# reports any file that would change.
+check-fmt: ols
+	@status=0; \
+	for file in $$(find game engine engine_runtime engine_sdl3 tests tools -name '*.odin' | sort); do \
+		if ! $(ODINFMT) -path:$$file | cmp -s - $$file; then \
+			echo "check-fmt: $$file needs formatting"; \
+			status=1; \
+		fi; \
+	done; \
+	exit $$status
+
+# The fast local gate. Run it before you commit.
+gate: check check-fmt test test-game
 
 clean:
 	rm -rf bin/

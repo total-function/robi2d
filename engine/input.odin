@@ -49,6 +49,14 @@ Input_Manager :: struct {
 	input_layer_block_set:        bit_set[Input_Layer],
 	// Peripherals with an unread event this frame.
 	peripheral_events_to_process: bit_set[Input_Peripheral_Event],
+	// Scripted keyboard keys held down. See `input_script_apply`.
+	scripted_keys_held:           Keyboard_Key_Set,
+	// Scripted keyboard keys that went down this frame.
+	scripted_keys_pressed:        Keyboard_Key_Set,
+	// Scripted keyboard keys that went up this frame.
+	scripted_keys_released:       Keyboard_Key_Set,
+	// True while `input_script_apply` overrides the keyboard.
+	scripted_input_active:        bool,
 	// Names of the claimed custom layers. Slot 0 is `Custom_1`.
 	custom_layer_names:           [INPUT_CUSTOM_LAYER_COUNT][INPUT_CUSTOM_LAYER_NAME_MAX]u8,
 	// Length of each stored custom layer name, in bytes.

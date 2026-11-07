@@ -5,6 +5,7 @@ package game
 
 import "../../engine"
 import "../../engine_runtime"
+import "core:os"
 import "core:reflect"
 import "core:strconv"
 
@@ -44,17 +45,26 @@ example_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(
 }
 
 // example_parse_start_scene reads `--example <Enum_Name>` from the process
-// arguments. A screenshot or a reviewer run can open one scene directly.
+// arguments. A scenario can set the scene too. An unknown name exits, so a typo
+// cannot silently open the launcher.
 example_parse_start_scene :: proc() -> Example_Id {
+	if example_play_has_start_scene {
+		return example_play_start_scene
+	}
 	args := engine.process_args()
-	for index in 0 ..< len(args) - 1 {
+	for index in 0 ..< len(args) {
 		if args[index] != "--example" {
 			continue
+		}
+		if index + 1 >= len(args) {
+			engine.logger_error("--example needs a scene name")
+			os.exit(1)
 		}
 		if id, ok := reflect.enum_from_name(Example_Id, args[index + 1]); ok {
 			return id
 		}
-		engine.logger_warnf("unknown example: %s", args[index + 1])
+		engine.logger_errorf("unknown example: %s", args[index + 1])
+		os.exit(1)
 	}
 	return .Launcher
 }
@@ -86,6 +96,7 @@ init :: proc() {
 			ui_theme = engine.DARK_THEME,
 		},
 	)
+	example_play_parse_args()
 
 	engine.input_map_init(
 		&game_data.action_map,
@@ -131,8 +142,10 @@ step :: proc() -> bool {
 	}
 
 	engine.engine_state_update(&engine_state)
+	example_play_advance_clock(&engine_state)
 	engine_runtime.platform_update(&engine_state)
 	engine.input_begin(&engine_state.input_manager)
+	example_play_apply(&engine_state.input_manager)
 
 	if game_data.quit_requested {
 		return false
@@ -146,6 +159,8 @@ step :: proc() -> bool {
 		engine.scene_manager_update_scene(&game_data.scene_manager, &engine_state)
 	}
 	example_music_update(&game_data)
+	example_play_record(&game_data)
+	example_play_frame += 1
 
 	engine.screen_clear(EXAMPLE_CLEAR_COLOR)
 	engine.scene_manager_draw_scene(&game_data.scene_manager, &engine_state)
@@ -166,12 +181,17 @@ step :: proc() -> bool {
 	if screenshot_done {
 		return false
 	}
+	if example_play_options.frames > 0 && example_play_frame >= example_play_options.frames {
+		return false
+	}
 
 	free_all(context.temp_allocator)
 	return true
 }
 
 shutdown :: proc() {
+	example_play_write_trace()
+	example_play_destroy()
 	example_settings_save(&game_data)
 	example_shared_assets_destroy(&game_data)
 	engine.scene_manager_destroy(&game_data.scene_manager)
@@ -186,5 +206,8 @@ shutdown :: proc() {
 }
 
 main :: proc() {
+	if example_play_list_examples() {
+		return
+	}
 	engine_runtime.run({init = init, step = step, shutdown = shutdown}, {})
 }

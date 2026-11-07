@@ -265,7 +265,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 ### Done
 
 - **Architecture diagrams**: `docs/guides/architecture.md` shows the input layer flow from platform events to a gameplay query. It also shows the UI command pipeline from a widget to `ui_render`, including the drop when the command buffer is full.
-- **Scene generator**: `tools/generate_scene.odin` prints a scene skeleton with init, update, fixed update, draw, and destroy callbacks. Run `odin run tools/generate_scene.odin -file -- <SceneName>`.
+- **Scene generator**: `tools/generate_scene.odin` prints a scene skeleton with init, update, fixed update, draw, and destroy callbacks. Run `make scene ARGS=<SceneName>`.
 - **Generated API index**: `docs/reference/api_index.md` comes from `tools/generate_api_index.odin`. It groups procs by task and shows one-line signatures with a short intent. `make api-index` writes it and `make check` fails when it is stale.
 - **Task recipes and start guide**: `docs/recipes/` covers scene, sprite, UI panel, input action, asset load, physics body, save file, settings menu, pause menu, autosave, and audio playback. `docs/start_here.md` covers the gate commands, the frame loop, the scene lifecycle, the engine state and game state split, and the starter template.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
@@ -275,6 +275,10 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
+- **Visual harness**: `make shots` captures every example and builds a contact sheet. `make shots-ui` captures the debug, settings, and paused panels. Images stay in `shots/`.
+- **Scripted play and trace**: `make play SCENARIO=<name>` runs a JSON scenario with no window and checks a JSONL trace. `make check-play` runs every scenario. The format is in `docs/examples/README.md`.
+- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, and the game tests.
+- **Review CLI**: `--example` is strict, `--list-examples` prints every scene name, and screenshot failures name the cause. The flags are in `docs/examples/README.md`.
 
 ---
 
@@ -297,13 +301,12 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark bunny, the trials tire, the launcher background and logo, and the settings badge. Every path falls back when the pack or GPU is missing.
 - [x] **Per-scene music switching**: The shell starts the current scene's loop and stops the previous one on a scene change.
 - [x] **Procedural-only assets**: No image generation model is used. Every image, sound, and loop comes from `tools/assets/generate_assets.py` and is reproducible.
+- [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per track under `shots/assets/audio/`.
+- [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png` with every image and a palette strip.
 
 ### Open
 
-- [ ] **Audio preview**: The agent cannot listen to the pack. Add a spectrogram or a short preview tool, or require a human listen pass.
-- [ ] **Asset contact sheet**: Build one image with every sprite and audio waveform for a faster visual review.
 - [ ] **Per-frame draw totals**: `draw_get_state` reports only the current unflushed batch. A frame that flushes loses its earlier draw and vertex totals. Bunnymark cannot report its total draw calls, so it prints the exact submitted vertex count and labels the engine values as queued. Add a cumulative per-frame counter when a later slice needs it.
-- [ ] **Example start flags in docs**: `--example`, `--debug`, `--paused`, `--settings`, and `--sprites` exist for screenshots and review. Promote them to a stable CLI if a reviewer workflow depends on them.
 
 ---
 

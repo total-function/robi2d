@@ -2,6 +2,7 @@ package engine
 
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:mem"
 import "core:sync"
 
@@ -32,6 +33,20 @@ debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator) {
 	backing := tracker.backing
 	mem.tracking_allocator_destroy(tracker)
 	free(tracker, backing)
+}
+
+// debug_assert_finite asserts that a value is not NaN or infinite in a debug
+// build. Call it on positions and speeds where a bad divide can spread. It
+// compiles to nothing in a release build.
+debug_assert_finite :: proc(value: f32, name: string) {
+	when ODIN_DEBUG {
+		assert(!math.is_nan(value) && !math.is_inf(value), name)
+	} else {
+		// Keep the math import used in a release build, where the guard is gone.
+		_ = math.INF_F32
+		_ = value
+		_ = name
+	}
 }
 
 // debug_install_tracking_allocator installs a tracking allocator as

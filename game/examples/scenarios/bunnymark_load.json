@@ -1,0 +1,7 @@
+{
+  "scene": "Bunnymark",
+  "seed": 1,
+  "frames": 300,
+  "steps": [],
+  "expect": { "min": { "count": 1 } }
+}

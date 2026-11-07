@@ -10,6 +10,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | Signature | Intent |
 |---|---|
 | `cursor_set_hidden :: proc(hidden: bool)` | Shows or hides the cursor. |
+| `debug_assert_finite :: proc(value: f32, name: string)` | debug_assert_finite asserts that a value is not NaN or infinite in a debug build. |
 | `debug_install_sigint_handler :: proc()` | debug_install_sigint_handler asks the OS to set a request flag on Ctrl+C. |
 | `debug_install_tracking_allocator :: proc() -> runtime.Allocator` | debug_install_tracking_allocator installs a tracking allocator as context.allocator. |
 | `debug_report_tracking_allocator :: proc()` | debug_report_tracking_allocator reports leaks from the installed tracking allocator and clears it. |
@@ -570,6 +571,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `frame_stats_add :: proc(stats: ^Frame_Stats, delta_time: f32)` | frame_stats_add adds one frame time in seconds. |
 | `frame_stats_average :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_average returns the mean frame time in seconds, or zero when no sample has been added. |
 | `frame_stats_fps :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_fps returns the average frames per second, or zero when no sample has been added. |
+| `input_script_apply :: proc( input_manager: ^Input_Manager, held: Keyboard_Key_Set, pressed: Keyboard_Key_Set = {}, released: Keyboard_Key_Set = {}, )` | input_script_apply replaces the keyboard state for one frame. |
+| `input_script_clear :: proc(input_manager: ^Input_Manager)` | input_script_clear removes the scripted keyboard override. |
 | `physics_collide_blobs :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs collide through their ring edges. |
 | `physics_collide_edges :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts for cloth and rope. |
 | `physics_collide_particles :: proc( solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |

@@ -1,4 +1,25 @@
-# Writing style
+# Robi2D
+
+Read `docs/start_here.md` first. It names the gate, the frame loop, and where
+state lives.
+
+## Before you call a task done
+
+1. Run `make gate`. It runs the check, formatting, tests, and game tests.
+2. Run `make test-game GAME=<game>` when you touched a game package.
+3. Run `make check-assets` and `make check-assets-repro` when you touched the
+   asset pack or its generator.
+4. Run `make play SCENARIO=<name>` when you touched an example scene. Scenarios
+   live in `game/examples/scenarios/`.
+5. Run `make api-index` after a public engine API change.
+6. Do not edit `vendor/karl2d/` directly. Put a needed change in
+   `tools/patches/`, record it in `docs/vendor/karl2d_changes.md`, and apply it
+   with `tools/sync_vendor.sh`.
+
+Coding rules are in `docs/guides/coding.md`. Testing is in
+`docs/guides/testing.md`.
+
+## Writing style
 
 Use simple English in chat replies, documentation, commit messages, and code comments. Format text so a reader understands it on one read.
 

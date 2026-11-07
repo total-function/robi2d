@@ -192,7 +192,7 @@ scene_manager_switch_scene_instant :: proc(
 ) {
 	assert(
 		scene_id in scene_manager.scene_map,
-		"scene_manager_switch_scene_instant: unregistered scene id",
+		"scene_manager_switch_scene_instant: unregistered scene id; call scene_manager_add_scene first",
 	)
 	scene_manager.pending_scene = nil
 	_scene_manager_refresh_current(scene_manager)

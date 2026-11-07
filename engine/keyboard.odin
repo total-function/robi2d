@@ -4,6 +4,9 @@ import k2 "../vendor/karl2d"
 
 // A key on the keyboard. Values come from the karl2d keyboard enum.
 Keyboard_Key :: k2.Keyboard_Key
+// A set of keyboard keys. The karl2d enum needs 349 bits, so the set uses an
+// explicit backing array.
+Keyboard_Key_Set :: bit_set[Keyboard_Key;[6]u64]
 // A keyboard modifier key such as Control, Alt, Shift, or Super.
 Keyboard_Modifier :: k2.Modifier
 
@@ -19,6 +22,9 @@ keyboard_key_went_down :: proc(
 	}
 	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 		return false
+	}
+	if input_manager.scripted_input_active && keyboard_key in input_manager.scripted_keys_pressed {
+		return true
 	}
 	if !k2.key_went_down(keyboard_key) {
 		return false
@@ -39,6 +45,10 @@ keyboard_key_went_up :: proc(
 	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 		return false
 	}
+	if input_manager.scripted_input_active &&
+	   keyboard_key in input_manager.scripted_keys_released {
+		return true
+	}
 	if !k2.key_went_up(keyboard_key) {
 		return false
 	}
@@ -54,6 +64,9 @@ keyboard_key_is_held :: proc(
 ) -> bool {
 	if !input_is_layer_active(input_manager^, input_layer) {
 		return false
+	}
+	if input_manager.scripted_input_active && keyboard_key in input_manager.scripted_keys_held {
+		return true
 	}
 	return k2.key_is_held(keyboard_key)
 }

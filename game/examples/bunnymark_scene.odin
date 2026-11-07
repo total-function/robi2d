@@ -130,7 +130,7 @@ bunnymark_scene_init :: proc(
 	allocator: runtime.Allocator,
 ) {
 	scene := &scene_data.(Bunnymark_Scene_Data)
-	bunnymark_world_init(&scene.world, allocator, 1)
+	bunnymark_world_init(&scene.world, allocator, example_play_seed(1))
 	count := 1000
 	if example_sprites_override > 0 {
 		count = example_sprites_override

@@ -75,12 +75,60 @@ What headless does not do:
 `SCREENSHOT_FRAME` frames, writes `shots/my_game.png`, and exits. Set
 `SHOT_PATH` and `SCREENSHOT_FRAME` to change the path and frame.
 
+`make shots` captures every example and builds `shots/examples/contact.png`.
+`make shots-ui` captures the debug, settings, and paused panels. The images stay
+under `shots/`, which git ignores.
+
 The game reads `--shot <path>` and `--shot-frame <n>`, so the same capture works
 without Make. The starter template includes this code.
 
 A screenshot needs a real GL context. `make headless` uses the nil renderer and
 cannot capture pixels. Offscreen capture with no visible window is still open in
-`docs/plans/backlog.md`.
+`docs/plans/backlog.md`. On a machine without a display, install `xvfb` and run
+the capture under it.
+
+## Scripted play and trace
+
+`make play SCENARIO=trials_finish` runs an example scene from a JSON scenario
+with no window. It writes a JSONL trace and checks the scenario's `expect`
+block. `make check-play` runs every scenario.
+
+A scenario names the scene, seed, frame limit, key steps, and expected result:
+
+```json
+{
+  "scene": "Trials",
+  "seed": 1,
+  "frames": 600,
+  "steps": [{ "frame": 0, "held": ["W"] }],
+  "expect": { "final": { "finished": true } }
+}
+```
+
+- `held` stays down until the next step changes it.
+- `pressed` and `released` apply to one frame. Use `pressed` for an action that
+  reacts to a key-down event, such as pause.
+- `--script <path>` supplies steps without a scene.
+- `--frames`, `--seed`, `--trace`, and `--fixed-delta` override the file.
+
+A scripted run uses a fixed frame time, so it advances the same way on a fast
+and a slow machine. The trace is deterministic for one build on one machine.
+Keep trace checks out of the default gate; they are a review tool.
+
+`expect` supports `final` on the last frame, `min` and `max` on every frame, and
+`reached` when any frame must reach a value. Traces go to `shots/traces/`.
+
+## The gate
+
+```sh
+make gate
+make fmt
+```
+
+`make gate` runs `make check`, `make check-fmt`, `make test`, and
+`make test-game`. `make check` vets the game, integration tests, API index, and
+template. `make check-fmt` reports a file that needs formatting. `make fmt`
+rewrites the source and must leave no diff.
 
 ## Leaks
 
@@ -90,17 +138,6 @@ and an audio device, so it is not part of `make check`.
 
 Use it after a change to resource lifetime: textures, shaders, fonts, audio
 clips, streams, and arena-backed data.
-
-## The gate
-
-```sh
-make check
-make test
-make fmt
-```
-
-`make check` vets the game, integration tests, API index, and template.
-`make fmt` must leave no diff.
 
 ## What still needs a device
 

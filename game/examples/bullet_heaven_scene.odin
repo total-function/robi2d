@@ -28,7 +28,7 @@ bullet_heaven_scene_init :: proc(
 	allocator: runtime.Allocator,
 ) {
 	scene := &scene_data.(Bullet_Heaven_Scene_Data)
-	bh_world_init(&scene.world, allocator, 7)
+	bh_world_init(&scene.world, allocator, example_play_seed(7))
 	scene.atlas, scene.has_atlas = example_load_atlas(
 		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
 		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,

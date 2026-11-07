@@ -317,6 +317,10 @@ camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 		animation_update(&camera.animation_zoom, &camera.zoom, engine_state.time.delta)
 		animation_update(&camera.animation_rotation, &camera.rotation, engine_state.time.delta)
 	}
+	debug_assert_finite(camera.target.x, "camera.target.x")
+	debug_assert_finite(camera.target.y, "camera.target.y")
+	debug_assert_finite(camera.zoom, "camera.zoom")
+	debug_assert_finite(camera.rotation, "camera.rotation")
 }
 
 // camera_begin applies the camera transform to later draws until camera_end.

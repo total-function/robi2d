@@ -6,18 +6,17 @@ example to copy.
 
 ## Gate
 
-Run these before you commit:
+Run this before you commit:
 
 ```sh
-make check
-make test
+make gate
 make fmt
 ```
 
-`make check` checks the game, the integration tests, the generated API index,
-and the starter template. `make test` runs the unit and integration tests.
-`make fmt` rewrites the source and must leave no diff. On a machine with SDL3,
-also run `make SDL3=1 check` and `make SDL3=1 test`.
+`make gate` runs the check, the formatting check, the tests, and the game tests.
+`make fmt` rewrites the source and must leave no diff. On a machine with SDL3, also run
+`make SDL3=1 check` and `make SDL3=1 test`. Run `make doctor` when a tool is
+missing.
 
 ## First example
 
@@ -45,12 +44,25 @@ plain Odin programs, so an editor or an agent can run the same commands.
 | Tool | Command | Output |
 |---|---|---|
 | Game | `make new GAME=my_game` | Copies `game/_template` to `game/my_game` |
-| Scene | `odin run tools/generate_scene.odin -file -- MainMenu` | Scene callbacks and a data struct |
-| Entity | `odin run tools/generate_entity.odin -file -- Bullet speed:f32` | Object-pool entity with add, remove, and update |
+| Scene | `make scene ARGS=MainMenu` | Scene callbacks and a data struct |
+| Entity | `make entity ARGS="Bullet speed:f32"` | Object-pool entity with add, remove, and update |
 
 Put printed output in your game package beside `main.odin`. A scene also needs
 its ID and data type registered; see `docs/recipes/scene.md`. An entity pool is
 `engine.Object_Pool`; see `engine/object_pool.odin`.
+
+## Scripted play
+
+`game/examples` can play a scene from a JSON scenario and write a JSONL trace.
+This runs without a window.
+
+```sh
+make play SCENARIO=trials_finish
+make check-play
+```
+
+Scenarios live in `game/examples/scenarios/`. The format and the flags are in
+`docs/examples/README.md` and `docs/guides/testing.md`.
 
 ## Frame loop
 

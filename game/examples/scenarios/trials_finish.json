@@ -1,0 +1,9 @@
+{
+  "scene": "Trials",
+  "seed": 1,
+  "frames": 600,
+  "steps": [
+    { "frame": 0, "held": ["W"] }
+  ],
+  "expect": { "final": { "finished": true } }
+}
