@@ -11,6 +11,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `guides/assets.md` | Game developer | Current |
 | `guides/physics.md` | Game developer | Current |
 | `guides/testing.md` | Game developer, agent | Current |
+| `examples/README.md` | Game developer, agent | Current |
 | `reference/api_index.md` | Agent, game developer | Generated |
 | `recipes/` | Game developer | Current |
 | `plans/roadmap.md` | Maintainer | Active plan |

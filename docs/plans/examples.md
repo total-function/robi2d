@@ -135,10 +135,10 @@ Do not put example rules in the shell.
 
 | Example | Wave | Smallest slice | Engine pressure | Status |
 |---|---|---|---|---|
-| Bullet heaven | 1 | One player, auto-fire, 1000 enemies, XP drops, one upgrade | Object pool, spatial hash, particles, batch counts | Planned |
-| Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Planned |
-| Trials physics | 1 | One bike or ragdoll blob, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Planned |
-| Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Planned |
+| Bullet heaven | 1 | One player, auto-fire, 1000 enemies, XP drops, one upgrade | Object pool, spatial hash, particles, batch counts | Done |
+| Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Done |
+| Trials physics | 1 | One bike or ragdoll blob, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Done |
+| Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Done |
 | Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Planned |
 | RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Planned |
 | Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Planned |
@@ -234,6 +234,27 @@ Done when:
 - The docs page records results per sprite count.
 
 Do not put exact hardware numbers in the gate. Hardware varies.
+
+### Wave 1 results
+
+The shell and all four wave 1 slices are in `game/examples`. The gate passes:
+`make check`, `make test`, `make fmt`, `make SDL3=1 check GAME=examples`,
+`make test-game GAME=examples`, and `make headless GAME=examples`.
+
+- The launcher registers all nine example ids. Wave 2 and 3 ids open a
+  placeholder scene with a wave label.
+- The settings file is `example_settings.json`. It saves on exit and loads on
+  start.
+- Bullet heaven holds 1000 enemies at the 60 fps cap, with one bounded batch.
+- Bunnymark reaches 20,000 sprites at about 24.5 ms per frame on the dev
+  machine.
+- Auto chess resolves the same seeded battle to the same ticks and winner.
+- Trials settles a 14-particle blob on the tile course and resets it.
+
+The one wall is draw accounting. `draw_get_state` reports the unflushed batch,
+so a frame with more than one batch cannot report total draw calls or vertices.
+The examples label the values "batch" and count submitted sprite vertices
+themselves. Do not change the engine until a later slice needs the total.
 
 ## Wave 2
 
@@ -526,13 +547,13 @@ Until a slice hits a wall, keep the engine unchanged.
 
 ## Milestones
 
-| Milestone | Work | Done when |
+| Milestone | Work | Done when | Status |
 |---|---|---|
-| 0 | This plan and asset style guide | Plan is agreed |
-| 1 | Shared shell and launcher | Launcher runs and settings save |
-| 2 | Bullet heaven and bunnymark | 1000 enemies and benchmark metrics |
-| 3 | Auto chess | Deterministic battle test passes |
-| 4 | Trials | Physics slice settles and resets |
+| 0 | This plan and asset style guide | Plan is agreed | Done |
+| 1 | Shared shell and launcher | Launcher runs and settings save | Done |
+| 2 | Bullet heaven and bunnymark | 1000 enemies and benchmark metrics | Done |
+| 3 | Auto chess | Deterministic battle test passes | Done |
+| 4 | Trials | Physics slice settles and resets | Done |
 | 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot |
 | 6 | Factory | Fixed tick and save pass |
 | 7 | RTS | Selection, pathfinding, and minimap pass |

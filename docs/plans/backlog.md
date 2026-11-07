@@ -240,6 +240,23 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ---
 
+## Game examples
+
+### Wave 1
+
+- [x] **Shared shell**: `game/examples` has a launcher, a font-safe settings panel, pause, a debug overlay, and `example_settings.json`. A headless test checks that every `Example_Id` is registered.
+- [x] **Bullet heaven**: 1000 pooled enemies, a spatial hash, XP gems, one upgrade choice, and a win or lose state. See `docs/examples/bullet_heaven.md`.
+- [x] **Auto chess**: 8x8 board, three unit types, buy phase, one opponent, and a seeded deterministic battle. See `docs/examples/auto_chess.md`.
+- [x] **Trials physics**: 14-particle XPBD blob with shape matching on a tile course, timer, reset, and finish line. See `docs/examples/trials.md`.
+- [x] **Bunnymark**: 1000 to 20,000 code-built sprites, live controls, and a once-per-second print. See `docs/examples/bunnymark.md`.
+
+### Open
+
+- [ ] **Per-frame draw totals**: `draw_get_state` reports only the current unflushed batch. A frame that flushes loses its earlier draw and vertex totals. Bunnymark cannot report its total draw calls, so it prints the exact submitted vertex count and labels the engine values as queued. Add a cumulative per-frame counter when a later slice needs it.
+- [ ] **Example start flags in docs**: `--example`, `--debug`, `--paused`, `--settings`, and `--sprites` exist for screenshots and review. Promote them to a stable CLI if a reviewer workflow depends on them.
+
+---
+
 ## Demo and in-game tools
 
 ### High priority
