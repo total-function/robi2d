@@ -413,7 +413,7 @@ physics_scene_draw_rigid :: proc(data: ^Physics_Scene_Data) {
 				16,
 			)
 		case .Polygon:
-			points: [engine.RIGID_MAX_POLYGON_POINTS]engine.Vec2
+			points: [engine.PHYSICS_RIGID_MAX_POLYGON_POINTS]engine.Vec2
 			for point, index in body.shape.points {
 				points[index] = engine.physics_rigid_world_point(body, point)
 			}

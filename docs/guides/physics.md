@@ -190,7 +190,7 @@ its HUD.
 
 ## Rigid bodies
 
-`engine/rigid_body.odin` adds hard bodies to the same XPBD model and the same
+`engine/physics_rigid.odin` adds hard bodies to the same XPBD model and the same
 `Physics_World`. The step shares the world gravity, substep count, allocator,
 and contact list. Use rigid bodies for a chassis, a wheel, a crate, or a plank.
 
@@ -223,7 +223,7 @@ engine.physics_world_step(&world, 1.0 / 60.0)
   friction, and restitution.
 - Shapes are a circle, a convex polygon, or a static chain. Open chains are
   one-sided terrain. Closed chains are two-sided loops with a closing segment.
-  Polygons are limited to `RIGID_MAX_POLYGON_POINTS` (16).
+  Polygons are limited to `PHYSICS_RIGID_MAX_POLYGON_POINTS` (16).
 - Each fixed step runs 8 substeps. Each substep predicts position and rotation,
   rebuilds contacts, solves joints and contacts by position, then recovers
   velocity from the pose change. `Physics_World.rigid_iterations` sets the

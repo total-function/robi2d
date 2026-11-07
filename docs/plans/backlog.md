@@ -55,7 +55,7 @@
 
 The engine has its own physics plan. It does not wrap a third-party rigid-body engine. Extended Position Based Dynamics (XPBD) handles soft bodies such as cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the scene.
 
-- [x] **Rigid body layer (9.4)**: `engine/rigid_body.odin` adds circles, convex polygons, a static one-sided chain, contacts with friction and restitution, revolute joints, slider spring joints for suspension, impulses, and torques. It has two-point reference-face contact manifolds, particle coupling, and a `Rigid bodies` toggle in `game/game_test/physics_scene.odin`.
+- [x] **Rigid body layer (9.4)**: `engine/physics_rigid.odin` adds circles, convex polygons, a static one-sided chain, contacts with friction and restitution, revolute joints, slider spring joints for suspension, impulses, and torques. It has two-point reference-face contact manifolds, particle coupling, and a `Rigid bodies` toggle in `game/game_test/physics_scene.odin`.
 
 - [x] **Unified XPBD rigid layer (9.5)**: `engine/physics_rigid.odin` replaces sequential impulses with predicted poses, position constraints, and velocity recovery. Contacts use predicted anchors for the normal pass and start anchors for friction. Coupling is two-way. Tests cover a six-box stack, a dynamic box pushed by cloth, and a restitution bounce.
 
