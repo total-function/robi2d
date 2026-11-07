@@ -21,20 +21,36 @@ also run `make SDL3=1 check` and `make SDL3=1 test`.
 
 ## First example
 
-The starter game is `game/_template/`. Copy it with:
+The starter game is `game/_template/`. Create a game from it with:
 
 ```sh
 make new GAME=my_game
 make run GAME=my_game
 ```
 
-`make new` refuses to replace an existing directory. The copy has a menu scene,
-a play scene, a settings panel, input bindings, audio buses, saved settings, and
-a fullscreen toggle. Settings is a panel, and pause is an overlay. The
-`desktop/` subpackage is the optional SDL3 wrapper.
+`make new` runs `tools/generate_game.odin`. The tool refuses to replace an
+existing directory and copies every file under `game/_template`. The copy has a
+menu scene, a play scene, a settings panel, input bindings, audio buses, saved
+settings, and a fullscreen toggle. Settings is a panel, and pause is an overlay.
+The `desktop/` subpackage is the optional SDL3 wrapper.
 
 `init` calls `engine.engine_start` with an `Engine_Start_Config`. It initializes
 the arenas, window, camera, and UI in one call.
+
+## Generators
+
+The tools write source to stdout, or copy a directory for a new game. They are
+plain Odin programs, so an editor or an agent can run the same commands.
+
+| Tool | Command | Output |
+|---|---|---|
+| Game | `make new GAME=my_game` | Copies `game/_template` to `game/my_game` |
+| Scene | `odin run tools/generate_scene.odin -file -- MainMenu` | Scene callbacks and a data struct |
+| Entity | `odin run tools/generate_entity.odin -file -- Bullet speed:f32` | Object-pool entity with add, remove, and update |
+
+Put printed output in your game package beside `main.odin`. A scene also needs
+its ID and data type registered; see `docs/recipes/scene.md`. An entity pool is
+`engine.Object_Pool`; see `engine/object_pool.odin`.
 
 ## Frame loop
 

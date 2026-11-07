@@ -140,6 +140,8 @@ check: odin check-tests check-tools check-api-index check-template
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
 # root stays clean.
 API_INDEX_TOOL := bin/generate_api_index
+GENERATE_GAME_TOOL := bin/generate_game
+GENERATE_ENTITY_TOOL := bin/generate_entity
 
 api-index: odin
 	mkdir -p bin
@@ -166,20 +168,16 @@ check-template: odin
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-# Copies game/_template to game/$(GAME). It refuses to replace an existing game.
+# Copies game/_template to game/$(GAME) with tools/generate_game.odin. It
+# refuses to replace an existing game.
 new: odin
 	@if [ "$(GAME)" = "game_test" ]; then \
 		echo "usage: make new GAME=my_game"; \
 		exit 1; \
 	fi
-	@if [ -e "game/$(GAME)" ]; then \
-		echo "game/$(GAME) already exists; pick another GAME name"; \
-		exit 1; \
-	fi
-	cp -r game/_template "game/$(GAME)"
-	@echo "Created game/$(GAME)."
-	@echo "Build it with: make build GAME=$(GAME)"
-	@echo "Run it with:   make run GAME=$(GAME)"
+	mkdir -p bin
+	$(ODIN) build tools/generate_game.odin -out:$(GENERATE_GAME_TOOL) -file
+	./$(GENERATE_GAME_TOOL) "$(GAME)"
 
 # The integration tests are a separate package, so `odin check` on the game does
 # not see them. This target keeps them under the same vet flags.
@@ -196,6 +194,14 @@ check-tools: odin
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 	$(ODIN) check tools/generate_scene.odin -file \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/generate_game.odin -file \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/generate_entity.odin -file \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)

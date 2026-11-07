@@ -207,8 +207,8 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 #### Code generation / scaffolding tooling
 
 - [x] **Odin codegen script (scene)**: `tools/generate_scene.odin` that prints a scene boilerplate.
-- [ ] **Odin codegen script (game)**: `tools/generate_game.odin` that creates the full game directory structure behind the existing `make new GAME=<name>` target. The tool serves OpenCode too: scaffolding stays code, not editor UI.
-- [ ] **Entity generator**: Generate entity boilerplate from a struct definition.
+- [x] **Odin codegen script (game)**: `tools/generate_game.odin` copies `game/_template` to `game/<name>` behind `make new GAME=<name>`. It refuses an existing directory and every copied file stays under the target.
+- [x] **Entity generator**: `tools/generate_entity.odin` prints an `Object_Pool` entity with a handle alias, init, destroy, add, remove, and update. Extra fields come from `name:type` arguments.
 
 #### IDE / LSP improvements
 
