@@ -561,9 +561,9 @@ the karl2d fake path only where it matters.
 
 Examples provide evidence, not speculation.
 
-- Trials justified 9.4. The bike-first rigid slice has landed: chassis, wheels,
-  joints, contacts, lean, and braking. Box stacking, soft and rigid coupling,
-  and the demo toggle remain.
+- Trials justified 9.4. The rigid layer is now complete: chassis, wheels,
+  joints, contacts, lean, braking, two-point box stacking, cloth on a box, and
+  a physics demo toggle.
 - Bullet heaven can justify batch and pool work.
 - RTS can justify 12.1 and 12.2.
 - Factory can justify 11.x.

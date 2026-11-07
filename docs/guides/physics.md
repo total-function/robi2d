@@ -225,11 +225,14 @@ applies a chassis torque.
 
 ### Limits
 
-- One contact point per polygon pair. A stack of boxes needs two-point
-  manifolds, so box stacking still tips.
+- Up to two contact points per polygon pair with reference face clipping. A
+  three-box stack settles. Deeper stacks may still need more contacts.
+- Soft and rigid coupling is one-way: `rigid_world_collide_particles` pushes
+  XPBD particles out of rigid bodies, and the rigid body does not receive an
+  impulse. Use it with a static box or a heavy prop.
 - Brute-force pair checks. A spatial hash can replace them when a scene has
   many bodies.
-- No sleeping, continuous collision, or soft and rigid coupling.
+- No sleeping or continuous collision.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
 ## Limits

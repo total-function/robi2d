@@ -296,6 +296,70 @@ rigid_joint_add_revolute :: proc(
 	return true
 }
 
+// rigid_world_collide_particles pushes XPBD particles out of rigid circles and
+// polygons. It is a one-way coupling: the rigid body keeps its velocity, so use
+// it with a static box or heavy prop. Chain bodies are skipped because the XPBD
+// solver owns its terrain collision. Call it after xpbd_solver_step.
+rigid_world_collide_particles :: proc(
+	world: ^Rigid_World,
+	solver: ^XPBD_Solver,
+	friction: f32 = 0.2,
+) {
+	for &particle in solver.particles {
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		for &body in world.bodies {
+			normal: Vec2
+			contact_point: Vec2
+			penetration: f32
+			hit := false
+			switch body.shape.kind {
+			case .Chain:
+				continue
+			case .Circle:
+				delta := particle.position - body.position
+				distance := vec_length(delta)
+				minimum := body.shape.radius + particle.radius
+				if distance >= minimum || distance <= 1e-6 {
+					continue
+				}
+				normal = delta / distance
+				contact_point = body.position + normal * body.shape.radius
+				penetration = minimum - distance
+				hit = true
+			case .Polygon:
+				particle_body := Rigid_Body {
+					position = particle.position,
+					shape = {kind = .Circle, radius = particle.radius},
+				}
+				normal, contact_point, penetration, hit = _rigid_circle_polygon_contact(
+					particle_body,
+					body,
+				)
+			}
+			if !hit {
+				continue
+			}
+
+			particle.position += normal * penetration
+			body_velocity := Vec2{0, 0}
+			if body.kind == .Dynamic {
+				r := contact_point - body.position
+				body_velocity = _rigid_point_velocity(body, r)
+			}
+			relative := particle.velocity - body_velocity
+			normal_velocity := vec_dot(relative, normal)
+			if normal_velocity < 0 {
+				particle.velocity -= normal * normal_velocity
+			}
+			tangent := Vec2{-normal.y, normal.x}
+			tangent_velocity := vec_dot(relative, tangent)
+			particle.velocity -= tangent * tangent_velocity * clamp(friction, 0, 1)
+		}
+	}
+}
+
 // rigid_world_step advances one fixed step.
 rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32) {
 	if delta_time <= 0 {
@@ -501,30 +565,205 @@ _rigid_pair_contacts :: proc(world: ^Rigid_World, a, b: ^Rigid_Body, delta_time:
 		return
 	}
 	if a.shape.kind == .Polygon && b.shape.kind == .Polygon {
-		points_a: [RIGID_MAX_POLYGON_POINTS]Vec2
-		points_b: [RIGID_MAX_POLYGON_POINTS]Vec2
-		for point, index in a.shape.points {
-			points_a[index] = rigid_body_world_point(a^, point)
-		}
-		for point, index in b.shape.points {
-			points_b[index] = rigid_body_world_point(b^, point)
-		}
-		contact, hit := collision_polygon_polygon(
-			Polygon{points = points_a[:len(a.shape.points)]},
-			Polygon{points = points_b[:len(b.shape.points)]},
-		)
-		if hit {
-			_rigid_add_contact(
-				world,
-				a,
-				b,
-				contact.normal,
-				contact.point,
-				contact.depth,
-				delta_time,
-			)
+		_rigid_polygon_polygon_contacts(world, a, b, delta_time)
+	}
+}
+
+// _rigid_polygon_polygon_contacts builds up to two contacts with the reference
+// face clipping method. Two points keep a box stack from tipping on one corner.
+@(private)
+_rigid_polygon_polygon_contacts :: proc(world: ^Rigid_World, a, b: ^Rigid_Body, delta_time: f32) {
+	points_a: [RIGID_MAX_POLYGON_POINTS]Vec2
+	points_b: [RIGID_MAX_POLYGON_POINTS]Vec2
+	for point, index in a.shape.points {
+		points_a[index] = rigid_body_world_point(a^, point)
+	}
+	for point, index in b.shape.points {
+		points_b[index] = rigid_body_world_point(b^, point)
+	}
+
+	center_a := _rigid_polygon_center(points_a[:len(a.shape.points)])
+	center_b := _rigid_polygon_center(points_b[:len(b.shape.points)])
+
+	best_overlap: f32 = 1e30
+	reference: ^Rigid_Body
+	incident: ^Rigid_Body
+	reference_a: Vec2
+	reference_b: Vec2
+	reference_normal: Vec2
+	found := false
+
+	for owner in 0 ..< 2 {
+		body := owner == 0 ? a : b
+		points := owner == 0 ? points_a[:len(a.shape.points)] : points_b[:len(b.shape.points)]
+		body_center := owner == 0 ? center_a : center_b
+		other_center := owner == 0 ? center_b : center_a
+		for index in 0 ..< len(points) {
+			p := points[index]
+			q := points[(index + 1) % len(points)]
+			edge := q - p
+			length := vec_length(edge)
+			if length <= 1e-6 {
+				continue
+			}
+			normal := Vec2{edge.y, -edge.x} / length
+			// Only a face that points toward the other body can be the
+			// reference face. Without this check, the opposite face of the
+			// same box can win the SAT tie and put contacts on the wrong side.
+			if vec_dot(normal, other_center - body_center) <= 0 {
+				continue
+			}
+			min_a, max_a := _rigid_project_points(points_a[:len(a.shape.points)], normal)
+			min_b, max_b := _rigid_project_points(points_b[:len(b.shape.points)], normal)
+			overlap := min(max_a, max_b) - max(min_a, min_b)
+			if overlap <= 0 {
+				return
+			}
+			if overlap < best_overlap {
+				best_overlap = overlap
+				reference = body
+				incident = owner == 0 ? b : a
+				reference_a = p
+				reference_b = q
+				reference_normal = normal
+				found = true
+			}
 		}
 	}
+	if !found {
+		return
+	}
+
+	incident_points :=
+		incident == a ? points_a[:len(a.shape.points)] : points_b[:len(b.shape.points)]
+	best_dot: f32 = 1e30
+	incident_a: Vec2
+	incident_b: Vec2
+	for index in 0 ..< len(incident_points) {
+		p := incident_points[index]
+		q := incident_points[(index + 1) % len(incident_points)]
+		edge := q - p
+		length := vec_length(edge)
+		if length <= 1e-6 {
+			continue
+		}
+		normal := Vec2{edge.y, -edge.x} / length
+		dot := vec_dot(normal, reference_normal)
+		if dot < best_dot {
+			best_dot = dot
+			incident_a = p
+			incident_b = q
+		}
+	}
+
+	tangent := vec_normalize(reference_b - reference_a)
+	first_clip: [2]Vec2
+	first_count := _rigid_clip_segment(
+		incident_a,
+		incident_b,
+		-tangent,
+		-vec_dot(reference_a, tangent),
+		&first_clip,
+	)
+	if first_count < 2 {
+		return
+	}
+	second_clip: [2]Vec2
+	second_count := _rigid_clip_segment(
+		first_clip[0],
+		first_clip[1],
+		tangent,
+		vec_dot(reference_b, tangent),
+		&second_clip,
+	)
+	if second_count < 2 {
+		return
+	}
+
+	added := 0
+	for point in second_clip[:second_count] {
+		separation := vec_dot(point - reference_a, reference_normal)
+		if separation > 0 {
+			continue
+		}
+		_rigid_add_contact(
+			world,
+			incident,
+			reference,
+			reference_normal,
+			point,
+			-separation,
+			delta_time,
+		)
+		added += 1
+	}
+	if added > 0 {
+		return
+	}
+
+	contact, hit := collision_polygon_polygon(
+		Polygon{points = points_a[:len(a.shape.points)]},
+		Polygon{points = points_b[:len(b.shape.points)]},
+	)
+	if hit {
+		_rigid_add_contact(world, a, b, contact.normal, contact.point, contact.depth, delta_time)
+	}
+}
+
+@(private)
+_rigid_polygon_center :: proc(points: []Vec2) -> Vec2 {
+	center: Vec2
+	for point in points {
+		center += point
+	}
+	return center / f32(len(points))
+}
+
+@(private)
+_rigid_project_points :: proc(points: []Vec2, axis: Vec2) -> (minimum, maximum: f32) {
+	minimum = vec_dot(points[0], axis)
+	maximum = minimum
+	for point in points[1:] {
+		projection := vec_dot(point, axis)
+		minimum = min(minimum, projection)
+		maximum = max(maximum, projection)
+	}
+	return
+}
+
+// _rigid_clip_segment keeps the part of a segment on the negative side of a
+// plane. It returns the number of points written to out.
+@(private)
+_rigid_clip_segment :: proc(
+	a, b: Vec2,
+	plane_normal: Vec2,
+	plane_offset: f32,
+	out: ^[2]Vec2,
+) -> int {
+	distance_a := vec_dot(a, plane_normal) - plane_offset
+	distance_b := vec_dot(b, plane_normal) - plane_offset
+	if distance_a <= 0 && distance_b <= 0 {
+		out[0] = a
+		out[1] = b
+		return 2
+	}
+	if distance_a > 0 && distance_b > 0 {
+		return 0
+	}
+	denominator := distance_a - distance_b
+	if abs(denominator) <= 1e-8 {
+		return 0
+	}
+	t := distance_a / denominator
+	point := a + (b - a) * t
+	if distance_a <= 0 {
+		out[0] = a
+		out[1] = point
+	} else {
+		out[0] = point
+		out[1] = b
+	}
+	return 2
 }
 
 @(private)

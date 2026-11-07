@@ -152,3 +152,106 @@ rigid_joint_allows_rotation :: proc(t: ^testing.T) {
 		body.angular_velocity,
 	)
 }
+
+@(test)
+rigid_box_stack_settles :: proc(t: ^testing.T) {
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	bottom := rigid_body_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
+	top := rigid_body_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
+
+	for _ in 0 ..< 300 {
+		rigid_world_step(&world, 1.0 / 60.0)
+	}
+
+	bottom_body, bottom_found := rigid_body_get(&world, bottom)
+	top_body, top_found := rigid_body_get(&world, top)
+	testing.expect(t, bottom_found && top_found)
+	if !bottom_found || !top_found {
+		return
+	}
+	testing.expectf(
+		t,
+		abs(bottom_body.position.y - 60) < 3,
+		"bottom box y: %v",
+		bottom_body.position.y,
+	)
+	testing.expectf(t, abs(top_body.position.y - 20) < 4, "top box y: %v", top_body.position.y)
+	testing.expectf(t, abs(top_body.rotation) < 0.12, "top box tip: %v", top_body.rotation)
+	testing.expect(t, len(world.contacts) >= 3, "a stack needs two-point contacts")
+	testing.expect(t, top_body.position.y == top_body.position.y, "stack stays finite")
+}
+
+@(test)
+rigid_box_rests_on_slope_with_friction :: proc(t: ^testing.T) {
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	slope_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	slope := rigid_body_add_polygon(&world, {0, 100}, slope_points, 1, .Static, 0.9)
+	if body, found := rigid_body_get(&world, slope); found {
+		body.rotation = -0.1
+	}
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	box := rigid_body_add_polygon(&world, {0, 30}, box_points, 1, .Dynamic, 0.9)
+
+	for _ in 0 ..< 240 {
+		rigid_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := rigid_body_get(&world, box)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(t, body.position.y < 80, "box rests on the slope: %v", body.position.y)
+	testing.expectf(t, body.position.y > 30, "box does not fall through: %v", body.position.y)
+	testing.expectf(t, abs(body.velocity.x) < 8, "friction holds the box: %v", body.velocity.x)
+	testing.expect(t, body.position.y == body.position.y, "slope stays finite")
+}
+
+@(test)
+rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+
+	cloth := xpbd_body_add_cloth(&solver, {-35, -70}, 5, 4, 14, false)
+	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
+	_ = rigid_body_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
+
+	for _ in 0 ..< 180 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		rigid_world_collide_particles(&world, &solver, 0.2)
+	}
+
+	body, found := xpbd_solver_get_body(&solver, cloth)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	box_top: f32 = -10
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		particle := solver.particles[index]
+		testing.expect(t, particle.position.x == particle.position.x, "cloth stays finite")
+		testing.expectf(
+			t,
+			particle.position.y <= box_top + 1,
+			"cloth particle rests above the box: %v",
+			particle.position.y,
+		)
+	}
+}

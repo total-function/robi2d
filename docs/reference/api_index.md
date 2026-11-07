@@ -603,6 +603,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rigid_body_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2` | rigid_body_world_point converts a local point to world space. |
 | `rigid_joint_add_revolute :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | rigid_joint_add_revolute joins two bodies at a world point. |
 | `rigid_world_clear :: proc(world: ^Rigid_World)` | rigid_world_clear removes every body, joint, and contact but keeps the allocated storage. |
+| `rigid_world_collide_particles :: proc( world: ^Rigid_World, solver: ^XPBD_Solver, friction: f32 = 0.2, )` | rigid_world_collide_particles pushes XPBD particles out of rigid circles and polygons. |
 | `rigid_world_destroy :: proc(world: ^Rigid_World)` | rigid_world_destroy frees every body shape and the world arrays. |
 | `rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator)` | rigid_world_init creates an empty world. |
 | `rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32)` | rigid_world_step advances one fixed step. |

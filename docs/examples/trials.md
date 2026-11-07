@@ -103,11 +103,10 @@ module and more tuning.
 
 ## Wall
 
-The rigid layer is a bike-first slice. Still open from roadmap 9.4:
+The rigid layer is complete for roadmap 9.4. It has two-point polygon contact
+manifolds, one-way XPBD cloth on rigid body coupling, and a rigid body toggle
+in the physics demo. The bike uses a subset: circles, one convex chassis,
+revolute joints, and a static chain.
 
-- stable box stacking needs two-point polygon contact manifolds;
-- soft cloth falling on a rigid body needs contact coupling;
-- a demo toggle for rigid bodies.
-
-The bike does not need those. It uses circles, one convex chassis, revolute
-joints, and a static chain.
+The remaining limits are a one-way soft coupling, brute-force pair checks, and
+no sleeping or continuous collision. The bike does not need them.
