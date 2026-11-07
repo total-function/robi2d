@@ -42,7 +42,7 @@
 
 #### Rendering / graphics
 
-- [~] **Sprite batching control**: `engine/draw.odin` adds `draw_flush`, which forces `karl2d.draw_current_batch`. Batch size control and batch state queries remain open.
+- [x] **Sprite batching control**: `engine/draw.odin` adds `draw_flush`, which forces `karl2d.draw_current_batch`. `draw_get_state` reports the queued draw call and vertex counts, and a flush resets them. Batch size stays fixed at `VERTEX_BUFFER_MAX`, because a runtime size changes the CPU and every backend GPU buffer.
 - [x] **Texture atlas packer**: `atlas_pack` shelves entry sizes into rows no wider than `max_width`, with an optional gap between placements. It is a pure function with no GPU calls, so it runs headless. `atlas_pack_destroy` frees the placements.
 - [x] **Shader error diagnostics**: A vendored karl2d patch keeps the last compiler or linker log and `shader_get_last_error` returns it. A successful load clears the log. See `docs/vendor/karl2d_changes.md`.
 - [ ] **Shader uniform introspection**: No way to enumerate uniforms or query attributes at runtime. karl2d looks up named constants only, so this stays blocked until a vendor patch.

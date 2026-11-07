@@ -10,7 +10,7 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-Six local changes are needed on top of `beta-4`.
+Seven local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -52,6 +52,10 @@ Six local changes are needed on top of `beta-4`.
   The engine wraps it in `shader_get_last_error`. D3D11 also reports a compile
   failure that produces no error blob, so a driver that cannot start has a
   message.
+- `karl2d.odin` adds `get_batch_state`, a read-only view of the queued draw call
+  and vertex counts. It adds no batch size control: `VERTEX_BUFFER_MAX` still
+  sizes the CPU buffer and every backend GPU buffer. The engine wraps it in
+  `draw_get_state`, and a flush resets both counts.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script fails when a patch does not apply, so a

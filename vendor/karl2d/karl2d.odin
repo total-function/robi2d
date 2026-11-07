@@ -942,6 +942,30 @@ draw_current_batch :: proc() {
 	free_all(s.batch_allocator)
 }
 
+// Batch_State describes the draw calls and vertices that wait for the next flush.
+Batch_State :: struct {
+	// draw_count is the number of queued draw calls. A queued current draw call
+	// counts as one.
+	draw_count:   int,
+	// vertex_count is the number of vertices in those draw calls.
+	vertex_count: int,
+}
+
+// Get the draw calls and vertices waiting in the current batch. The values drop
+// to zero after `draw_current_batch`, `present`, or `clear` flushes the batch.
+get_batch_state :: proc() -> Batch_State {
+	draw_count := len(s.batch_draw_calls)
+	vertex_count := 0
+	for draw_call in s.batch_draw_calls {
+		vertex_count += draw_call.vertex_count
+	}
+	if s.current_draw_call.vertex_count > 0 {
+		draw_count += 1
+		vertex_count += s.current_draw_call.vertex_count
+	}
+	return {draw_count = draw_count, vertex_count = vertex_count}
+}
+
 //-------//
 // INPUT //
 //-------//

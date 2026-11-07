@@ -176,6 +176,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `color_to_hex :: proc( color: Color, include_alpha := false, allocator := context.temp_allocator, ) -> string` | color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is true. |
 | `color_to_hsla :: proc(color: Color) -> (hue: f32, saturation: f32, lightness: f32, alpha: f32)` | color_to_hsla returns hue in degrees, saturation, lightness, and alpha. |
 | `draw_flush :: proc()` | draw_flush forces the current karl2d draw batch out to the render backend. |
+| `draw_get_state :: proc() -> Draw_State` | draw_get_state returns the draw calls and vertices waiting for the next flush. |
 | `fade_alpha :: proc(fade: Fade) -> f32` | fade_alpha returns the current opacity from 0 to 1. |
 | `fade_draw :: proc(fade: Fade)` | fade_draw fills the whole frame with the fade color at the current alpha. |
 | `fade_finished :: proc(fade: Fade) -> bool` | fade_finished reports whether the fade reached its end value. |

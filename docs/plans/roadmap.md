@@ -9,8 +9,8 @@
 
 - The gate is green: `make check`, `make test`, `make fmt`, and
   `make SDL3=1 check` pass.
-- Phase 9.1 (blob edge contacts), 10.1 (shader diagnostics), and 13.4 (code
-  generators) are done.
+- Phase 9.1 (blob edge contacts), 10.1 (shader diagnostics), 10.2 (batch state),
+  and 13.4 (code generators) are done.
 - Phases 9.2 to 16 are not started. Each phase has an entry criterion.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -446,6 +446,9 @@ iteration, and the demo has one ECS scene.
 
 ## Decision log
 
+- 2026-11-07: Batch state is a read-only getter. `VERTEX_BUFFER_MAX` stays a
+  compile-time limit because a runtime size touches the CPU buffer and every
+  backend GPU buffer.
 - 2026-11-07: Shader errors are a vendor patch, not an engine workaround. The
   backends copy their log into `Render_Backend_State`, so D3D11, GL, and WebGL
   share one path and the engine can show real compiler text.
