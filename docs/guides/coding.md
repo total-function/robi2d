@@ -75,7 +75,7 @@ Private helpers take a leading underscore and keep the same prefix, for example
 
 This applies to top-level procedures only. Types keep `Ada_Case` and are named
 for what they are. A multi-word type name is a compound noun (`World_Map`,
-`Asset_Cache`, `XPBD_Solver`): the file prefix is a procedure rule and is neither
+`Asset_Cache`, `Physics_World`): the file prefix is a procedure rule and is neither
 required nor banned in a type name. Pick a name that reads without its file:
 `World_Map` yes, `Map` no. Local variables and parameters keep plain
 `snake_case`.

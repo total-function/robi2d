@@ -45,25 +45,25 @@ solver cannot divide by zero.
 Create bodies from scene init with the scene arena allocator:
 
 ```odin
-engine.xpbd_solver_init(&solver, allocator)
+engine.physics_world_init(&solver, allocator)
 solver.gravity = {0, 313.9}
-cloth := engine.xpbd_body_add_cloth(&solver, {-80, -180}, 8, 8, 14, true)
-rope := engine.xpbd_body_add_rope(&solver, {-300, -180}, {-300, -20}, 12, true)
-blob := engine.xpbd_body_add_blob(&solver, {100, -140}, 26, 12)
+cloth := engine.physics_soft_add_cloth(&solver, {-80, -180}, 8, 8, 14, true)
+rope := engine.physics_soft_add_rope(&solver, {-300, -180}, {-300, -20}, 12, true)
+blob := engine.physics_soft_add_blob(&solver, {100, -140}, 26, 12)
 ```
 
 The solver owns the particles. One `Object_Pool` entry should hold one body
 handle, not one particle. The Physics demo uses `Physics_Body_Pool` for this.
-Read vertices through `xpbd_body_vertex_count` and
-`xpbd_body_particle_position`.
+Read vertices through `physics_soft_vertex_count` and
+`physics_soft_particle_position`.
 
-Use `xpbd_body_add_point` for a single free particle, such as a projectile.
+Use `physics_soft_add_point` for a single free particle, such as a projectile.
 It takes an inverse mass, a gravity scale, and a contact radius. A low inverse
 mass makes a heavy body. A gravity scale of 0 makes a projectile fly straight.
-`xpbd_body_set_velocity` sets the velocity of every particle in a body.
-`xpbd_body_set_particle_position` moves one particle and clears its velocity.
+`physics_soft_set_velocity` sets the velocity of every particle in a body.
+`physics_soft_set_particle_position` moves one particle and clears its velocity.
 It returns false for a pinned particle, so an anchor cannot be dragged by
-accident. `xpbd_body_translate` moves every particle by the same delta and
+accident. `physics_soft_translate` moves every particle by the same delta and
 clears their velocities. Use it to drag a whole soft body without making it
 spin.
 
@@ -74,13 +74,13 @@ surface.
 
 ## Shape matching
 
-A body can keep the shape it had when it was built. `xpbd_body_set_shape_stiffness`
+A body can keep the shape it had when it was built. `physics_soft_set_shape_stiffness`
 fits the rigid rotation that best maps the rest offsets onto the current
 offsets, then pulls each free particle toward that shape each substep:
 
 ```odin
-blob := engine.xpbd_body_add_blob(&solver, {100, -140}, 26, 12)
-engine.xpbd_body_set_shape_stiffness(&solver, blob, 0.6)
+blob := engine.physics_soft_add_blob(&solver, {100, -140}, 26, 12)
+engine.physics_soft_set_shape_stiffness(&solver, blob, 0.6)
 ```
 
 - A stiffness of 0 disables shape matching. 1 is fully stiff, and larger values
@@ -95,19 +95,19 @@ contacts stay in place.
 
 ## Body lifetime
 
-Every body builder returns an `XPBD_Body_Handle`. The handle holds a slot index
+Every body builder returns an `Soft_Body_Handle`. The handle holds a slot index
 and a generation. The solver keeps a slot table beside the dense body list, and
 the table maps the slot to a body index. A handle stays valid while its body
-lives. Pass the handle to `xpbd_solver_get_body` and check `found` before you
+lives. Pass the handle to `physics_soft_get` and check `found` before you
 read the body.
 
-`xpbd_body_remove` frees the body's particles, constraints, and edges. The
+`physics_soft_remove` frees the body's particles, constraints, and edges. The
 remaining ranges shift down, and every stored particle, constraint, edge, body,
 and slot index is remapped. The other bodies keep their handles and positions.
 Removal marks the slot dead and raises its generation, so the old handle fails.
 A repeated removal, or an unknown handle, returns false.
 
-Call `xpbd_body_remove` between fixed steps. `xpbd_solver_step` sets a
+Call `physics_soft_remove` between fixed steps. `physics_world_step` sets a
 `stepping` guard, and removal asserts that the guard is clear. Never remove a
 body from a collision callback or from inside the step.
 
@@ -136,18 +136,18 @@ The cannon is at the left side of the floor. A gray line shows its aim.
 Step the solver in `scene_fixed_update`:
 
 ```odin
-engine.xpbd_solver_step(&solver, fixed_delta_time)
-engine.xpbd_solver_collide_particles(&solver, &spatial_hash, 6)
-engine.xpbd_solver_collide_blobs(&solver)
-engine.xpbd_solver_collide_edges(&solver)
-engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
+engine.physics_world_step(&solver, fixed_delta_time)
+engine.physics_collide_particles(&solver, &spatial_hash, 6)
+engine.physics_collide_blobs(&solver)
+engine.physics_collide_edges(&solver)
+engine.physics_collide_tiles(&solver, &world_map, is_solid, 0)
 ```
 
-- `xpbd_solver_collide_particles` uses each pair's summed particle radii. The
+- `physics_collide_particles` uses each pair's summed particle radii. The
   radius argument is the largest particle radius, used only for the broad-phase
   query. It also resolves normal velocity. Pass `restitution` to add bounce and
   `correction_factor` to soften positional separation.
-- `xpbd_solver_collide_blobs` uses each blob's bounding circle as a broad-phase
+- `physics_collide_blobs` uses each blob's bounding circle as a broad-phase
   test. When two circles overlap, the blobs collide through their ring edges:
   a ring particle inside the other ring is pushed out along the nearest edge,
   outside particles use particle-edge contacts, and crossing edges use
@@ -156,9 +156,9 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
   to cloth or rope contacts use the circle against the other body's edges. Point
   bodies such as bullets collide with the blob circle, so they cannot slip
   between ring particles. Blob particles stay out of the particle pass.
-- `xpbd_solver_collide_edges` resolves particle-edge and edge-edge contacts for
+- `physics_collide_edges` resolves particle-edge and edge-edge contacts for
   cloth and rope. Blob ring edges are skipped because `collide_blobs` owns them.
-- `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
+- `physics_collide_tiles` takes a game callback for solid tiles. Pass
   `friction` to stop sliding and rolling. Pass 0 as the radius to use each
   particle's own radius.
 - A low `correction_factor` reduces the pop when bodies overlap. The demo uses
@@ -175,7 +175,7 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
 
 ## Debug view
 
-`xpbd_solver_draw` draws points and constraints. The physics demo toggles it from
+`physics_debug_draw` draws points and constraints. The physics demo toggles it from
 its HUD.
 
 ## Rigid bodies
@@ -239,10 +239,10 @@ lean applies a chassis torque, and the springs absorb the bumps.
 
 ### Soft and rigid coupling
 
-Call `rigid_world_collide_particles` after `xpbd_solver_step`:
+Call `rigid_world_collide_particles` after `physics_world_step`:
 
 ```odin
-engine.xpbd_solver_step(&solver, fixed_delta_time)
+engine.physics_world_step(&solver, fixed_delta_time)
 engine.rigid_world_step(&world, fixed_delta_time)
 engine.rigid_world_collide_particles(&world, &solver, 0.2)
 ```

@@ -59,9 +59,9 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **Unified XPBD rigid layer (9.5)**: `engine/rigid_body_xpbd.odin` replaces sequential impulses with predicted poses, position constraints, and velocity recovery behind the same `Rigid_World` API. Contacts use predicted anchors for the normal pass and start anchors for friction. Coupling is two-way and sequential. Tests cover a six-box stack, a dynamic box pushed by cloth, and a restitution bounce. See `docs/guides/physics.md`.
 
-- [x] **Contact stability**: Particle contacts cache the previous normal and correction. A small slop, a resting restitution cutoff, and warm-started position correction remove resting jitter. See `engine/xpbd.odin`.
+- [x] **Contact stability**: Particle contacts cache the previous normal and correction. A small slop, a resting restitution cutoff, and warm-started position correction remove resting jitter. See `engine/physics_soft.odin`.
 - [x] **Blob edge contacts**: Blob to blob contacts use the ring edges, with an inside test for overlapping polygons. The bounding circle is a broad-phase test only, so a squashed blob no longer collides as a circle. See `docs/guides/physics.md`.
-- [x] **Shape matching**: `xpbd_body_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.
+- [x] **Shape matching**: `physics_soft_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.
 
 ### Low priority
 

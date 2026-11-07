@@ -44,7 +44,7 @@ Physics_Body_Kind :: enum {
 
 Physics_Body_Object :: struct {
 	handle: engine.Object_Handle,
-	body:   engine.XPBD_Body_Handle,
+	body:   engine.Soft_Body_Handle,
 	kind:   Physics_Body_Kind,
 }
 
@@ -54,7 +54,7 @@ Physics_Scene_Data :: struct {
 	world_map:          engine.World_Map(Physics_Tile),
 	physics_arena:      engine.Arena,
 	body_pool:          Physics_Body_Pool,
-	solver:             engine.XPBD_Solver,
+	solver:             engine.Physics_World,
 	spatial_hash:       engine.Spatial_Hash(int),
 	cloth:              engine.Object_Handle,
 	rope:               engine.Object_Handle,
@@ -65,7 +65,7 @@ Physics_Scene_Data :: struct {
 	bullet_spawn_order: [PHYSICS_MAX_BULLETS]u64,
 	bullet_spawn_count: u64,
 	bullet_count:       int,
-	drag_body:          engine.XPBD_Body_Handle,
+	drag_body:          engine.Soft_Body_Handle,
 	drag_particle:      int,
 	drag_whole_body:    bool,
 	dragging:           bool,
@@ -108,7 +108,7 @@ physics_scene_init :: proc(
 @(private)
 physics_scene_add_body :: proc(
 	data: ^Physics_Scene_Data,
-	body: engine.XPBD_Body_Handle,
+	body: engine.Soft_Body_Handle,
 	kind: Physics_Body_Kind,
 ) -> engine.Object_Handle {
 	object, err := engine.object_pool_add(
@@ -126,12 +126,12 @@ physics_scene_body :: proc(
 	data: ^Physics_Scene_Data,
 	object: engine.Object_Handle,
 ) -> (
-	body: engine.XPBD_Body_Handle,
+	body: engine.Soft_Body_Handle,
 	found: bool,
 ) {
 	body_object, object_found := engine.object_pool_get(&data.body_pool, object)
 	if !object_found {
-		return engine.XPBD_BODY_HANDLE_NONE, false
+		return engine.SOFT_BODY_HANDLE_NONE, false
 	}
 	return body_object.body, true
 }
@@ -144,12 +144,12 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	engine.arena_reset(&data.physics_arena)
 	physics_allocator := engine.arena_allocator(&data.physics_arena)
 	engine.object_pool_init(&data.body_pool, physics_allocator)
-	engine.xpbd_solver_init(&data.solver, physics_allocator)
+	engine.physics_world_init(&data.solver, physics_allocator)
 	data.solver.gravity = PHYSICS_GRAVITY
 	data.solver.damping = 0.998
 	data.solver.iterations = 3
 
-	cloth_body := engine.xpbd_body_add_cloth(
+	cloth_body := engine.physics_soft_add_cloth(
 		&data.solver,
 		{-80, -180},
 		PHYSICS_CLOTH_COLUMNS,
@@ -161,7 +161,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	)
 	data.cloth = physics_scene_add_body(data, cloth_body, .Cloth)
 
-	rope_body := engine.xpbd_body_add_rope(
+	rope_body := engine.physics_soft_add_rope(
 		&data.solver,
 		{-300, -180},
 		{-300, -20},
@@ -170,10 +170,10 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	)
 	data.rope = physics_scene_add_body(data, rope_body, .Rope)
 
-	blob_body := engine.xpbd_body_add_blob(&data.solver, {100, -140}, 26, PHYSICS_BLOB_SEGMENTS)
+	blob_body := engine.physics_soft_add_blob(&data.solver, {100, -140}, 26, PHYSICS_BLOB_SEGMENTS)
 	data.blob = physics_scene_add_body(data, blob_body, .Blob)
 
-	blob_other_body := engine.xpbd_body_add_blob(
+	blob_other_body := engine.physics_soft_add_blob(
 		&data.solver,
 		{180, -140},
 		26,
@@ -181,7 +181,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	)
 	data.blob_other = physics_scene_add_body(data, blob_other_body, .Blob)
 
-	blob_drop_body := engine.xpbd_body_add_blob(
+	blob_drop_body := engine.physics_soft_add_blob(
 		&data.solver,
 		{-40, -330},
 		22,
@@ -216,7 +216,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 	data.bullet_count = 0
 	data.bullet_spawn_order = {}
 	data.bullet_spawn_count = 0
-	data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+	data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 	data.drag_particle = -1
 	data.drag_whole_body = false
 	data.dragging = false
@@ -236,8 +236,8 @@ physics_scene_fixed_update :: proc(
 			fixed_delta_time,
 		)
 	}
-	engine.xpbd_solver_step(&data.solver, fixed_delta_time)
-	engine.xpbd_solver_collide_particles(
+	engine.physics_world_step(&data.solver, fixed_delta_time)
+	engine.physics_collide_particles(
 		&data.solver,
 		&data.spatial_hash,
 		PHYSICS_MAX_PARTICLE_RADIUS,
@@ -245,18 +245,18 @@ physics_scene_fixed_update :: proc(
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
-	engine.xpbd_solver_collide_blobs(
+	engine.physics_collide_blobs(
 		&data.solver,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
-	engine.xpbd_solver_collide_edges(
+	engine.physics_collide_edges(
 		&data.solver,
 		self_collision = data.self_collision,
 		restitution = PHYSICS_RESTITUTION,
 		correction_factor = 0.2,
 	)
-	engine.xpbd_solver_collide_tiles(
+	engine.physics_collide_tiles(
 		&data.solver,
 		&data.world_map,
 		physics_tile_is_solid,
@@ -288,7 +288,7 @@ physics_scene_update :: proc(
 	if data.dragging &&
 	   !engine.mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
-		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+		data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
@@ -301,7 +301,7 @@ physics_scene_update :: proc(
 		data.drag_particle = particle
 		data.drag_whole_body = false
 		if found {
-			if drag_body_value, body_found := engine.xpbd_solver_get_body(&data.solver, body);
+			if drag_body_value, body_found := engine.physics_soft_get(&data.solver, body);
 			   body_found {
 				data.drag_whole_body = drag_body_value.collision_radius > 0
 			}
@@ -310,7 +310,7 @@ physics_scene_update :: proc(
 	}
 	if engine.mouse_button_went_up(&engine_state.input_manager, .Gameplay, .Left) {
 		data.dragging = false
-		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+		data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
@@ -387,11 +387,11 @@ physics_scene_draw :: proc(
 		if !object_found {
 			continue
 		}
-		body, found := engine.xpbd_solver_get_body(&data.solver, handle)
+		body, found := engine.physics_soft_get(&data.solver, handle)
 		if !found {
 			continue
 		}
-		position := engine.xpbd_particle_interpolated_position(
+		position := engine.physics_particle_interpolated_position(
 			data.solver.particles[body.particle_start],
 			alpha,
 		)
@@ -399,21 +399,21 @@ physics_scene_draw :: proc(
 	}
 
 	if data.show_solver {
-		engine.xpbd_solver_draw(&data.solver, 2, engine.COLOR_RED, engine.COLOR_LIGHT_YELLOW)
+		engine.physics_debug_draw(&data.solver, 2, engine.COLOR_RED, engine.COLOR_LIGHT_YELLOW)
 	}
 	if data.rigid_enabled {
 		physics_scene_draw_rigid(data)
 	}
 	if data.dragging {
-		position, found := engine.xpbd_body_particle_position(
+		position, found := engine.physics_soft_particle_position(
 			&data.solver,
 			data.drag_body,
 			data.drag_particle,
 		)
 		if found {
-			body, body_found := engine.xpbd_solver_get_body(&data.solver, data.drag_body)
+			body, body_found := engine.physics_soft_get(&data.solver, data.drag_body)
 			if body_found && data.drag_particle < body.particle_count {
-				position = engine.xpbd_particle_interpolated_position(
+				position = engine.physics_particle_interpolated_position(
 					data.solver.particles[body.particle_start + data.drag_particle],
 					alpha,
 				)
@@ -508,14 +508,14 @@ physics_scene_find_particle :: proc(
 	data: ^Physics_Scene_Data,
 	position: engine.Vec2,
 ) -> (
-	body: engine.XPBD_Body_Handle,
+	body: engine.Soft_Body_Handle,
 	particle: int,
 	found: bool,
 ) {
-	body = engine.XPBD_BODY_HANDLE_NONE
+	body = engine.SOFT_BODY_HANDLE_NONE
 	best_distance_squared: f32 = 1e30
 	for body_value, body_index in data.solver.bodies {
-		handle := engine.xpbd_solver_body_handle(&data.solver, body_index)
+		handle := engine.physics_soft_handle(&data.solver, body_index)
 		if body_value.collision_radius > 0 {
 			center := data.solver.particles[body_value.particle_start].position
 			delta := center - position
@@ -556,14 +556,14 @@ physics_scene_find_particle :: proc(
 
 @(private)
 physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed_delta_time: f32) {
-	position, found := engine.xpbd_body_particle_position(
+	position, found := engine.physics_soft_particle_position(
 		&data.solver,
 		data.drag_body,
 		data.drag_particle,
 	)
 	if !found {
 		data.dragging = false
-		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+		data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 		return
@@ -578,17 +578,17 @@ physics_scene_drag :: proc(data: ^Physics_Scene_Data, target: engine.Vec2, fixed
 		delta = delta / distance * max_step
 	}
 	if data.drag_whole_body {
-		engine.xpbd_body_translate(&data.solver, data.drag_body, delta)
+		engine.physics_soft_translate(&data.solver, data.drag_body, delta)
 		return
 	}
-	if !engine.xpbd_body_set_particle_position(
+	if !engine.physics_soft_set_particle_position(
 		&data.solver,
 		data.drag_body,
 		data.drag_particle,
 		position + delta,
 	) {
 		data.dragging = false
-		data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+		data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 		data.drag_particle = -1
 		data.drag_whole_body = false
 	}
@@ -606,7 +606,11 @@ physics_scene_despawn_offscreen_bullets :: proc(
 	for slot := data.bullet_count - 1; slot >= 0; slot -= 1 {
 		body, found := physics_scene_body(data, data.bullets[slot])
 		if found {
-			position, position_found := engine.xpbd_body_particle_position(&data.solver, body, 0)
+			position, position_found := engine.physics_soft_particle_position(
+				&data.solver,
+				body,
+				0,
+			)
 			if position_found &&
 			   engine.camera_is_target_visible(engine_state.camera, position, screen_size) {
 				continue
@@ -625,10 +629,10 @@ physics_scene_despawn_bullet :: proc(data: ^Physics_Scene_Data, slot: int) {
 	}
 	object := data.bullets[slot]
 	if body, found := physics_scene_body(data, object); found {
-		engine.xpbd_body_remove(&data.solver, body)
+		engine.physics_soft_remove(&data.solver, body)
 		if data.dragging && data.drag_body == body {
 			data.dragging = false
-			data.drag_body = engine.XPBD_BODY_HANDLE_NONE
+			data.drag_body = engine.SOFT_BODY_HANDLE_NONE
 			data.drag_particle = -1
 			data.drag_whole_body = false
 		}
@@ -672,14 +676,14 @@ physics_scene_shoot :: proc(data: ^Physics_Scene_Data, target: engine.Vec2) {
 	data.bullet_count += 1
 	data.bullet_spawn_count += 1
 	data.bullet_spawn_order[slot] = data.bullet_spawn_count
-	bullet_body := engine.xpbd_body_add_point(
+	bullet_body := engine.physics_soft_add_point(
 		&data.solver,
 		PHYSICS_CANNON_POSITION,
 		PHYSICS_BULLET_INVERSE_MASS,
 		PHYSICS_BULLET_GRAVITY_SCALE,
 		PHYSICS_BULLET_RADIUS,
 	)
-	engine.xpbd_body_set_velocity(&data.solver, bullet_body, velocity)
+	engine.physics_soft_set_velocity(&data.solver, bullet_body, velocity)
 	data.bullets[slot] = physics_scene_add_body(data, bullet_body, .Bullet)
 }
 
@@ -694,26 +698,26 @@ physics_scene_draw_cloth :: proc(
 	if !object_found {
 		return
 	}
-	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
+	body, found := engine.physics_soft_get(&data.solver, handle)
 	if !found {
 		return
 	}
 	for row in 0 ..< PHYSICS_CLOTH_ROWS - 1 {
 		for column in 0 ..< PHYSICS_CLOTH_COLUMNS - 1 {
 			index := row * PHYSICS_CLOTH_COLUMNS + column
-			top_left := engine.xpbd_particle_interpolated_position(
+			top_left := engine.physics_particle_interpolated_position(
 				data.solver.particles[body.particle_start + index],
 				alpha,
 			)
-			top_right := engine.xpbd_particle_interpolated_position(
+			top_right := engine.physics_particle_interpolated_position(
 				data.solver.particles[body.particle_start + index + 1],
 				alpha,
 			)
-			bottom_left := engine.xpbd_particle_interpolated_position(
+			bottom_left := engine.physics_particle_interpolated_position(
 				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS],
 				alpha,
 			)
-			bottom_right := engine.xpbd_particle_interpolated_position(
+			bottom_right := engine.physics_particle_interpolated_position(
 				data.solver.particles[body.particle_start + index + PHYSICS_CLOTH_COLUMNS + 1],
 				alpha,
 			)
@@ -734,16 +738,16 @@ physics_scene_draw_rope :: proc(
 	if !object_found {
 		return
 	}
-	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
+	body, found := engine.physics_soft_get(&data.solver, handle)
 	if !found {
 		return
 	}
 	for index in 0 ..< body.particle_count - 1 {
-		start := engine.xpbd_particle_interpolated_position(
+		start := engine.physics_particle_interpolated_position(
 			data.solver.particles[body.particle_start + index],
 			alpha,
 		)
-		end := engine.xpbd_particle_interpolated_position(
+		end := engine.physics_particle_interpolated_position(
 			data.solver.particles[body.particle_start + index + 1],
 			alpha,
 		)
@@ -764,20 +768,20 @@ physics_scene_draw_blob :: proc(
 	if !object_found {
 		return
 	}
-	body, found := engine.xpbd_solver_get_body(&data.solver, handle)
+	body, found := engine.physics_soft_get(&data.solver, handle)
 	if !found || body.particle_count < 4 {
 		return
 	}
-	center := engine.xpbd_particle_interpolated_position(
+	center := engine.physics_particle_interpolated_position(
 		data.solver.particles[body.particle_start],
 		alpha,
 	)
 	for index in 0 ..< segment_count {
-		start := engine.xpbd_particle_interpolated_position(
+		start := engine.physics_particle_interpolated_position(
 			data.solver.particles[body.particle_start + 1 + index],
 			alpha,
 		)
-		end := engine.xpbd_particle_interpolated_position(
+		end := engine.physics_particle_interpolated_position(
 			data.solver.particles[body.particle_start + 1 + (index + 1) % segment_count],
 			alpha,
 		)
@@ -792,7 +796,7 @@ physics_scene_destroy :: proc(game_scene_data: ^Game_Scene_Data, game_data: ^Gam
 		engine.rigid_world_destroy(&data.rigid_world)
 	}
 	engine.spatial_hash_destroy(&data.spatial_hash)
-	engine.xpbd_solver_destroy(&data.solver)
+	engine.physics_world_destroy(&data.solver)
 	engine.object_pool_destroy(&data.body_pool)
 	engine.arena_destroy(&data.physics_arena)
 	engine.world_map_destroy(&data.world_map)

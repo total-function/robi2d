@@ -5,7 +5,7 @@ import "core:math"
 import "core:testing"
 
 @(private)
-_xpbd_test_distance :: proc(solver: ^XPBD_Solver, index_a, index_b: int) -> f32 {
+_xpbd_test_distance :: proc(solver: ^Physics_World, index_a, index_b: int) -> f32 {
 	delta := solver.particles[index_b].position - solver.particles[index_a].position
 	return math.sqrt_f32(delta.x * delta.x + delta.y * delta.y)
 }
@@ -18,7 +18,7 @@ _xpbd_test_close :: proc(a, b, tolerance: f32) -> bool {
 // _xpbd_test_shape_error measures how far each free particle is from its rest
 // radius around the body center. Translation and rotation do not count.
 @(private)
-_xpbd_test_shape_error :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
+_xpbd_test_shape_error :: proc(solver: ^Physics_World, body: ^Soft_Body) -> f32 {
 	current_center: Vec2
 	rest_center: Vec2
 	count: f32
@@ -59,16 +59,16 @@ _xpbd_test_shape_error :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
 @(test)
 xpbd_rope_keeps_its_rest_length :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, true)
-	body, found := xpbd_solver_get_body(&solver, rope)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, true)
+	body, found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, found, true)
 
 	// When
 	for _ in 0 ..< 10 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 	}
 
 	// Then
@@ -93,17 +93,17 @@ xpbd_rope_keeps_its_rest_length :: proc(t: ^testing.T) {
 @(test)
 xpbd_rope_hangs_under_gravity :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
-	body, found := xpbd_solver_get_body(&solver, rope)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+	body, found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, found, true)
 
 	// When
 	for _ in 0 ..< 120 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 	}
 
 	// Then
@@ -126,22 +126,22 @@ xpbd_rope_hangs_under_gravity :: proc(t: ^testing.T) {
 @(test)
 xpbd_cloth_hangs_from_a_pinned_row :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	cloth := xpbd_body_add_cloth(&solver, {0, 0}, 3, 3, 10, true)
-	body, found := xpbd_solver_get_body(&solver, cloth)
+	cloth := physics_soft_add_cloth(&solver, {0, 0}, 3, 3, 10, true)
+	body, found := physics_soft_get(&solver, cloth)
 	testing.expect_value(t, found, true)
 
 	// When
 	for _ in 0 ..< 120 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 	}
 
 	// Then
 	for column in 0 ..< 3 {
-		position, position_found := xpbd_body_particle_position(&solver, cloth, column)
+		position, position_found := physics_soft_particle_position(&solver, cloth, column)
 		testing.expect_value(t, position_found, true)
 		testing.expectf(t, _xpbd_test_close(position.y, 0, 0.0001), "pinned row moved")
 	}
@@ -164,9 +164,9 @@ xpbd_cloth_hangs_from_a_pinned_row :: proc(t: ^testing.T) {
 @(test)
 xpbd_area_constraint_restores_the_rest_area :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.substeps = 1
 	solver.iterations = 20
 	particle_a := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
@@ -177,7 +177,7 @@ xpbd_area_constraint_restores_the_rest_area :: proc(t: ^testing.T) {
 	solver.particles[particle_c].previous = {0, 20}
 
 	// When
-	xpbd_solver_step(&solver, 1.0 / 60.0)
+	physics_world_step(&solver, 1.0 / 60.0)
 
 	// Then
 	area := _xpbd_triangle_area(
@@ -189,16 +189,16 @@ xpbd_area_constraint_restores_the_rest_area :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
+physics_soft_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
 
 	// When
-	_, found_negative := xpbd_body_particle_position(&solver, rope, -1)
-	_, found_high := xpbd_body_particle_position(&solver, rope, 2)
+	_, found_negative := physics_soft_particle_position(&solver, rope, -1)
+	_, found_high := physics_soft_particle_position(&solver, rope, 2)
 
 	// Then
 	testing.expect_value(t, found_negative, false)
@@ -208,18 +208,18 @@ xpbd_body_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
 @(test)
 xpbd_point_body_moves_with_velocity :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	point := xpbd_body_add_point(&solver, {0, 0})
-	testing.expect_value(t, xpbd_body_vertex_count(&solver, point), 1)
-	xpbd_body_set_velocity(&solver, point, {10, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	point := physics_soft_add_point(&solver, {0, 0})
+	testing.expect_value(t, physics_soft_vertex_count(&solver, point), 1)
+	physics_soft_set_velocity(&solver, point, {10, 0})
 
 	// When
-	xpbd_solver_step(&solver, 1.0 / 60.0)
+	physics_world_step(&solver, 1.0 / 60.0)
 
 	// Then
-	position, found := xpbd_body_particle_position(&solver, point, 0)
+	position, found := physics_soft_particle_position(&solver, point, 0)
 	testing.expect_value(t, found, true)
 	testing.expectf(t, position.x > 0, "point should move, got %v", position)
 }
@@ -227,17 +227,17 @@ xpbd_point_body_moves_with_velocity :: proc(t: ^testing.T) {
 @(test)
 xpbd_point_body_can_ignore_gravity :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	point := xpbd_body_add_point(&solver, {0, 0}, 1, 0)
+	point := physics_soft_add_point(&solver, {0, 0}, 1, 0)
 
 	// When
-	xpbd_solver_step(&solver, 1.0 / 60.0)
+	physics_world_step(&solver, 1.0 / 60.0)
 
 	// Then
-	position, found := xpbd_body_particle_position(&solver, point, 0)
+	position, found := physics_soft_particle_position(&solver, point, 0)
 	testing.expect_value(t, found, true)
 	testing.expect(t, _xpbd_test_close(position.y, 0, 0.0001))
 }
@@ -245,17 +245,17 @@ xpbd_point_body_can_ignore_gravity :: proc(t: ^testing.T) {
 @(test)
 xpbd_body_can_move_one_particle :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	point := xpbd_body_add_point(&solver, {0, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	point := physics_soft_add_point(&solver, {0, 0})
 
 	// When
-	moved := xpbd_body_set_particle_position(&solver, point, 0, {5, 5})
-	invalid := xpbd_body_set_particle_position(&solver, point, 1, {5, 5})
+	moved := physics_soft_set_particle_position(&solver, point, 0, {5, 5})
+	invalid := physics_soft_set_particle_position(&solver, point, 1, {5, 5})
 
 	// Then
-	position, found := xpbd_body_particle_position(&solver, point, 0)
+	position, found := physics_soft_particle_position(&solver, point, 0)
 	testing.expect_value(t, moved, true)
 	testing.expect_value(t, invalid, false)
 	testing.expect_value(t, found, true)
@@ -269,21 +269,21 @@ xpbd_solver_can_be_rebuilt_after_an_arena_reset :: proc(t: ^testing.T) {
 	arena_init(&arena)
 	defer arena_destroy(&arena)
 	allocator := arena_allocator(&arena)
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver, allocator)
-	point := xpbd_body_add_point(&solver, {0, 0})
-	xpbd_body_set_velocity(&solver, point, {10, 0})
-	xpbd_solver_step(&solver, 1.0 / 60.0)
+	solver: Physics_World
+	physics_world_init(&solver, allocator)
+	point := physics_soft_add_point(&solver, {0, 0})
+	physics_soft_set_velocity(&solver, point, {10, 0})
+	physics_world_step(&solver, 1.0 / 60.0)
 
 	// When
 	arena_reset(&arena)
-	xpbd_solver_init(&solver, allocator)
-	point = xpbd_body_add_point(&solver, {0, 0})
-	xpbd_solver_step(&solver, 1.0 / 60.0)
+	physics_world_init(&solver, allocator)
+	point = physics_soft_add_point(&solver, {0, 0})
+	physics_world_step(&solver, 1.0 / 60.0)
 
 	// Then
-	testing.expect_value(t, xpbd_body_vertex_count(&solver, point), 1)
-	xpbd_solver_destroy(&solver)
+	testing.expect_value(t, physics_soft_vertex_count(&solver, point), 1)
+	physics_world_destroy(&solver)
 }
 
 Physics_Test_Tile :: enum {
@@ -299,18 +299,18 @@ _xpbd_test_tile_is_solid :: proc(tile: Physics_Test_Tile) -> bool {
 @(test)
 xpbd_blob_keeps_its_ring_shape :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
-	body, found := xpbd_solver_get_body(&solver, blob)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, found, true)
 	testing.expect_value(t, body.particle_count, 13)
 
 	// When
 	for _ in 0 ..< 60 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 	}
 
 	// Then
@@ -324,13 +324,13 @@ xpbd_blob_keeps_its_ring_shape :: proc(t: ^testing.T) {
 @(test)
 xpbd_shape_matching_reduces_shape_error :: proc(t: ^testing.T) {
 	// Given a blob with one ring particle pulled out of shape
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
-	body, found := xpbd_solver_get_body(&solver, blob)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, found, true)
-	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+	testing.expect(t, physics_soft_set_shape_stiffness(&solver, blob, 1))
 	solver.particles[body.particle_start + 2].position += {12, 0}
 	before := _xpbd_test_shape_error(&solver, body)
 
@@ -345,13 +345,13 @@ xpbd_shape_matching_reduces_shape_error :: proc(t: ^testing.T) {
 @(test)
 xpbd_shape_matching_keeps_a_pinned_particle :: proc(t: ^testing.T) {
 	// Given a blob with one pinned ring particle and another pulled out of shape
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
-	body, found := xpbd_solver_get_body(&solver, blob)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, found, true)
-	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+	testing.expect(t, physics_soft_set_shape_stiffness(&solver, blob, 1))
 	pinned_index := body.particle_start + 1
 	solver.particles[pinned_index].inverse_mass = 0
 	pinned_before := solver.particles[pinned_index].position
@@ -367,18 +367,18 @@ xpbd_shape_matching_keeps_a_pinned_particle :: proc(t: ^testing.T) {
 @(test)
 xpbd_shape_matching_keeps_a_blob_shape_under_gravity :: proc(t: ^testing.T) {
 	// Given a stiff blob with gravity and no floor
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
-	body, found := xpbd_solver_get_body(&solver, blob)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, found, true)
-	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+	testing.expect(t, physics_soft_set_shape_stiffness(&solver, blob, 1))
 
 	// When
 	for _ in 0 ..< 120 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 	}
 
 	// Then the ring keeps its rest radii while the body falls
@@ -390,17 +390,17 @@ xpbd_shape_matching_keeps_a_blob_shape_under_gravity :: proc(t: ^testing.T) {
 @(test)
 xpbd_edge_collision_pushes_a_point_off_a_rope :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
-	point := xpbd_body_add_point(&solver, {5, 1}, 1, 0, 1)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	point := physics_soft_add_point(&solver, {5, 1}, 1, 0, 1)
 
 	// When
-	xpbd_solver_collide_edges(&solver, restitution = 0.3, correction_factor = 0.5)
+	physics_collide_edges(&solver, restitution = 0.3, correction_factor = 0.5)
 
 	// Then
-	position, found := xpbd_body_particle_position(&solver, point, 0)
+	position, found := physics_soft_particle_position(&solver, point, 0)
 	testing.expect_value(t, found, true)
 	testing.expectf(t, position.y > 1.5, "point should move off the rope, got %v", position)
 }
@@ -408,20 +408,20 @@ xpbd_edge_collision_pushes_a_point_off_a_rope :: proc(t: ^testing.T) {
 @(test)
 xpbd_blob_collision_stops_a_bullet_between_ring_particles :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
-	blob_body, blob_found := xpbd_solver_get_body(&solver, blob)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 26, 12)
+	blob_body, blob_found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, blob_found, true)
-	bullet := xpbd_body_add_point(&solver, {24, 7}, 0.25, 0, 6)
-	xpbd_body_set_velocity(&solver, bullet, {0, -100})
+	bullet := physics_soft_add_point(&solver, {24, 7}, 0.25, 0, 6)
+	physics_soft_set_velocity(&solver, bullet, {0, -100})
 
 	// When
-	xpbd_solver_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.5)
+	physics_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.5)
 
 	// Then
-	position, found := xpbd_body_particle_position(&solver, bullet, 0)
+	position, found := physics_soft_particle_position(&solver, bullet, 0)
 	testing.expect_value(t, found, true)
 	distance := math.sqrt_f32(_collision_distance_squared(position))
 	testing.expectf(t, distance > 26, "bullet is still inside the wheel, at %v", position)
@@ -437,18 +437,18 @@ xpbd_blob_collision_stops_a_bullet_between_ring_particles :: proc(t: ^testing.T)
 @(test)
 xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 10, 8)
-	body, found := xpbd_solver_get_body(&solver, blob)
-	rope_body, rope_found := xpbd_solver_get_body(&solver, rope)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 10, 8)
+	body, found := physics_soft_get(&solver, blob)
+	rope_body, rope_found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, found, true)
 	testing.expect_value(t, rope_found, true)
 
 	// When
-	xpbd_solver_collide_blobs(&solver, correction_factor = 0.5)
+	physics_collide_blobs(&solver, correction_factor = 0.5)
 
 	// Then
 	center := solver.particles[body.particle_start].position
@@ -465,20 +465,20 @@ xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 @(test)
 xpbd_edge_collision_separates_overlapping_blobs :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
-	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
-	first_body, first_found := xpbd_solver_get_body(&solver, first)
-	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_blob(&solver, {0, 0}, 26, 12)
+	second := physics_soft_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := physics_soft_get(&solver, first)
+	second_body, second_found := physics_soft_get(&solver, second)
 	testing.expect_value(t, first_found, true)
 	testing.expect_value(t, second_found, true)
 
 	// When
 	for _ in 0 ..< 60 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
-		xpbd_solver_collide_blobs(&solver, restitution = 0.0, correction_factor = 0.2)
+		physics_world_step(&solver, 1.0 / 60.0)
+		physics_collide_blobs(&solver, restitution = 0.0, correction_factor = 0.2)
 	}
 
 	// Then
@@ -491,13 +491,13 @@ xpbd_edge_collision_separates_overlapping_blobs :: proc(t: ^testing.T) {
 @(test)
 xpbd_blob_edge_contacts_report_and_separate :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
-	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
-	first_body, first_found := xpbd_solver_get_body(&solver, first)
-	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_blob(&solver, {0, 0}, 26, 12)
+	second := physics_soft_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := physics_soft_get(&solver, first)
+	second_body, second_found := physics_soft_get(&solver, second)
 	testing.expect_value(t, first_found, true)
 	testing.expect_value(t, second_found, true)
 	before := _xpbd_solver_body_center(&solver, 0)
@@ -532,13 +532,13 @@ xpbd_blob_edge_contacts_report_and_separate :: proc(t: ^testing.T) {
 xpbd_blob_edge_contacts_ignore_a_collapsed_ring :: proc(t: ^testing.T) {
 	// Given two blobs whose bounding circles overlap, but whose second ring is
 	// collapsed toward its center, so the outlines cannot touch.
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
-	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
-	first_body, first_found := xpbd_solver_get_body(&solver, first)
-	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_blob(&solver, {0, 0}, 26, 12)
+	second := physics_soft_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := physics_soft_get(&solver, first)
+	second_body, second_found := physics_soft_get(&solver, second)
 	testing.expect_value(t, first_found, true)
 	testing.expect_value(t, second_found, true)
 	center := solver.particles[second_body.particle_start].position
@@ -580,13 +580,13 @@ xpbd_tile_collision_pushes_a_particle_out_of_a_solid_tile :: proc(t: ^testing.T)
 	)
 	defer world_map_destroy(&world_map)
 	world_map_set(&world_map, {0, 0}, .Solid)
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	particle_index := _xpbd_solver_add_particle(&solver, {8, 8}, 1)
 
 	// When
-	xpbd_solver_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2)
+	physics_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2)
 
 	// Then
 	position := solver.particles[particle_index].position
@@ -608,14 +608,14 @@ xpbd_tile_collision_applies_friction :: proc(t: ^testing.T) {
 	)
 	defer world_map_destroy(&world_map)
 	world_map_set(&world_map, {0, 0}, .Solid)
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	particle_index := _xpbd_solver_add_particle(&solver, {8, 1}, 1)
 	solver.particles[particle_index].velocity = {10, 0}
 
 	// When
-	xpbd_solver_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2, 0.5)
+	physics_collide_tiles(&solver, &world_map, _xpbd_test_tile_is_solid, 2, 0.5)
 
 	// Then
 	testing.expect(t, _xpbd_test_close(solver.particles[particle_index].velocity.x, 5, 0.001))
@@ -624,27 +624,27 @@ xpbd_tile_collision_applies_friction :: proc(t: ^testing.T) {
 @(test)
 xpbd_overlapping_blobs_do_not_explode :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
-	xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	physics_soft_add_blob(&solver, {0, 0}, 26, 12)
+	physics_soft_add_blob(&solver, {40, 0}, 26, 12)
 	spatial_hash: Spatial_Hash(int)
 	spatial_hash_init(&spatial_hash, 32, len(solver.particles))
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
 	for _ in 0 ..< 30 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
-		xpbd_solver_collide_particles(
+		physics_world_step(&solver, 1.0 / 60.0)
+		physics_collide_particles(
 			&solver,
 			&spatial_hash,
 			8,
 			restitution = 0.3,
 			correction_factor = 0.2,
 		)
-		xpbd_solver_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.2)
-		xpbd_solver_collide_edges(&solver, restitution = 0.3, correction_factor = 0.2)
+		physics_collide_blobs(&solver, restitution = 0.3, correction_factor = 0.2)
+		physics_collide_edges(&solver, restitution = 0.3, correction_factor = 0.2)
 	}
 
 	// Then
@@ -661,9 +661,9 @@ xpbd_overlapping_blobs_do_not_explode :: proc(t: ^testing.T) {
 @(test)
 xpbd_particles_use_their_own_radii_for_contacts :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1, radius = 2)
 	_xpbd_solver_add_body(&solver, first_particle, 0)
 	second_particle := _xpbd_solver_add_particle(&solver, {4, 0}, 1, radius = 3)
@@ -673,7 +673,7 @@ xpbd_particles_use_their_own_radii_for_contacts :: proc(t: ^testing.T) {
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 3)
+	physics_collide_particles(&solver, &spatial_hash, 3)
 
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
@@ -686,20 +686,20 @@ xpbd_particles_use_their_own_radii_for_contacts :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_translate_moves_every_particle :: proc(t: ^testing.T) {
+physics_soft_translate_moves_every_particle :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
 	solver.particles[0].velocity = {10, 0}
 
 	// When
-	translated := xpbd_body_translate(&solver, rope, {5, 5})
+	translated := physics_soft_translate(&solver, rope, {5, 5})
 
 	// Then
-	first, first_found := xpbd_body_particle_position(&solver, rope, 0)
-	second, second_found := xpbd_body_particle_position(&solver, rope, 1)
+	first, first_found := physics_soft_particle_position(&solver, rope, 0)
+	second, second_found := physics_soft_particle_position(&solver, rope, 1)
 	testing.expect_value(t, translated, true)
 	testing.expect_value(t, first_found, true)
 	testing.expect_value(t, second_found, true)
@@ -711,9 +711,9 @@ xpbd_body_translate_moves_every_particle :: proc(t: ^testing.T) {
 @(test)
 xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
 	_xpbd_solver_add_body(&solver, first_particle, 0)
 	second_particle := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
@@ -723,7 +723,7 @@ xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+	physics_collide_particles(&solver, &spatial_hash, 1)
 
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
@@ -733,9 +733,9 @@ xpbd_particle_collision_separates_different_bodies :: proc(t: ^testing.T) {
 @(test)
 xpbd_particle_collision_pushes_from_a_pinned_particle :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	pinned := _xpbd_solver_add_particle(&solver, {0, 0}, 0)
 	_xpbd_solver_add_body(&solver, pinned, 0)
 	free := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
@@ -745,7 +745,7 @@ xpbd_particle_collision_pushes_from_a_pinned_particle :: proc(t: ^testing.T) {
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+	physics_collide_particles(&solver, &spatial_hash, 1)
 
 	// Then
 	testing.expect(t, _xpbd_test_close(solver.particles[pinned].position.x, 0, 0.0001))
@@ -755,9 +755,9 @@ xpbd_particle_collision_pushes_from_a_pinned_particle :: proc(t: ^testing.T) {
 @(test)
 xpbd_particle_collision_changes_velocity :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
 	_xpbd_solver_add_body(&solver, first_particle, 0)
 	second_particle := _xpbd_solver_add_particle(&solver, {1, 0}, 1)
@@ -769,7 +769,7 @@ xpbd_particle_collision_changes_velocity :: proc(t: ^testing.T) {
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 1, restitution = 0.3)
+	physics_collide_particles(&solver, &spatial_hash, 1, restitution = 0.3)
 
 	// Then
 	testing.expect(t, _xpbd_test_close(solver.particles[first_particle].velocity.x, -3, 0.001))
@@ -779,9 +779,9 @@ xpbd_particle_collision_changes_velocity :: proc(t: ^testing.T) {
 @(test)
 xpbd_particle_collision_skips_same_body_by_default :: proc(t: ^testing.T) {
 	// Given
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	first_particle := _xpbd_solver_add_particle(&solver, {0, 0}, 1)
 	second_particle := _xpbd_solver_add_particle(&solver, {0.5, 0}, 1)
 	_xpbd_solver_add_body(&solver, first_particle, 0)
@@ -790,7 +790,7 @@ xpbd_particle_collision_skips_same_body_by_default :: proc(t: ^testing.T) {
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 1)
+	physics_collide_particles(&solver, &spatial_hash, 1)
 
 	// Then
 	distance := _xpbd_test_distance(&solver, first_particle, second_particle)
@@ -800,17 +800,17 @@ xpbd_particle_collision_skips_same_body_by_default :: proc(t: ^testing.T) {
 @(test)
 xpbd_zero_delta_time_leaves_the_solver_unchanged :: proc(t: ^testing.T) {
 	// Given a rope with a moving particle
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 2, true)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 2, true)
 	solver.particles[1].velocity = {50, 0}
 
 	// When
-	xpbd_solver_step(&solver, 0)
+	physics_world_step(&solver, 0)
 
 	// Then no position or velocity becomes NaN
-	position, found := xpbd_body_particle_position(&solver, rope, 1)
+	position, found := physics_soft_particle_position(&solver, rope, 1)
 	testing.expect_value(t, found, true)
 	testing.expect_value(t, position, Vec2{5, 0})
 	testing.expect_value(t, solver.particles[1].velocity, Vec2{50, 0})
@@ -819,17 +819,17 @@ xpbd_zero_delta_time_leaves_the_solver_unchanged :: proc(t: ^testing.T) {
 @(test)
 xpbd_pinned_particle_cannot_be_moved_by_position_set :: proc(t: ^testing.T) {
 	// Given a cloth with a pinned top row
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	cloth := xpbd_body_add_cloth(&solver, {0, 0}, 2, 2, 10, true)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	cloth := physics_soft_add_cloth(&solver, {0, 0}, 2, 2, 10, true)
 
 	// When the pinned anchor is moved
-	moved := xpbd_body_set_particle_position(&solver, cloth, 0, {100, 100})
+	moved := physics_soft_set_particle_position(&solver, cloth, 0, {100, 100})
 
 	// Then the move is rejected
 	testing.expect_value(t, moved, false)
-	position, found := xpbd_body_particle_position(&solver, cloth, 0)
+	position, found := physics_soft_particle_position(&solver, cloth, 0)
 	testing.expect_value(t, found, true)
 	testing.expect_value(t, position, Vec2{0, 0})
 }
@@ -837,17 +837,17 @@ xpbd_pinned_particle_cannot_be_moved_by_position_set :: proc(t: ^testing.T) {
 @(test)
 xpbd_blob_collision_conserves_momentum_for_unequal_blobs :: proc(t: ^testing.T) {
 	// Given a small and a large blob moving toward each other
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	small := xpbd_body_add_blob(&solver, {0, 0}, 10, 6)
-	large := xpbd_body_add_blob(&solver, {10, 0}, 20, 12)
-	xpbd_body_set_velocity(&solver, small, {10, 0})
-	xpbd_body_set_velocity(&solver, large, {-10, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	small := physics_soft_add_blob(&solver, {0, 0}, 10, 6)
+	large := physics_soft_add_blob(&solver, {10, 0}, 20, 12)
+	physics_soft_set_velocity(&solver, small, {10, 0})
+	physics_soft_set_velocity(&solver, large, {-10, 0})
 	before := _xpbd_test_total_momentum_x(&solver)
 
 	// When
-	xpbd_solver_collide_blobs(&solver, correction_factor = 0.5)
+	physics_collide_blobs(&solver, correction_factor = 0.5)
 
 	// Then the impulse is split by mass, so total momentum does not change
 	after := _xpbd_test_total_momentum_x(&solver)
@@ -863,13 +863,13 @@ xpbd_blob_collision_conserves_momentum_for_unequal_blobs :: proc(t: ^testing.T) 
 @(test)
 xpbd_blob_particles_are_not_resolved_by_the_particle_pass :: proc(t: ^testing.T) {
 	// Given two overlapping blobs, which the blob pass owns
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_blob(&solver, {0, 0}, 10, 6)
-	second := xpbd_body_add_blob(&solver, {5, 0}, 10, 6)
-	first_body, _ := xpbd_solver_get_body(&solver, first)
-	second_body, _ := xpbd_solver_get_body(&solver, second)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_blob(&solver, {0, 0}, 10, 6)
+	second := physics_soft_add_blob(&solver, {5, 0}, 10, 6)
+	first_body, _ := physics_soft_get(&solver, first)
+	second_body, _ := physics_soft_get(&solver, second)
 	first_before := solver.particles[first_body.particle_start].position
 	second_before := solver.particles[second_body.particle_start].position
 	spatial_hash: Spatial_Hash(int)
@@ -877,7 +877,7 @@ xpbd_blob_particles_are_not_resolved_by_the_particle_pass :: proc(t: ^testing.T)
 	defer spatial_hash_destroy(&spatial_hash)
 
 	// When the particle pass runs
-	xpbd_solver_collide_particles(&solver, &spatial_hash, 2)
+	physics_collide_particles(&solver, &spatial_hash, 2)
 
 	// Then the blob particles stay where they are
 	testing.expect_value(t, solver.particles[first_body.particle_start].position, first_before)
@@ -887,43 +887,43 @@ xpbd_blob_particles_are_not_resolved_by_the_particle_pass :: proc(t: ^testing.T)
 @(test)
 xpbd_body_handle_unknown_is_rejected :: proc(t: ^testing.T) {
 	// Given a solver with one live body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	point := xpbd_body_add_point(&solver, {0, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	point := physics_soft_add_point(&solver, {0, 0})
 
 	// When three invalid handles are looked up
-	_, none_found := xpbd_solver_get_body(&solver, XPBD_BODY_HANDLE_NONE)
-	_, high_found := xpbd_solver_get_body(&solver, XPBD_Body_Handle{index = 99, generation = 0})
-	_, zero_found := xpbd_solver_get_body(&solver, XPBD_Body_Handle{})
+	_, none_found := physics_soft_get(&solver, SOFT_BODY_HANDLE_NONE)
+	_, high_found := physics_soft_get(&solver, Soft_Body_Handle{index = 99, generation = 0})
+	_, zero_found := physics_soft_get(&solver, Soft_Body_Handle{})
 
 	// Then each lookup fails and the live handle still works
 	testing.expect_value(t, none_found, false)
 	testing.expect_value(t, high_found, false)
 	testing.expect_value(t, zero_found, false)
-	_, live_found := xpbd_solver_get_body(&solver, point)
+	_, live_found := physics_soft_get(&solver, point)
 	testing.expect_value(t, live_found, true)
 }
 
 @(test)
-xpbd_solver_body_handle_matches_the_creation_handle :: proc(t: ^testing.T) {
+physics_soft_handle_matches_the_creation_handle :: proc(t: ^testing.T) {
 	// Given a solver with one live body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	point := xpbd_body_add_point(&solver, {0, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	point := physics_soft_add_point(&solver, {0, 0})
 
 	// When the handle is derived from the dense body index
-	derived := xpbd_solver_body_handle(&solver, 0)
-	missing := xpbd_solver_body_handle(&solver, 1)
+	derived := physics_soft_handle(&solver, 0)
+	missing := physics_soft_handle(&solver, 1)
 
 	// Then the derived handle matches the creation handle
 	testing.expect_value(t, derived, point)
-	testing.expect_value(t, missing, XPBD_BODY_HANDLE_NONE)
+	testing.expect_value(t, missing, SOFT_BODY_HANDLE_NONE)
 }
 
 @(private)
-_xpbd_test_body_ranges_are_valid :: proc(t: ^testing.T, solver: ^XPBD_Solver) {
+_xpbd_test_body_ranges_are_valid :: proc(t: ^testing.T, solver: ^Physics_World) {
 	for body, body_index in solver.bodies {
 		particle_end := body.particle_start + body.particle_count
 		constraint_end := body.constraint_start + body.constraint_count
@@ -1001,16 +1001,16 @@ _xpbd_test_body_ranges_are_valid :: proc(t: ^testing.T, solver: ^XPBD_Solver) {
 @(test)
 xpbd_removed_body_handle_is_stale :: proc(t: ^testing.T) {
 	// Given a live rope body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
 
 	// When the body is removed
-	removed := xpbd_body_remove(&solver, rope)
+	removed := physics_soft_remove(&solver, rope)
 
 	// Then the old handle no longer finds a body
-	_, found := xpbd_solver_get_body(&solver, rope)
+	_, found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, removed, true)
 	testing.expect_value(t, found, false)
 }
@@ -1018,28 +1018,28 @@ xpbd_removed_body_handle_is_stale :: proc(t: ^testing.T) {
 @(test)
 xpbd_removing_the_middle_body_keeps_the_others_valid :: proc(t: ^testing.T) {
 	// Given three ropes with known particle positions
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
-	middle := xpbd_body_add_rope(&solver, {20, 0}, {40, 0}, 2, false)
-	last := xpbd_body_add_rope(&solver, {50, 0}, {80, 0}, 3, false)
-	first_before, first_before_found := xpbd_body_particle_position(&solver, first, 1)
-	last_before, last_before_found := xpbd_body_particle_position(&solver, last, 3)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	middle := physics_soft_add_rope(&solver, {20, 0}, {40, 0}, 2, false)
+	last := physics_soft_add_rope(&solver, {50, 0}, {80, 0}, 3, false)
+	first_before, first_before_found := physics_soft_particle_position(&solver, first, 1)
+	last_before, last_before_found := physics_soft_particle_position(&solver, last, 3)
 	testing.expect_value(t, first_before_found, true)
 	testing.expect_value(t, last_before_found, true)
 
 	// When the middle body is removed
-	removed := xpbd_body_remove(&solver, middle)
+	removed := physics_soft_remove(&solver, middle)
 
 	// Then the remaining bodies stay valid and their positions do not move
 	testing.expect_value(t, removed, true)
 	testing.expect_value(t, len(solver.bodies), 2)
 	_xpbd_test_body_ranges_are_valid(t, &solver)
-	_, middle_found := xpbd_solver_get_body(&solver, middle)
+	_, middle_found := physics_soft_get(&solver, middle)
 	testing.expect_value(t, middle_found, false)
-	first_after, first_after_found := xpbd_body_particle_position(&solver, first, 1)
-	last_after, last_after_found := xpbd_body_particle_position(&solver, last, 3)
+	first_after, first_after_found := physics_soft_particle_position(&solver, first, 1)
+	last_after, last_after_found := physics_soft_particle_position(&solver, last, 3)
 	testing.expect_value(t, first_after_found, true)
 	testing.expect_value(t, last_after_found, true)
 	testing.expect_value(t, first_after, first_before)
@@ -1047,19 +1047,19 @@ xpbd_removing_the_middle_body_keeps_the_others_valid :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
+physics_soft_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
 	// Given three bodies at the start, middle, and end of the body list
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
-	middle := xpbd_body_add_blob(&solver, {20, 0}, 10, 8)
-	last := xpbd_body_add_point(&solver, {40, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	middle := physics_soft_add_blob(&solver, {20, 0}, 10, 8)
+	last := physics_soft_add_point(&solver, {40, 0})
 
 	// When each body is removed in turn
-	removed_first := xpbd_body_remove(&solver, first)
-	removed_middle := xpbd_body_remove(&solver, middle)
-	removed_last := xpbd_body_remove(&solver, last)
+	removed_first := physics_soft_remove(&solver, first)
+	removed_middle := physics_soft_remove(&solver, middle)
+	removed_last := physics_soft_remove(&solver, last)
 
 	// Then every removal succeeds and the solver is empty
 	testing.expect_value(t, removed_first, true)
@@ -1072,16 +1072,16 @@ xpbd_body_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_remove_rejects_a_repeated_removal :: proc(t: ^testing.T) {
+physics_soft_remove_rejects_a_repeated_removal :: proc(t: ^testing.T) {
 	// Given a removed rope body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	rope := xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
-	first_removed := xpbd_body_remove(&solver, rope)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	first_removed := physics_soft_remove(&solver, rope)
 
 	// When the same handle is removed again
-	second_removed := xpbd_body_remove(&solver, rope)
+	second_removed := physics_soft_remove(&solver, rope)
 
 	// Then the first removal succeeds and the repeat returns false
 	testing.expect_value(t, first_removed, true)
@@ -1089,40 +1089,40 @@ xpbd_body_remove_rejects_a_repeated_removal :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_remove_reuses_the_slot_for_a_new_body :: proc(t: ^testing.T) {
+physics_soft_remove_reuses_the_slot_for_a_new_body :: proc(t: ^testing.T) {
 	// Given a removed point body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	first := xpbd_body_add_point(&solver, {0, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	first := physics_soft_add_point(&solver, {0, 0})
 	old_slot := first.index
 	old_generation := first.generation
-	xpbd_body_remove(&solver, first)
+	physics_soft_remove(&solver, first)
 
 	// When a new body is added
-	second := xpbd_body_add_point(&solver, {10, 0})
+	second := physics_soft_add_point(&solver, {10, 0})
 
 	// Then the slot is reused and the old handle stays stale
 	testing.expect_value(t, second.index, old_slot)
 	testing.expect(t, second.generation != old_generation, "slot generation did not change")
-	_, old_found := xpbd_solver_get_body(&solver, first)
-	_, new_found := xpbd_solver_get_body(&solver, second)
+	_, old_found := physics_soft_get(&solver, first)
+	_, new_found := physics_soft_get(&solver, second)
 	testing.expect_value(t, old_found, false)
 	testing.expect_value(t, new_found, true)
 }
 
 @(test)
-xpbd_body_remove_rejects_unknown_handles :: proc(t: ^testing.T) {
+physics_soft_remove_rejects_unknown_handles :: proc(t: ^testing.T) {
 	// Given a solver with one live body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	xpbd_body_add_point(&solver, {0, 0})
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	physics_soft_add_point(&solver, {0, 0})
 
 	// When unknown handles are removed
-	removed_none := xpbd_body_remove(&solver, XPBD_BODY_HANDLE_NONE)
-	removed_high := xpbd_body_remove(&solver, XPBD_Body_Handle{index = 99, generation = 1})
-	removed_zero := xpbd_body_remove(&solver, XPBD_Body_Handle{})
+	removed_none := physics_soft_remove(&solver, SOFT_BODY_HANDLE_NONE)
+	removed_high := physics_soft_remove(&solver, Soft_Body_Handle{index = 99, generation = 1})
+	removed_zero := physics_soft_remove(&solver, Soft_Body_Handle{})
 
 	// Then each removal returns false and the live body stays
 	testing.expect_value(t, removed_none, false)
@@ -1132,14 +1132,14 @@ xpbd_body_remove_rejects_unknown_handles :: proc(t: ^testing.T) {
 }
 
 @(test)
-xpbd_body_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing.T) {
+physics_soft_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing.T) {
 	// Given a blob and a rope
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 8)
-	xpbd_body_add_rope(&solver, {40, 0}, {50, 0}, 1, false)
-	blob_body, blob_found := xpbd_solver_get_body(&solver, blob)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 8)
+	physics_soft_add_rope(&solver, {40, 0}, {50, 0}, 1, false)
+	blob_body, blob_found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, blob_found, true)
 	particle_count := blob_body.particle_count
 	constraint_count := blob_body.constraint_count
@@ -1150,7 +1150,7 @@ xpbd_body_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing.T)
 	bodies_before := len(solver.bodies)
 
 	// When the blob is removed
-	removed := xpbd_body_remove(&solver, blob)
+	removed := physics_soft_remove(&solver, blob)
 
 	// Then each range shrinks by exactly the removed body's counts
 	testing.expect_value(t, removed, true)
@@ -1164,20 +1164,20 @@ xpbd_body_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing.T)
 @(test)
 xpbd_solver_stays_finite_after_a_body_is_removed :: proc(t: ^testing.T) {
 	// Given a blob, a rope, and a point body
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 8)
-	xpbd_body_add_rope(&solver, {-40, 0}, {40, 0}, 4, false)
-	xpbd_body_add_point(&solver, {10, 0})
-	testing.expect_value(t, xpbd_body_remove(&solver, blob), true)
+	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 8)
+	physics_soft_add_rope(&solver, {-40, 0}, {40, 0}, 4, false)
+	physics_soft_add_point(&solver, {10, 0})
+	testing.expect_value(t, physics_soft_remove(&solver, blob), true)
 
 	// When the solver steps and resolves contacts
 	for _ in 0 ..< 30 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
-		xpbd_solver_collide_blobs(&solver, correction_factor = 0.2)
-		xpbd_solver_collide_edges(&solver, correction_factor = 0.2)
+		physics_world_step(&solver, 1.0 / 60.0)
+		physics_collide_blobs(&solver, correction_factor = 0.2)
+		physics_collide_edges(&solver, correction_factor = 0.2)
 	}
 
 	// Then every position and velocity stays finite
@@ -1194,19 +1194,19 @@ xpbd_solver_stays_finite_after_a_body_is_removed :: proc(t: ^testing.T) {
 @(test)
 xpbd_solver_can_step_and_add_a_body_after_removing_everything :: proc(t: ^testing.T) {
 	// Given three bodies
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
-	handles := [3]XPBD_Body_Handle {
-		xpbd_body_add_rope(&solver, {0, 0}, {10, 0}, 1, false),
-		xpbd_body_add_blob(&solver, {20, 0}, 10, 8),
-		xpbd_body_add_point(&solver, {40, 0}),
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
+	handles := [3]Soft_Body_Handle {
+		physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false),
+		physics_soft_add_blob(&solver, {20, 0}, 10, 8),
+		physics_soft_add_point(&solver, {40, 0}),
 	}
 
 	// When every body is removed
 	all_removed := true
 	for handle in handles {
-		if !xpbd_body_remove(&solver, handle) {
+		if !physics_soft_remove(&solver, handle) {
 			all_removed = false
 		}
 	}
@@ -1215,17 +1215,17 @@ xpbd_solver_can_step_and_add_a_body_after_removing_everything :: proc(t: ^testin
 	testing.expect_value(t, all_removed, true)
 	testing.expect_value(t, len(solver.bodies), 0)
 	testing.expect_value(t, len(solver.particles), 0)
-	xpbd_solver_step(&solver, 1.0 / 60.0)
-	new_body := xpbd_body_add_point(&solver, {5, 5})
-	_, new_found := xpbd_solver_get_body(&solver, new_body)
+	physics_world_step(&solver, 1.0 / 60.0)
+	new_body := physics_soft_add_point(&solver, {5, 5})
+	_, new_found := physics_soft_get(&solver, new_body)
 	testing.expect_value(t, new_found, true)
-	xpbd_solver_step(&solver, 1.0 / 60.0)
-	_, position_found := xpbd_body_particle_position(&solver, new_body, 0)
+	physics_world_step(&solver, 1.0 / 60.0)
+	_, position_found := physics_soft_particle_position(&solver, new_body, 0)
 	testing.expect_value(t, position_found, true)
 }
 
 @(private)
-_xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
+_xpbd_test_total_momentum_x :: proc(solver: ^Physics_World) -> f32 {
 	total: f32
 	for particle in solver.particles {
 		if particle.inverse_mass <= 0 {
@@ -1239,9 +1239,9 @@ _xpbd_test_total_momentum_x :: proc(solver: ^XPBD_Solver) -> f32 {
 @(test)
 xpbd_resting_contact_settles_without_jitter :: proc(t: ^testing.T) {
 	// Given a pinned floor and a free particle above it under gravity
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	floor := _xpbd_solver_add_particle(&solver, {0, 10}, 0, radius = 5)
 	_xpbd_solver_add_body(&solver, floor, 0)
 	free := _xpbd_solver_add_particle(&solver, {0, 1}, 1, radius = 5)
@@ -1255,8 +1255,8 @@ xpbd_resting_contact_settles_without_jitter :: proc(t: ^testing.T) {
 	last_y := solver.particles[free].position.y
 	max_step_move: f32
 	for step in 0 ..< 180 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
-		xpbd_solver_collide_particles(
+		physics_world_step(&solver, 1.0 / 60.0)
+		physics_collide_particles(
 			&solver,
 			&spatial_hash,
 			5,
@@ -1285,15 +1285,15 @@ xpbd_resting_contact_settles_without_jitter :: proc(t: ^testing.T) {
 @(test)
 xpbd_particle_interpolation_clamps_alpha :: proc(t: ^testing.T) {
 	// Given a particle that moved from {10, 20} to {30, 40}
-	particle := XPBD_Particle {
+	particle := Physics_Particle {
 		step_start = {10, 20},
 		position   = {30, 40},
 	}
 
 	// When alpha is below zero, inside the step, and above one
-	before := xpbd_particle_interpolated_position(particle, -1)
-	middle := xpbd_particle_interpolated_position(particle, 0.5)
-	after := xpbd_particle_interpolated_position(particle, 2)
+	before := physics_particle_interpolated_position(particle, -1)
+	middle := physics_particle_interpolated_position(particle, 0.5)
+	after := physics_particle_interpolated_position(particle, 2)
 
 	// Then the result stays within the two positions
 	testing.expect_value(t, before, Vec2{10, 20})

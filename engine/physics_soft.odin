@@ -4,23 +4,23 @@ import "base:runtime"
 import "core:math"
 
 // Positions are in world pixels. Compliance values are tuned at that scale.
-// XPBD_DEFAULT_COMPLIANCE is the distance constraint compliance. Larger values stretch more.
-XPBD_DEFAULT_COMPLIANCE :: 0.0001
-// XPBD_DEFAULT_BENDING_COMPLIANCE is the compliance for bending constraints. Larger values bend more.
-XPBD_DEFAULT_BENDING_COMPLIANCE :: 0.001
-// XPBD_DEFAULT_SUBSTEPS is the number of substeps per solver step.
-XPBD_DEFAULT_SUBSTEPS :: 8
-// XPBD_DEFAULT_ITERATIONS is the number of constraint passes per substep.
-XPBD_DEFAULT_ITERATIONS :: 1
+// PHYSICS_DEFAULT_COMPLIANCE is the distance constraint compliance. Larger values stretch more.
+PHYSICS_DEFAULT_COMPLIANCE :: 0.0001
+// PHYSICS_DEFAULT_BENDING_COMPLIANCE is the compliance for bending constraints. Larger values bend more.
+PHYSICS_DEFAULT_BENDING_COMPLIANCE :: 0.001
+// PHYSICS_DEFAULT_SUBSTEPS is the number of substeps per solver step.
+PHYSICS_DEFAULT_SUBSTEPS :: 8
+// PHYSICS_DEFAULT_ITERATIONS is the number of constraint passes per substep.
+PHYSICS_DEFAULT_ITERATIONS :: 1
 
-// XPBD_Particle is one simulated point. Positions and radius are in world pixels.
-XPBD_Particle :: struct {
+// Physics_Particle is one simulated point. Positions and radius are in world pixels.
+Physics_Particle :: struct {
 	// position is the current position in world pixels.
 	position:      Vec2,
 	// previous is the position before the last substep.
 	previous:      Vec2,
 	// step_start is the position at the start of the last solver step. Use it
-	// with xpbd_particle_interpolated_position for smooth drawing.
+	// with physics_particle_interpolated_position for smooth drawing.
 	step_start:    Vec2,
 	// velocity is in pixels per second.
 	velocity:      Vec2,
@@ -37,24 +37,24 @@ XPBD_Particle :: struct {
 	body_index:    int,
 }
 
-// xpbd_particle_interpolated_position returns the draw position between the
+// physics_particle_interpolated_position returns the draw position between the
 // last two fixed steps. `alpha` is engine_state.time.fixed_alpha, clamped to
 // [0, 1] so a long frame cannot overshoot.
-xpbd_particle_interpolated_position :: proc(particle: XPBD_Particle, alpha: f32) -> Vec2 {
+physics_particle_interpolated_position :: proc(particle: Physics_Particle, alpha: f32) -> Vec2 {
 	fraction := clamp(alpha, 0, 1)
 	return particle.step_start + (particle.position - particle.step_start) * fraction
 }
 
-// XPBD_Constraint_Kind selects the constraint equation. Distance keeps two
+// Physics_Constraint_Kind selects the constraint equation. Distance keeps two
 // particles apart; Area keeps a triangle area.
-XPBD_Constraint_Kind :: enum {
+Physics_Constraint_Kind :: enum {
 	Distance,
 	Area,
 }
 
-// XPBD_Constraint is one distance or area constraint between particles.
-XPBD_Constraint :: struct {
-	kind:       XPBD_Constraint_Kind,
+// Physics_Constraint is one distance or area constraint between particles.
+Physics_Constraint :: struct {
+	kind:       Physics_Constraint_Kind,
 	// a, b, and c are particle indices. Area uses c; Distance leaves it at 0.
 	a:          int,
 	b:          int,
@@ -67,17 +67,17 @@ XPBD_Constraint :: struct {
 	lambda:     f32,
 }
 
-// XPBD_Edge is a collision segment between two particles.
-XPBD_Edge :: struct {
+// Physics_Edge is a collision segment between two particles.
+Physics_Edge :: struct {
 	a:      int,
 	b:      int,
 	// radius is the segment thickness in pixels.
 	radius: f32,
 }
 
-// XPBD_Body is one group of particles and constraints. The ranges index the
+// Soft_Body is one group of particles and constraints. The ranges index the
 // solver arrays and shrink when another body is removed.
-XPBD_Body :: struct {
+Soft_Body :: struct {
 	particle_start:   int,
 	particle_count:   int,
 	constraint_start: int,
@@ -91,23 +91,23 @@ XPBD_Body :: struct {
 	shape_stiffness:  f32,
 }
 
-// XPBD_Body_Handle identifies one body in a solver. The slot index stays
+// Soft_Body_Handle identifies one body in a solver. The slot index stays
 // stable while the body lives. The generation rejects a handle whose slot was
 // reused after the body was removed. Copy the value; do not rebuild it.
-XPBD_Body_Handle :: struct {
+Soft_Body_Handle :: struct {
 	index:      int,
 	generation: u32,
 }
 
-// XPBD_BODY_HANDLE_NONE is the invalid body handle. It matches no body.
-XPBD_BODY_HANDLE_NONE :: XPBD_Body_Handle {
+// SOFT_BODY_HANDLE_NONE is the invalid body handle. It matches no body.
+SOFT_BODY_HANDLE_NONE :: Soft_Body_Handle {
 	index      = -1,
 	generation = 0,
 }
 
-// XPBD_Body_Slot is one entry in the solver's handle table. One live body owns
+// Soft_Body_Slot is one entry in the solver's handle table. One live body owns
 // one slot. A removal marks the slot dead and raises its generation.
-XPBD_Body_Slot :: struct {
+Soft_Body_Slot :: struct {
 	generation: u32,
 	body_index: int,
 	alive:      bool,
@@ -138,14 +138,14 @@ _XPBD_Contact :: struct {
 	correction: f32,
 }
 
-// XPBD_Solver simulates particles, constraints, and bodies. See
-// xpbd_solver_init for setup and xpbd_solver_step for advancing time.
-XPBD_Solver :: struct {
-	particles:       [dynamic]XPBD_Particle,
-	constraints:     [dynamic]XPBD_Constraint,
-	edges:           [dynamic]XPBD_Edge,
-	bodies:          [dynamic]XPBD_Body,
-	body_slots:      [dynamic]XPBD_Body_Slot,
+// Physics_World simulates particles, constraints, and bodies. See
+// physics_world_init for setup and physics_world_step for advancing time.
+Physics_World :: struct {
+	particles:       [dynamic]Physics_Particle,
+	constraints:     [dynamic]Physics_Constraint,
+	edges:           [dynamic]Physics_Edge,
+	bodies:          [dynamic]Soft_Body,
+	body_slots:      [dynamic]Soft_Body_Slot,
 	free_slots:      [dynamic]int,
 	// gravity is applied to every particle in pixels per second squared.
 	gravity:         Vec2,
@@ -158,31 +158,31 @@ XPBD_Solver :: struct {
 	// contact_cache keeps the normal and correction for each touching pair.
 	contact_cache:   map[u64]_XPBD_Contact,
 	allocator:       runtime.Allocator,
-	// stepping is true inside xpbd_solver_step. Body removal asserts it is false.
+	// stepping is true inside physics_world_step. Body removal asserts it is false.
 	stepping:        bool,
 }
 
-// xpbd_solver_init sets the solver defaults and allocates its arrays from
-// allocator. Call xpbd_solver_destroy when done.
-xpbd_solver_init :: proc(solver: ^XPBD_Solver, allocator := context.allocator) {
-	solver^ = XPBD_Solver {
+// physics_world_init sets the solver defaults and allocates its arrays from
+// allocator. Call physics_world_destroy when done.
+physics_world_init :: proc(solver: ^Physics_World, allocator := context.allocator) {
+	solver^ = Physics_World {
 		damping    = 1,
-		substeps   = XPBD_DEFAULT_SUBSTEPS,
-		iterations = XPBD_DEFAULT_ITERATIONS,
+		substeps   = PHYSICS_DEFAULT_SUBSTEPS,
+		iterations = PHYSICS_DEFAULT_ITERATIONS,
 		allocator  = allocator,
 	}
-	solver.particles = make([dynamic]XPBD_Particle, 0, 0, allocator)
-	solver.constraints = make([dynamic]XPBD_Constraint, 0, 0, allocator)
-	solver.edges = make([dynamic]XPBD_Edge, 0, 0, allocator)
-	solver.bodies = make([dynamic]XPBD_Body, 0, 0, allocator)
-	solver.body_slots = make([dynamic]XPBD_Body_Slot, 0, 0, allocator)
+	solver.particles = make([dynamic]Physics_Particle, 0, 0, allocator)
+	solver.constraints = make([dynamic]Physics_Constraint, 0, 0, allocator)
+	solver.edges = make([dynamic]Physics_Edge, 0, 0, allocator)
+	solver.bodies = make([dynamic]Soft_Body, 0, 0, allocator)
+	solver.body_slots = make([dynamic]Soft_Body_Slot, 0, 0, allocator)
 	solver.free_slots = make([dynamic]int, 0, 0, allocator)
 	solver.contact_scratch = make([dynamic]int, 0, 64, allocator)
 	solver.contact_cache = make(map[u64]_XPBD_Contact, allocator)
 }
 
-// xpbd_solver_destroy frees every solver array and zeroes solver.
-xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
+// physics_world_destroy frees every solver array and zeroes solver.
+physics_world_destroy :: proc(solver: ^Physics_World) {
 	delete(solver.particles)
 	delete(solver.constraints)
 	delete(solver.edges)
@@ -194,16 +194,16 @@ xpbd_solver_destroy :: proc(solver: ^XPBD_Solver) {
 	solver^ = {}
 }
 
-// xpbd_solver_step advances the simulation by delta_time seconds. It splits
+// physics_world_step advances the simulation by delta_time seconds. It splits
 // the step into substeps and ignores a zero or negative delta_time.
-xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
+physics_world_step :: proc(solver: ^Physics_World, delta_time: f32) {
 	// A zero step would divide by zero below and fill the solver with NaN.
 	// `!(> 0)` also rejects NaN.
 	if !(delta_time > 0) {
 		return
 	}
-	assert(solver.substeps > 0, "xpbd_solver_step: substeps must be > 0")
-	assert(solver.iterations > 0, "xpbd_solver_step: iterations must be > 0")
+	assert(solver.substeps > 0, "physics_world_step: substeps must be > 0")
+	assert(solver.iterations > 0, "physics_world_step: iterations must be > 0")
 
 	substep_delta_time := delta_time / f32(solver.substeps)
 	solver.stepping = true
@@ -253,22 +253,22 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 	}
 }
 
-// xpbd_body_add_cloth adds a grid cloth of column_count by row_count
+// physics_soft_add_cloth adds a grid cloth of column_count by row_count
 // particles, spaced by spacing pixels. pin_top fixes the top row. It returns
 // the new body handle.
-xpbd_body_add_cloth :: proc(
-	solver: ^XPBD_Solver,
+physics_soft_add_cloth :: proc(
+	solver: ^Physics_World,
 	origin: Vec2,
 	column_count: int,
 	row_count: int,
 	spacing: f32,
 	pin_top: bool,
-	compliance: f32 = XPBD_DEFAULT_COMPLIANCE,
-	bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE,
-) -> XPBD_Body_Handle {
-	assert(column_count >= 2, "xpbd_body_add_cloth: column_count must be >= 2")
-	assert(row_count >= 2, "xpbd_body_add_cloth: row_count must be >= 2")
-	assert(spacing > 0, "xpbd_body_add_cloth: spacing must be > 0")
+	compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE,
+	bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE,
+) -> Soft_Body_Handle {
+	assert(column_count >= 2, "physics_soft_add_cloth: column_count must be >= 2")
+	assert(row_count >= 2, "physics_soft_add_cloth: row_count must be >= 2")
+	assert(spacing > 0, "physics_soft_add_cloth: spacing must be > 0")
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
@@ -359,25 +359,25 @@ xpbd_body_add_cloth :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
-// xpbd_body_add_rope adds a rope body from start to end. The rope has
+// physics_soft_add_rope adds a rope body from start to end. The rope has
 // segment_count segments, and pin_start fixes the first particle in place.
-// It returns a handle for xpbd_solver_get_body and the other body procs.
+// It returns a handle for physics_soft_get and the other body procs.
 //
 // Example:
 //
-//	rope := xpbd_body_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+//	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
 //
 // See docs/recipes/physics_body.md for the solver setup.
-xpbd_body_add_rope :: proc(
-	solver: ^XPBD_Solver,
+physics_soft_add_rope :: proc(
+	solver: ^Physics_World,
 	start: Vec2,
 	end: Vec2,
 	segment_count: int,
 	pin_start: bool,
-	compliance: f32 = XPBD_DEFAULT_COMPLIANCE,
-	bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE,
-) -> XPBD_Body_Handle {
-	assert(segment_count >= 1, "xpbd_body_add_rope: segment_count must be >= 1")
+	compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE,
+	bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE,
+) -> Soft_Body_Handle {
+	assert(segment_count >= 1, "physics_soft_add_rope: segment_count must be >= 1")
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
@@ -423,22 +423,22 @@ xpbd_body_add_rope :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start)
 }
 
-// xpbd_body_add_blob adds a closed ring of segment_count particles around
+// physics_soft_add_blob adds a closed ring of segment_count particles around
 // center with the given radius in pixels. The body also collides as a circle.
 // It returns the new body handle.
-xpbd_body_add_blob :: proc(
-	solver: ^XPBD_Solver,
+physics_soft_add_blob :: proc(
+	solver: ^Physics_World,
 	center: Vec2,
 	radius: f32,
 	segment_count: int,
-	compliance: f32 = XPBD_DEFAULT_COMPLIANCE,
-	bending_compliance: f32 = XPBD_DEFAULT_BENDING_COMPLIANCE,
+	compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE,
+	bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE,
 	area_compliance: f32 = 0.00001,
 	particle_radius: f32 = 2,
-) -> XPBD_Body_Handle {
-	assert(segment_count >= 3, "xpbd_body_add_blob: segment_count must be >= 3")
-	assert(radius > 0, "xpbd_body_add_blob: radius must be > 0")
-	assert(particle_radius > 0, "xpbd_body_add_blob: particle_radius must be > 0")
+) -> Soft_Body_Handle {
+	assert(segment_count >= 3, "physics_soft_add_blob: segment_count must be >= 3")
+	assert(radius > 0, "physics_soft_add_blob: radius must be > 0")
+	assert(particle_radius > 0, "physics_soft_add_blob: particle_radius must be > 0")
 
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
@@ -501,25 +501,29 @@ xpbd_body_add_blob :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start, edge_start, radius)
 }
 
-// xpbd_body_add_point adds a single particle. An inverse_mass of 0 pins it in
+// physics_soft_add_point adds a single particle. An inverse_mass of 0 pins it in
 // place. It returns the new body handle.
-xpbd_body_add_point :: proc(
-	solver: ^XPBD_Solver,
+physics_soft_add_point :: proc(
+	solver: ^Physics_World,
 	position: Vec2,
 	inverse_mass: f32 = 1,
 	gravity_scale: f32 = 1,
 	particle_radius: f32 = 2,
-) -> XPBD_Body_Handle {
+) -> Soft_Body_Handle {
 	particle_start := len(solver.particles)
 	constraint_start := len(solver.constraints)
 	_xpbd_solver_add_particle(solver, position, inverse_mass, gravity_scale, particle_radius)
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
-// xpbd_body_set_velocity sets every particle velocity in the body to velocity
+// physics_soft_set_velocity sets every particle velocity in the body to velocity
 // in pixels per second.
-xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2) {
-	body, found := xpbd_solver_get_body(solver, handle)
+physics_soft_set_velocity :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
+	velocity: Vec2,
+) {
+	body, found := physics_soft_get(solver, handle)
 	if !found {
 		return
 	}
@@ -528,16 +532,16 @@ xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, v
 	}
 }
 
-// xpbd_body_set_shape_stiffness sets how strongly shape matching pulls a body
+// physics_soft_set_shape_stiffness sets how strongly shape matching pulls a body
 // toward the shape it had when it was built. 0 disables it, 1 sets the free
 // particles to the fitted shape each substep, and larger values are treated as
 // 1. Pinned particles never move. It returns false for a stale handle.
-xpbd_body_set_shape_stiffness :: proc(
-	solver: ^XPBD_Solver,
-	handle: XPBD_Body_Handle,
+physics_soft_set_shape_stiffness :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
 	stiffness: f32,
 ) -> bool {
-	body, found := xpbd_solver_get_body(solver, handle)
+	body, found := physics_soft_get(solver, handle)
 	if !found {
 		return false
 	}
@@ -545,15 +549,15 @@ xpbd_body_set_shape_stiffness :: proc(
 	return true
 }
 
-// xpbd_body_set_particle_position moves one particle and clears its velocity.
+// physics_soft_set_particle_position moves one particle and clears its velocity.
 // It returns false for an unknown handle, a bad index, or a pinned particle.
-xpbd_body_set_particle_position :: proc(
-	solver: ^XPBD_Solver,
-	handle: XPBD_Body_Handle,
+physics_soft_set_particle_position :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
 	index: int,
 	position: Vec2,
 ) -> bool {
-	body, found := xpbd_solver_get_body(solver, handle)
+	body, found := physics_soft_get(solver, handle)
 	if !found || index < 0 || index >= body.particle_count {
 		return false
 	}
@@ -569,10 +573,14 @@ xpbd_body_set_particle_position :: proc(
 	return true
 }
 
-// xpbd_body_translate moves every particle by delta pixels and clears the
+// physics_soft_translate moves every particle by delta pixels and clears the
 // velocity. It returns false for an unknown handle.
-xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool {
-	body, found := xpbd_solver_get_body(solver, handle)
+physics_soft_translate :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
+	delta: Vec2,
+) -> bool {
+	body, found := physics_soft_get(solver, handle)
 	if !found {
 		return false
 	}
@@ -588,8 +596,8 @@ xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delt
 
 // `is_solid` decides which tiles block particles. The callback keeps the
 // engine free of game tile names.
-xpbd_solver_collide_tiles :: proc(
-	solver: ^XPBD_Solver,
+physics_collide_tiles :: proc(
+	solver: ^Physics_World,
 	world_map: ^World_Map($Tile),
 	is_solid: proc(tile: Tile) -> bool,
 	particle_radius: f32 = 0,
@@ -644,10 +652,10 @@ xpbd_solver_collide_tiles :: proc(
 }
 
 // Fills the hash with the bodies that use particle contacts. Blob bodies
-// collide as circles in `xpbd_solver_collide_blobs`, so their particles stay
+// collide as circles in `physics_collide_blobs`, so their particles stay
 // out of this pass.
 @(private)
-_xpbd_solver_fill_particle_hash :: proc(solver: ^XPBD_Solver, spatial_hash: ^Spatial_Hash(int)) {
+_xpbd_solver_fill_particle_hash :: proc(solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int)) {
 	spatial_hash_clear(spatial_hash)
 	for particle, index in solver.particles {
 		if solver.bodies[particle.body_index].collision_radius > 0 {
@@ -661,8 +669,8 @@ _xpbd_solver_fill_particle_hash :: proc(solver: ^XPBD_Solver, spatial_hash: ^Spa
 
 // Pushes particles from different bodies apart. The caller sizes the spatial
 // hash for the particle count. Self-collision is off by default.
-xpbd_solver_collide_particles :: proc(
-	solver: ^XPBD_Solver,
+physics_collide_particles :: proc(
+	solver: ^Physics_World,
 	spatial_hash: ^Spatial_Hash(int),
 	max_particle_radius: f32 = 1,
 	self_collision := false,
@@ -758,7 +766,7 @@ _xpbd_contact_key :: proc(index_a, index_b: int) -> u64 {
 
 @(private)
 _xpbd_solver_resolve_particle_contact :: proc(
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	index_a: int,
 	index_b: int,
 	restitution: f32,
@@ -832,14 +840,14 @@ _xpbd_solver_resolve_particle_contact :: proc(
 	}
 }
 
-// xpbd_solver_get_body returns the body for a handle. It returns nil and false
+// physics_soft_get returns the body for a handle. It returns nil and false
 // for a stale or dead handle. The pointer is valid until the next body add or
 // remove.
-xpbd_solver_get_body :: proc(
-	solver: ^XPBD_Solver,
-	handle: XPBD_Body_Handle,
+physics_soft_get :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
 ) -> (
-	body: ^XPBD_Body,
+	body: ^Soft_Body,
 	found: bool,
 ) {
 	if handle.index < 0 || handle.index >= len(solver.body_slots) {
@@ -855,31 +863,31 @@ xpbd_solver_get_body :: proc(
 	return &solver.bodies[slot.body_index], true
 }
 
-// xpbd_solver_body_handle returns the stable handle for a dense body index.
-// It returns XPBD_BODY_HANDLE_NONE when the index is out of range. Keep the
+// physics_soft_handle returns the stable handle for a dense body index.
+// It returns SOFT_BODY_HANDLE_NONE when the index is out of range. Keep the
 // handle from body creation when one is available.
-xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_Body_Handle {
+physics_soft_handle :: proc(solver: ^Physics_World, body_index: int) -> Soft_Body_Handle {
 	if body_index < 0 || body_index >= len(solver.bodies) {
-		return XPBD_BODY_HANDLE_NONE
+		return SOFT_BODY_HANDLE_NONE
 	}
 	for slot, index in solver.body_slots {
 		if slot.alive && slot.body_index == body_index {
-			return XPBD_Body_Handle{index = index, generation = slot.generation}
+			return Soft_Body_Handle{index = index, generation = slot.generation}
 		}
 	}
-	return XPBD_BODY_HANDLE_NONE
+	return SOFT_BODY_HANDLE_NONE
 }
 
-// xpbd_body_remove frees a body's particles, constraints, and edges, then
+// physics_soft_remove frees a body's particles, constraints, and edges, then
 // compacts the remaining ranges. It returns false for a stale, dead, or unknown
 // handle, so a second removal is safe. Call it between steps, never inside
-// xpbd_solver_step. Remaining bodies keep their handles and positions.
-xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool {
+// physics_world_step. Remaining bodies keep their handles and positions.
+physics_soft_remove :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) -> bool {
 	assert(
 		!solver.stepping,
-		"xpbd_body_remove: remove a body between steps, not inside xpbd_solver_step",
+		"physics_soft_remove: remove a body between steps, not inside physics_world_step",
 	)
-	body, found := xpbd_solver_get_body(solver, handle)
+	body, found := physics_soft_get(solver, handle)
 	if !found {
 		return false
 	}
@@ -955,37 +963,37 @@ xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool
 	return true
 }
 
-// xpbd_body_vertex_count returns the particle count, or 0 for an unknown
+// physics_soft_vertex_count returns the particle count, or 0 for an unknown
 // handle.
-xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int {
-	body, found := xpbd_solver_get_body(solver, handle)
+physics_soft_vertex_count :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) -> int {
+	body, found := physics_soft_get(solver, handle)
 	if !found {
 		return 0
 	}
 	return body.particle_count
 }
 
-// xpbd_body_particle_position returns one particle position in world pixels.
+// physics_soft_particle_position returns one particle position in world pixels.
 // It returns false for an unknown handle or a bad index.
-xpbd_body_particle_position :: proc(
-	solver: ^XPBD_Solver,
-	handle: XPBD_Body_Handle,
+physics_soft_particle_position :: proc(
+	solver: ^Physics_World,
+	handle: Soft_Body_Handle,
 	index: int,
 ) -> (
 	position: Vec2,
 	found: bool,
 ) {
-	body, body_found := xpbd_solver_get_body(solver, handle)
+	body, body_found := physics_soft_get(solver, handle)
 	if !body_found || index < 0 || index >= body.particle_count {
 		return {}, false
 	}
 	return solver.particles[body.particle_start + index].position, true
 }
 
-// xpbd_solver_draw draws every constraint as a line and every particle as a
+// physics_debug_draw draws every constraint as a line and every particle as a
 // circle. It draws in world space.
-xpbd_solver_draw :: proc(
-	solver: ^XPBD_Solver,
+physics_debug_draw :: proc(
+	solver: ^Physics_World,
 	point_radius: f32 = 2,
 	point_color: Color = COLOR_RED,
 	line_color: Color = COLOR_WHITE,
@@ -1040,7 +1048,7 @@ _xpbd_solver_remove_range :: proc(items: ^[dynamic]$T, start: int, count: int) {
 
 @(private)
 _xpbd_solver_add_particle :: proc(
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	position: Vec2,
 	inverse_mass: f32,
 	gravity_scale: f32 = 1,
@@ -1048,7 +1056,7 @@ _xpbd_solver_add_particle :: proc(
 ) -> int {
 	append(
 		&solver.particles,
-		XPBD_Particle {
+		Physics_Particle {
 			position = position,
 			previous = position,
 			step_start = position,
@@ -1064,7 +1072,7 @@ _xpbd_solver_add_particle :: proc(
 
 @(private)
 _xpbd_solver_add_distance_constraint :: proc(
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	a: int,
 	b: int,
 	rest: f32,
@@ -1072,18 +1080,18 @@ _xpbd_solver_add_distance_constraint :: proc(
 ) {
 	append(
 		&solver.constraints,
-		XPBD_Constraint{kind = .Distance, a = a, b = b, rest = rest, compliance = compliance},
+		Physics_Constraint{kind = .Distance, a = a, b = b, rest = rest, compliance = compliance},
 	)
 }
 
 @(private)
-_xpbd_solver_add_edge :: proc(solver: ^XPBD_Solver, a: int, b: int, radius: f32) {
-	append(&solver.edges, XPBD_Edge{a = a, b = b, radius = radius})
+_xpbd_solver_add_edge :: proc(solver: ^Physics_World, a: int, b: int, radius: f32) {
+	append(&solver.edges, Physics_Edge{a = a, b = b, radius = radius})
 }
 
 @(private)
 _xpbd_solver_add_area_constraint :: proc(
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	a: int,
 	b: int,
 	c: int,
@@ -1092,18 +1100,25 @@ _xpbd_solver_add_area_constraint :: proc(
 ) {
 	append(
 		&solver.constraints,
-		XPBD_Constraint{kind = .Area, a = a, b = b, c = c, rest = rest, compliance = compliance},
+		Physics_Constraint {
+			kind = .Area,
+			a = a,
+			b = b,
+			c = c,
+			rest = rest,
+			compliance = compliance,
+		},
 	)
 }
 
 @(private)
 _xpbd_solver_add_body :: proc(
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	particle_start: int,
 	constraint_start: int,
 	edge_start: int = -1,
 	collision_radius: f32 = 0,
-) -> XPBD_Body_Handle {
+) -> Soft_Body_Handle {
 	body_index := len(solver.bodies)
 	edge_begin := edge_start
 	if edge_begin < 0 {
@@ -1114,7 +1129,7 @@ _xpbd_solver_add_body :: proc(
 	}
 	append(
 		&solver.bodies,
-		XPBD_Body {
+		Soft_Body {
 			particle_start = particle_start,
 			particle_count = len(solver.particles) - particle_start,
 			constraint_start = constraint_start,
@@ -1130,19 +1145,19 @@ _xpbd_solver_add_body :: proc(
 		slot_index = pop(&solver.free_slots)
 	} else {
 		slot_index = len(solver.body_slots)
-		append(&solver.body_slots, XPBD_Body_Slot{})
+		append(&solver.body_slots, Soft_Body_Slot{})
 	}
 	slot := &solver.body_slots[slot_index]
 	slot.generation += 1
 	slot.body_index = body_index
 	slot.alive = true
-	return XPBD_Body_Handle{index = slot_index, generation = slot.generation}
+	return Soft_Body_Handle{index = slot_index, generation = slot.generation}
 }
 
 @(private)
 _xpbd_solver_solve_distance :: proc(
-	solver: ^XPBD_Solver,
-	constraint: ^XPBD_Constraint,
+	solver: ^Physics_World,
+	constraint: ^Physics_Constraint,
 	delta_time: f32,
 ) {
 	particle_a := &solver.particles[constraint.a]
@@ -1170,8 +1185,8 @@ _xpbd_solver_solve_distance :: proc(
 
 @(private)
 _xpbd_solver_solve_area :: proc(
-	solver: ^XPBD_Solver,
-	constraint: ^XPBD_Constraint,
+	solver: ^Physics_World,
+	constraint: ^Physics_Constraint,
 	delta_time: f32,
 ) {
 	particle_a := &solver.particles[constraint.a]
@@ -1218,7 +1233,7 @@ _xpbd_triangle_area :: proc(a, b, c: Vec2) -> f32 {
 // offsets to the current offsets, then pulls each free particle toward that
 // rest shape. The body center is kept, so a falling or pushed body still moves.
 @(private)
-_xpbd_solver_solve_shape_matching :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) {
+_xpbd_solver_solve_shape_matching :: proc(solver: ^Physics_World, body: ^Soft_Body) {
 	rest_center: Vec2
 	current_center: Vec2
 	total_mass: f32
@@ -1280,8 +1295,8 @@ _xpbd_solver_solve_shape_matching :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body
 // Closed blobs collide through their ring edges. A circle around each blob is
 // the broad-phase test, so a pair only runs the edge pass when the circles
 // overlap. Blob to cloth, rope, and point-body contacts still use the circle.
-xpbd_solver_collide_blobs :: proc(
-	solver: ^XPBD_Solver,
+physics_collide_blobs :: proc(
+	solver: ^Physics_World,
 	restitution: f32 = 0,
 	correction_factor: f32 = 1,
 ) {
@@ -1342,7 +1357,7 @@ xpbd_solver_collide_blobs :: proc(
 }
 
 @(private)
-_xpbd_solver_body_inverse_mass :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
+_xpbd_solver_body_inverse_mass :: proc(solver: ^Physics_World, body: ^Soft_Body) -> f32 {
 	total_mass: f32
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		inverse_mass := solver.particles[index].inverse_mass
@@ -1358,7 +1373,7 @@ _xpbd_solver_body_inverse_mass :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -
 }
 
 @(private)
-_xpbd_solver_body_velocity :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> Vec2 {
+_xpbd_solver_body_velocity :: proc(solver: ^Physics_World, body: ^Soft_Body) -> Vec2 {
 	total: Vec2
 	count := 0
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
@@ -1376,7 +1391,7 @@ _xpbd_solver_body_velocity :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> Ve
 }
 
 @(private)
-_xpbd_solver_translate_body :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body, delta: Vec2) {
+_xpbd_solver_translate_body :: proc(solver: ^Physics_World, body: ^Soft_Body, delta: Vec2) {
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		solver.particles[index].position += delta
 	}
@@ -1384,9 +1399,9 @@ _xpbd_solver_translate_body :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body, delt
 
 @(private)
 _xpbd_solver_collide_blob_blob :: proc(
-	solver: ^XPBD_Solver,
-	body_a: ^XPBD_Body,
-	body_b: ^XPBD_Body,
+	solver: ^Physics_World,
+	body_a: ^Soft_Body,
+	body_b: ^Soft_Body,
 	center_a: Vec2,
 	center_b: Vec2,
 	restitution: f32,
@@ -1411,9 +1426,9 @@ _xpbd_solver_collide_blob_blob :: proc(
 // edge, so two overlapping polygons separate even when their edges run parallel.
 @(private)
 _xpbd_solver_collide_blob_edges :: proc(
-	solver: ^XPBD_Solver,
-	body_a: ^XPBD_Body,
-	body_b: ^XPBD_Body,
+	solver: ^Physics_World,
+	body_a: ^Soft_Body,
+	body_b: ^Soft_Body,
 	restitution: f32,
 	correction: f32,
 ) -> (
@@ -1495,8 +1510,8 @@ _xpbd_solver_collide_blob_edges :: proc(
 // so the caller can use the normal edge distance test.
 @(private)
 _xpbd_solver_resolve_inside_particle :: proc(
-	solver: ^XPBD_Solver,
-	body: ^XPBD_Body,
+	solver: ^Physics_World,
+	body: ^Soft_Body,
 	particle_index: int,
 	restitution: f32,
 	correction: f32,
@@ -1540,8 +1555,8 @@ _xpbd_solver_resolve_inside_particle :: proc(
 // returns the nearest edge and closest point on that edge.
 @(private)
 _xpbd_solver_ring_hit :: proc(
-	solver: ^XPBD_Solver,
-	body: ^XPBD_Body,
+	solver: ^Physics_World,
+	body: ^Soft_Body,
 	point: Vec2,
 ) -> (
 	inside: bool,
@@ -1576,8 +1591,8 @@ _xpbd_solver_ring_hit :: proc(
 // from the body center. The flip keeps the normal stable when a ring folds.
 @(private)
 _xpbd_solver_edge_outward_normal :: proc(
-	solver: ^XPBD_Solver,
-	edge: ^XPBD_Edge,
+	solver: ^Physics_World,
+	edge: ^Physics_Edge,
 	point_on_edge: Vec2,
 ) -> Vec2 {
 	a := solver.particles[edge.a].position
@@ -1597,10 +1612,10 @@ _xpbd_solver_edge_outward_normal :: proc(
 
 @(private)
 _xpbd_solver_collide_blob_edge :: proc(
-	solver: ^XPBD_Solver,
-	blob: ^XPBD_Body,
+	solver: ^Physics_World,
+	blob: ^Soft_Body,
 	center: Vec2,
-	edge: ^XPBD_Edge,
+	edge: ^Physics_Edge,
 	restitution: f32,
 	correction: f32,
 ) {
@@ -1661,8 +1676,8 @@ _xpbd_solver_collide_blob_edge :: proc(
 
 @(private)
 _xpbd_solver_collide_blob_particle :: proc(
-	solver: ^XPBD_Solver,
-	blob: ^XPBD_Body,
+	solver: ^Physics_World,
+	blob: ^Soft_Body,
 	center: Vec2,
 	particle_index: int,
 	restitution: f32,
@@ -1716,8 +1731,8 @@ _xpbd_solver_collide_blob_particle :: proc(
 // Resolves particle-edge and edge-edge contacts between different bodies.
 // This is slower than the particle pass, but it keeps a soft-body surface
 // closed between its particles.
-xpbd_solver_collide_edges :: proc(
-	solver: ^XPBD_Solver,
+physics_collide_edges :: proc(
+	solver: ^Physics_World,
 	restitution: f32 = 0,
 	correction_factor: f32 = 1,
 	self_collision := false,
@@ -1775,9 +1790,9 @@ xpbd_solver_collide_edges :: proc(
 
 @(private)
 _xpbd_edge_aabb_overlap :: proc(
-	solver: ^XPBD_Solver,
-	edge_a: ^XPBD_Edge,
-	edge_b: ^XPBD_Edge,
+	solver: ^Physics_World,
+	edge_a: ^Physics_Edge,
+	edge_b: ^Physics_Edge,
 ) -> bool {
 	a0 := solver.particles[edge_a.a].position
 	a1 := solver.particles[edge_a.b].position
@@ -1854,8 +1869,8 @@ _xpbd_segment_closest_points :: proc(
 
 @(private)
 _xpbd_solver_resolve_edge_particle :: proc(
-	solver: ^XPBD_Solver,
-	edge: ^XPBD_Edge,
+	solver: ^Physics_World,
+	edge: ^Physics_Edge,
 	particle_index: int,
 	restitution: f32,
 	correction: f32,
@@ -1906,8 +1921,8 @@ _xpbd_solver_resolve_edge_particle :: proc(
 
 @(private)
 _xpbd_solver_apply_edge_particle :: proc(
-	solver: ^XPBD_Solver,
-	edge: ^XPBD_Edge,
+	solver: ^Physics_World,
+	edge: ^Physics_Edge,
 	particle_index: int,
 	t: f32,
 	normal: Vec2,
@@ -1949,7 +1964,7 @@ _xpbd_solver_apply_edge_particle :: proc(
 }
 
 @(private)
-_xpbd_solver_body_center :: proc(solver: ^XPBD_Solver, body_index: int) -> Vec2 {
+_xpbd_solver_body_center :: proc(solver: ^Physics_World, body_index: int) -> Vec2 {
 	if body_index < 0 || body_index >= len(solver.bodies) {
 		return {}
 	}
@@ -1966,9 +1981,9 @@ _xpbd_solver_body_center :: proc(solver: ^XPBD_Solver, body_index: int) -> Vec2 
 
 @(private)
 _xpbd_solver_resolve_edge_edge :: proc(
-	solver: ^XPBD_Solver,
-	edge_a: ^XPBD_Edge,
-	edge_b: ^XPBD_Edge,
+	solver: ^Physics_World,
+	edge_a: ^Physics_Edge,
+	edge_b: ^Physics_Edge,
 	restitution: f32,
 	correction: f32,
 ) -> (

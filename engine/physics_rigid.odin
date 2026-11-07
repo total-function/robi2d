@@ -35,28 +35,28 @@ _Rigid_XPBD_Contact :: struct {
 	tangent_lambda:      f32,
 }
 
-// _Rigid_XPBD_Solver is the private solver state of a Rigid_World.
-_Rigid_XPBD_Solver :: struct {
+// _Rigid_Physics_World is the private solver state of a Rigid_World.
+_Rigid_Physics_World :: struct {
 	contacts:          [dynamic]_Rigid_XPBD_Contact,
 	previous_position: [dynamic]Vec2,
 	previous_rotation: [dynamic]f32,
 	substeps:          int,
 }
 
-_rigid_xpbd_init :: proc(solver: ^_Rigid_XPBD_Solver, allocator := context.allocator) {
+_rigid_xpbd_init :: proc(solver: ^_Rigid_Physics_World, allocator := context.allocator) {
 	solver.substeps = _RIGID_XPBD_SUBSTEPS
 	solver.contacts = make([dynamic]_Rigid_XPBD_Contact, 0, 32, allocator)
 	solver.previous_position = make([dynamic]Vec2, 0, 8, allocator)
 	solver.previous_rotation = make([dynamic]f32, 0, 8, allocator)
 }
 
-_rigid_xpbd_clear :: proc(solver: ^_Rigid_XPBD_Solver) {
+_rigid_xpbd_clear :: proc(solver: ^_Rigid_Physics_World) {
 	clear(&solver.contacts)
 	clear(&solver.previous_position)
 	clear(&solver.previous_rotation)
 }
 
-_rigid_xpbd_destroy :: proc(solver: ^_Rigid_XPBD_Solver) {
+_rigid_xpbd_destroy :: proc(solver: ^_Rigid_Physics_World) {
 	delete(solver.contacts)
 	delete(solver.previous_position)
 	delete(solver.previous_rotation)

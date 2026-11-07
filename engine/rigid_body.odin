@@ -115,7 +115,7 @@ Rigid_World :: struct {
 	gravity:    Vec2,
 	iterations: int,
 	// solver holds the private XPBD state. Do not modify it.
-	solver:     _Rigid_XPBD_Solver,
+	solver:     _Rigid_Physics_World,
 	allocator:  runtime.Allocator,
 }
 
@@ -360,10 +360,10 @@ rigid_joint_add_slider :: proc(
 // and polygons. It is a two-way, sequential coupling: the particle and a
 // dynamic body share the position correction and the impulse. Chain bodies are
 // skipped because the XPBD solver owns its terrain collision. Call it after
-// xpbd_solver_step.
+// physics_world_step.
 rigid_world_collide_particles :: proc(
 	world: ^Rigid_World,
-	solver: ^XPBD_Solver,
+	solver: ^Physics_World,
 	friction: f32 = 0.2,
 ) {
 	for &particle in solver.particles {

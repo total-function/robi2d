@@ -220,25 +220,25 @@ rigid_box_rests_on_slope_with_friction :: proc(t: ^testing.T) {
 
 @(test)
 rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
 
 	world: Rigid_World
 	rigid_world_init(&world)
 	defer rigid_world_destroy(&world)
 
-	cloth := xpbd_body_add_cloth(&solver, {-35, -70}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&solver, {-35, -70}, 5, 4, 14, false)
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
 	_ = rigid_body_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
 
 	for _ in 0 ..< 180 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 		rigid_world_collide_particles(&world, &solver, 0.2)
 	}
 
-	body, found := xpbd_solver_get_body(&solver, cloth)
+	body, found := physics_soft_get(&solver, cloth)
 	testing.expect(t, found)
 	if !found {
 		return
@@ -361,9 +361,9 @@ rigid_six_box_stack_settles :: proc(t: ^testing.T) {
 
 @(test)
 rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
-	solver: XPBD_Solver
-	xpbd_solver_init(&solver)
-	defer xpbd_solver_destroy(&solver)
+	solver: Physics_World
+	physics_world_init(&solver)
+	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
 
 	world: Rigid_World
@@ -372,18 +372,18 @@ rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
 	// No body gravity, so any motion comes from the cloth coupling.
 	world.gravity = {}
 
-	cloth := xpbd_body_add_cloth(&solver, {-35, -90}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&solver, {-35, -90}, 5, 4, 14, false)
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
 	box := rigid_body_add_polygon(&world, {0, 20}, box_points, 5, .Dynamic, 0.5)
 
 	for _ in 0 ..< 180 {
-		xpbd_solver_step(&solver, 1.0 / 60.0)
+		physics_world_step(&solver, 1.0 / 60.0)
 		rigid_world_collide_particles(&world, &solver, 0.2)
 	}
 
 	body, found := rigid_body_get(&world, box)
 	testing.expect(t, found)
-	_, cloth_found := xpbd_solver_get_body(&solver, cloth)
+	_, cloth_found := physics_soft_get(&solver, cloth)
 	testing.expect(t, cloth_found)
 	if !found {
 		return

@@ -65,7 +65,7 @@ narrow phase.
 outline can fold. SAT assumes a convex polygon. Edge contacts keep working when
 the ring folds.
 
-**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+**Files:** `engine/physics_soft.odin`, `engine/physics_soft_test.odin`,
 `game/game_test/physics_scene.odin`, `docs/guides/physics.md`.
 
 **Depends on:** none.
@@ -82,7 +82,7 @@ translation vector, so EPA is not needed.
 
 **Design decision:** Do not implement EPA. It is a 3D or curved-shape tool.
 
-**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+**Files:** `engine/physics_soft.odin`, `engine/physics_soft_test.odin`,
 `docs/guides/physics.md`.
 
 **Depends on:** 9.1.
@@ -98,7 +98,7 @@ that shape. This makes jelly feel stiff without a new solver.
 **Design decision:** Shape matching is the cheapest hard-body step. It keeps the
 soft solver and the existing contacts.
 
-**Files:** `engine/xpbd.odin`, `engine/xpbd_test.odin`,
+**Files:** `engine/physics_soft.odin`, `engine/physics_soft_test.odin`,
 `docs/guides/physics.md`.
 
 **Depends on:** none.
