@@ -138,7 +138,7 @@ Do not put example rules in the shell.
 |---|---|---|---|---|
 | Bullet heaven | 1 | One player, auto-fire, 1000 enemies, XP drops, one upgrade | Object pool, spatial hash, particles, batch counts | Done |
 | Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Done |
-| Trials physics | 1 | One bike, smooth course, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Done |
+| Trials physics | 1 | One bike, smooth course, 3 obstacles, timer, reset | Rigid bodies, slider springs, camera | Done |
 | Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Done |
 | Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Planned |
 | RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Planned |
@@ -214,8 +214,8 @@ Done when:
 - Lean and brake change the pitch and speed.
 - Reset restores the bike and the timer.
 - Tests check rest contact, a full drive to the finish, lean pitch, and braking.
-- The docs page records that XPBD was not enough and the rigid body layer was
-  needed.
+- The docs page records that the engine's particle-only XPBD was not enough
+  and the rigid body layer was needed.
 
 Pressure report: contact stability, shape error, fixed step cost, camera feel.
 

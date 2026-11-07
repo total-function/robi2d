@@ -133,8 +133,9 @@ falling on a box. The physics demo has a `Rigid bodies` toggle.
 ### Deferred
 
 - Affine body dynamics. It is a large stiffness model with hard contacts.
-- One unified soft and rigid solver. A multi-layer solver is the long-term
-  shape, but it needs a real game need first.
+- One unified soft and rigid solver. A test-only XPBD rigid spike passed: six
+  boxes stack and a wheel rolls. See `docs/plans/xpbd_rigid_spike.md`. A full
+  migration is the next decision, not started.
 
 ---
 
@@ -459,6 +460,11 @@ iteration, and the demo has one ECS scene.
   now also has two-point polygon contact manifolds for box stacks, one-way soft
   to rigid coupling for cloth on a box, and a rigid body toggle in the physics
   demo.
+
+- 2026-11-07: An XPBD rigid spike passed. It stacks six boxes, holds a revolute
+  anchor, and turns wheel spin into rolling. The result supports a staged
+  migration behind the `Rigid_World` facade, not a rewrite of the public API.
+  See `docs/plans/xpbd_rigid_spike.md`.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It
