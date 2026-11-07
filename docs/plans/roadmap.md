@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 743 engine cases passing. Trials and the physics demo use one
+Tests keep the 744 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -730,6 +730,11 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.14 is complete. Large static boxes sweep against sorted dynamic
   boxes. A level with 100 large platforms and 100 dynamic boxes fell from
   7.5 ms to 3.8 ms per step.
+
+- 2026-11-07: A two-point edge-edge manifold was implemented and measured. On a
+  resting blob stack it reduced horizontal drift from 0.59 px to 0.43 px but
+  raised vertical jitter from 2.1 px to 3.1 px. It was not enabled. The
+  single-point resolver stays.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

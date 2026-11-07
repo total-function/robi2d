@@ -363,6 +363,8 @@ passes. The numbers are a rough guide, not a gate.
 - **Self-collision** is off by default. The demo has a toggle. Cloth can fold
   through itself, and a squashed blob can self-intersect.
 - **Contact manifolds have one point.** The particle cache stores one normal per
-  pair. A polygon or multi-point manifold is not implemented.
+  pair. A two-point edge-edge manifold was measured on a resting blob stack: it
+  reduced horizontal drift from 0.59 px to 0.43 px but raised vertical jitter
+  from 2.1 px to 3.1 px. It was not enabled.
 - **2D SAT** is not needed for the current blob edge pass. Add it only if a
   convex stack still shows a gap.

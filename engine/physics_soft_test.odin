@@ -1410,3 +1410,35 @@ soft_self_collision_separates_folded_rows :: proc(t: ^testing.T) {
 	testing.expectf(t, row_1 - row_0 > 2.5, "folded rows separate: %v", row_1 - row_0)
 	testing.expect(t, row_1 == row_1, "self collision stays finite")
 }
+
+@(test)
+soft_parallel_edges_use_the_manifold :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+
+	first := physics_soft_add_rope(&world, {-40, 0}, {40, 0}, 5, false)
+	second := physics_soft_add_rope(&world, {-40, 3}, {40, 3}, 5, false)
+	first_body, first_found := physics_soft_get(&world, first)
+	second_body, second_found := physics_soft_get(&world, second)
+	testing.expect(t, first_found && second_found)
+	if !first_found || !second_found {
+		return
+	}
+
+	before_a := world.particles[first_body.particle_start + 2].position.y
+	before_b := world.particles[second_body.particle_start + 2].position.y
+	physics_collide_edges(&world, correction_factor = 1)
+	after_a := world.particles[first_body.particle_start + 2].position.y
+	after_b := world.particles[second_body.particle_start + 2].position.y
+
+	testing.expectf(
+		t,
+		abs(after_b - after_a) > abs(before_b - before_a),
+		"parallel edges separate: %v -> %v",
+		abs(before_b - before_a),
+		abs(after_b - after_a),
+	)
+	testing.expect(t, after_a == after_a && after_b == after_b, "manifold stays finite")
+}
