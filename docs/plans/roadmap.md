@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.10 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.11 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -263,7 +263,27 @@ moving contact, coupling, or `physics_soft_wake`. Settled cloth costs 0.135 ms
 at 10x10 and 0.56 ms at 20x20.
 
 **Wall:** Sleep is per body, so one moving particle keeps the whole body
-awake. Awake soft contacts still use an edge-particle loop.
+awake. Awake edge contacts still need a broad phase.
+
+### 9.11 Soft contact broad phase (M)
+
+**Problem:** Awake soft contacts checked every edge against every particle. A
+20x20 cloth cost 16.1 ms per step.
+
+**Entry criterion:** an awake cloth, rope, or self-colliding body makes the
+soft step pass the frame budget.
+
+**Files:** `engine/physics_soft.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.10.
+
+**Done:** Edge-particle contacts query the particle spatial hash by edge AABB.
+Edge-edge pairs skip same-body checks when self-collision is off, so a single
+cloth does not run the edge-edge loop. Awake cloth dropped from 1.16 ms to
+0.65 ms at 10x10 and from 16.1 ms to 2.7 ms at 20x20.
+
+**Wall:** Self-collision edge-edge pairs still use an all-pairs loop. Cross-body
+edge pairs use body ranges.
 
 ### Deferred
 
@@ -586,10 +606,11 @@ iteration, and the demo has one ECS scene.
 | 11 | 9.8 Rigid sleeping | resting body count | Done |
 | 12 | 9.9 Continuous rigid collision | fast body need | Done |
 | 13 | 9.10 Soft body sleeping | settled body count | Done |
-| 14 | 11.x Assets | game need | P2 |
-| 15 | 14.x Web | game need | P2 |
-| 16 | 15.x Scene graph and prefabs | game need | P3 |
-| 17 | 16.x ECS | game need | P3 |
+| 14 | 9.11 Soft contact broad phase | awake soft body count | Done |
+| 15 | 11.x Assets | game need | P2 |
+| 16 | 14.x Web | game need | P2 |
+| 17 | 15.x Scene graph and prefabs | game need | P3 |
+| 18 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -629,6 +650,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.10 is complete. Soft bodies sleep after a quiet period and wake
   on a particle move, a moving contact, coupling, or `physics_soft_wake`. A
   settled 20x20 cloth fell from 16.1 ms to 0.56 ms per step.
+
+- 2026-11-07: 9.11 is complete. Edge-particle contacts use the particle spatial
+  hash, and edge-edge pairs skip same-body checks unless self-collision is on.
+  Awake 20x20 cloth fell from 16.1 ms to 2.7 ms per step.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

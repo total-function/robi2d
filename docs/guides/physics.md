@@ -165,8 +165,10 @@ contacts use the circle against the other body's edges. Point bodies such as
 bullets collide with the blob circle. Blob particles stay out of the particle
 pass.
 
-The edge pass resolves particle-edge and edge-edge contacts for cloth and
-rope. Blob ring edges are skipped because the blob pass owns them.
+The edge pass resolves edge-particle contacts through the particle spatial
+hash. Blob ring edges are skipped because the blob pass owns them. Edge-edge
+pairs skip same-body checks unless `soft_self_collision` is on. Cross-body
+edge pairs use body ranges.
 
 The terrain pass takes a game callback for solid tiles. It applies friction to
 stop sliding and rolling. A radius of 0 uses each particle's own radius.
@@ -305,8 +307,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
   constraint. A very heavy body or a stiff cloth may need a smaller step or
   more substeps.
 - Soft body sleep is per body. One moving particle keeps the whole body awake.
-- Soft contact passes still check every edge against every particle while a
-  body is awake. A broad phase is the next soft body win.
+- Self-collision edge-edge pairs still use an all-pairs loop. Cross-body edge
+  pairs use body ranges.
 - Adaptive rigid substepping is capped at 64. Extreme speeds can still tunnel.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
@@ -341,8 +343,8 @@ warmup steps:
 
 | Cloth | Awake | Settled |
 |---|---|---|
-| 10x10 | 1.16 ms | 0.135 ms |
-| 20x20 | 16.1 ms | 0.56 ms |
+| 10x10 | 0.65 ms | 0.13 ms |
+| 20x20 | 2.7 ms | 0.56 ms |
 
 The settled gain is larger because a sleeping body also skips the soft contact
 passes. The numbers are a rough guide, not a gate.

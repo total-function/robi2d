@@ -1968,18 +1968,46 @@ physics_collide_edges :: proc(
 	self_collision := false,
 ) {
 	correction := clamp(correction_factor, 0, 1)
+	_physics_ensure_soft_hash(solver)
+	if solver.soft_hash_capacity <= 0 {
+		return
+	}
+	_xpbd_solver_fill_particle_hash(solver, &solver.soft_spatial_hash)
+
+	maximum_particle_radius: f32
+	for particle in solver.particles {
+		if particle.body_index >= 0 &&
+		   solver.soft_bodies[particle.body_index].collision_radius > 0 {
+			continue
+		}
+		maximum_particle_radius = max(maximum_particle_radius, particle.radius)
+	}
+
+	// Edge against particle, limited to the edge AABB.
 	for edge_index in 0 ..< len(solver.edges) {
 		edge := &solver.edges[edge_index]
 		body_a := solver.particles[edge.a].body_index
 		if solver.soft_bodies[body_a].collision_radius > 0 {
 			continue
 		}
-		for particle_index in 0 ..< len(solver.particles) {
+		position_a := solver.particles[edge.a].position
+		position_b := solver.particles[edge.b].position
+		margin := edge.radius + maximum_particle_radius
+		query := Rect {
+			min(position_a.x, position_b.x) - margin,
+			min(position_a.y, position_b.y) - margin,
+			abs(position_a.x - position_b.x) + margin * 2,
+			abs(position_a.y - position_b.y) + margin * 2,
+		}
+		clear(&solver.soft_contact_scratch)
+		spatial_hash_query(&solver.soft_spatial_hash, query, &solver.soft_contact_scratch)
+		for particle_index in solver.soft_contact_scratch {
 			if particle_index == edge.a || particle_index == edge.b {
 				continue
 			}
 			particle := &solver.particles[particle_index]
-			if solver.soft_bodies[particle.body_index].collision_radius > 0 {
+			if particle.body_index >= 0 &&
+			   solver.soft_bodies[particle.body_index].collision_radius > 0 {
 				continue
 			}
 			if !self_collision && particle.body_index == body_a {
@@ -1988,7 +2016,7 @@ physics_collide_edges :: proc(
 			if !_soft_pair_active(solver, body_a, particle.body_index) {
 				continue
 			}
-			_xpbd_solver_resolve_edge_particle(
+			_ = _xpbd_solver_resolve_edge_particle(
 				solver,
 				edge,
 				particle_index,
@@ -1998,28 +2026,61 @@ physics_collide_edges :: proc(
 		}
 	}
 
-	for edge_index in 0 ..< len(solver.edges) {
-		edge_a := &solver.edges[edge_index]
-		body_a := solver.particles[edge_a.a].body_index
-		if solver.soft_bodies[body_a].collision_radius > 0 {
-			continue
+	// Edge against edge. Without self-collision, only different bodies need a
+	// check, so skip the same-body pairs by iterating body ranges.
+	if self_collision {
+		for edge_index in 0 ..< len(solver.edges) {
+			edge_a := &solver.edges[edge_index]
+			body_a := solver.particles[edge_a.a].body_index
+			if solver.soft_bodies[body_a].collision_radius > 0 {
+				continue
+			}
+			for other_index in edge_index + 1 ..< len(solver.edges) {
+				edge_b := &solver.edges[other_index]
+				body_b := solver.particles[edge_b.a].body_index
+				if solver.soft_bodies[body_b].collision_radius > 0 {
+					continue
+				}
+				if !_soft_pair_active(solver, body_a, body_b) {
+					continue
+				}
+				if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
+					continue
+				}
+				_xpbd_solver_resolve_edge_edge(solver, edge_a, edge_b, restitution, correction)
+			}
 		}
-		for other_index in edge_index + 1 ..< len(solver.edges) {
-			edge_b := &solver.edges[other_index]
-			body_b := solver.particles[edge_b.a].body_index
-			if solver.soft_bodies[body_b].collision_radius > 0 {
+	} else {
+		for body_a_index in 0 ..< len(solver.soft_bodies) {
+			body_a := &solver.soft_bodies[body_a_index]
+			if body_a.collision_radius > 0 {
 				continue
 			}
-			if !self_collision && body_a == body_b {
-				continue
+			for body_b_index in body_a_index + 1 ..< len(solver.soft_bodies) {
+				body_b := &solver.soft_bodies[body_b_index]
+				if body_b.collision_radius > 0 {
+					continue
+				}
+				if !_soft_pair_active(solver, body_a_index, body_b_index) {
+					continue
+				}
+				for edge_a_index in body_a.edge_start ..< body_a.edge_start + body_a.edge_count {
+					edge_a := &solver.edges[edge_a_index]
+					for edge_b_index in body_b.edge_start ..< body_b.edge_start + body_b.edge_count {
+						edge_b := &solver.edges[edge_b_index]
+						if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
+							continue
+						}
+						_xpbd_solver_resolve_edge_edge(
+							solver,
+							edge_a,
+							edge_b,
+							restitution,
+							correction,
+						)
+					}
+				}
 			}
-			if !_soft_pair_active(solver, body_a, body_b) {
-				continue
-			}
-			if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
-				continue
-			}
-			_xpbd_solver_resolve_edge_edge(solver, edge_a, edge_b, restitution, correction)
 		}
 	}
 }

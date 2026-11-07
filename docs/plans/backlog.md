@@ -67,7 +67,9 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **Soft body sleeping**: Soft bodies sleep after a quiet period and wake on a particle move, a moving contact, coupling, or `physics_soft_wake`. Settled cloth falls from 1.16 ms to 0.135 ms at 10x10 and from 16.1 ms to 0.56 ms at 20x20.
 
-- [ ] **Soft contact broad phase**: Awake soft contacts still test every edge against every particle. Add a spatial query for edge-particle and edge-edge pairs, then measure an awake cloth.
+- [x] **Soft contact broad phase**: Edge-particle pairs use the particle spatial hash. Edge-edge pairs skip same-body checks unless self-collision is on. Awake cloth fell from 1.16 ms to 0.65 ms at 10x10 and from 16.1 ms to 2.7 ms at 20x20.
+
+- [ ] **Edge-edge broad phase**: Self-collision still uses an all-pairs edge loop. Add an edge spatial hash, then measure a folded cloth with self-collision on.
 
 - [x] **One Physics_World entry point (9.6)**: `Physics_World` owns soft particles, soft bodies, rigid bodies, joints, and contacts. `physics_world_step` runs one substep loop, solves soft-to-rigid coupling inside the substep, and runs soft body and terrain contacts after the loop. The `Rigid_World` and `XPBD_Solver` names are gone, and public names use `physics_*`. See `docs/guides/physics.md`.
 
