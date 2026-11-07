@@ -291,11 +291,12 @@ smallest local extent, not its long bounding radius. The count is capped at 64
 substeps. This keeps a fast circle from crossing a thin wall inside one step.
 
 When the cap is reached, a fast dynamic body is swept against the other
-circles, polygons, and chains. Circles use their radius. Polygons use their
-bounding circle, which is conservative and can stop up to the corner radius
-early. Moving targets use relative motion, and a dynamic hit applies an
-inelastic impulse to both bodies. A 60000 px/s circle stops at a thin static
-wall and at a thin moving box. A 60000 px/s box also stops at a thin wall.
+circles, polygons, and chains. Circles use their radius. Polygons use a swept
+SAT against other polygons, so a graze passes and a head-on hit stops. Against
+circles and chains, polygons use a conservative bounding circle. Moving targets
+use relative motion, and a dynamic hit applies an inelastic impulse to both
+bodies. A 60000 px/s circle stops at a thin static wall and at a thin moving
+box. A 60000 px/s box also stops at a thin wall.
 
 ### Soft and rigid coupling
 
@@ -320,8 +321,9 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
   candidate pairs.
 - Large statics use a sorted sweep. A scene where many huge statics all overlap
   still costs per dynamic body.
-- A swept bounding circle handles extreme-speed circles and polygons. Polygon
-  sweeps are conservative and can stop up to the corner radius early.
+- Fast polygons sweep against polygons with SAT. Against circles and chains,
+  polygons use a conservative bounding circle. Rotation during the step is
+  ignored.
 - Open chains are one-sided terrain. Closed chains are two-sided loops. Both
   are static.
 

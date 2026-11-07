@@ -231,6 +231,88 @@ _swept_circle_segment :: proc(
 	return true
 }
 
+// _swept_polygon_polygon returns the first entry time for two convex polygons
+// with linear relative motion. Rotation during the step is ignored.
+@(private)
+_swept_polygon_polygon :: proc(
+	a, b: ^Rigid_Body,
+	relative_motion: Vec2,
+) -> (
+	time: f32,
+	normal: Vec2,
+	hit: bool,
+) {
+	points_a: [RIGID_MAX_POLYGON_POINTS]Vec2
+	points_b: [RIGID_MAX_POLYGON_POINTS]Vec2
+	for point, index in a.shape.points {
+		points_a[index] = physics_rigid_world_point(a^, point)
+	}
+	for point, index in b.shape.points {
+		points_b[index] = physics_rigid_world_point(b^, point)
+	}
+	center_a := _rigid_polygon_center(points_a[:len(a.shape.points)])
+	center_b := _rigid_polygon_center(points_b[:len(b.shape.points)])
+
+	entry: f32 = -1e30
+	exit: f32 = 1e30
+	best_entry: f32 = -1e30
+	best_normal: Vec2
+	found := false
+
+	for owner in 0 ..< 2 {
+		points := owner == 0 ? points_a[:len(a.shape.points)] : points_b[:len(b.shape.points)]
+		body_center := owner == 0 ? center_a : center_b
+		other_center := owner == 0 ? center_b : center_a
+		for index in 0 ..< len(points) {
+			p := points[index]
+			q := points[(index + 1) % len(points)]
+			edge := q - p
+			length := vec_length(edge)
+			if length <= 1e-6 {
+				continue
+			}
+			axis := Vec2{edge.y, -edge.x} / length
+			if vec_dot(axis, other_center - body_center) <= 0 {
+				continue
+			}
+			min_a, max_a := _rigid_project_points(points_a[:len(a.shape.points)], axis)
+			min_b, max_b := _rigid_project_points(points_b[:len(b.shape.points)], axis)
+			d0 := min_a - max_b
+			d1 := max_a - min_b
+			speed := vec_dot(relative_motion, axis)
+			entry_axis: f32
+			exit_axis: f32
+			if abs(speed) <= 1e-8 {
+				if d0 > 0 || d1 < 0 {
+					return 0, {}, false
+				}
+				continue
+			} else if speed > 0 {
+				entry_axis = -d1 / speed
+				exit_axis = -d0 / speed
+			} else {
+				entry_axis = -d0 / speed
+				exit_axis = -d1 / speed
+			}
+			entry = max(entry, entry_axis)
+			exit = min(exit, exit_axis)
+			if entry > exit {
+				return 0, {}, false
+			}
+			if entry_axis > best_entry {
+				best_entry = entry_axis
+				best_normal = owner == 0 ? -axis : axis
+				found = true
+			}
+		}
+	}
+
+	if !found || best_entry < 0 || best_entry > 1 {
+		return 0, {}, false
+	}
+	return best_entry, best_normal, true
+}
+
 // _rigid_sweep_fast_bodies moves a fast dynamic body to its first hit before
 // the substep loop. Circles use their radius. Polygons use their bounding
 // circle, which is conservative and can stop up to the corner radius early.
@@ -302,21 +384,33 @@ _rigid_sweep_fast_bodies :: proc(world: ^Physics_World, delta_time: f32) {
 					&best_normal,
 				) {}
 			case .Polygon:
-				for index in 0 ..< len(other.shape.points) {
-					point_a := physics_rigid_world_point(other, other.shape.points[index])
-					point_b := physics_rigid_world_point(
-						other,
-						other.shape.points[(index + 1) % len(other.shape.points)],
-					)
-					if _swept_circle_segment(
-						start,
+				if body.shape.kind == .Polygon {
+					swept_time, swept_normal, swept_hit := _swept_polygon_polygon(
+						&body,
+						&other,
 						relative_motion,
-						point_a,
-						point_b,
-						sweep_radius,
-						&best_time,
-						&best_normal,
-					) {}
+					)
+					if swept_hit && swept_time < best_time {
+						best_time = swept_time
+						best_normal = swept_normal
+					}
+				} else {
+					for index in 0 ..< len(other.shape.points) {
+						point_a := physics_rigid_world_point(other, other.shape.points[index])
+						point_b := physics_rigid_world_point(
+							other,
+							other.shape.points[(index + 1) % len(other.shape.points)],
+						)
+						if _swept_circle_segment(
+							start,
+							relative_motion,
+							point_a,
+							point_b,
+							sweep_radius,
+							&best_time,
+							&best_normal,
+						) {}
+					}
 				}
 			case .Chain:
 				segment_count := len(other.shape.points) - 1

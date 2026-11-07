@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.19 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.20 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 749 engine cases passing. Trials and the physics demo use one
+Tests keep the 751 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -444,8 +444,29 @@ static geometry, or a polygon tunneling bug appears above the substep cap.
 **Done:** Fast dynamic polygons use their bounding circle in the same sweep.
 A 60000 px/s box stops at a thin wall. Without the sweep it tunneled to x=998.
 
-**Wall:** The bounding circle is conservative and can stop a polygon up to its
-corner radius early. An exact swept OBB or SAT pass is the next step.
+**Wall:** The bounding circle was conservative and could stop a polygon up to
+its corner radius early. An exact swept SAT pass is 9.20.
+
+### 9.20 Exact polygon sweep (M)
+
+**Problem:** Fast polygons used a bounding circle, which could stop a grazing
+polygon early.
+
+**Entry criterion:** a game needs precise fast polygon collision, or a grazing
+fast polygon stops on empty space.
+
+**Files:** `engine/physics_rigid.odin`, `engine/rigid_body_test.odin`,
+`docs/guides/physics.md`.
+
+**Depends on:** 9.19.
+
+**Done:** Fast polygon against polygon uses a swept SAT with linear relative
+motion. A grazing box passes and a head-on box stops at the wall. A direct SAT
+test checks both cases. Polygon against circle or chain keeps the bounding
+circle.
+
+**Wall:** The sweep ignores rotation during the step. Polygon against circle or
+chain is still conservative.
 
 ### Deferred
 
@@ -777,10 +798,11 @@ iteration, and the demo has one ECS scene.
 | 20 | 9.17 Extreme-speed dynamic pair sweep | fast projectile need | Done |
 | 21 | 9.18 Closed chain shape | enclosed terrain need | Done |
 | 22 | 9.19 Extreme-speed polygon sweep | fast polygon need | Done |
-| 23 | 11.x Assets | game need | P2 |
-| 24 | 14.x Web | game need | P2 |
-| 25 | 15.x Scene graph and prefabs | game need | P3 |
-| 26 | 16.x ECS | game need | P3 |
+| 23 | 9.20 Exact polygon sweep | precise fast polygon need | Done |
+| 24 | 11.x Assets | game need | P2 |
+| 25 | 14.x Web | game need | P2 |
+| 26 | 15.x Scene graph and prefabs | game need | P3 |
+| 27 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -860,6 +882,10 @@ iteration, and the demo has one ECS scene.
 
 - 2026-11-07: 9.19 is complete. Fast polygons use a bounding-circle sweep. A
   60000 px/s box stops at a thin wall instead of tunneling through it.
+
+- 2026-11-07: 9.20 is complete. Fast polygon against polygon uses swept SAT.
+  A grazing box passes and a head-on box stops. Polygon against circle or chain
+  keeps the bounding circle.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It
