@@ -5,8 +5,8 @@ whether the XPBD solver and shape matching are enough for a Trials-like run.
 
 ## Controls
 
-- `A`/`D` or the left/right arrows throttle the bike.
-- `W`/`Up` leans back, `S`/`Down` leans forward.
+- `W`/`Up` accelerates. `S`/`Down` brakes.
+- `A`/`Left` leans back, `D`/`Right` leans forward.
 - `R` resets the bike and the timer.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
 
@@ -22,10 +22,10 @@ The rest of the bike is drawn in code around the physics body:
 - a rider with a body, arm, leg, and helmet.
 
 The bike pitch comes from the rear and front tire centers, so it follows the
-slope. `W` and `S` add a lean angle around the rear contact. Leaning back lifts
-the cosmetic front tire; leaning forward keeps it on the ground. The front tire
-is not simulated. That keeps the slice to one soft body while the bike still
-reads as a bike.
+slope. `A`/`D` add a lean angle around the rear contact. Leaning back lifts the
+cosmetic front tire; leaning forward keeps it on the ground. The front tire is
+not simulated. That keeps the slice to one soft body while the bike still reads
+as a bike.
 
 The lean is visual. It does not move mass, change traction, or lift the rear
 wheel, because the physics body is a single circular wheel.

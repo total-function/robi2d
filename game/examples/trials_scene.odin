@@ -66,29 +66,31 @@ trials_scene_fixed_update :: proc(
 ) {
 	scene := &scene_data.(Trials_Scene_Data)
 	input := &engine_state.input_manager
-	move: f32
-	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
-	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
-		move -= 1
-	}
-	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
-	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
-		move += 1
-	}
 
-	lean_input: f32
+	// Up accelerates, down brakes. Left leans back, right leans forward.
+	throttle: f32
 	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
-		lean_input -= 1
+		throttle += 1
 	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .S) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Down) {
+		throttle -= 1
+	}
+
+	lean_input: f32
+	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
+		lean_input -= 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
 		lean_input += 1
 	}
 	target_lean := lean_input * 0.42
 	scene.lean += (target_lean - scene.lean) * clamp(fixed_delta_time * 9, 0, 1)
 
-	trials_world_step(&scene.world, fixed_delta_time, move)
+	trials_world_step(&scene.world, fixed_delta_time, throttle)
 }
 
 trials_scene_draw :: proc(
@@ -257,7 +259,7 @@ trials_hud_draw :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "A/D or arrows throttle. W/S lean. R resets.")
+		engine.ui_label(ctx, "Up/Down throttle and brake. Left/Right lean. R resets.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

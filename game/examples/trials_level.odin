@@ -94,7 +94,8 @@ trials_world_step :: proc(world: ^Trials_World, fixed_delta_time: f32, move: f32
 	}
 }
 
-// trials_world_apply_move adds a horizontal push to every wheel particle.
+// trials_world_apply_move accelerates on positive input and brakes on
+// negative input. Down must slow the wheel, not drive it backward.
 trials_world_apply_move :: proc(world: ^Trials_World, move: f32, fixed_delta_time: f32) {
 	if move == 0 {
 		return
@@ -105,8 +106,15 @@ trials_world_apply_move :: proc(world: ^Trials_World, move: f32, fixed_delta_tim
 	}
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		particle := &world.solver.particles[index]
-		particle.velocity.x += move * TRIALS_MOVE_ACCEL * fixed_delta_time
-		particle.velocity.x = clamp(particle.velocity.x, -TRIALS_MAX_SPEED, TRIALS_MAX_SPEED)
+		if move > 0 {
+			particle.velocity.x += move * TRIALS_MOVE_ACCEL * fixed_delta_time
+			particle.velocity.x = clamp(particle.velocity.x, -TRIALS_MAX_SPEED, TRIALS_MAX_SPEED)
+		} else {
+			particle.velocity.x *= max(1 - fixed_delta_time * 7, 0)
+			if abs(particle.velocity.x) < 2 {
+				particle.velocity.x = 0
+			}
+		}
 	}
 }
 
