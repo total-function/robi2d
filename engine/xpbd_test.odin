@@ -15,6 +15,47 @@ _xpbd_test_close :: proc(a, b, tolerance: f32) -> bool {
 	return abs(a - b) <= tolerance
 }
 
+// _xpbd_test_shape_error measures how far each free particle is from its rest
+// radius around the body center. Translation and rotation do not count.
+@(private)
+_xpbd_test_shape_error :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) -> f32 {
+	current_center: Vec2
+	rest_center: Vec2
+	count: f32
+	particle_end := body.particle_start + body.particle_count
+	for index in body.particle_start ..< particle_end {
+		particle := solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		current_center += particle.position
+		rest_center += particle.rest_position
+		count += 1
+	}
+	if count == 0 {
+		return 0
+	}
+	current_center /= count
+	rest_center /= count
+
+	error: f32
+	for index in body.particle_start ..< particle_end {
+		particle := solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		current_radius := math.sqrt_f32(
+			_collision_distance_squared(particle.position - current_center),
+		)
+		rest_radius := math.sqrt_f32(
+			_collision_distance_squared(particle.rest_position - rest_center),
+		)
+		difference := current_radius - rest_radius
+		error += difference * difference
+	}
+	return error
+}
+
 @(test)
 xpbd_rope_keeps_its_rest_length :: proc(t: ^testing.T) {
 	// Given
@@ -278,6 +319,72 @@ xpbd_blob_keeps_its_ring_shape :: proc(t: ^testing.T) {
 		distance := _xpbd_test_distance(&solver, center_index, center_index + index)
 		testing.expectf(t, distance > 15 && distance < 25, "blob radius %d is %v", index, distance)
 	}
+}
+
+@(test)
+xpbd_shape_matching_reduces_shape_error :: proc(t: ^testing.T) {
+	// Given a blob with one ring particle pulled out of shape
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, found, true)
+	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+	solver.particles[body.particle_start + 2].position += {12, 0}
+	before := _xpbd_test_shape_error(&solver, body)
+
+	// When
+	_xpbd_solver_solve_shape_matching(&solver, body)
+
+	// Then the shape error drops
+	after := _xpbd_test_shape_error(&solver, body)
+	testing.expectf(t, after < before, "shape error went from %v to %v", before, after)
+}
+
+@(test)
+xpbd_shape_matching_keeps_a_pinned_particle :: proc(t: ^testing.T) {
+	// Given a blob with one pinned ring particle and another pulled out of shape
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, found, true)
+	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+	pinned_index := body.particle_start + 1
+	solver.particles[pinned_index].inverse_mass = 0
+	pinned_before := solver.particles[pinned_index].position
+	solver.particles[body.particle_start + 2].position += {12, 0}
+
+	// When
+	_xpbd_solver_solve_shape_matching(&solver, body)
+
+	// Then the pinned particle did not move
+	testing.expect_value(t, solver.particles[pinned_index].position, pinned_before)
+}
+
+@(test)
+xpbd_shape_matching_keeps_a_blob_shape_under_gravity :: proc(t: ^testing.T) {
+	// Given a stiff blob with gravity and no floor
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+	blob := xpbd_body_add_blob(&solver, {0, 0}, 20, 12)
+	body, found := xpbd_solver_get_body(&solver, blob)
+	testing.expect_value(t, found, true)
+	testing.expect(t, xpbd_body_set_shape_stiffness(&solver, blob, 1))
+
+	// When
+	for _ in 0 ..< 120 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+	}
+
+	// Then the ring keeps its rest radii while the body falls
+	error := _xpbd_test_shape_error(&solver, body)
+	testing.expectf(t, error < 1, "shape error under gravity is %v", error)
+	testing.expectf(t, solver.particles[body.particle_start].position.y > 10, "blob did not fall")
 }
 
 @(test)

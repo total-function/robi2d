@@ -30,6 +30,9 @@ XPBD_Particle :: struct {
 	gravity_scale: f32,
 	// radius is the collision radius in pixels.
 	radius:        f32,
+	// rest_position is the position when the body was built. Shape matching
+	// pulls the particle back toward this shape.
+	rest_position: Vec2,
 	// body_index is the owning body, or -1 while unassigned.
 	body_index:    int,
 }
@@ -83,6 +86,9 @@ XPBD_Body :: struct {
 	edge_count:       int,
 	// collision_radius is non-zero when the body also collides as a circle.
 	collision_radius: f32,
+	// shape_stiffness pulls the particles toward the rest shape each substep.
+	// Zero disables shape matching.
+	shape_stiffness:  f32,
 }
 
 // XPBD_Body_Handle identifies one body in a solver. The slot index stays
@@ -228,6 +234,12 @@ xpbd_solver_step :: proc(solver: ^XPBD_Solver, delta_time: f32) {
 				case .Area:
 					_xpbd_solver_solve_area(solver, &constraint, substep_delta_time)
 				}
+			}
+		}
+
+		for &body in solver.bodies {
+			if body.shape_stiffness > 0 {
+				_xpbd_solver_solve_shape_matching(solver, &body)
 			}
 		}
 
@@ -514,6 +526,23 @@ xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, v
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		solver.particles[index].velocity = velocity
 	}
+}
+
+// xpbd_body_set_shape_stiffness sets how strongly shape matching pulls a body
+// toward the shape it had when it was built. 0 disables it, 1 sets the free
+// particles to the fitted shape each substep, and larger values are treated as
+// 1. Pinned particles never move. It returns false for a stale handle.
+xpbd_body_set_shape_stiffness :: proc(
+	solver: ^XPBD_Solver,
+	handle: XPBD_Body_Handle,
+	stiffness: f32,
+) -> bool {
+	body, found := xpbd_solver_get_body(solver, handle)
+	if !found {
+		return false
+	}
+	body.shape_stiffness = max(stiffness, 0)
+	return true
 }
 
 // xpbd_body_set_particle_position moves one particle and clears its velocity.
@@ -1026,6 +1055,7 @@ _xpbd_solver_add_particle :: proc(
 			inverse_mass = inverse_mass,
 			gravity_scale = gravity_scale,
 			radius = radius,
+			rest_position = position,
 			body_index = -1,
 		},
 	)
@@ -1182,6 +1212,69 @@ _xpbd_solver_solve_area :: proc(
 @(private)
 _xpbd_triangle_area :: proc(a, b, c: Vec2) -> f32 {
 	return 0.5 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+}
+
+// _xpbd_solver_solve_shape_matching fits the best rigid rotation from the rest
+// offsets to the current offsets, then pulls each free particle toward that
+// rest shape. The body center is kept, so a falling or pushed body still moves.
+@(private)
+_xpbd_solver_solve_shape_matching :: proc(solver: ^XPBD_Solver, body: ^XPBD_Body) {
+	rest_center: Vec2
+	current_center: Vec2
+	total_mass: f32
+	particle_end := body.particle_start + body.particle_count
+	for index in body.particle_start ..< particle_end {
+		particle := solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		mass := 1 / particle.inverse_mass
+		rest_center += particle.rest_position * mass
+		current_center += particle.position * mass
+		total_mass += mass
+	}
+	if total_mass <= 0 {
+		return
+	}
+	rest_center /= total_mass
+	current_center /= total_mass
+
+	dot_sum: f32
+	cross_sum: f32
+	for index in body.particle_start ..< particle_end {
+		particle := solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		mass := 1 / particle.inverse_mass
+		rest_offset := particle.rest_position - rest_center
+		current_offset := particle.position - current_center
+		dot_sum += mass * _collision_dot(rest_offset, current_offset)
+		cross_sum += mass * (rest_offset.x * current_offset.y - rest_offset.y * current_offset.x)
+	}
+
+	angle: f32
+	if dot_sum != 0 || cross_sum != 0 {
+		angle = math.atan2_f32(cross_sum, dot_sum)
+	}
+	cos_angle := math.cos_f32(angle)
+	sin_angle := math.sin_f32(angle)
+	stiffness := clamp(body.shape_stiffness, 0, 1)
+
+	for index in body.particle_start ..< particle_end {
+		particle := &solver.particles[index]
+		if particle.inverse_mass <= 0 {
+			continue
+		}
+		rest_offset := particle.rest_position - rest_center
+		goal :=
+			current_center +
+			Vec2 {
+					rest_offset.x * cos_angle - rest_offset.y * sin_angle,
+					rest_offset.x * sin_angle + rest_offset.y * cos_angle,
+				}
+		particle.position += (goal - particle.position) * stiffness
+	}
 }
 
 // Closed blobs collide through their ring edges. A circle around each blob is

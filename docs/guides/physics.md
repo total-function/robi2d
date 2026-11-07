@@ -71,6 +71,27 @@ spacing, rope uses a quarter of the segment length, blobs use a small 2 px
 radius, and point bodies default to 2 px. Edges carry the rest of the contact
 surface.
 
+## Shape matching
+
+A body can keep the shape it had when it was built. `xpbd_body_set_shape_stiffness`
+fits the rigid rotation that best maps the rest offsets onto the current
+offsets, then pulls each free particle toward that shape each substep:
+
+```odin
+blob := engine.xpbd_body_add_blob(&solver, {100, -140}, 26, 12)
+engine.xpbd_body_set_shape_stiffness(&solver, blob, 0.6)
+```
+
+- A stiffness of 0 disables shape matching. 1 is fully stiff, and larger values
+  are treated as 1.
+- The body center is kept, so the body can still fall, be pushed, and rotate.
+- A pinned particle never moves.
+- The pass needs no extra constraints. It walks the body once per substep.
+
+Use it for jelly that should not squash, or for a blob that should stay round.
+It is the cheapest step toward a hard body: the soft solver and the existing
+contacts stay in place.
+
 ## Body lifetime
 
 Every body builder returns an `XPBD_Body_Handle`. The handle holds a slot index
@@ -159,6 +180,8 @@ its HUD.
 ## Limits
 
 - Contacts use particle and edge pushout.
+- Shape matching keeps the rest shape. It does not add mass, inertia, or hard
+  contacts, so a stack of blobs can still deform under load.
 - Blob to blob contacts use the ring edges and an inside test. The bounding
   circle only decides whether the pair can touch, so a folded ring can still
   miss a thin overlap.

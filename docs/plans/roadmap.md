@@ -9,9 +9,10 @@
 
 - The gate is green: `make check`, `make test`, `make fmt`, and
   `make SDL3=1 check` pass.
-- Phase 9.1 (blob edge contacts), 10.1 (shader diagnostics), 10.2 (batch state),
-  and 13.4 (code generators) are done.
-- Phases 9.2 to 16 are not started. Each phase has an entry criterion.
+- Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
+  diagnostics), 10.2 (batch state), and 13.4 (code generators) are done.
+- Phases 9.2, 9.4, and 10 onward are not started. Each phase has an entry
+  criterion.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -446,6 +447,9 @@ iteration, and the demo has one ECS scene.
 
 ## Decision log
 
+- 2026-11-07: Shape matching comes before a rigid body layer. It fits one
+  rotation per body and keeps the soft solver, contacts, and body handles. It
+  does not add mass or inertia, so a stack still needs the rigid layer later.
 - 2026-11-07: Batch state is a read-only getter. `VERTEX_BUFFER_MAX` stays a
   compile-time limit because a runtime size touches the CPU buffer and every
   backend GPU buffer.

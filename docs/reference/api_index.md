@@ -435,6 +435,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `xpbd_body_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, ) -> ( position: Vec2, found: bool, )` | xpbd_body_particle_position returns one particle position in world pixels. |
 | `xpbd_body_remove :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> bool` | xpbd_body_remove frees a body's particles, constraints, and edges, then compacts the remaining ranges. |
 | `xpbd_body_set_particle_position :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, index: int, position: Vec2, ) -> bool` | xpbd_body_set_particle_position moves one particle and clears its velocity. |
+| `xpbd_body_set_shape_stiffness :: proc( solver: ^XPBD_Solver, handle: XPBD_Body_Handle, stiffness: f32, ) -> bool` | xpbd_body_set_shape_stiffness sets how strongly shape matching pulls a body toward the shape it had when it was built. |
 | `xpbd_body_set_velocity :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, velocity: Vec2)` | xpbd_body_set_velocity sets every particle velocity in the body to velocity in pixels per second. |
 | `xpbd_body_translate :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle, delta: Vec2) -> bool` | xpbd_body_translate moves every particle by delta pixels and clears the velocity. |
 | `xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int` | xpbd_body_vertex_count returns the particle count, or 0 for an unknown handle. |
