@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.12 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.13 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 741 engine cases passing. Trials and the physics demo use one
+Tests keep the 742 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -304,6 +304,27 @@ spatial hash was also tried and measured 126 ms, so the sweep replaced it.
 
 **Wall:** A very dense fold still tests many candidate pairs. The sweep is
 single-threaded.
+
+### 9.13 Static rigid broad phase (M)
+
+**Problem:** Static rigid bodies tested every dynamic body. A level with 100
+small platforms and 100 dynamic boxes cost 6.7 ms per step.
+
+**Entry criterion:** a scene has many small static platforms, or the measured
+static pair loop passes the frame budget.
+
+**Files:** `engine/rigid_body.odin`, `engine/physics.odin`,
+`engine/rigid_body_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.7.
+
+**Done:** Static bodies above a 256 px bounding radius stay linear. Smaller
+statics go into a spatial hash, and each dynamic body queries the local area.
+The measured level fell from 6.7 ms to 3.4 ms per step. A large-static test
+covers the linear path.
+
+**Wall:** Many huge static shapes are still linear in static times dynamic
+bodies.
 
 ### Deferred
 
@@ -628,10 +649,11 @@ iteration, and the demo has one ECS scene.
 | 13 | 9.10 Soft body sleeping | settled body count | Done |
 | 14 | 9.11 Soft contact broad phase | awake soft body count | Done |
 | 15 | 9.12 Edge-edge broad phase | self-collision need | Done |
-| 16 | 11.x Assets | game need | P2 |
-| 17 | 14.x Web | game need | P2 |
-| 18 | 15.x Scene graph and prefabs | game need | P3 |
-| 19 | 16.x ECS | game need | P3 |
+| 16 | 9.13 Static rigid broad phase | many static shapes | Done |
+| 17 | 11.x Assets | game need | P2 |
+| 18 | 14.x Web | game need | P2 |
+| 19 | 15.x Scene graph and prefabs | game need | P3 |
+| 20 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -679,6 +701,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.12 is complete. Self-collision sorts edge AABBs on x and sweeps
   the overlap. A compressed 20x20 cloth fell from 110 ms to 33.6 ms per step.
   An edge spatial hash measured 126 ms and was replaced by the sweep.
+
+- 2026-11-07: 9.13 is complete. Small static rigid bodies use a spatial hash;
+  very large statics stay linear. A level with 100 platforms and 100 dynamic
+  boxes fell from 6.7 ms to 3.4 ms per step.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

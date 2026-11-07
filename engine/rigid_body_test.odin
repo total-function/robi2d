@@ -538,3 +538,28 @@ rigid_fast_circle_does_not_tunnel :: proc(t: ^testing.T) {
 	testing.expectf(t, body.position.x < 215, "circle stays before the wall: %v", body.position.x)
 	testing.expect(t, body.position.x == body.position.x, "circle stays finite")
 }
+
+@(test)
+rigid_large_static_holds_a_box :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-600, -20}, {600, -20}, {600, 20}, {-600, 20}}
+	_ = physics_rigid_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	box := physics_rigid_add_polygon(&world, {0, 50}, box_points, 1, .Dynamic, 0.8)
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := physics_rigid_get(&world, box)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(t, abs(body.position.y - 60) < 3, "box rest y: %v", body.position.y)
+	testing.expect(t, body.position.y == body.position.y, "box stays finite")
+}

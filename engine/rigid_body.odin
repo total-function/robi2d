@@ -586,6 +586,68 @@ _rigid_ensure_hash :: proc(world: ^Physics_World, count: int) {
 
 // _rigid_prepare_broad_phase fills the dynamic body hash and returns the
 // largest dynamic bounding radius.
+// _RIGID_STATIC_LARGE_RADIUS is the bounding radius above which a static body
+// is checked linearly instead of through the static hash.
+@(private)
+_RIGID_STATIC_LARGE_RADIUS :: 256
+
+@(private)
+_rigid_ensure_static_hash :: proc(world: ^Physics_World, count: int) {
+	if count <= world.rigid_static_hash_capacity {
+		return
+	}
+	if world.rigid_static_hash_capacity > 0 {
+		spatial_hash_destroy(&world.rigid_static_hash)
+	}
+	capacity := max(count, 32)
+	spatial_hash_init(
+		&world.rigid_static_hash,
+		world.rigid_static_hash_cell_size,
+		capacity,
+		world.allocator,
+	)
+	world.rigid_static_hash_capacity = capacity
+}
+
+// _rigid_prepare_static_broad_phase builds the small static hash and the large
+// static list. It returns the largest small static radius.
+@(private)
+_rigid_prepare_static_broad_phase :: proc(world: ^Physics_World) -> f32 {
+	small_count := 0
+	maximum_small_radius: f32
+	for &body in world.rigid_bodies {
+		if body.kind != .Static || body.shape.kind == .Chain {
+			continue
+		}
+		radius := _rigid_body_bounding_radius(body)
+		if radius > _RIGID_STATIC_LARGE_RADIUS {
+			continue
+		}
+		small_count += 1
+		maximum_small_radius = max(maximum_small_radius, radius)
+	}
+
+	_rigid_ensure_static_hash(world, small_count)
+	if world.rigid_static_hash_capacity > 0 {
+		spatial_hash_clear(&world.rigid_static_hash)
+	}
+	clear(&world.rigid_large_statics)
+	for &body, index in world.rigid_bodies {
+		if body.kind != .Static || body.shape.kind == .Chain {
+			continue
+		}
+		radius := _rigid_body_bounding_radius(body)
+		if radius > _RIGID_STATIC_LARGE_RADIUS {
+			append(&world.rigid_large_statics, index)
+			continue
+		}
+		if !spatial_hash_insert(&world.rigid_static_hash, body.position, index) {
+			break
+		}
+	}
+	return maximum_small_radius
+}
+
 @(private)
 _rigid_prepare_broad_phase :: proc(world: ^Physics_World) -> f32 {
 	count := 0
@@ -617,12 +679,13 @@ _rigid_prepare_broad_phase :: proc(world: ^Physics_World) -> f32 {
 _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 	maximum_dynamic_radius := _rigid_prepare_broad_phase(world)
 
-	// Static against dynamic first, so ground contacts keep their order.
-	for &static_body in world.rigid_bodies {
-		if static_body.kind != .Static || static_body.shape.kind == .Chain {
-			continue
-		}
-		static_radius := _rigid_body_bounding_radius(static_body)
+	maximum_small_static_radius := _rigid_prepare_static_broad_phase(world)
+
+	// Static against dynamic first, so ground contacts keep their order. Large
+	// statics stay linear; small statics are found through the static hash.
+	for static_index in world.rigid_large_statics {
+		static_body := &world.rigid_bodies[static_index]
+		static_radius := _rigid_body_bounding_radius(static_body^)
 		for &dynamic_body in world.rigid_bodies {
 			if dynamic_body.kind != .Dynamic || dynamic_body.shape.kind == .Chain {
 				continue
@@ -638,7 +701,45 @@ _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 			if _rigid_bodies_joined(world, static_body.handle, dynamic_body.handle) {
 				continue
 			}
-			_rigid_pair_contacts(world, &static_body, &dynamic_body, delta_time)
+			_rigid_pair_contacts(world, static_body, &dynamic_body, delta_time)
+		}
+	}
+
+	if maximum_small_static_radius > 0 {
+		for &dynamic_body in world.rigid_bodies {
+			if dynamic_body.kind != .Dynamic || dynamic_body.shape.kind == .Chain {
+				continue
+			}
+			if dynamic_body.sleeping {
+				continue
+			}
+			dynamic_radius := _rigid_body_bounding_radius(dynamic_body)
+			extent := dynamic_radius + maximum_small_static_radius
+			clear(&world.rigid_static_contact_scratch)
+			query := Rect {
+				dynamic_body.position.x - extent,
+				dynamic_body.position.y - extent,
+				extent * 2,
+				extent * 2,
+			}
+			spatial_hash_query(
+				&world.rigid_static_hash,
+				query,
+				&world.rigid_static_contact_scratch,
+			)
+			for static_index in world.rigid_static_contact_scratch {
+				static_body := &world.rigid_bodies[static_index]
+				static_radius := _rigid_body_bounding_radius(static_body^)
+				reach := static_radius + dynamic_radius
+				if vec_length_squared(dynamic_body.position - static_body.position) >
+				   reach * reach {
+					continue
+				}
+				if _rigid_bodies_joined(world, static_body.handle, dynamic_body.handle) {
+					continue
+				}
+				_rigid_pair_contacts(world, static_body, &dynamic_body, delta_time)
+			}
 		}
 	}
 
