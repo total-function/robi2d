@@ -194,8 +194,9 @@ A crash during the write leaves the old file intact.
 
 A missing file is a normal result: `save_read_file` returns `.Not_Found` and
 leaves the destination at the zero value. Corrupt JSON and an empty file return
-`.Invalid_Data`. The engine never chooses a game path. A game may keep settings
-and encoded input bindings in one file.
+`.Invalid_Data`. `save_path` chooses the default location under `.saves/<app>/`
+and honors `ROBI2D_SAVE_ROOT` and `--save-dir`; the game still owns the file
+name. A game may keep settings and encoded input bindings in one file.
 
 ## Arena rules
 
@@ -316,8 +317,9 @@ field too, so each map keeps the allocator that built its lists.
 skips a malformed line with a warning. An action that no line names keeps its
 current bindings, so defaults survive an older file. `input_map_lines_destroy`
 frees the lines.
-The demo stores the lines in `settings.json`; the template uses
-`game_settings.json`. Both keep the lines with the other settings.
+The demo stores the lines in `.saves/game_test/settings.json`; the template
+uses `.saves/my_game/settings.json`. Both keep the lines with the other
+settings.
 
 ## Fixed step
 

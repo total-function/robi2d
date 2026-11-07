@@ -2,8 +2,10 @@
 
 Goal: save game state on a timer, before a scene switch, and at shutdown.
 
-The engine has no autosave policy. The game owns the path, the data, and when to
-write. `save_write_file` writes `path.tmp` and renames it, so a crash during a
+The engine has no autosave policy. The game owns the file name, the data, and
+when to write. `save_path` puts the file under `.saves/<app>/` by default, and
+`ROBI2D_SAVE_ROOT` or `--save-dir` moves the root. `save_write_file` creates
+the parent directory, writes `path.tmp`, and renames it, so a crash during a
 save leaves the old file intact.
 
 Define the save type and version:
@@ -28,7 +30,11 @@ save_game :: proc(data: ^Game_Data) {
 		player_y = data.player.position.y,
 		level    = data.level,
 	}
-	err := engine.save_write_file(SAVE_FILE, save, SAVE_VERSION)
+	path, path_err := engine.save_path("my_game", SAVE_FILE)
+	if !engine.save_error_ok(path_err) {
+		return
+	}
+	err := engine.save_write_file(path, save, SAVE_VERSION)
 	if !engine.save_error_ok(err) {
 		message_buf: [256]u8
 		engine.logger_warnf("autosave: %s", engine.save_error_format(err, message_buf[:]))
@@ -68,8 +74,12 @@ shutdown :: proc() {
 Load once at startup. A missing file is a normal first run:
 
 ```odin
+path, path_err := engine.save_path("my_game", SAVE_FILE)
+if !engine.save_error_ok(path_err) {
+	return
+}
 saved: Save_Data
-saved_version, err := engine.save_read_file(SAVE_FILE, &saved, SAVE_VERSION)
+saved_version, err := engine.save_read_file(path, &saved, SAVE_VERSION)
 if !engine.save_error_ok(err) {
 	if err.kind != .Not_Found {
 		// Log the error. Corrupt data returns .Invalid_Data.
@@ -79,5 +89,6 @@ if !engine.save_error_ok(err) {
 }
 ```
 
-Source: `engine/save.odin` (`save_write_file`, `save_read_file`) and
-`game/_template/settings.odin` (`settings_save`, `settings_load`).
+Source: `engine/save.odin` (`save_write_file`, `save_read_file`),
+`engine/save_path.odin` (`save_path`), and `game/_template/settings.odin`
+(`settings_save`, `settings_load`).

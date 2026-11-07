@@ -3,9 +3,13 @@ package game
 import "../../engine"
 import "core:reflect"
 
-// EXAMPLE_SETTINGS_FILE is the app-owned path for the settings file. It holds
+// EXAMPLE_APP_NAME is the directory under the save root that holds this app's
+// files.
+EXAMPLE_APP_NAME :: "examples"
+
+// EXAMPLE_SETTINGS_FILE is the app-owned name for the settings file. It holds
 // the audio, window, and input settings.
-EXAMPLE_SETTINGS_FILE :: "example_settings.json"
+EXAMPLE_SETTINGS_FILE :: "settings.json"
 
 // EXAMPLE_SETTINGS_VERSION is the layout version written to the settings file.
 // Bump it when a field changes meaning, and migrate older data on load.
@@ -35,14 +39,26 @@ example_settings_save :: proc(data: ^Example_Data) -> engine.Save_Error {
 	defer engine.input_map_lines_destroy(&bindings)
 	settings.bindings = bindings
 
-	return engine.save_write_file(EXAMPLE_SETTINGS_FILE, settings, EXAMPLE_SETTINGS_VERSION)
+	path, path_error := engine.save_path(EXAMPLE_APP_NAME, EXAMPLE_SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		return path_error
+	}
+	return engine.save_write_file(path, settings, EXAMPLE_SETTINGS_VERSION)
 }
 
 // example_settings_load reads the settings file and applies it. A missing file
 // is a normal first run. Older data loads, and a newer version is rejected.
 example_settings_load :: proc(data: ^Example_Data, engine_state: ^engine.Engine_State) -> bool {
+	path, path_error := engine.save_path(EXAMPLE_APP_NAME, EXAMPLE_SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		message_buf: [256]u8
+		engine.logger_warnf("settings: %s", engine.save_error_format(path_error, message_buf[:]))
+		example_settings_apply(data, engine_state)
+		return false
+	}
+
 	settings: Example_Settings
-	_, err := engine.save_read_file(EXAMPLE_SETTINGS_FILE, &settings, EXAMPLE_SETTINGS_VERSION)
+	_, err := engine.save_read_file(path, &settings, EXAMPLE_SETTINGS_VERSION)
 	if !engine.save_error_ok(err) {
 		if err.kind != .Not_Found {
 			message_buf: [256]u8

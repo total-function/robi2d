@@ -1,8 +1,9 @@
 SHELL := /bin/bash
 
-GAME       ?= game_test
+GAME       ?= examples
 TARGET     ?= native
 ODIN_FLAGS ?=
+ARGS       ?=
 SDL3       ?= 0
 HEADLESS_FRAMES ?= 120
 SCREENSHOT_FRAME ?= 60
@@ -105,14 +106,14 @@ run: build
 ifeq ($(TARGET),web)
 	python3 -m http.server -d bin/web
 else
-	./$(GAME_BIN)
+	./$(GAME_BIN) $(ARGS)
 endif
 
 # Captures the rendered window to a PNG after SCREENSHOT_FRAME frames. The
 # window must be visible. The game reads --shot and --shot-frame.
 screenshot: build
 	@mkdir -p $(dir $(SHOT_PATH))
-	./$(GAME_BIN) --shot "$(SHOT_PATH)" --shot-frame $(SCREENSHOT_FRAME)
+	./$(GAME_BIN) --shot "$(SHOT_PATH)" --shot-frame $(SCREENSHOT_FRAME) $(ARGS)
 	@echo "Wrote $(SHOT_PATH)"
 
 # Runs without a window, GPU, or audio device. The loop stops after
@@ -124,7 +125,7 @@ headless: odin
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-define:KARL2D_PLATFORM=null \
 		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) $(ODIN_FLAGS)
-	./$(GAME_BIN)_headless
+	./$(GAME_BIN)_headless $(ARGS)
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
@@ -183,8 +184,9 @@ check-template: odin
 # Copies game/_template to game/$(GAME) with tools/generate_game.odin. It
 # refuses to replace an existing game.
 new: odin
-	@if [ "$(GAME)" = "game_test" ]; then \
+	@if [ "$(GAME)" = "game_test" ] || [ "$(GAME)" = "examples" ]; then \
 		echo "usage: make new GAME=my_game"; \
+		echo "game_test and examples are built-in, not new games."; \
 		exit 1; \
 	fi
 	mkdir -p bin

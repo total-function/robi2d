@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:io"
 import "core:os"
+import "core:path/filepath"
 
 // save_write_file encodes `data` with `version` and writes it to `path`. The
 // game chooses the path. The bytes are freed before returning, so the caller
@@ -26,6 +27,17 @@ save_write_file :: proc(
 		return encode_error
 	}
 	defer delete(bytes, allocator)
+
+	parent := filepath.dir(path)
+	if len(parent) > 0 && parent != "." {
+		if directory_error := os.make_directory_all(parent);
+		   directory_error != nil && directory_error != .Exist {
+			return Save_Error {
+				kind = _save_error_kind_from_os(directory_error, .Write_Failed),
+				path = path,
+			}
+		}
+	}
 
 	temporary_path := fmt.tprintf("%s.tmp", path)
 	if write_error := os.write_entire_file(temporary_path, bytes); write_error != nil {

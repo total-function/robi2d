@@ -247,8 +247,8 @@ The shell and all four wave 1 slices are in `game/examples`. The gate passes:
 
 - The launcher registers all nine example ids. Wave 2 and 3 ids open a
   placeholder scene with a wave label.
-- The settings file is `example_settings.json`. It saves on exit and loads on
-  start.
+- The settings file is `.saves/examples/settings.json`. It saves on exit and
+  loads on start. `ROBI2D_SAVE_ROOT` and `--save-dir` move the save root.
 - Bullet heaven holds 1000 enemies at the 60 fps cap, with three bounded batches and about 6.5k vertices after the atlas pass.
 - Bunnymark reaches 20,000 sprites at about 24.5 ms per frame on the dev
   machine.

@@ -2,7 +2,11 @@ package game_test
 
 import "../../engine"
 
-// SETTINGS_FILE is the game-owned path for the demo settings. It holds the
+// SETTINGS_APP_NAME is the directory under the save root that holds this
+// game's files.
+SETTINGS_APP_NAME :: "game_test"
+
+// SETTINGS_FILE is the game-owned name for the demo settings. It holds the
 // input bindings too, as engine-encoded lines.
 SETTINGS_FILE :: "settings.json"
 
@@ -98,15 +102,27 @@ game_settings_save :: proc(data: ^Game_Data) -> engine.Save_Error {
 	}
 	defer engine.input_map_lines_destroy(&bindings)
 	settings.bindings = bindings
-	return engine.save_write_file(SETTINGS_FILE, settings, SETTINGS_VERSION)
+
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		return path_error
+	}
+	return engine.save_write_file(path, settings, SETTINGS_VERSION)
 }
 
 // game_settings_load reads SETTINGS_FILE and applies it, including the input
 // bindings. A missing file is a normal first run: it returns false without
 // logging. Older data loads, and a newer version is rejected with a warning.
 game_settings_load :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) -> bool {
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		message_buf: [256]u8
+		engine.logger_warnf("settings: %s", engine.save_error_format(path_error, message_buf[:]))
+		return false
+	}
+
 	settings: Game_Settings
-	_, err := engine.save_read_file(SETTINGS_FILE, &settings, SETTINGS_VERSION)
+	_, err := engine.save_read_file(path, &settings, SETTINGS_VERSION)
 	if !engine.save_error_ok(err) {
 		if err.kind != .Not_Found {
 			message_buf: [256]u8

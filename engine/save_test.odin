@@ -3,6 +3,7 @@ package engine
 
 import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import "core:testing"
 
@@ -205,6 +206,68 @@ save_empty_file_returns_invalid_data_and_a_zero_value :: proc(t: ^testing.T) {
 	testing.expect_value(t, err.kind, Save_Error_Kind.Invalid_Data)
 	testing.expect_value(t, err.path, path)
 	testing.expect_value(t, decoded, Save_Test_Data{})
+}
+
+@(test)
+save_path_joins_root_app_and_file :: proc(t: ^testing.T) {
+	// Given a root, an app name, and a file name
+	root := ".saves"
+	app_name := "examples"
+	file_name := "settings.json"
+
+	// When the path is joined
+	path, err := _save_path_join(root, app_name, file_name, context.temp_allocator)
+
+	// Then the path names the app directory and the file
+	expected, _ := filepath.join({root, app_name, file_name}, context.temp_allocator)
+	testing.expect(t, save_error_ok(err))
+	testing.expect_value(t, path, expected)
+}
+
+@(test)
+save_arg_value_reads_both_flag_forms :: proc(t: ^testing.T) {
+	// Given a flag followed by a value
+	value, found := _save_arg_value({"game", SAVE_DIR_FLAG, "/tmp/saves"}, SAVE_DIR_FLAG)
+	testing.expect(t, found)
+	testing.expect_value(t, value, "/tmp/saves")
+
+	// When the value uses an equals sign
+	value, found = _save_arg_value({"game", "--save-dir=/tmp/saves"}, SAVE_DIR_FLAG)
+
+	// Then the value is read the same way
+	testing.expect(t, found)
+	testing.expect_value(t, value, "/tmp/saves")
+
+	// When the flag has no value, it is still reported as present
+	value, found = _save_arg_value({"game", SAVE_DIR_FLAG}, SAVE_DIR_FLAG)
+	testing.expect(t, found)
+	testing.expect_value(t, value, "")
+
+	// When the flag is absent, it is not found
+	_, found = _save_arg_value({"game"}, SAVE_DIR_FLAG)
+	testing.expect(t, !found)
+}
+
+@(test)
+save_write_file_creates_parent_directories :: proc(t: ^testing.T) {
+	// Given a nested directory that does not exist
+	directory := "bin/save_test_nested"
+	_ = os.remove_all(directory)
+	defer _ = os.remove_all(directory)
+	path := fmt.tprintf("%s/settings.json", directory)
+	data := Save_Test_Data {
+		id = 11,
+	}
+
+	// When the engine writes the file
+	write_error := save_write_file(path, data, 1, context.temp_allocator)
+
+	// Then it creates the directory and the file can be read back
+	testing.expect(t, save_error_ok(write_error))
+	decoded: Save_Test_Data
+	_, read_error := save_read_file(path, &decoded, 1, context.temp_allocator)
+	testing.expect(t, save_error_ok(read_error))
+	testing.expect_value(t, decoded, data)
 }
 
 @(test)

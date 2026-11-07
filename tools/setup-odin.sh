@@ -45,7 +45,7 @@
 #
 # Known issues / gotchas:
 #   - Each git worktree has its own root, so .tools/ is downloaded per worktree
-#   - Odin dev releases are monthly; bump ODIN_VERSION here and in Containerfile.dev
+#   - Odin dev releases are monthly; bump ODIN_VERSION here
 #   - On Apple Silicon under Rosetta the arm64 build is downloaded, not amd64
 #   - karl2d beta-4 needs the `vendor:darwin/AppKit` bindings, which Odin first
 #     shipped in master on 2026-10-15. A commit is pinned until dev-2026-11 lands
@@ -156,7 +156,7 @@ detect_platform() {
   Darwin) OS_NAME="macos" ;;
   *)
     echo "Error: unsupported OS '$os'. This script supports Linux and macOS." >&2
-    echo "On Windows, use tools/enter-machine.sh or download Odin manually." >&2
+    echo "On Windows, download Odin manually." >&2
     exit 1
     ;;
   esac

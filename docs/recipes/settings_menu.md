@@ -5,7 +5,8 @@ Goal: edit audio, window, and input settings, then save them in one file.
 The template keeps one `Settings` struct in `game/_template/settings.odin`:
 
 ```odin
-SETTINGS_FILE :: "game_settings.json"
+SETTINGS_APP_NAME :: "my_game"
+SETTINGS_FILE :: "settings.json"
 SETTINGS_VERSION :: 1
 
 Settings :: struct {
@@ -41,15 +42,24 @@ if !encoded {
 }
 defer engine.input_map_lines_destroy(&bindings)
 settings.bindings = bindings
-return engine.save_write_file(SETTINGS_FILE, settings, SETTINGS_VERSION)
+path, path_err := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+if !engine.save_error_ok(path_err) {
+	return path_err
+}
+return engine.save_write_file(path, settings, SETTINGS_VERSION)
 ```
 
 `settings_load` reads the file and restores the bindings. A missing file is a
-normal first run.
+normal first run. The default path is `.saves/my_game/settings.json`.
+`ROBI2D_SAVE_ROOT` or `--save-dir` moves the root.
 
 ```odin
+path, path_err := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+if !engine.save_error_ok(path_err) {
+	return false
+}
 settings: Settings
-_, err := engine.save_read_file(SETTINGS_FILE, &settings, SETTINGS_VERSION)
+_, err := engine.save_read_file(path, &settings, SETTINGS_VERSION)
 if !engine.save_error_ok(err) {
 	return false
 }

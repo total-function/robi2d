@@ -7,10 +7,12 @@ API only.
 ## Run
 
 ```sh
-make run GAME=examples
-make test-game GAME=examples
-make screenshot GAME=examples
+make run
+make test-game
+make screenshot
 ```
+
+These targets default to `GAME=examples`.
 
 `game/examples` is not the starter template. Use `make new GAME=my_game` when
 you want a new game.
@@ -25,6 +27,7 @@ The build accepts these process arguments:
 | `--settings` | Starts with the settings panel open |
 | `--sprites <n>` | Starts bunnymark with `n` sprites |
 | `--shot <path> --shot-frame <n>` | Saves one screenshot, from the engine |
+| `--save-dir <path>` | Overrides the save root for this run |
 
 ```sh
 ./bin/examples --example Bullet_Heaven --debug \
@@ -42,8 +45,9 @@ The build accepts these process arguments:
   batch vertices, and the counts the scene reports.
 - **Settings**: audio volumes, mute, fullscreen, debug overlay, and the Pause and
   Debug bindings. The panel saves on exit and loads on start.
-- **Save file**: `example_settings.json` at the repo root. The format is the
-  engine's versioned JSON envelope at version 1.
+- **Save file**: `.saves/examples/settings.json` by default. The format is the
+  engine's versioned JSON envelope at version 1. Set `ROBI2D_SAVE_ROOT` or pass
+  `--save-dir` to move the save root.
 
 The shell owns pause, settings, debug, and switching scenes. It owns no example
 rules. The shell files stay under about 800 lines.

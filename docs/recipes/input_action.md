@@ -39,7 +39,8 @@ if !encoded {
 }
 defer engine.input_map_lines_destroy(&bindings)
 settings.bindings = bindings
-engine.save_write_file("settings.json", settings, SETTINGS_VERSION)
+path, _ := engine.save_path("my_game", "settings.json")
+engine.save_write_file(path, settings, SETTINGS_VERSION)
 
 // On load, after save_read_file has filled settings.bindings:
 defer engine.input_map_lines_destroy(&settings.bindings)

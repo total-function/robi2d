@@ -131,7 +131,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Particles**, **sprite animation**, **tweening**, and **texture atlas animation** are implemented, including named animation states and transitions.
 - **Collision, raycast, spatial hash, and pathfinding** are implemented in `engine/collision.odin`, `engine/raycast.odin`, `engine/spatial_hash.odin`, and `engine/pathfinding.odin`.
 - **Audio** has getters, seek, multiple voices, spatial placement, buses, fade in/out, gain effects, and game-owned gamepad vibration timing. karl2d sound instances stay unwrapped because the clip API covers the case.
-- **Save / load** uses a versioned JSON envelope in `engine/save.odin`. `save_write_file` writes `path.tmp` and renames it over `path`, so a crash leaves the old file intact. The demo stores settings and encoded input bindings together in `settings.json` at the repo root. The template uses `game_settings.json`. See `docs/recipes/save_file.md`.
+- **Save / load** uses a versioned JSON envelope in `engine/save.odin`. `save_write_file` writes `path.tmp` and renames it over `path`, so a crash leaves the old file intact. `save_path` puts files under `.saves/<app>/` by default. `ROBI2D_SAVE_ROOT` and `--save-dir` move the root. The demo stores settings and encoded input bindings together in `.saves/game_test/settings.json`. The template uses `.saves/my_game/settings.json`. See `docs/recipes/save_file.md`.
 - **Seeded RNG** lives in `engine/rand.odin`: `rand_float`, `rand_int`, and `rand_shuffle`. The caller owns and seeds the `rand.Generator`, so the same seed and call order give the same sequence.
 - **XPBD physics** runs from a 1/60 s accumulator with a 5-step cap and a 0.25 s frame clamp. It has distance, bending, and triangle-area constraints; cloth, blob, and rope builders; tile and particle collisions; generation-checked body handles; and debug drawing. See `docs/guides/physics.md`.
 - **Math and utility helpers** cover `Rect`, `Vec`, `Color`, shapes, easing, and deterministic value noise.
@@ -280,7 +280,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Wave 1
 
-- [x] **Shared shell**: `game/examples` has a launcher, a font-safe settings panel, pause, a debug overlay, and `example_settings.json`. A headless test checks that every `Example_Id` is registered.
+- [x] **Shared shell**: `game/examples` has a launcher, a font-safe settings panel, pause, a debug overlay, and `.saves/examples/settings.json`. A headless test checks that every `Example_Id` is registered.
 - [x] **Bullet heaven**: 1000 pooled enemies, a spatial hash, XP gems, one upgrade choice, and a win or lose state. See `docs/examples/bullet_heaven.md`.
 - [x] **Auto chess**: 8x8 board, three unit types, buy phase, one opponent, and a seeded deterministic battle. See `docs/examples/auto_chess.md`.
 - [x] **Trials physics**: A bike with a 16-particle rear wheel, shape matching, a smooth height-field course, a cosmetic front wheel, frame, and rider. A regression test drives the whole course to the finish. See `docs/examples/trials.md`.
@@ -355,5 +355,5 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Scene controls**: `test_ui_camera` has camera mode buttons, reset, and scene switch.
 - **Settings**: `test_ui_settings` covers fullscreen, mute, show hitboxes, audio buses, difficulty, control bindings, and resolution.
 - **Progress and widget demos**: Pool, HP, and power readouts, plus tab bar, resolution dropdown, listbox, modal, toast, tooltip, and image preview in `test_ui_widgets`.
-- **Rebind window**: The Settings tab has a Controls group with capture, a conflict warning, and Reset. Save Settings writes the bindings into `settings.json` with the other settings.
-- **Settings save**: The Settings tab has a Save Settings button. The demo loads `settings.json` at the repo root at startup and saves it at shutdown. Audio, UI, graphics, window values, and input bindings use the versioned save format in `engine/save.odin`.
+- **Rebind window**: The Settings tab has a Controls group with capture, a conflict warning, and Reset. Save Settings writes the bindings into `.saves/game_test/settings.json` with the other settings.
+- **Settings save**: The Settings tab has a Save Settings button. The demo loads `.saves/game_test/settings.json` at startup and saves it at shutdown. Audio, UI, graphics, window values, and input bindings use the versioned save format in `engine/save.odin`. `ROBI2D_SAVE_ROOT` and `--save-dir` move the save root.

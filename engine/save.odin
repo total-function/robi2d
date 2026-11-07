@@ -3,6 +3,13 @@ package engine
 import "core:encoding/json"
 import "core:fmt"
 
+// SAVE_ROOT_DEFAULT is the relative save root used when no override is set.
+SAVE_ROOT_DEFAULT :: ".saves"
+// SAVE_ROOT_ENV names the environment variable that overrides the save root.
+SAVE_ROOT_ENV :: "ROBI2D_SAVE_ROOT"
+// SAVE_DIR_FLAG is the command-line flag that overrides the save root.
+SAVE_DIR_FLAG :: "--save-dir"
+
 // Why a save or load failed. The zero value means success.
 Save_Error_Kind :: enum {
 	None,

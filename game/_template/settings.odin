@@ -3,9 +3,13 @@ package game
 import "../../engine"
 import "core:reflect"
 
-// SETTINGS_FILE is the game-owned path for the settings file. It holds the
-// audio, window, and input settings. Rename it when you copy the template.
-SETTINGS_FILE :: "game_settings.json"
+// SETTINGS_APP_NAME is the directory under the save root that holds this
+// game's files. Rename it when you copy the template.
+SETTINGS_APP_NAME :: "my_game"
+
+// SETTINGS_FILE is the game-owned name for the settings file. It holds the
+// audio, window, and input settings.
+SETTINGS_FILE :: "settings.json"
 
 // SETTINGS_VERSION is the layout version written to the settings file. Bump it
 // when a field changes meaning, and migrate older data on load.
@@ -64,14 +68,26 @@ settings_save :: proc(data: ^Game_Data) -> engine.Save_Error {
 	defer engine.input_map_lines_destroy(&bindings)
 	settings.bindings = bindings
 
-	return engine.save_write_file(SETTINGS_FILE, settings, SETTINGS_VERSION)
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		return path_error
+	}
+	return engine.save_write_file(path, settings, SETTINGS_VERSION)
 }
 
 // settings_load reads the settings file and applies it. A missing file is a
 // normal first run. Older data loads, and a newer version is rejected.
 settings_load :: proc(data: ^Game_Data, engine_state: ^engine.Engine_State) -> bool {
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, SETTINGS_FILE)
+	if !engine.save_error_ok(path_error) {
+		message_buf: [256]u8
+		engine.logger_warnf("settings: %s", engine.save_error_format(path_error, message_buf[:]))
+		settings_apply(data, engine_state)
+		return false
+	}
+
 	settings: Settings
-	_, err := engine.save_read_file(SETTINGS_FILE, &settings, SETTINGS_VERSION)
+	_, err := engine.save_read_file(path, &settings, SETTINGS_VERSION)
 	if !engine.save_error_ok(err) {
 		if err.kind != .Not_Found {
 			message_buf: [256]u8

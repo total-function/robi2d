@@ -5,8 +5,8 @@ It gives a game scenes, fixed-step updates, input actions, immediate-mode UI,
 assets, audio, tile maps, and XPBD physics.
 
 The engine is the `engine/` package. `engine_runtime/` runs the frame loop and
-an optional platform backend. The repository includes a demo and a starter
-template.
+an optional platform backend. The repository includes an examples app, a demo,
+and a starter template.
 
 ## Requirements
 
@@ -29,7 +29,25 @@ cd robi2d
 make run
 ```
 
-`make run` builds and runs the demo game in `game/game_test/`.
+`make run` builds and runs the examples app in `game/examples/`.
+
+## Save files
+
+Games write settings under `.saves/<app>/` by default:
+
+- Examples: `.saves/examples/settings.json`
+- Demo: `.saves/game_test/settings.json`
+- Template game: `.saves/<game>/settings.json`
+
+The folder is gitignored. Override the root with `ROBI2D_SAVE_ROOT` or
+`--save-dir`. The flag wins when both are set:
+
+```sh
+ROBI2D_SAVE_ROOT=/tmp/robi2d-saves make run
+make run ARGS="--save-dir /tmp/robi2d-saves"
+```
+
+Each app appends its own folder under the chosen root.
 
 ## Create a game
 
@@ -70,7 +88,7 @@ make fmt
 | `make fmt` | Formats the source in place |
 | `make SDL3=1 check` | Adds the SDL3 desktop wrapper to the check |
 | `make SDL3=1 test` | Adds the SDL3 wrapper tests |
-| `make check-leaks` | Runs the demo for five seconds and reports leaks after SIGINT |
+| `make check-leaks` | Runs the examples for five seconds and reports leaks after SIGINT |
 
 `make fmt` must leave no diff. CI is not used; the gate runs locally.
 
@@ -94,10 +112,10 @@ sudo apt install lld    # Debian and Ubuntu
 brew install llvm       # macOS
 ```
 
-Then build and serve the demo:
+Then build and serve the examples:
 
 ```sh
-make run TARGET=web GAME=game_test
+make run TARGET=web
 ```
 
 The command serves `bin/web` at `http://localhost:8000`. Open that address in a
@@ -113,6 +131,7 @@ backend, and screenshots return false. The game still runs.
 | `engine/` | The engine package, its tests, and shaders |
 | `engine_runtime/` | The game loop, platform hooks, SIGINT handler, and debug allocator |
 | `engine_sdl3/` | Optional SDL3 wrapper for gamepad and clipboard |
+| `game/examples/` | The examples app, its launcher, and one scene per example |
 | `game/game_test/` | The demo game and the engine's dogfood surface |
 | `game/_template/` | The starter game copied by `make new` |
 | `game/<game>/desktop/` | The SDL3 desktop wrapper built with `SDL3=1` |
@@ -135,17 +154,6 @@ the first example.
 - `docs/guides/testing.md`: unit, game, and headless tests
 - `docs/plans/roadmap.md`: open work and the decision log
 
-## Dev container
-
-If the host lacks the system packages, use the dev container:
-
-```sh
-./tools/enter.sh
-```
-
-It builds `Containerfile.dev` with Podman and mounts the repository. The
-container includes Odin, `odinfmt`, OpenGL, ALSA, Wayland, and SDL3.
-
 ## License
 
-See `license/` for the project license and the third-party licenses.
+See `license/` for the third-party licenses.
