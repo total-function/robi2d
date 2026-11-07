@@ -61,9 +61,9 @@ through it.
 
 The bike uses `engine.Rigid_World` from `engine/rigid_body.odin`:
 
-- sequential impulse contacts with friction, restitution, and position bias;
+- XPBD position contacts with friction and restitution;
 - circle, convex polygon, and static chain shapes;
-- revolute joints;
+- revolute joints and slider spring joints;
 - mass and inertia per body.
 
 The world has three dynamic bodies and one static chain. Brute-force pair checks
@@ -108,20 +108,20 @@ least 0.5 px and stays inside the 10 to 38 px range.
 
 ## XPBD or rigid body?
 
-The earlier XPBD version was a single soft ring plus a drawn frame. Shape
-matching kept the ring nearly round, but it had no mass, inertia, or joints, so
-the frame could not carry the rider or lift a wheel.
+The earlier version was a single soft ring plus a drawn frame. The engine's
+particle-only XPBD had no mass, inertia, or joints, so the frame could not carry
+the rider or lift a wheel.
 
-The rigid version fixes that. The chassis is a real body, the wheels are
-connected by slider springs, and lean and braking change the contact patch. The
-cost is a new engine module and more tuning.
+The rigid body version fixes that. The chassis is a real body, the wheels are
+connected by slider springs, and lean and braking change the contact patch. It
+uses the same XPBD idea, with rigid state and position constraints.
 
 ## Wall
 
-The rigid layer is complete for roadmap 9.4. It has two-point polygon contact
-manifolds, one-way XPBD cloth on rigid body coupling, and a rigid body toggle
-in the physics demo. The bike uses a subset: circles, one convex chassis,
-revolute joints, and a static chain.
+The rigid layer is complete for roadmap 9.4. It runs on the XPBD position
+solver, has two-point polygon contact manifolds, two-way XPBD particle
+coupling, and a rigid body toggle in the physics demo. The bike uses a subset:
+circles, one convex chassis, slider joints, and a static chain.
 
-The remaining limits are a one-way soft coupling, brute-force pair checks, and
-no sleeping or continuous collision. The bike does not need them.
+The remaining limits are a sequential coupling pass, brute-force pair checks,
+and no sleeping or continuous collision. The bike does not need them.

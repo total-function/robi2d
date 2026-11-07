@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phase 9.4 is complete.
+- Phase 10 is complete. Phases 9.4 and 9.5 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -106,14 +106,14 @@ soft solver and the existing contacts.
 **Done when:** a blob keeps its shape under gravity, a pinned particle still
 holds, and a test measures the shape error before and after the constraint.
 
-### 9.4 Separate rigid body layer (L, entry criterion required)
+### 9.4 Rigid body layer (L, entry criterion required)
 
 Add circle and convex polygon rigid bodies with position, rotation, mass,
-inertia, and sequential impulse contacts. Keep the XPBD soft solver separate and
-share the broad phase.
+inertia, contacts, and joints. Keep the XPBD soft solver separate for the first
+cut.
 
-**Design decision:** A separate layer is safer than mixing rigid and soft bodies
-in one solver. Mass-ratio and ordering bugs are easier to contain.
+**Design decision:** A separate layer was safer for the first cut. Roadmap 9.5
+replaces its solver with XPBD after a spike.
 
 **Files:** new `engine/rigid_body.odin`, new `engine/rigid_body_test.odin`,
 `engine/spatial_hash.odin`, `game/game_test/physics_scene.odin`,
@@ -122,20 +122,46 @@ in one solver. Mass-ratio and ordering bugs are easier to contain.
 **Depends on:** 9.1 for a shared contact pattern.
 
 **Done:** circles, convex polygons, a static one-sided chain, two-point
-reference-face contact manifolds, sequential impulse contacts with friction,
-restitution, and position bias, revolute joints, slider spring joints for
-suspension, impulses and torques, and a one-way XPBD particle pushout.
+reference-face contact manifolds, contacts with friction and restitution,
+revolute joints, slider spring joints for suspension, impulses and torques, and
+a one-way XPBD particle pushout. Roadmap 9.5 replaced the impulse solver with
+XPBD.
 
 Tests cover a circle and a polygon on a chain, a wheel roll, joint drift, joint
 rotation, inertia, a three-box stack, a box on a slope with friction, and cloth
 falling on a box. The physics demo has a `Rigid bodies` toggle.
 
+### 9.5 Unified XPBD rigid layer (M)
+
+**Problem:** Two solvers made soft and rigid coupling one way and kept a
+Box2D-style impulse solver beside XPBD. The method can model rigid bodies.
+
+**Entry criterion:** a game needs soft and rigid interaction, or the engine
+should have one solver. The Trials example and the physics demo both use the
+rigid layer.
+
+**Files:** `engine/rigid_body.odin`, new `engine/rigid_body_xpbd.odin`,
+`engine/rigid_body_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.4.
+
+**Done:** rigid bodies run on XPBD position constraints with 8 substeps and
+`world.iterations` passes per substep. The public `Rigid_World` API is
+unchanged. Contacts use predicted anchors for normal pushout and start anchors
+for friction, with two-point polygon manifolds. Restitution is a velocity pass.
+Revolute joints and slider springs are position constraints.
+`rigid_world_collide_particles` is two-way and shares the correction and the
+impulse.
+
+Tests add a six-box stack, a dynamic box pushed by cloth, and a restitution
+bounce. The Trials bike and the physics demo still pass.
+
+**Wall:** coupling is a separate sequential pass. Deep stacks depend on the
+substep and iteration budget.
+
 ### Deferred
 
 - Affine body dynamics. It is a large stiffness model with hard contacts.
-- One unified soft and rigid solver. A test-only XPBD rigid spike passed: six
-  boxes stack and a wheel rolls. See `docs/plans/xpbd_rigid_spike.md`. A full
-  migration is the next decision, not started.
 
 ---
 
@@ -448,10 +474,11 @@ iteration, and the demo has one ECS scene.
 | 5 | 12.x UI polish | game need | P2 |
 | 6 | 9.2 SAT if needed | 9.1 | P1 |
 | 7 | 9.4 Rigid layer | game need | Done |
-| 8 | 11.x Assets | game need | P2 |
-| 9 | 14.x Web | game need | P2 |
-| 10 | 15.x Scene graph and prefabs | game need | P3 |
-| 11 | 16.x ECS | game need | P3 |
+| 8 | 9.5 Unified XPBD rigid layer | 9.4 | Done |
+| 9 | 11.x Assets | game need | P2 |
+| 10 | 14.x Web | game need | P2 |
+| 11 | 15.x Scene graph and prefabs | game need | P3 |
+| 12 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -462,9 +489,14 @@ iteration, and the demo has one ECS scene.
   demo.
 
 - 2026-11-07: An XPBD rigid spike passed. It stacks six boxes, holds a revolute
-  anchor, and turns wheel spin into rolling. The result supports a staged
-  migration behind the `Rigid_World` facade, not a rewrite of the public API.
-  See `docs/plans/xpbd_rigid_spike.md`.
+  anchor, and turns wheel spin into rolling. The spike led to 9.5, which moves
+  the rigid solver onto XPBD behind the `Rigid_World` facade. The public API
+  did not change. See `docs/plans/xpbd_rigid_spike.md`.
+
+- 2026-11-07: 9.5 is complete. `engine/rigid_body_xpbd.odin` replaces sequential
+  impulses with predicted poses, position constraints, and velocity recovery.
+  The rigid tests, the Trials bike, and the physics demo pass. Coupling is now
+  two-way and sequential.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

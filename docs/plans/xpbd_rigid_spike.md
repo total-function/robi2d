@@ -1,17 +1,17 @@
 # XPBD rigid body spike
 
-Status: passed on 2026-11-07. Test only, no engine API.
+Status: passed on 2026-11-07. The migration landed as roadmap 9.5.
 
 ## Question
 
-Can one XPBD solver replace the sequential impulse rigid layer? The engine
-currently runs XPBD for soft bodies and sequential impulses for rigid bodies.
-That split is a hybrid, and soft and rigid coupling is one way only.
+Can one XPBD solver replace the sequential impulse rigid layer? The engine used
+to run XPBD for soft bodies and sequential impulses for rigid bodies. That split
+was a hybrid, and soft and rigid coupling was one way only.
 
 ## Method
 
-The spike lives in `engine/xpbd_rigid_spike_test.odin`. It is package private
-and ships only with the tests.
+The spike lived in `engine/xpbd_rigid_spike_test.odin`. It was package private
+and shipped only with the tests. The file was removed after the migration.
 
 It reuses the existing engine pieces:
 
@@ -35,7 +35,7 @@ to `friction * normal_response`.
 
 ## Result
 
-Tests in `engine/xpbd_rigid_spike_test.odin`:
+Tests in the deleted spike file:
 
 | Test | Result |
 |---|---|
@@ -64,20 +64,16 @@ The spike does not prove the full migration:
 - Static chain contacts are skipped. Only circle and polygon contacts run.
 - Pair checks are brute force, as in the current layer.
 
-## Recommendation
+## Outcome
 
-Go, as a staged migration. The risk that blocked the first decision, stacking
-stability, is manageable with substepping and four position iterations.
+Roadmap 9.5 followed the staged order:
 
-Suggested order:
+1. `Rigid_World` kept its public API and moved integration, contacts, and joints
+   onto `engine/rigid_body_xpbd.odin`.
+2. The rigid tests and the spike cases moved to the public solver.
+3. The one-way particle pushout became a two-way sequential coupling pass.
+4. Trials and the physics demo ran on the new backend without retuning.
+5. The sequential impulse solver was deleted.
 
-1. Keep `Rigid_World` as the public facade and move integration, contacts, and
-   joints onto the XPBD solver.
-2. Port all rigid tests and the spike tests to the new backend.
-3. Replace one-way particle pushout with shared contacts for two-way coupling.
-4. Move Trials and the physics demo to the new backend, then retune suspension
-   and motor values.
-5. Delete the sequential impulse solver after the full gate passes.
-
-Do not delete the working rigid layer until the port passes the same tests. The
-migration is a multi-commit phase, not a single change.
+The spike file and its private solver are gone. The public `rigid_body_test.odin`
+now covers the spike cases, so the engine has one rigid solver.

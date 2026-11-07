@@ -604,10 +604,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rigid_joint_add_revolute :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | rigid_joint_add_revolute joins two bodies at a world point. |
 | `rigid_joint_add_slider :: proc( world: ^Rigid_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor_a: Vec2, world_anchor_b: Vec2, world_axis: Vec2, rest_offset: f32, stiffness: f32, damping: f32, min_offset: f32, max_offset: f32, ) -> bool` | rigid_joint_add_slider keeps the body_b anchor on a line through the body_a anchor along world_axis, and adds a spring along that line. |
 | `rigid_world_clear :: proc(world: ^Rigid_World)` | rigid_world_clear removes every body, joint, and contact but keeps the allocated storage. |
-| `rigid_world_collide_particles :: proc( world: ^Rigid_World, solver: ^XPBD_Solver, friction: f32 = 0.2, )` | rigid_world_collide_particles pushes XPBD particles out of rigid circles and polygons. |
+| `rigid_world_collide_particles :: proc( world: ^Rigid_World, solver: ^XPBD_Solver, friction: f32 = 0.2, )` | rigid_world_collide_particles resolves XPBD particles against rigid circles and polygons. |
 | `rigid_world_destroy :: proc(world: ^Rigid_World)` | rigid_world_destroy frees every body shape and the world arrays. |
 | `rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator)` | rigid_world_init creates an empty world. |
-| `rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32)` | rigid_world_step advances one fixed step. |
+| `rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32)` | rigid_world_step advances one fixed step with the XPBD position solver. |
 | `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
 | `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |
 | `scoped_timer_seconds :: proc(timer: Scoped_Timer) -> f64` | scoped_timer_seconds returns the seconds elapsed since the timer started. |

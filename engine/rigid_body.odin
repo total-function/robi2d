@@ -3,12 +3,9 @@ package engine
 import "base:runtime"
 import "core:math"
 
-// RIGID_WORLD_DEFAULT_ITERATIONS is the default velocity and joint iteration count.
+// RIGID_WORLD_DEFAULT_ITERATIONS is the default position iteration count per
+// substep. More iterations make stacks steadier at a higher cost.
 RIGID_WORLD_DEFAULT_ITERATIONS :: 10
-// RIGID_CONTACT_SLOP is the overlap left uncorrected to stop resting jitter, in pixels.
-RIGID_CONTACT_SLOP :: 0.5
-// RIGID_CONTACT_BIAS scales the position correction mixed into the velocity solve.
-RIGID_CONTACT_BIAS :: 0.2
 // RIGID_MAX_POLYGON_POINTS is the largest polygon a rigid body accepts.
 RIGID_MAX_POLYGON_POINTS :: 16
 
@@ -96,24 +93,17 @@ Rigid_Joint :: struct {
 	offset:         f32,
 }
 
-// Rigid_Contact is one contact point generated for a step.
+// Rigid_Contact is one contact point generated for a step. The XPBD solver
+// keeps its own anchors and response values in private storage.
 Rigid_Contact :: struct {
 	// body_a is dynamic. body_b is dynamic or RIGID_BODY_HANDLE_NONE for a chain.
-	body_a:           Rigid_Body_Handle,
-	body_b:           Rigid_Body_Handle,
+	body_a:      Rigid_Body_Handle,
+	body_b:      Rigid_Body_Handle,
 	// normal points from body_b to body_a.
-	normal:           Vec2,
-	point:            Vec2,
-	penetration:      f32,
-	normal_impulse:   f32,
-	tangent_impulse:  f32,
-	normal_mass:      f32,
-	tangent_mass:     f32,
-	ra:               Vec2,
-	rb:               Vec2,
-	friction:         f32,
-	// restitution_bias is the target separating speed from the restitution.
-	restitution_bias: f32,
+	normal:      Vec2,
+	point:       Vec2,
+	penetration: f32,
+	friction:    f32,
 }
 
 // Rigid_World owns rigid bodies, joints, and the contacts of the current step.
@@ -124,6 +114,8 @@ Rigid_World :: struct {
 	// gravity is in pixels per second squared.
 	gravity:    Vec2,
 	iterations: int,
+	// solver holds the private XPBD state. Do not modify it.
+	solver:     _Rigid_XPBD_Solver,
 	allocator:  runtime.Allocator,
 }
 
@@ -134,6 +126,7 @@ rigid_world_init :: proc(world: ^Rigid_World, allocator := context.allocator) {
 	world.joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
 	world.contacts = make([dynamic]Rigid_Contact, 0, 32, allocator)
 	world.iterations = RIGID_WORLD_DEFAULT_ITERATIONS
+	_rigid_xpbd_init(&world.solver, allocator)
 }
 
 // rigid_world_clear removes every body, joint, and contact but keeps the
@@ -145,6 +138,7 @@ rigid_world_clear :: proc(world: ^Rigid_World) {
 	clear(&world.bodies)
 	clear(&world.joints)
 	clear(&world.contacts)
+	_rigid_xpbd_clear(&world.solver)
 }
 
 // rigid_world_destroy frees every body shape and the world arrays.
@@ -153,6 +147,7 @@ rigid_world_destroy :: proc(world: ^Rigid_World) {
 	delete(world.bodies)
 	delete(world.joints)
 	delete(world.contacts)
+	_rigid_xpbd_destroy(&world.solver)
 	world^ = {}
 }
 
@@ -361,10 +356,11 @@ rigid_joint_add_slider :: proc(
 	return true
 }
 
-// rigid_world_collide_particles pushes XPBD particles out of rigid circles and
-// polygons. It is a one-way coupling: the rigid body keeps its velocity, so use
-// it with a static box or heavy prop. Chain bodies are skipped because the XPBD
-// solver owns its terrain collision. Call it after xpbd_solver_step.
+// rigid_world_collide_particles resolves XPBD particles against rigid circles
+// and polygons. It is a two-way, sequential coupling: the particle and a
+// dynamic body share the position correction and the impulse. Chain bodies are
+// skipped because the XPBD solver owns its terrain collision. Call it after
+// xpbd_solver_step.
 rigid_world_collide_particles :: proc(
 	world: ^Rigid_World,
 	solver: ^XPBD_Solver,
@@ -407,63 +403,78 @@ rigid_world_collide_particles :: proc(
 				continue
 			}
 
-			particle.position += normal * penetration
-			body_velocity := Vec2{0, 0}
+			r := contact_point - body.position
+			inverse_mass_body: f32
+			inverse_inertia_body: f32
 			if body.kind == .Dynamic {
-				r := contact_point - body.position
+				inverse_mass_body = body.inverse_mass
+				inverse_inertia_body = body.inverse_inertia
+			}
+			cross_normal := _rigid_cross(r, normal)
+			body_weight := inverse_mass_body + inverse_inertia_body * cross_normal * cross_normal
+			weight := particle.inverse_mass + body_weight
+			if weight <= 0 {
+				continue
+			}
+
+			// Share the overlap correction by inverse mass. A static body
+			// leaves the whole correction to the particle.
+			correction := penetration / weight
+			particle.position += normal * (correction * particle.inverse_mass)
+			if body.kind == .Dynamic {
+				body.position -= normal * (correction * inverse_mass_body)
+				body.rotation -= inverse_inertia_body * cross_normal * correction
+			}
+
+			// Cancel the approach velocity and share the impulse.
+			body_velocity := Vec2{}
+			if body.kind == .Dynamic {
 				body_velocity = _rigid_point_velocity(body, r)
 			}
 			relative := particle.velocity - body_velocity
 			normal_velocity := vec_dot(relative, normal)
 			if normal_velocity < 0 {
-				particle.velocity -= normal * normal_velocity
+				impulse := -normal_velocity / weight
+				vector := normal * impulse
+				particle.velocity += vector * particle.inverse_mass
+				if body.kind == .Dynamic {
+					body.velocity -= vector * inverse_mass_body
+					body.angular_velocity -= inverse_inertia_body * _rigid_cross(r, vector)
+				}
 			}
+
+			// Viscous friction, also shared.
 			tangent := Vec2{-normal.y, normal.x}
+			body_velocity = Vec2{}
+			if body.kind == .Dynamic {
+				body_velocity = _rigid_point_velocity(body, r)
+			}
+			relative = particle.velocity - body_velocity
 			tangent_velocity := vec_dot(relative, tangent)
-			particle.velocity -= tangent * tangent_velocity * clamp(friction, 0, 1)
+			if abs(tangent_velocity) <= 1e-4 {
+				continue
+			}
+			cross_tangent := _rigid_cross(r, tangent)
+			body_tangent_weight :=
+				inverse_mass_body + inverse_inertia_body * cross_tangent * cross_tangent
+			tangent_weight := particle.inverse_mass + body_tangent_weight
+			if tangent_weight <= 0 {
+				continue
+			}
+			impulse := -tangent_velocity / tangent_weight * clamp(friction, 0, 1)
+			vector := tangent * impulse
+			particle.velocity += vector * particle.inverse_mass
+			if body.kind == .Dynamic {
+				body.velocity -= vector * inverse_mass_body
+				body.angular_velocity -= inverse_inertia_body * _rigid_cross(r, vector)
+			}
 		}
 	}
 }
 
-// rigid_world_step advances one fixed step.
+// rigid_world_step advances one fixed step with the XPBD position solver.
 rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32) {
-	if delta_time <= 0 {
-		return
-	}
-
-	for &body in world.bodies {
-		if body.kind == .Static {
-			continue
-		}
-		body.velocity += world.gravity * delta_time
-		if body.linear_damping > 0 {
-			body.velocity *= 1 / (1 + body.linear_damping * delta_time)
-		}
-		if body.angular_damping > 0 {
-			body.angular_velocity *= 1 / (1 + body.angular_damping * delta_time)
-		}
-	}
-
-	_rigid_apply_joint_springs(world, delta_time)
-	clear(&world.contacts)
-	_rigid_world_generate_contacts(world, delta_time)
-
-	for _ in 0 ..< world.iterations {
-		for &contact in world.contacts {
-			_rigid_solve_contact(world, &contact, delta_time)
-		}
-		for &joint in world.joints {
-			_rigid_solve_joint(world, &joint, delta_time)
-		}
-	}
-
-	for &body in world.bodies {
-		if body.kind == .Static {
-			continue
-		}
-		body.position += body.velocity * delta_time
-		body.rotation += body.angular_velocity * delta_time
-	}
+	_rigid_xpbd_step(world, delta_time)
 }
 
 @(private)
@@ -1007,85 +1018,17 @@ _rigid_add_contact :: proc(
 		return
 	}
 
-	contact := Rigid_Contact {
-		body_a           = body_a.handle,
-		body_b           = body_b != nil ? body_b.handle : RIGID_BODY_HANDLE_NONE,
-		normal           = contact_normal,
-		point            = point,
-		penetration      = depth,
-		friction         = body_b != nil ? math.sqrt(body_a.friction * body_b.friction) : body_a.friction,
-		restitution_bias = body_b != nil ? max(body_a.restitution, body_b.restitution) : body_a.restitution,
-		ra               = point - body_a.position,
-		rb               = body_b != nil ? point - body_b.position : Vec2{0, 0},
-	}
-	_rigid_contact_set_mass(&contact, body_a, body_b)
-
-	// Restitution only applies when the contact is approaching.
-	va := _rigid_point_velocity(body_a^, contact.ra)
-	vb := body_b != nil ? _rigid_point_velocity(body_b^, contact.rb) : Vec2{0, 0}
-	approach := vec_dot(va - vb, normal)
-	contact.restitution_bias *= max(-approach, 0)
-
-	append(&world.contacts, contact)
-}
-
-@(private)
-_rigid_contact_set_mass :: proc(contact: ^Rigid_Contact, a: ^Rigid_Body, b: ^Rigid_Body) {
-	ra_cross_n := _rigid_cross(contact.ra, contact.normal)
-	rb_cross_n := b != nil ? _rigid_cross(contact.rb, contact.normal) : 0
-	normal_k :=
-		a.inverse_mass +
-		(b != nil ? b.inverse_mass : 0) +
-		a.inverse_inertia * ra_cross_n * ra_cross_n +
-		(b != nil ? b.inverse_inertia * rb_cross_n * rb_cross_n : 0)
-	contact.normal_mass = normal_k > 0 ? 1 / normal_k : 0
-
-	tangent := Vec2{-contact.normal.y, contact.normal.x}
-	ra_cross_t := _rigid_cross(contact.ra, tangent)
-	rb_cross_t := b != nil ? _rigid_cross(contact.rb, tangent) : 0
-	tangent_k :=
-		a.inverse_mass +
-		(b != nil ? b.inverse_mass : 0) +
-		a.inverse_inertia * ra_cross_t * ra_cross_t +
-		(b != nil ? b.inverse_inertia * rb_cross_t * rb_cross_t : 0)
-	contact.tangent_mass = tangent_k > 0 ? 1 / tangent_k : 0
-}
-
-@(private)
-_rigid_solve_contact :: proc(world: ^Rigid_World, contact: ^Rigid_Contact, delta_time: f32) {
-	a, found_a := rigid_body_get(world, contact.body_a)
-	if !found_a {
-		return
-	}
-	b, found_b := rigid_body_get(world, contact.body_b)
-
-	va := _rigid_point_velocity(a^, contact.ra)
-	vb := found_b ? _rigid_point_velocity(b^, contact.rb) : Vec2{0, 0}
-	relative := va - vb
-
-	virtual_velocity :=
-		RIGID_CONTACT_BIAS / delta_time * max(contact.penetration - RIGID_CONTACT_SLOP, 0)
-	virtual_velocity = min(virtual_velocity, 200)
-	target := virtual_velocity + contact.restitution_bias
-
-	normal_velocity := vec_dot(relative, contact.normal)
-	lambda := (target - normal_velocity) * contact.normal_mass
-	new_impulse := max(contact.normal_impulse + lambda, 0)
-	delta := new_impulse - contact.normal_impulse
-	contact.normal_impulse = new_impulse
-	_rigid_apply_pair_impulse(a, b, contact.normal * delta, contact.ra, contact.rb)
-
-	va = _rigid_point_velocity(a^, contact.ra)
-	vb = found_b ? _rigid_point_velocity(b^, contact.rb) : Vec2{0, 0}
-	relative = va - vb
-	tangent := Vec2{-contact.normal.y, contact.normal.x}
-	tangent_velocity := vec_dot(relative, tangent)
-	lambda_t := -tangent_velocity * contact.tangent_mass
-	max_friction := contact.friction * contact.normal_impulse
-	new_tangent := clamp(contact.tangent_impulse + lambda_t, -max_friction, max_friction)
-	delta_t := new_tangent - contact.tangent_impulse
-	contact.tangent_impulse = new_tangent
-	_rigid_apply_pair_impulse(a, b, tangent * delta_t, contact.ra, contact.rb)
+	append(
+		&world.contacts,
+		Rigid_Contact {
+			body_a = body_a.handle,
+			body_b = body_b != nil ? body_b.handle : RIGID_BODY_HANDLE_NONE,
+			normal = contact_normal,
+			point = point,
+			penetration = depth,
+			friction = body_b != nil ? math.sqrt(body_a.friction * body_b.friction) : body_a.friction,
+		},
+	)
 }
 
 @(private)
@@ -1130,98 +1073,4 @@ _rigid_apply_joint_springs :: proc(world: ^Rigid_World, delta_time: f32) {
 		impulse := -axis * (force * delta_time)
 		_rigid_apply_pair_impulse(a, b, impulse, ra, rb)
 	}
-}
-
-@(private)
-_rigid_solve_joint :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
-	switch joint.kind {
-	case .Revolute:
-		_rigid_solve_revolute(world, joint, delta_time)
-	case .Slider:
-		_rigid_solve_slider(world, joint, delta_time)
-	}
-}
-
-@(private)
-_rigid_solve_slider :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
-	a, found_a := rigid_body_get(world, joint.body_a)
-	b, found_b := rigid_body_get(world, joint.body_b)
-	if !found_a || !found_b {
-		return
-	}
-	ra := vec_rotate(joint.local_anchor_a, a.rotation)
-	rb := vec_rotate(joint.local_anchor_b, b.rotation)
-	anchor_a := a.position + ra
-	anchor_b := b.position + rb
-	axis := vec_normalize(vec_rotate(joint.local_axis, a.rotation))
-	delta := anchor_b - anchor_a
-	offset := vec_dot(delta, axis)
-	perpendicular := delta - axis * offset
-	length := vec_length(perpendicular)
-	if length <= 1e-4 {
-		return
-	}
-	normal := perpendicular / length
-
-	va := _rigid_point_velocity(a^, ra)
-	vb := _rigid_point_velocity(b^, rb)
-	relative := vec_dot(vb - va, normal)
-	target := -(RIGID_CONTACT_BIAS / delta_time) * length
-
-	rn_a := _rigid_cross(ra, normal)
-	rn_b := _rigid_cross(rb, normal)
-	effective :=
-		a.inverse_mass +
-		b.inverse_mass +
-		a.inverse_inertia * rn_a * rn_a +
-		b.inverse_inertia * rn_b * rn_b
-	if effective <= 0 {
-		return
-	}
-	impulse := (relative - target) / effective
-	_rigid_apply_pair_impulse(a, b, normal * impulse, ra, rb)
-}
-
-@(private)
-_rigid_solve_revolute :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
-	a, found_a := rigid_body_get(world, joint.body_a)
-	b, found_b := rigid_body_get(world, joint.body_b)
-	if !found_a || !found_b {
-		return
-	}
-
-	ra := vec_rotate(joint.local_anchor_a, a.rotation)
-	rb := vec_rotate(joint.local_anchor_b, b.rotation)
-	anchor_a := a.position + ra
-	anchor_b := b.position + rb
-	error := anchor_b - anchor_a
-
-	va := _rigid_point_velocity(a^, ra)
-	vb := _rigid_point_velocity(b^, rb)
-	relative := va - vb
-	target := (RIGID_CONTACT_BIAS / delta_time) * error
-	target = {clamp(target.x, -300, 300), clamp(target.y, -300, 300)}
-	rhs := target - relative
-
-	k11 :=
-		a.inverse_mass +
-		b.inverse_mass +
-		a.inverse_inertia * ra.y * ra.y +
-		b.inverse_inertia * rb.y * rb.y
-	k12 := -a.inverse_inertia * ra.x * ra.y - b.inverse_inertia * rb.x * rb.y
-	k22 :=
-		a.inverse_mass +
-		b.inverse_mass +
-		a.inverse_inertia * ra.x * ra.x +
-		b.inverse_inertia * rb.x * rb.x
-	determinant := k11 * k22 - k12 * k12
-	if abs(determinant) <= 1e-8 {
-		return
-	}
-	inverse_determinant := 1 / determinant
-	impulse := Vec2 {
-		(rhs.x * k22 - rhs.y * k12) * inverse_determinant,
-		(rhs.y * k11 - rhs.x * k12) * inverse_determinant,
-	}
-	_rigid_apply_pair_impulse(a, b, impulse, ra, rb)
 }

@@ -311,3 +311,107 @@ rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
 	)
 	testing.expect(t, body.position.y == body.position.y, "slider stays finite")
 }
+
+@(test)
+rigid_six_box_stack_settles :: proc(t: ^testing.T) {
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 0.8)
+
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	boxes: [6]Rigid_Body_Handle
+	for index in 0 ..< 6 {
+		boxes[index] = rigid_body_add_polygon(
+			&world,
+			{0, 50 - f32(index) * 40},
+			box_points,
+			1,
+			.Dynamic,
+			0.8,
+		)
+	}
+
+	for _ in 0 ..< 600 {
+		rigid_world_step(&world, 1.0 / 60.0)
+	}
+
+	for handle, index in boxes {
+		body, found := rigid_body_get(&world, handle)
+		testing.expect(t, found)
+		if !found {
+			continue
+		}
+		expected := 60 - f32(index) * 40
+		testing.expectf(
+			t,
+			abs(body.position.y - expected) < 6,
+			"box %d y: %v expected %v",
+			index,
+			body.position.y,
+			expected,
+		)
+		testing.expectf(t, abs(body.rotation) < 0.3, "box %d tip: %v", index, body.rotation)
+		testing.expect(t, body.position.y == body.position.y, "stack stays finite")
+	}
+}
+
+@(test)
+rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	solver.gravity = {0, 300}
+
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	// No body gravity, so any motion comes from the cloth coupling.
+	world.gravity = {}
+
+	cloth := xpbd_body_add_cloth(&solver, {-35, -90}, 5, 4, 14, false)
+	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
+	box := rigid_body_add_polygon(&world, {0, 20}, box_points, 5, .Dynamic, 0.5)
+
+	for _ in 0 ..< 180 {
+		xpbd_solver_step(&solver, 1.0 / 60.0)
+		rigid_world_collide_particles(&world, &solver, 0.2)
+	}
+
+	body, found := rigid_body_get(&world, box)
+	testing.expect(t, found)
+	_, cloth_found := xpbd_solver_get_body(&solver, cloth)
+	testing.expect(t, cloth_found)
+	if !found {
+		return
+	}
+	testing.expectf(t, body.position.y > 20.5, "cloth pushes the box down: %v", body.position.y)
+	testing.expect(t, body.position.y < 200, "box stays bounded")
+	testing.expect(t, body.position.y == body.position.y, "box stays finite")
+}
+
+@(test)
+rigid_circle_bounces_with_restitution :: proc(t: ^testing.T) {
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	ground_points := []Vec2{{-200, -20}, {200, -20}, {200, 20}, {-200, 20}}
+	_ = rigid_body_add_polygon(&world, {0, 100}, ground_points, 1, .Static, 1.2)
+	circle := rigid_body_add_circle(&world, {0, 40}, 10, 1, .Dynamic, 1, 1)
+
+	bounced := false
+	for _ in 0 ..< 240 {
+		rigid_world_step(&world, 1.0 / 60.0)
+		body, found := rigid_body_get(&world, circle)
+		if found && body.velocity.y < -50 {
+			bounced = true
+			break
+		}
+	}
+	testing.expect(t, bounced, "circle leaves the ground after impact")
+}

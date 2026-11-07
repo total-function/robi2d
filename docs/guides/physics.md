@@ -1,7 +1,8 @@
-# XPBD soft-body physics
+# XPBD physics
 
-The engine runs an Extended Position Based Dynamics (XPBD) solver for soft
-bodies. It supports cloth, rope, and closed 2D blobs.
+The engine runs an Extended Position Based Dynamics (XPBD) solver for soft and
+hard bodies. It supports cloth, rope, closed 2D blobs, and rigid circles,
+polygons, and chains.
 
 ## Units
 
@@ -179,8 +180,10 @@ its HUD.
 
 ## Rigid bodies
 
-`engine/rigid_body.odin` is a separate solver for hard bodies. It does not use
-the XPBD arrays. Use it for a chassis, a wheel, a crate, or a plank.
+`engine/rigid_body.odin` adds hard bodies to the same XPBD model. It keeps its
+own body list, but the step has the same shape as the soft solver: predict,
+solve position constraints, recover velocity. Use it for a chassis, a wheel, a
+crate, or a plank.
 
 ```odin
 world: engine.Rigid_World
@@ -211,8 +214,15 @@ engine.rigid_world_step(&world, 1.0 / 60.0)
   friction, and restitution.
 - Shapes are a circle, a convex polygon, or a static one-sided chain. Polygons
   are limited to `RIGID_MAX_POLYGON_POINTS` (16).
-- Contacts use sequential impulses with normal and tangent impulses, a position
-  bias, and restitution. Static bodies have infinite mass and inertia.
+- Each fixed step runs 8 substeps. Each substep predicts position and rotation,
+  rebuilds contacts, solves joints and contacts by position, then recovers
+  velocity from the pose change. `Rigid_World.iterations` sets the position
+  pass count per substep. The default is 10.
+- Contacts push along the predicted anchors. Friction uses anchors captured at
+  the start of the substep, so the motion of the substep becomes the tangent
+  error. The tangent response is clamped by the normal response.
+- Restitution is a velocity pass after the position solve. It only applies
+  above a minimum approach speed, so a resting body does not bounce.
 - `rigid_joint_add_revolute` pins two local anchors together and lets both
   bodies rotate. Jointed pairs do not collide.
 - `rigid_joint_add_slider` keeps one anchor on a line through the other and
@@ -227,13 +237,27 @@ The Trials bike is the first user: a triangle chassis, two circle wheels, and
 two slider spring joints. Throttle and brake torques drive the rear wheel,
 lean applies a chassis torque, and the springs absorb the bumps.
 
+### Soft and rigid coupling
+
+Call `rigid_world_collide_particles` after `xpbd_solver_step`:
+
+```odin
+engine.xpbd_solver_step(&solver, fixed_delta_time)
+engine.rigid_world_step(&world, fixed_delta_time)
+engine.rigid_world_collide_particles(&world, &solver, 0.2)
+```
+
+The contact pass is two-way and sequential. The particle and a dynamic body
+share the position correction and the contact impulse by inverse mass. A static
+body leaves the whole correction to the particle. Use it for cloth on a crate
+or a soft body on a moving platform.
+
 ### Limits
 
 - Up to two contact points per polygon pair with reference face clipping. A
-  three-box stack settles. Deeper stacks may still need more contacts.
-- Soft and rigid coupling is one-way: `rigid_world_collide_particles` pushes
-  XPBD particles out of rigid bodies, and the rigid body does not receive an
-  impulse. Use it with a static box or a heavy prop.
+  six-box stack settles with the default substeps and iterations.
+- Coupling is a separate pass, not one shared contact solve. A very heavy body
+  or a stiff cloth may need a smaller step or more substeps.
 - Brute-force pair checks. A spatial hash can replace them when a scene has
   many bodies.
 - No sleeping or continuous collision.
