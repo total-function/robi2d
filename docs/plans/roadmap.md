@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.11 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.12 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 740 engine cases passing. Trials and the physics demo use one
+Tests keep the 741 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -284,6 +284,26 @@ cloth does not run the edge-edge loop. Awake cloth dropped from 1.16 ms to
 
 **Wall:** Self-collision edge-edge pairs still use an all-pairs loop. Cross-body
 edge pairs use body ranges.
+
+### 9.12 Edge-edge broad phase (M)
+
+**Problem:** Self-collision checked every edge pair. A compressed 20x20 cloth
+cost 110 ms per step.
+
+**Entry criterion:** a folded self-colliding body makes the soft step pass the
+frame budget.
+
+**Files:** `engine/physics_soft.odin`, `engine/physics.odin`,
+`docs/guides/physics.md`.
+
+**Depends on:** 9.11.
+
+**Done:** Build edge AABBs, sort them on the x axis, and sweep the overlapping
+range. A compressed 20x20 cloth fell from 110 ms to 33.6 ms per step. An edge
+spatial hash was also tried and measured 126 ms, so the sweep replaced it.
+
+**Wall:** A very dense fold still tests many candidate pairs. The sweep is
+single-threaded.
 
 ### Deferred
 
@@ -607,10 +627,11 @@ iteration, and the demo has one ECS scene.
 | 12 | 9.9 Continuous rigid collision | fast body need | Done |
 | 13 | 9.10 Soft body sleeping | settled body count | Done |
 | 14 | 9.11 Soft contact broad phase | awake soft body count | Done |
-| 15 | 11.x Assets | game need | P2 |
-| 16 | 14.x Web | game need | P2 |
-| 17 | 15.x Scene graph and prefabs | game need | P3 |
-| 18 | 16.x ECS | game need | P3 |
+| 15 | 9.12 Edge-edge broad phase | self-collision need | Done |
+| 16 | 11.x Assets | game need | P2 |
+| 17 | 14.x Web | game need | P2 |
+| 18 | 15.x Scene graph and prefabs | game need | P3 |
+| 19 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -654,6 +675,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.11 is complete. Edge-particle contacts use the particle spatial
   hash, and edge-edge pairs skip same-body checks unless self-collision is on.
   Awake 20x20 cloth fell from 16.1 ms to 2.7 ms per step.
+
+- 2026-11-07: 9.12 is complete. Self-collision sorts edge AABBs on x and sweeps
+  the overlap. A compressed 20x20 cloth fell from 110 ms to 33.6 ms per step.
+  An edge spatial hash measured 126 ms and was replaced by the sweep.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

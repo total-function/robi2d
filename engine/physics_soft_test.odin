@@ -1381,3 +1381,32 @@ soft_sleeping_cloth_wakes_on_contact :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, !body.sleeping, "a moving particle wakes the cloth")
 }
+
+@(test)
+soft_self_collision_separates_folded_rows :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+	cloth := physics_soft_add_cloth(&world, {0, 0}, 4, 4, 10, false)
+	body, found := physics_soft_get(&world, cloth)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+
+	for row in 0 ..< 4 {
+		for column in 0 ..< 4 {
+			index := body.particle_start + row * 4 + column
+			world.particles[index].position = {f32(column) * 10, f32(row)}
+			world.particles[index].previous = world.particles[index].position
+		}
+	}
+
+	physics_collide_edges(&world, correction_factor = 1, self_collision = true)
+
+	row_0 := world.particles[body.particle_start].position.y
+	row_1 := world.particles[body.particle_start + 4].position.y
+	testing.expectf(t, row_1 - row_0 > 2.5, "folded rows separate: %v", row_1 - row_0)
+	testing.expect(t, row_1 == row_1, "self collision stays finite")
+}

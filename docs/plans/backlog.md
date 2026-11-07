@@ -69,7 +69,9 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **Soft contact broad phase**: Edge-particle pairs use the particle spatial hash. Edge-edge pairs skip same-body checks unless self-collision is on. Awake cloth fell from 1.16 ms to 0.65 ms at 10x10 and from 16.1 ms to 2.7 ms at 20x20.
 
-- [ ] **Edge-edge broad phase**: Self-collision still uses an all-pairs edge loop. Add an edge spatial hash, then measure a folded cloth with self-collision on.
+- [x] **Edge-edge broad phase**: Self-collision sorts edge AABBs on x and sweeps the overlapping range. A compressed 20x20 cloth fell from 110 ms to 33.6 ms per step. An edge spatial hash measured 126 ms and was rejected.
+
+- [ ] **Static rigid broad phase**: Static rigid bodies still test every dynamic body. Add static bodies to a hash or AABB structure, then measure a level with many platforms.
 
 - [x] **One Physics_World entry point (9.6)**: `Physics_World` owns soft particles, soft bodies, rigid bodies, joints, and contacts. `physics_world_step` runs one substep loop, solves soft-to-rigid coupling inside the substep, and runs soft body and terrain contacts after the loop. The `Rigid_World` and `XPBD_Solver` names are gone, and public names use `physics_*`. See `docs/guides/physics.md`.
 
@@ -251,7 +253,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
 - **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, arena rules, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
 - **Doc comments**: Every exported top-level name in `engine/` has a `//` comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
-- **Tests as documentation**: `engine/` has 56 `*_test.odin` files: 54 hold 740 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Tests as documentation**: `engine/` has 56 `*_test.odin` files: 54 hold 741 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.

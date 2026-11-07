@@ -168,7 +168,8 @@ pass.
 The edge pass resolves edge-particle contacts through the particle spatial
 hash. Blob ring edges are skipped because the blob pass owns them. Edge-edge
 pairs skip same-body checks unless `soft_self_collision` is on. Cross-body
-edge pairs use body ranges.
+edge pairs use body ranges. Self-collision sorts edge AABBs on x and sweeps
+the overlapping range.
 
 The terrain pass takes a game callback for solid tiles. It applies friction to
 stop sliding and rolling. A radius of 0 uses each particle's own radius.
@@ -307,8 +308,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
   constraint. A very heavy body or a stiff cloth may need a smaller step or
   more substeps.
 - Soft body sleep is per body. One moving particle keeps the whole body awake.
-- Self-collision edge-edge pairs still use an all-pairs loop. Cross-body edge
-  pairs use body ranges.
+- Self-collision uses a sweep on edge AABBs. A very dense fold still tests many
+  candidate pairs.
 - Adaptive rigid substepping is capped at 64. Extreme speeds can still tunnel.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
@@ -345,6 +346,9 @@ warmup steps:
 |---|---|---|
 | 10x10 | 0.65 ms | 0.13 ms |
 | 20x20 | 2.7 ms | 0.56 ms |
+
+A compressed 20x20 cloth with self-collision on measured 33.6 ms per step with
+the sweep. The previous all-pairs loop measured 110 ms.
 
 The settled gain is larger because a sleeping body also skips the soft contact
 passes. The numbers are a rough guide, not a gate.

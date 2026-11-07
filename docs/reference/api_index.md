@@ -571,7 +571,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `frame_stats_average :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_average returns the mean frame time in seconds, or zero when no sample has been added. |
 | `frame_stats_fps :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_fps returns the average frames per second, or zero when no sample has been added. |
 | `physics_collide_blobs :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs collide through their ring edges. |
-| `physics_collide_edges :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
+| `physics_collide_edges :: proc( solver: ^Physics_World, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts for cloth and rope. |
 | `physics_collide_particles :: proc( solver: ^Physics_World, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |
 | `physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2)` | physics_collide_soft_rigid resolves soft particles against rigid circles and polygons. |
 | `physics_collide_tiles :: proc( solver: ^Physics_World, world_map: ^World_Map($Tile), is_solid: proc(tile: Tile) -> bool, particle_radius: f32 = 0, friction: f32 = 0, )` | `is_solid` decides which tiles block particles. |

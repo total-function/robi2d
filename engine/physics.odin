@@ -51,6 +51,8 @@ Physics_World :: struct {
 	soft_spatial_hash:         Spatial_Hash(int),
 	soft_hash_capacity:        int,
 	soft_hash_cell_size:       f32,
+	// soft_edge_boxes holds edge AABBs for the self-collision sweep.
+	soft_edge_boxes:           [dynamic]_Soft_Edge_Box,
 	// Soft sleeping. A body below soft_sleep_speed for soft_sleep_time sleeps
 	// until a particle move, contact, coupling, or scene action wakes it.
 	soft_sleep_enabled:        bool,
@@ -113,6 +115,7 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 	world.soft_free_slots = make([dynamic]int, 0, 0, allocator)
 	world.soft_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.soft_contact_cache = make(map[u64]_XPBD_Contact, allocator)
+	world.soft_edge_boxes = make([dynamic]_Soft_Edge_Box, 0, 0, allocator)
 	world.rigid_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.rigid_bodies = make([dynamic]Rigid_Body, 0, 8, allocator)
 	world.rigid_joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
@@ -137,6 +140,7 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_clear(&world.soft_spatial_hash)
 	}
+	clear(&world.soft_edge_boxes)
 	if world.rigid_hash_capacity > 0 {
 		spatial_hash_clear(&world.rigid_spatial_hash)
 	}
@@ -163,6 +167,7 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_destroy(&world.soft_spatial_hash)
 	}
+	delete(world.soft_edge_boxes)
 	if world.rigid_hash_capacity > 0 {
 		spatial_hash_destroy(&world.rigid_spatial_hash)
 	}

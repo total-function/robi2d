@@ -1,6 +1,7 @@
 package engine
 
 import "core:math"
+import "core:sort"
 
 // Positions are in world pixels. Compliance values are tuned at that scale.
 // PHYSICS_DEFAULT_COMPLIANCE is the distance constraint compliance. Larger values stretch more.
@@ -1957,9 +1958,17 @@ _xpbd_solver_collide_blob_particle :: proc(
 	}
 }
 
-// Resolves particle-edge and edge-edge contacts between different bodies.
-// This is slower than the particle pass, but it keeps a soft-body surface
-// closed between its particles.
+@(private)
+_Soft_Edge_Box :: struct {
+	index: int,
+	min_x: f32,
+	max_x: f32,
+	min_y: f32,
+	max_y: f32,
+}
+
+// Resolves particle-edge and edge-edge contacts for cloth and rope. Blob
+// edges are skipped because the blob pass owns them.
 @(private)
 physics_collide_edges :: proc(
 	solver: ^Physics_World,
@@ -2029,18 +2038,49 @@ physics_collide_edges :: proc(
 	// Edge against edge. Without self-collision, only different bodies need a
 	// check, so skip the same-body pairs by iterating body ranges.
 	if self_collision {
-		for edge_index in 0 ..< len(solver.edges) {
-			edge_a := &solver.edges[edge_index]
-			body_a := solver.particles[edge_a.a].body_index
-			if solver.soft_bodies[body_a].collision_radius > 0 {
+		boxes := &solver.soft_edge_boxes
+		clear(boxes)
+		for &edge, edge_index in solver.edges {
+			body_index := solver.particles[edge.a].body_index
+			if solver.soft_bodies[body_index].collision_radius > 0 {
 				continue
 			}
-			for other_index in edge_index + 1 ..< len(solver.edges) {
-				edge_b := &solver.edges[other_index]
-				body_b := solver.particles[edge_b.a].body_index
-				if solver.soft_bodies[body_b].collision_radius > 0 {
+			position_a := solver.particles[edge.a].position
+			position_b := solver.particles[edge.b].position
+			append(
+				boxes,
+				_Soft_Edge_Box {
+					index = edge_index,
+					min_x = min(position_a.x, position_b.x) - edge.radius,
+					max_x = max(position_a.x, position_b.x) + edge.radius,
+					min_y = min(position_a.y, position_b.y) - edge.radius,
+					max_y = max(position_a.y, position_b.y) + edge.radius,
+				},
+			)
+		}
+		sort.quick_sort_proc(boxes[:], proc(left, right: _Soft_Edge_Box) -> int {
+			if left.min_x < right.min_x {
+				return -1
+			}
+			if left.min_x > right.min_x {
+				return 1
+			}
+			return 0
+		})
+		for box_index in 0 ..< len(boxes) {
+			box_a := boxes[box_index]
+			edge_a := &solver.edges[box_a.index]
+			body_a := solver.particles[edge_a.a].body_index
+			for other_index in box_index + 1 ..< len(boxes) {
+				box_b := boxes[other_index]
+				if box_b.min_x > box_a.max_x {
+					break
+				}
+				if box_b.min_y > box_a.max_y || box_b.max_y < box_a.min_y {
 					continue
 				}
+				edge_b := &solver.edges[box_b.index]
+				body_b := solver.particles[edge_b.a].body_index
 				if !_soft_pair_active(solver, body_a, body_b) {
 					continue
 				}
