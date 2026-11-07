@@ -438,7 +438,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `xpbd_body_vertex_count :: proc(solver: ^XPBD_Solver, handle: XPBD_Body_Handle) -> int` | xpbd_body_vertex_count returns the particle count, or 0 for an unknown handle. |
 | `xpbd_particle_interpolated_position :: proc(particle: XPBD_Particle, alpha: f32) -> Vec2` | xpbd_particle_interpolated_position returns the draw position between the last two fixed steps. |
 | `xpbd_solver_body_handle :: proc(solver: ^XPBD_Solver, body_index: int) -> XPBD_Body_Handle` | xpbd_solver_body_handle returns the stable handle for a dense body index. |
-| `xpbd_solver_collide_blobs :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs also collide as circles. |
+| `xpbd_solver_collide_blobs :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, )` | Closed blobs collide through their ring edges. |
 | `xpbd_solver_collide_edges :: proc( solver: ^XPBD_Solver, restitution: f32 = 0, correction_factor: f32 = 1, self_collision := false, )` | Resolves particle-edge and edge-edge contacts between different bodies. |
 | `xpbd_solver_collide_particles :: proc( solver: ^XPBD_Solver, spatial_hash: ^Spatial_Hash(int), max_particle_radius: f32 = 1, self_collision := false, restitution: f32 = 0, correction_factor: f32 = 1, )` | Pushes particles from different bodies apart. |
 | `xpbd_solver_collide_tiles :: proc( solver: ^XPBD_Solver, world_map: ^World_Map($Tile), is_solid: proc(tile: Tile) -> bool, particle_radius: f32 = 0, friction: f32 = 0, )` | `is_solid` decides which tiles block particles. |

@@ -1184,8 +1184,9 @@ _xpbd_triangle_area :: proc(a, b, c: Vec2) -> f32 {
 	return 0.5 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
 }
 
-// Closed blobs also collide as circles. This keeps two wheels apart even
-// when their ring particles are sparse.
+// Closed blobs collide through their ring edges. A circle around each blob is
+// the broad-phase test, so a pair only runs the edge pass when the circles
+// overlap. Blob to cloth, rope, and point-body contacts still use the circle.
 xpbd_solver_collide_blobs :: proc(
 	solver: ^XPBD_Solver,
 	restitution: f32 = 0,
@@ -1297,56 +1298,208 @@ _xpbd_solver_collide_blob_blob :: proc(
 	center_b: Vec2,
 	restitution: f32,
 	correction: f32,
+) -> (
+	contact_count: int,
 ) {
+	// The circles are a broad phase only. If they overlap, the ring edges
+	// decide where the blobs touch, so a squashed blob does not leave a
+	// circle-shaped gap.
 	delta := center_a - center_b
-	distance_squared := _collision_distance_squared(delta)
 	radius_sum := body_a.collision_radius + body_b.collision_radius
-	if distance_squared >= radius_sum * radius_sum {
-		return
+	if _collision_distance_squared(delta) >= radius_sum * radius_sum {
+		return 0
 	}
-	normal: Vec2
-	distance: f32
-	if distance_squared <= 1e-12 {
-		normal = {1, 0}
-		distance = 0
-	} else {
-		distance = math.sqrt_f32(distance_squared)
-		normal = delta / distance
-	}
+	return _xpbd_solver_collide_blob_edges(solver, body_a, body_b, restitution, correction)
+}
 
-	weight_a := _xpbd_solver_body_inverse_mass(solver, body_a)
-	weight_b := _xpbd_solver_body_inverse_mass(solver, body_b)
-	total_weight := weight_a + weight_b
-	if total_weight <= 0 {
-		return
-	}
-	overlap := (radius_sum - distance) * correction
-	_xpbd_solver_translate_body(solver, body_a, normal * (overlap * weight_a / total_weight))
-	_xpbd_solver_translate_body(solver, body_b, -normal * (overlap * weight_b / total_weight))
+// _xpbd_solver_collide_blob_edges resolves particle-edge and edge-edge contacts
+// between two closed blobs. It returns the number of contacts that met. A ring
+// particle that lies inside the other ring is pushed out along the nearest
+// edge, so two overlapping polygons separate even when their edges run parallel.
+@(private)
+_xpbd_solver_collide_blob_edges :: proc(
+	solver: ^XPBD_Solver,
+	body_a: ^XPBD_Body,
+	body_b: ^XPBD_Body,
+	restitution: f32,
+	correction: f32,
+) -> (
+	contact_count: int,
+) {
+	// A blob stores its center particle first, then one ring particle per edge.
+	ring_a_start := body_a.particle_start + 1
+	ring_a_end := ring_a_start + body_a.edge_count
+	ring_b_start := body_b.particle_start + 1
+	ring_b_end := ring_b_start + body_b.edge_count
+	edge_a_end := body_a.edge_start + body_a.edge_count
+	edge_b_end := body_b.edge_start + body_b.edge_count
 
-	velocity_a := _xpbd_solver_body_velocity(solver, body_a)
-	velocity_b := _xpbd_solver_body_velocity(solver, body_b)
-	normal_velocity := _collision_dot(velocity_a - velocity_b, normal)
-	if normal_velocity < 0 {
-		// Split the impulse by inverse mass, the same weight the position
-		// correction uses, so momentum stays conserved when the blobs differ
-		// in size and a pinned body takes none of it.
-		impulse := -(1 + restitution) * normal_velocity / total_weight
-		for index in body_a.particle_start ..< body_a.particle_start + body_a.particle_count {
-			particle := &solver.particles[index]
-			if particle.inverse_mass <= 0 {
+	for particle_index in ring_b_start ..< ring_b_end {
+		if _xpbd_solver_resolve_inside_particle(
+			solver,
+			body_a,
+			particle_index,
+			restitution,
+			correction,
+		) {
+			contact_count += 1
+			continue
+		}
+		for edge_index in body_a.edge_start ..< edge_a_end {
+			edge := &solver.edges[edge_index]
+			if _xpbd_solver_resolve_edge_particle(
+				solver,
+				edge,
+				particle_index,
+				restitution,
+				correction,
+			) {
+				contact_count += 1
+			}
+		}
+	}
+	for particle_index in ring_a_start ..< ring_a_end {
+		if _xpbd_solver_resolve_inside_particle(
+			solver,
+			body_b,
+			particle_index,
+			restitution,
+			correction,
+		) {
+			contact_count += 1
+			continue
+		}
+		for edge_index in body_b.edge_start ..< edge_b_end {
+			edge := &solver.edges[edge_index]
+			if _xpbd_solver_resolve_edge_particle(
+				solver,
+				edge,
+				particle_index,
+				restitution,
+				correction,
+			) {
+				contact_count += 1
+			}
+		}
+	}
+	for edge_index in body_a.edge_start ..< edge_a_end {
+		edge_a := &solver.edges[edge_index]
+		for other_index in body_b.edge_start ..< edge_b_end {
+			edge_b := &solver.edges[other_index]
+			if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
 				continue
 			}
-			particle.velocity += normal * (impulse * weight_a)
-		}
-		for index in body_b.particle_start ..< body_b.particle_start + body_b.particle_count {
-			particle := &solver.particles[index]
-			if particle.inverse_mass <= 0 {
-				continue
+			if _xpbd_solver_resolve_edge_edge(solver, edge_a, edge_b, restitution, correction) {
+				contact_count += 1
 			}
-			particle.velocity -= normal * (impulse * weight_b)
 		}
 	}
+	return
+}
+
+// _xpbd_solver_resolve_inside_particle pushes a particle out of a blob ring
+// when it lies inside the ring. It returns false when the particle is outside,
+// so the caller can use the normal edge distance test.
+@(private)
+_xpbd_solver_resolve_inside_particle :: proc(
+	solver: ^XPBD_Solver,
+	body: ^XPBD_Body,
+	particle_index: int,
+	restitution: f32,
+	correction: f32,
+) -> (
+	contacted: bool,
+) {
+	particle := &solver.particles[particle_index]
+	inside, edge_index, closest, distance_squared := _xpbd_solver_ring_hit(
+		solver,
+		body,
+		particle.position,
+	)
+	if !inside || edge_index < 0 {
+		return false
+	}
+	edge := &solver.edges[edge_index]
+	t, _ := _xpbd_closest_point_on_segment(
+		particle.position,
+		solver.particles[edge.a].position,
+		solver.particles[edge.b].position,
+	)
+	normal := _xpbd_solver_edge_outward_normal(solver, edge, closest)
+	if _collision_distance_squared(normal) <= 1e-12 {
+		return false
+	}
+	distance := math.sqrt_f32(distance_squared)
+	penetration := edge.radius + particle.radius + distance
+	return _xpbd_solver_apply_edge_particle(
+		solver,
+		edge,
+		particle_index,
+		t,
+		normal,
+		penetration,
+		restitution,
+		correction,
+	)
+}
+
+// _xpbd_solver_ring_hit reports whether point is inside the ring polygon and
+// returns the nearest edge and closest point on that edge.
+@(private)
+_xpbd_solver_ring_hit :: proc(
+	solver: ^XPBD_Solver,
+	body: ^XPBD_Body,
+	point: Vec2,
+) -> (
+	inside: bool,
+	edge_index: int,
+	closest: Vec2,
+	distance_squared: f32,
+) {
+	edge_index = -1
+	edge_end := body.edge_start + body.edge_count
+	for index in body.edge_start ..< edge_end {
+		edge := solver.edges[index]
+		a := solver.particles[edge.a].position
+		b := solver.particles[edge.b].position
+		if (a.y > point.y) != (b.y > point.y) {
+			crossing_x := a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y)
+			if crossing_x > point.x {
+				inside = !inside
+			}
+		}
+		_, candidate := _xpbd_closest_point_on_segment(point, a, b)
+		candidate_distance := _collision_distance_squared(point - candidate)
+		if edge_index < 0 || candidate_distance < distance_squared {
+			edge_index = index
+			closest = candidate
+			distance_squared = candidate_distance
+		}
+	}
+	return
+}
+
+// _xpbd_solver_edge_outward_normal returns the edge normal that points away
+// from the body center. The flip keeps the normal stable when a ring folds.
+@(private)
+_xpbd_solver_edge_outward_normal :: proc(
+	solver: ^XPBD_Solver,
+	edge: ^XPBD_Edge,
+	point_on_edge: Vec2,
+) -> Vec2 {
+	a := solver.particles[edge.a].position
+	b := solver.particles[edge.b].position
+	direction := b - a
+	length := math.sqrt_f32(_collision_distance_squared(direction))
+	if length <= 1e-6 {
+		return {}
+	}
+	normal := Vec2{direction.y, -direction.x} / length
+	center := _xpbd_solver_body_center(solver, solver.particles[edge.a].body_index)
+	if _collision_dot(normal, point_on_edge - center) < 0 {
+		normal = -normal
+	}
+	return normal
 }
 
 @(private)
@@ -1613,6 +1766,8 @@ _xpbd_solver_resolve_edge_particle :: proc(
 	particle_index: int,
 	restitution: f32,
 	correction: f32,
+) -> (
+	contacted: bool,
 ) {
 	particle := &solver.particles[particle_index]
 	edge_a := &solver.particles[edge.a]
@@ -1626,30 +1781,58 @@ _xpbd_solver_resolve_edge_particle :: proc(
 	distance_squared := _collision_distance_squared(delta)
 	radius_sum := edge.radius + particle.radius
 	if distance_squared >= radius_sum * radius_sum {
-		return
+		return false
 	}
 
 	normal: Vec2
-	distance: f32
+	penetration: f32
 	if distance_squared <= 1e-12 {
 		edge_direction := edge_b.position - edge_a.position
 		edge_length := math.sqrt_f32(_collision_distance_squared(edge_direction))
 		if edge_length <= 1e-6 {
-			return
+			return false
 		}
 		normal = Vec2{-edge_direction.y, edge_direction.x} / edge_length
-		distance = 0
+		penetration = radius_sum
 	} else {
-		distance = math.sqrt_f32(distance_squared)
+		distance := math.sqrt_f32(distance_squared)
 		normal = delta / distance
+		penetration = radius_sum - distance
 	}
+	return _xpbd_solver_apply_edge_particle(
+		solver,
+		edge,
+		particle_index,
+		t,
+		normal,
+		penetration,
+		restitution,
+		correction,
+	)
+}
 
+@(private)
+_xpbd_solver_apply_edge_particle :: proc(
+	solver: ^XPBD_Solver,
+	edge: ^XPBD_Edge,
+	particle_index: int,
+	t: f32,
+	normal: Vec2,
+	penetration: f32,
+	restitution: f32,
+	correction: f32,
+) -> (
+	contacted: bool,
+) {
+	particle := &solver.particles[particle_index]
+	edge_a := &solver.particles[edge.a]
+	edge_b := &solver.particles[edge.b]
 	edge_weight := (1 - t) * (1 - t) * edge_a.inverse_mass + t * t * edge_b.inverse_mass
 	total_weight := particle.inverse_mass + edge_weight
 	if total_weight <= 0 {
-		return
+		return false
 	}
-	overlap := (radius_sum - distance) * correction
+	overlap := penetration * correction
 	particle.position += normal * (overlap * particle.inverse_mass / total_weight)
 	if edge_weight > 0 {
 		edge_delta := -normal * (overlap * edge_weight / total_weight)
@@ -1669,6 +1852,7 @@ _xpbd_solver_resolve_edge_particle :: proc(
 			edge_b.velocity += edge_impulse * (t * edge_b.inverse_mass / edge_weight)
 		}
 	}
+	return true
 }
 
 @(private)
@@ -1694,6 +1878,8 @@ _xpbd_solver_resolve_edge_edge :: proc(
 	edge_b: ^XPBD_Edge,
 	restitution: f32,
 	correction: f32,
+) -> (
+	contacted: bool,
 ) {
 	a0 := &solver.particles[edge_a.a]
 	a1 := &solver.particles[edge_a.b]
@@ -1709,7 +1895,7 @@ _xpbd_solver_resolve_edge_edge :: proc(
 	distance_squared := _collision_distance_squared(delta)
 	radius_sum := edge_a.radius + edge_b.radius
 	if distance_squared >= radius_sum * radius_sum {
-		return
+		return false
 	}
 
 	normal: Vec2
@@ -1725,7 +1911,7 @@ _xpbd_solver_resolve_edge_edge :: proc(
 			direction_a := a1.position - a0.position
 			length_a := math.sqrt_f32(_collision_distance_squared(direction_a))
 			if length_a <= 1e-6 {
-				return
+				return false
 			}
 			normal = Vec2{-direction_a.y, direction_a.x} / length_a
 		}
@@ -1739,7 +1925,7 @@ _xpbd_solver_resolve_edge_edge :: proc(
 	weight_b := (1 - u) * (1 - u) * b0.inverse_mass + u * u * b1.inverse_mass
 	total_weight := weight_a + weight_b
 	if total_weight <= 0 {
-		return
+		return false
 	}
 	overlap := (radius_sum - distance) * correction
 	if weight_a > 0 {
@@ -1770,4 +1956,5 @@ _xpbd_solver_resolve_edge_edge :: proc(
 			b1.velocity += impulse_b * (u * b1.inverse_mass / weight_b)
 		}
 	}
+	return true
 }

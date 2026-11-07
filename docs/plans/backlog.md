@@ -56,6 +56,7 @@
 The engine has its own physics plan. It does not wrap a third-party rigid-body engine. Extended Position Based Dynamics (XPBD) handles soft bodies such as cloth, jelly, and rope. The solver runs in a fixed-timestep loop owned by the scene.
 
 - [x] **Contact stability**: Particle contacts cache the previous normal and correction. A small slop, a resting restitution cutoff, and warm-started position correction remove resting jitter. See `engine/xpbd.odin`.
+- [x] **Blob edge contacts**: Blob to blob contacts use the ring edges, with an inside test for overlapping polygons. The bounding circle is a broad-phase test only, so a squashed blob no longer collides as a circle. See `docs/guides/physics.md`.
 
 ### Low priority
 

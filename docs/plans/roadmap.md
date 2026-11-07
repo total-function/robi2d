@@ -9,7 +9,8 @@
 
 - The gate is green: `make check`, `make test`, `make fmt`, and
   `make SDL3=1 check` pass.
-- Phases 9 to 16 are not started. Each phase has an entry criterion.
+- Phase 9.1 (blob edge contacts) is done.
+- Phases 9.2 to 16 are not started. Each phase has an entry criterion.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -444,6 +445,9 @@ iteration, and the demo has one ECS scene.
 
 ## Decision log
 
+- 2026-11-07: Blob edge contacts use an inside test as well as particle-edge and
+  edge-edge contacts. Parallel polygon edges can overlap without crossing, so a
+  distance-only edge test leaves a gap. The circle stays a broad-phase test.
 - 2026-11-07: The phase 5 to 8 plan is archived in
   `docs/archive/roadmap_phase_5_8.md`. The active plan restarts at phase 9.
 - 2026-11-07: 2D SAT is cheap and returns the minimum translation vector. EPA is

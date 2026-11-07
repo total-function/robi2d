@@ -382,6 +382,83 @@ xpbd_edge_collision_separates_overlapping_blobs :: proc(t: ^testing.T) {
 }
 
 @(test)
+xpbd_blob_edge_contacts_report_and_separate :: proc(t: ^testing.T) {
+	// Given
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
+	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := xpbd_solver_get_body(&solver, first)
+	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	testing.expect_value(t, first_found, true)
+	testing.expect_value(t, second_found, true)
+	before := _xpbd_solver_body_center(&solver, 0)
+	before_distance := _collision_distance_squared(_xpbd_solver_body_center(&solver, 1) - before)
+
+	// When
+	contact_count := _xpbd_solver_collide_blob_blob(
+		&solver,
+		first_body,
+		second_body,
+		before,
+		_xpbd_solver_body_center(&solver, 1),
+		0,
+		0.5,
+	)
+
+	// Then
+	after_distance := _collision_distance_squared(
+		_xpbd_solver_body_center(&solver, 1) - _xpbd_solver_body_center(&solver, 0),
+	)
+	testing.expectf(t, contact_count > 0, "expected an edge contact, got none")
+	testing.expectf(
+		t,
+		after_distance > before_distance,
+		"blobs did not separate: %v then %v",
+		before_distance,
+		after_distance,
+	)
+}
+
+@(test)
+xpbd_blob_edge_contacts_ignore_a_collapsed_ring :: proc(t: ^testing.T) {
+	// Given two blobs whose bounding circles overlap, but whose second ring is
+	// collapsed toward its center, so the outlines cannot touch.
+	solver: XPBD_Solver
+	xpbd_solver_init(&solver)
+	defer xpbd_solver_destroy(&solver)
+	first := xpbd_body_add_blob(&solver, {0, 0}, 26, 12)
+	second := xpbd_body_add_blob(&solver, {40, 0}, 26, 12)
+	first_body, first_found := xpbd_solver_get_body(&solver, first)
+	second_body, second_found := xpbd_solver_get_body(&solver, second)
+	testing.expect_value(t, first_found, true)
+	testing.expect_value(t, second_found, true)
+	center := solver.particles[second_body.particle_start].position
+	for index in second_body.particle_start + 1 ..< second_body.particle_start + second_body.particle_count {
+		solver.particles[index].position =
+			center + (solver.particles[index].position - center) * 0.2
+	}
+	before := _xpbd_solver_body_center(&solver, 1)
+
+	// When
+	contact_count := _xpbd_solver_collide_blob_blob(
+		&solver,
+		first_body,
+		second_body,
+		_xpbd_solver_body_center(&solver, 0),
+		before,
+		0,
+		0.5,
+	)
+
+	// Then the circle must not push when the outlines are apart.
+	after := _xpbd_solver_body_center(&solver, 1)
+	testing.expect_value(t, contact_count, 0)
+	testing.expectf(t, _xpbd_test_close(after.x, before.x, 0.0001), "blob moved to %v", after)
+}
+
+@(test)
 xpbd_tile_collision_pushes_a_particle_out_of_a_solid_tile :: proc(t: ^testing.T) {
 	// Given
 	world_map: World_Map(Physics_Test_Tile)

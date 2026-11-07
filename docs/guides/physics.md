@@ -125,17 +125,17 @@ engine.xpbd_solver_collide_tiles(&solver, &world_map, is_solid, 0)
   radius argument is the largest particle radius, used only for the broad-phase
   query. It also resolves normal velocity. Pass `restitution` to add bounce and
   `correction_factor` to soften positional separation.
-- `xpbd_solver_collide_blobs` treats each closed blob as a circle. Blob to blob
-  contacts use the circle pair. Blob to cloth or rope contacts use the circle
-  against the other body's edges. This keeps wheels from slipping between ring
-  particles. The blob mass is the sum of its particles, and the velocity impulse
-  is split by inverse mass, so a light cloth or a small blob cannot gain speed
-  from a heavy one. Point bodies such as bullets collide with the blob circle,
-  so they cannot slip between ring particles. Blob particles stay out of the
-  particle pass, so one contact is not resolved twice.
+- `xpbd_solver_collide_blobs` uses each blob's bounding circle as a broad-phase
+  test. When two circles overlap, the blobs collide through their ring edges:
+  a ring particle inside the other ring is pushed out along the nearest edge,
+  outside particles use particle-edge contacts, and crossing edges use
+  edge-edge contacts. The circle is not a second pushout, so a contact is not
+  resolved twice and a squashed blob no longer leaves a circle-shaped gap. Blob
+  to cloth or rope contacts use the circle against the other body's edges. Point
+  bodies such as bullets collide with the blob circle, so they cannot slip
+  between ring particles. Blob particles stay out of the particle pass.
 - `xpbd_solver_collide_edges` resolves particle-edge and edge-edge contacts for
-  cloth and rope. Blob edges are skipped because the blob circle pass handles
-  them.
+  cloth and rope. Blob ring edges are skipped because `collide_blobs` owns them.
 - `xpbd_solver_collide_tiles` takes a game callback for solid tiles. Pass
   `friction` to stop sliding and rolling. Pass 0 as the radius to use each
   particle's own radius.
@@ -159,6 +159,9 @@ its HUD.
 ## Limits
 
 - Contacts use particle and edge pushout.
+- Blob to blob contacts use the ring edges and an inside test. The bounding
+  circle only decides whether the pair can touch, so a folded ring can still
+  miss a thin overlap.
 - Compliance values apply at one particle spacing. Retune them when spacing
   changes.
 
@@ -166,7 +169,7 @@ its HUD.
 
 - **Self-collision** is off by default. The demo has a toggle. Cloth can fold
   through itself, and a squashed blob can self-intersect.
-- **Blob collision is a circle.** A strongly deformed blob still collides as a
-  circle, not as its polygon outline.
 - **Contact manifolds have one point.** The particle cache stores one normal per
   pair. A polygon or multi-point manifold is not implemented.
+- **2D SAT** is not needed for the current blob edge pass. Add it only if a
+  convex stack still shows a gap.
