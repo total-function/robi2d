@@ -2,14 +2,16 @@
 """Generate the examples asset pack.
 
 The output is deterministic: every pixel, sample, and JSON byte is built from
-constants and seeded noise. The generated menu background is the only committed
-asset this script does not rebuild; see assets/examples/README.md.
+constants and seeded noise. Every committed asset in the pack is rebuilt here;
+see assets/examples/README.md.
 
-Run it with `make assets`.
+Run it with `make assets`. Pass `--out` to regenerate into another directory, and
+pass `--preview` to write review images.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
@@ -21,6 +23,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ASSET_ROOT = os.path.join(ROOT, "assets", "examples")
+SAMPLE_RATE = 22050
 
 PALETTE = [
     ("ink", (16, 16, 28)),
@@ -407,6 +410,19 @@ MUSIC_TRACKS = {
             (98.00, [196.00, 246.94, 293.66]),
         ],
     },
+}
+
+# Manifest order for the music loops. Each scene names one track.
+MUSIC_PATHS = {
+    "launcher": "shared/music/launcher.ogg",
+    "factory": "factory/music.ogg",
+    "rts": "rts/music.ogg",
+    "colony": "colony/music.ogg",
+    "four_x": "four_x/music.ogg",
+    "bullet_heaven": "bullet_heaven/music.ogg",
+    "auto_chess": "auto_chess/music.ogg",
+    "trials": "trials/music.ogg",
+    "bunnymark": "bunnymark/music.ogg",
 }
 
 
@@ -837,86 +853,185 @@ def write_descriptor(path: str, tiles: list[dict]) -> None:
         handle.write("\n")
 
 
-def main() -> None:
-    os.makedirs(ASSET_ROOT, exist_ok=True)
-    os.makedirs(os.path.join(ASSET_ROOT, "shared"), exist_ok=True)
-
-    palette = {
-        "name": "robi2d_examples",
-        "colors": [{"name": name, "hex": "#%02X%02X%02X" % rgb} for name, rgb in PALETTE],
-        "note": "RGBA output. Transparent pixels are alpha 0 and are not a palette color.",
-    }
-    with open(os.path.join(ASSET_ROOT, "shared", "palette.json"), "w", encoding="utf-8") as handle:
-        json.dump(palette, handle, indent=2)
+def write_json(path: str, data: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2)
         handle.write("\n")
 
-    icons = [
-        ("logo", sprite_logo()),
-        ("play", sprite_play()),
-        ("gear", sprite_gear()),
-        ("close", sprite_close()),
-        ("speaker", sprite_speaker()),
-        ("bug", sprite_bug()),
-        ("home", sprite_home()),
-        ("refresh", sprite_refresh()),
-    ]
-    icon_sheet, icon_tiles = build_icon_sheet(icons)
-    write_png(os.path.join(ASSET_ROOT, "shared", "atlas.png"), icon_sheet)
-    write_descriptor(os.path.join(ASSET_ROOT, "shared", "atlas.json"), icon_tiles)
 
-    badge = build_badge()
-    write_png(os.path.join(ASSET_ROOT, "shared", "ui.png"), badge)
-    write_descriptor(
-        os.path.join(ASSET_ROOT, "shared", "ui.json"),
-        [{"name": "badge", "source": [0.0, 0.0, 48.0, 48.0], "origin": [24, 24]}],
+def nearest_scale(canvas: Canvas, width: int, height: int) -> Canvas:
+    scaled = Canvas(width, height)
+    for y in range(height):
+        source_y = min(y * canvas.height // height, canvas.height - 1)
+        for x in range(width):
+            source_x = min(x * canvas.width // width, canvas.width - 1)
+            scaled.set(x, y, canvas.get(source_x, source_y))
+    return scaled
+
+
+def fit_canvas(canvas: Canvas, max_width: int, max_height: int) -> Canvas:
+    """Scale a canvas to fit a box. Small art grows by an integer factor."""
+    upscale = min(max_width // canvas.width, max_height // canvas.height)
+    if upscale > 1:
+        factor = min(upscale, 8)
+        return nearest_scale(canvas, canvas.width * factor, canvas.height * factor)
+    scale = min(max_width / canvas.width, max_height / canvas.height)
+    return nearest_scale(
+        canvas,
+        max(1, int(canvas.width * scale)),
+        max(1, int(canvas.height * scale)),
     )
 
-    bh_icons = [
-        ("player", sprite_player()),
-        ("enemy", sprite_enemy()),
-        ("shot", sprite_shot()),
-        ("gem", sprite_gem()),
-        ("particle", sprite_particle()),
-    ]
-    bh_sheet, bh_tiles = build_icon_sheet(bh_icons, columns=5)
-    write_png(os.path.join(ASSET_ROOT, "bullet_heaven", "atlas.png"), bh_sheet)
-    write_descriptor(os.path.join(ASSET_ROOT, "bullet_heaven", "atlas.json"), bh_tiles)
 
-    write_png(os.path.join(ASSET_ROOT, "trials", "atlas.png"), build_tire())
-    write_descriptor(
-        os.path.join(ASSET_ROOT, "trials", "atlas.json"),
-        [{"name": "tire", "source": [0.0, 0.0, 32.0, 32.0], "origin": [16, 16]}],
+def draw_checker(
+    canvas: Canvas, x: int, y: int, width: int, height: int, size: int = 8
+) -> None:
+    light = rgba("ash")
+    dark = rgba("stone")
+    for py in range(y, y + height):
+        for px in range(x, x + width):
+            color = light if ((px - x) // size + (py - y) // size) % 2 == 0 else dark
+            canvas.set(px, py, color)
+
+
+def build_preview_sheet(images: list[tuple[str, Canvas]]) -> Canvas:
+    cell_width, cell_height = 360, 220
+    margin, gap = 16, 16
+    columns = 2
+    rows = (len(images) + columns - 1) // columns
+    sheet = Canvas(
+        margin * 2 + columns * cell_width + (columns - 1) * gap,
+        margin * 2 + rows * cell_height + (rows - 1) * gap + 48,
     )
+    sheet.rect(0, 0, sheet.width, sheet.height, rgba("deep"))
 
-    write_png(os.path.join(ASSET_ROOT, "bunnymark", "bunny.png"), build_bunny())
+    for index, (_, canvas) in enumerate(images):
+        cell_x = margin + (index % columns) * (cell_width + gap)
+        cell_y = margin + (index // columns) * (cell_height + gap)
+        draw_checker(sheet, cell_x, cell_y, cell_width, cell_height)
+        fitted = fit_canvas(canvas, cell_width - 16, cell_height - 16)
+        sheet.blit(
+            fitted,
+            cell_x + (cell_width - fitted.width) // 2,
+            cell_y + (cell_height - fitted.height) // 2,
+        )
+        sheet.outline(cell_x, cell_y, cell_width, cell_height, rgba("slate"))
 
-    write_png(
-        os.path.join(ASSET_ROOT, "shared", "menu_background.png"),
-        build_menu_background(),
-    )
+    strip_y = margin + rows * cell_height + (rows - 1) * gap + 8
+    swatch = 32
+    for index, (_, rgb) in enumerate(PALETTE):
+        sheet.rect(margin + index * (swatch + 4), strip_y, swatch, swatch, (*rgb, 255))
+    return sheet
 
-    for name, samples in synth_sfx().items():
-        write_wav(os.path.join(ASSET_ROOT, "shared", "sfx", name), samples)
 
+def write_audio_previews(asset_root: str, preview_dir: str) -> None:
     if not shutil.which("ffmpeg"):
-        raise SystemExit("ffmpeg is required to build the OGG music loops")
+        raise SystemExit("ffmpeg is required to write audio previews")
+    audio_dir = os.path.join(preview_dir, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+    for name in MUSIC_PATHS:
+        source = os.path.join(asset_root, MUSIC_PATHS[name])
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                source,
+                "-lavfi",
+                "showwavespic=s=640x128:colors=#C4C4D0",
+                "-frames:v",
+                "1",
+                os.path.join(audio_dir, f"{name}.wave.png"),
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                source,
+                "-lavfi",
+                "showspectrumpic=s=640x256:legend=0",
+                "-frames:v",
+                "1",
+                os.path.join(audio_dir, f"{name}.spec.png"),
+            ],
+            check=True,
+        )
 
-    music_paths = {
-        "launcher": "shared/music/launcher.ogg",
-        "auto_chess": "auto_chess/music.ogg",
-        "bullet_heaven": "bullet_heaven/music.ogg",
-        "trials": "trials/music.ogg",
-        "bunnymark": "bunnymark/music.ogg",
-        "factory": "factory/music.ogg",
-        "rts": "rts/music.ogg",
-        "colony": "colony/music.ogg",
-        "four_x": "four_x/music.ogg",
-    }
-    for name, relative_path in music_paths.items():
-        output = os.path.join(ASSET_ROOT, relative_path)
-        os.makedirs(os.path.dirname(output), exist_ok=True)
+
+def write_previews(
+    asset_root: str, preview_dir: str, images: list[tuple[str, Canvas]]
+) -> None:
+    os.makedirs(preview_dir, exist_ok=True)
+    write_png(os.path.join(preview_dir, "sprites.png"), build_preview_sheet(images))
+    write_audio_previews(asset_root, preview_dir)
+    print(
+        f"preview: wrote {len(images)} images and {len(MUSIC_PATHS) * 2} audio views"
+        f" under {os.path.relpath(preview_dir, ROOT)}"
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate the examples asset pack.")
+    parser.add_argument("--out", default=ASSET_ROOT, help="output root for the pack")
+    parser.add_argument("--preview", metavar="DIR", help="write review images here")
+    args = parser.parse_args()
+
+    asset_root = os.path.abspath(args.out)
+    os.makedirs(os.path.join(asset_root, "shared"), exist_ok=True)
+
+    entries: list[dict] = []
+    images: list[tuple[str, Canvas]] = []
+
+    def emit_json(relative_path: str, data: dict) -> None:
+        write_json(os.path.join(asset_root, relative_path), data)
+        entries.append({"path": relative_path, "type": "json"})
+
+    def emit_descriptor(relative_path: str, tiles: list[dict]) -> None:
+        write_descriptor(os.path.join(asset_root, relative_path), tiles)
+        entries.append({"path": relative_path, "type": "json"})
+
+    def emit_image(
+        relative_path: str, canvas: Canvas, *, alpha: bool, max_colors: int
+    ) -> None:
+        write_png(os.path.join(asset_root, relative_path), canvas)
+        entries.append(
+            {
+                "path": relative_path,
+                "type": "png",
+                "width": canvas.width,
+                "height": canvas.height,
+                "alpha": alpha,
+                "max_colors": max_colors,
+            }
+        )
+        images.append((relative_path, canvas))
+
+    def emit_wav(relative_path: str, samples: list[float]) -> None:
+        write_wav(os.path.join(asset_root, relative_path), samples)
+        entries.append(
+            {
+                "path": relative_path,
+                "type": "wav",
+                "sample_rate": SAMPLE_RATE,
+                "channels": 1,
+                "duration": round(len(samples) / SAMPLE_RATE, 3),
+                "tolerance": 0.01,
+                "peak": [0.1, 1.0],
+            }
+        )
+
+    def emit_ogg(relative_path: str, samples: list[float]) -> None:
+        output = os.path.join(asset_root, relative_path)
         wav_path = os.path.splitext(output)[0] + ".wav"
-        write_wav(wav_path, synth_music(MUSIC_TRACKS[name]))
+        write_wav(wav_path, samples)
         subprocess.run(
             [
                 "ffmpeg",
@@ -941,87 +1056,91 @@ def main() -> None:
         )
         normalize_ogg(output)
         os.remove(wav_path)
+        entries.append(
+            {
+                "path": relative_path,
+                "type": "ogg",
+                "sample_rate": SAMPLE_RATE,
+                "channels": 1,
+                "duration": round(len(samples) / SAMPLE_RATE, 3),
+                "tolerance": 0.1,
+            }
+        )
+
+    palette = {
+        "name": "robi2d_examples",
+        "colors": [{"name": name, "hex": "#%02X%02X%02X" % rgb} for name, rgb in PALETTE],
+        "note": "RGBA output. Transparent pixels are alpha 0 and are not a palette color.",
+    }
+    emit_json("shared/palette.json", palette)
+
+    icons = [
+        ("logo", sprite_logo()),
+        ("play", sprite_play()),
+        ("gear", sprite_gear()),
+        ("close", sprite_close()),
+        ("speaker", sprite_speaker()),
+        ("bug", sprite_bug()),
+        ("home", sprite_home()),
+        ("refresh", sprite_refresh()),
+    ]
+    icon_sheet, icon_tiles = build_icon_sheet(icons)
+    emit_image("shared/atlas.png", icon_sheet, alpha=True, max_colors=16)
+    emit_descriptor("shared/atlas.json", icon_tiles)
+
+    badge = build_badge()
+    emit_image("shared/ui.png", badge, alpha=True, max_colors=16)
+    emit_descriptor(
+        "shared/ui.json",
+        [{"name": "badge", "source": [0.0, 0.0, 48.0, 48.0], "origin": [24, 24]}],
+    )
+
+    emit_image(
+        "shared/menu_background.png",
+        build_menu_background(),
+        alpha=False,
+        max_colors=16,
+    )
+
+    for name, samples in synth_sfx().items():
+        emit_wav(os.path.join("shared", "sfx", name), samples)
+
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("ffmpeg is required to build the OGG music loops")
+    for name in MUSIC_PATHS:
+        emit_ogg(MUSIC_PATHS[name], synth_music(MUSIC_TRACKS[name]))
+
+    bh_icons = [
+        ("player", sprite_player()),
+        ("enemy", sprite_enemy()),
+        ("shot", sprite_shot()),
+        ("gem", sprite_gem()),
+        ("particle", sprite_particle()),
+    ]
+    bh_sheet, bh_tiles = build_icon_sheet(bh_icons, columns=5)
+    emit_image("bullet_heaven/atlas.png", bh_sheet, alpha=True, max_colors=16)
+    emit_descriptor("bullet_heaven/atlas.json", bh_tiles)
+
+    emit_image("trials/atlas.png", build_tire(), alpha=True, max_colors=16)
+    emit_descriptor(
+        "trials/atlas.json",
+        [{"name": "tire", "source": [0.0, 0.0, 32.0, 32.0], "origin": [16, 16]}],
+    )
+
+    emit_image("bunnymark/bunny.png", build_bunny(), alpha=True, max_colors=16)
 
     manifest = {
         "version": 1,
         "root": "assets/examples",
         "palette": "shared/palette.json",
-        "assets": [
-            {"path": "shared/palette.json", "type": "json"},
-            {
-                "path": "shared/atlas.png",
-                "type": "png",
-                "width": 64,
-                "height": 32,
-                "alpha": True,
-                "max_colors": 16,
-            },
-            {"path": "shared/atlas.json", "type": "json"},
-            {
-                "path": "shared/ui.png",
-                "type": "png",
-                "width": 48,
-                "height": 48,
-                "alpha": True,
-                "max_colors": 16,
-            },
-            {"path": "shared/ui.json", "type": "json"},
-            {
-                "path": "shared/menu_background.png",
-                "type": "png",
-                "width": 1280,
-                "height": 720,
-                "alpha": False,
-                "max_colors": 16,
-            },
-            {"path": "shared/sfx/click.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.06, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/sfx/pickup.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.12, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/sfx/hit.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.08, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/sfx/explosion.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.4, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/sfx/build.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.18, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/sfx/error.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.16, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/music/launcher.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 10.667, "tolerance": 0.1},
-            {"path": "factory/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 16.0, "tolerance": 0.1},
-            {"path": "rts/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 13.846, "tolerance": 0.1},
-            {"path": "colony/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.632, "tolerance": 0.1},
-            {"path": "four_x/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 14.118, "tolerance": 0.1},
-            {"path": "bullet_heaven/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.8, "tolerance": 0.1},
-            {"path": "auto_chess/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 16.0, "tolerance": 0.1},
-            {"path": "trials/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 15.0, "tolerance": 0.1},
-            {"path": "bunnymark/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.0, "tolerance": 0.1},
-            {
-                "path": "bullet_heaven/atlas.png",
-                "type": "png",
-                "width": 80,
-                "height": 16,
-                "alpha": True,
-                "max_colors": 16,
-            },
-            {"path": "bullet_heaven/atlas.json", "type": "json"},
-            {
-                "path": "trials/atlas.png",
-                "type": "png",
-                "width": 32,
-                "height": 32,
-                "alpha": True,
-                "max_colors": 16,
-            },
-            {"path": "trials/atlas.json", "type": "json"},
-            {
-                "path": "bunnymark/bunny.png",
-                "type": "png",
-                "width": 16,
-                "height": 16,
-                "alpha": True,
-                "max_colors": 16,
-            },
-        ],
+        "assets": entries,
     }
-    with open(os.path.join(ASSET_ROOT, "manifest.json"), "w", encoding="utf-8") as handle:
-        json.dump(manifest, handle, indent=2)
-        handle.write("\n")
+    write_json(os.path.join(asset_root, "manifest.json"), manifest)
 
-    print(f"assets: wrote pack under {os.path.relpath(ASSET_ROOT, ROOT)}")
+    if args.preview:
+        write_previews(asset_root, os.path.abspath(args.preview), images)
+
+    print(f"assets: wrote pack under {os.path.relpath(asset_root, ROOT)}")
 
 
 if __name__ == "__main__":

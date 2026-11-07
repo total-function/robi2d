@@ -136,18 +136,29 @@ from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
 the rules above and adds a manifest, a validator, and a generator.
 
 ```sh
-make assets        # regenerate, then validate
-make check-assets  # validate only
+make assets             # regenerate, then validate
+make check-assets       # validate only
+make check-assets-repro # regenerate into a temp dir and diff the pack
+make preview            # write review images under shots/assets
 ```
 
 - `tools/assets/generate_assets.py` writes the palette, sprites, atlases, WAV
   effects, and nine OGG music loops from constants. The run is deterministic
-  and uses no image generation model.
+  and uses no image generation model. `--out` writes the pack to another
+  directory.
 - `assets/examples/manifest.json` lists every file with its type and expected
-  size, duration, channels, and peak.
+  size, duration, channels, and peak. The generator fills size and duration from
+  the data it just built, so a tempo change updates the manifest. Alpha flags,
+  color limits, peak ranges, and tolerances stay hand-set as expectations.
 - `tools/assets/validate_assets.py` checks the manifest in both directions,
   image dimensions and palette size, audio format and peak, and atlas tile
   bounds.
+- `make check-assets-repro` regenerates the pack in a temp directory and fails
+  when the committed bytes differ. It catches a pack that was not regenerated
+  after a code change.
+- `make preview` writes a sprite contact sheet with a palette strip, plus one
+  waveform and one spectrogram per track. The images go to `shots/assets/`,
+  which git ignores.
 - The validator needs ImageMagick and ffprobe, so it is not part of `make
   check`. Run it with the examples gate.
 

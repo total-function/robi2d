@@ -42,12 +42,29 @@ assets/examples/
 ## Build and check
 
 ```sh
-make assets        # regenerate every file, then validate
-make check-assets  # validate the checked-in pack only
+make assets             # regenerate every file, then validate
+make check-assets       # validate the checked-in pack only
+make check-assets-repro # regenerate into a temp dir and diff the pack
+make preview            # write review images under shots/assets
 ```
 
 `make assets` is deterministic. The same script, Python version, ImageMagick,
-and ffmpeg produce the same bytes. `tools/assets/validate_assets.py` checks:
+and ffmpeg produce the same bytes. The generator writes the manifest from the
+same data that draws the art, so image size and audio duration cannot drift from
+the files. Alpha flags, color limits, peak ranges, and tolerances stay hand-set
+as expectations.
+
+`make check-assets-repro` regenerates the pack in a temporary directory and runs
+`diff` against `assets/examples`. It fails when a committed file does not match
+the generator, including a pack that was not regenerated after a code change.
+
+`make preview` writes `shots/assets/sprites.png` and one waveform and
+spectrogram per music track. The sheet runs left to right, top to bottom:
+shared atlas, UI badge, menu background, bullet heaven atlas, trials atlas,
+bunny. A palette strip sits below the grid. `shots/` is ignored by git, so the
+review images never enter a commit.
+
+`tools/assets/validate_assets.py` checks:
 
 - every manifest entry exists, and every pack file is listed;
 - PNG size, alpha, and visible palette size;

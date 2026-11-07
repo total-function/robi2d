@@ -40,11 +40,14 @@ purpose. The point was to test the workflow, not to make final art.
 
 ## Gaps
 
-- **No audio preview.** The agent cannot listen. Validation covers duration,
-  sample rate, channels, and peak level only. A human still has to hear the
-  pack. An audio preview tool or a spectrogram check would narrow the gap.
-- **No visual diff.** Screenshots are reviewed by eye. A per-asset contact
-  sheet would make a reviewer pass faster and more consistent.
+- **No audio preview.** Resolved: `make preview` writes a waveform and a
+  spectrogram per track. The agent still cannot listen, so a human must judge
+  the mix. Validation covers duration, sample rate, channels, and peak level.
+- **No visual diff.** Resolved: `make preview` writes a contact sheet with every
+  sprite and a palette strip. Small art is scaled up with nearest-neighbor and
+  drawn over a checkerboard, so transparency is visible.
+- **No repro gate.** Resolved: `make check-assets-repro` regenerates the pack in
+  a temp directory and fails when the committed bytes differ from the generator.
 - **No sprite slicer.** The generator writes atlas descriptors directly. A tool
   that slices an existing sheet and emits descriptors would help outside this
   pilot.
@@ -60,4 +63,5 @@ purpose. The point was to test the workflow, not to make final art.
    player already needs.
 2. Keep the pack to the shared palette, one atlas per example, and one loop per
    scene.
-3. Add a contact sheet and a waveform preview before the next asset pass.
+3. Run `make preview` before the next asset pass, and `make check-assets-repro`
+   when a generator change lands.

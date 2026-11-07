@@ -61,7 +61,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless check check-tests check-tools check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new assets check-assets
+.PHONY: all build run headless check check-tests check-tools check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new assets check-assets check-assets-repro preview
 
 all: run
 
@@ -139,8 +139,10 @@ check: odin check-tests check-tools check-api-index check-template
 
 # The examples asset pack is generated and validated by Python scripts. The
 # validator needs ImageMagick and ffprobe, so it is a separate gate target.
+# Preview images go to shots/, which is already ignored by git.
 ASSET_GENERATE := tools/assets/generate_assets.py
 ASSET_VALIDATE := tools/assets/validate_assets.py
+PREVIEW_DIR ?= shots/assets
 
 assets:
 	python3 $(ASSET_GENERATE)
@@ -148,6 +150,18 @@ assets:
 
 check-assets:
 	python3 $(ASSET_VALIDATE)
+
+# Regenerate into a temp dir and fail when the committed pack differs.
+check-assets-repro:
+	@tmp="$$(mktemp -d)"; \
+	python3 $(ASSET_GENERATE) --out "$$tmp" >/dev/null || { rm -rf "$$tmp"; exit 1; }; \
+	diff -r -x README.md -x .DS_Store assets/examples "$$tmp" || { rm -rf "$$tmp"; exit 1; }; \
+	rm -rf "$$tmp"
+	@echo "check-assets-repro: pack matches the generator"
+
+# Write a sprite contact sheet and waveform/spectrogram views for review.
+preview:
+	python3 $(ASSET_GENERATE) --preview $(PREVIEW_DIR)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
