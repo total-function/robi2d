@@ -276,6 +276,21 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 - Compliance values apply at one particle spacing. Retune them when spacing
   changes.
 
+## Performance
+
+Measured on the development machine with 8 substeps and 10 rigid iterations.
+Each world has one static ground and one row of boxes.
+
+| Rigid bodies | Per step |
+|---|---|
+| 20 | 1.6 ms |
+| 100 | 24 ms |
+| 400 | 341 ms |
+
+The cost is dominated by the brute-force body pair loop. Add a broad phase
+before a scene needs more than about 50 rigid bodies. The numbers are a rough
+guide, not a gate.
+
 ## Deferred
 
 - **Self-collision** is off by default. The demo has a toggle. Cloth can fold

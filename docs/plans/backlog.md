@@ -59,6 +59,8 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 - [x] **Unified XPBD rigid layer (9.5)**: `engine/physics_rigid.odin` replaces sequential impulses with predicted poses, position constraints, and velocity recovery. Contacts use predicted anchors for the normal pass and start anchors for friction. Coupling is two-way. Tests cover a six-box stack, a dynamic box pushed by cloth, and a restitution bounce.
 
+- [ ] **Rigid broad phase**: The physics step is 1.6 ms at 20 rigid bodies, 24 ms at 100, and 341 ms at 400 because every body pair is checked. Add a spatial hash or AABB broad phase, then measure again.
+
 - [x] **One Physics_World entry point (9.6)**: `Physics_World` owns soft particles, soft bodies, rigid bodies, joints, and contacts. `physics_world_step` runs one substep loop, solves soft-to-rigid coupling inside the substep, and runs soft body and terrain contacts after the loop. The `Rigid_World` and `XPBD_Solver` names are gone, and public names use `physics_*`. See `docs/guides/physics.md`.
 
 - [x] **Contact stability**: Particle contacts cache the previous normal and correction. A small slop, a resting restitution cutoff, and warm-started position correction remove resting jitter. See `engine/physics_soft.odin`.
