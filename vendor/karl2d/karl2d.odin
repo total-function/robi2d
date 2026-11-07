@@ -5785,6 +5785,10 @@ load_shader_from_bytes :: proc(
 	fragment_shader_bytes: []byte,
 	layout_formats: []Pixel_Format = {},
 ) -> (Shader, bool) #optional_ok {
+	// A successful load clears the previous error. A failed backend copies its
+	// compiler or linker log into the same buffer.
+	s.rb_state.last_shader_error_length = 0
+
 	handle, desc, shader_ok := s.rb.load_shader(
 		s.rb_state,
 		vertex_shader_bytes,
@@ -5871,6 +5875,18 @@ load_shader_from_bytes :: proc(
 
 	shd.vertex_size = input_offset
 	return shd, true
+}
+
+// Get the compiler or linker log from the most recent failed shader load.
+// Returns an empty string when the last load succeeded. The text stays valid
+// until the next shader load.
+get_last_shader_error :: proc() -> string {
+	state := s.rb_state
+	if state == nil || state.last_shader_error_length <= 0 {
+		return ""
+	}
+	length := min(state.last_shader_error_length, len(state.last_shader_error_buffer))
+	return string(state.last_shader_error_buffer[:length])
 }
 
 // Destroy a shader previously loaded using `load_shader_from_file` or `load_shader_from_bytes`

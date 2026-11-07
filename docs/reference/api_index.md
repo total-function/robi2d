@@ -187,6 +187,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shader_destroy :: proc(shader: Shader)` | shader_destroy frees the shader and its CPU-side buffers. |
 | `shader_get_constant_location :: proc( shader: Shader, name: string, ) -> ( location: Shader_Constant_Location, found: bool, )` | shader_get_constant_location looks up a named uniform. |
 | `shader_get_default :: proc() -> Shader` | shader_get_default returns the shader that the renderer uses by default. |
+| `shader_get_last_error :: proc() -> string` | shader_get_last_error returns the compiler or linker log from the most recent failed shader load. |
 | `shader_get_texture_bindpoint :: proc( shader: Shader, name: string, ) -> ( bindpoint: int, found: bool, )` | shader_get_texture_bindpoint looks up a named texture input. |
 | `shader_load_from_bytes :: proc( vertex_shader_bytes: []byte, fragment_shader_bytes: []byte, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_bytes compiles vertex and fragment shader source from memory. |
 | `shader_load_from_file :: proc( vertex_filename: string, fragment_filename: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_file reads vertex and fragment source files and compiles them. |

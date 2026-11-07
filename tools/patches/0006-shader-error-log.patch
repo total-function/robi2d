@@ -1,0 +1,157 @@
+diff --git a/vendor/karl2d/karl2d.odin b/vendor/karl2d/karl2d.odin
+index 0565e65..91a525f 100644
+--- a/vendor/karl2d/karl2d.odin
++++ b/vendor/karl2d/karl2d.odin
+@@ -5785,6 +5785,10 @@ load_shader_from_bytes :: proc(
+ 	fragment_shader_bytes: []byte,
+ 	layout_formats: []Pixel_Format = {},
+ ) -> (Shader, bool) #optional_ok {
++	// A successful load clears the previous error. A failed backend copies its
++	// compiler or linker log into the same buffer.
++	s.rb_state.last_shader_error_length = 0
++
+ 	handle, desc, shader_ok := s.rb.load_shader(
+ 		s.rb_state,
+ 		vertex_shader_bytes,
+@@ -5873,6 +5877,18 @@ load_shader_from_bytes :: proc(
+ 	return shd, true
+ }
+ 
++// Get the compiler or linker log from the most recent failed shader load.
++// Returns an empty string when the last load succeeded. The text stays valid
++// until the next shader load.
++get_last_shader_error :: proc() -> string {
++	state := s.rb_state
++	if state == nil || state.last_shader_error_length <= 0 {
++		return ""
++	}
++	length := min(state.last_shader_error_length, len(state.last_shader_error_buffer))
++	return string(state.last_shader_error_buffer[:length])
++}
++
+ // Destroy a shader previously loaded using `load_shader_from_file` or `load_shader_from_bytes`
+ destroy_shader :: proc(shader: Shader) {
+ 	if s.current_draw_call.shader == shader.handle {
+diff --git a/vendor/karl2d/render_backend_d3d11.odin b/vendor/karl2d/render_backend_d3d11.odin
+index a818cfc..277bd50 100644
+--- a/vendor/karl2d/render_backend_d3d11.odin
++++ b/vendor/karl2d/render_backend_d3d11.odin
+@@ -988,7 +988,9 @@ d3d11_load_shader :: proc(
+ 
+ 	if vs_blob_errors != nil {
+ 		log.error("Failed compiling shader:")
+-		log.error(strings.string_from_ptr((^u8)(vs_blob_errors->GetBufferPointer()), int(vs_blob_errors->GetBufferSize())))
++		message := strings.string_from_ptr((^u8)(vs_blob_errors->GetBufferPointer()), int(vs_blob_errors->GetBufferSize()))
++		log.error(message)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], message)
+ 		return
+ 	}
+ 
+@@ -996,6 +998,10 @@ d3d11_load_shader :: proc(
+ 	// on the source. There is no bytecode in that case, so there is nothing to make a shader from.
+ 	if err < 0 || vs_blob == nil {
+ 		log.error("Failed compiling vertex shader.")
++		s.last_shader_error_length = copy(
++			s.last_shader_error_buffer[:],
++			"Failed compiling vertex shader.",
++		)
+ 		return
+ 	}
+ 
+@@ -1163,7 +1169,9 @@ d3d11_load_shader :: proc(
+ 
+ 	if ps_blob_errors != nil {
+ 		log.error("Failed compiling shader:")
+-		log.error(strings.string_from_ptr((^u8)(ps_blob_errors->GetBufferPointer()), int(ps_blob_errors->GetBufferSize())))
++		message := strings.string_from_ptr((^u8)(ps_blob_errors->GetBufferPointer()), int(ps_blob_errors->GetBufferSize()))
++		log.error(message)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], message)
+ 		d3d11_release_constant_buffers(d3d_constant_buffers[:])
+ 		input_layout->Release()
+ 		vertex_shader->Release()
+@@ -1172,6 +1180,10 @@ d3d11_load_shader :: proc(
+ 
+ 	if err < 0 || ps_blob == nil {
+ 		log.error("Failed compiling pixel shader.")
++		s.last_shader_error_length = copy(
++			s.last_shader_error_buffer[:],
++			"Failed compiling pixel shader.",
++		)
+ 		d3d11_release_constant_buffers(d3d_constant_buffers[:])
+ 		input_layout->Release()
+ 		vertex_shader->Release()
+diff --git a/vendor/karl2d/render_backend_gl.odin b/vendor/karl2d/render_backend_gl.odin
+index f2994d1..ddd5a82 100644
+--- a/vendor/karl2d/render_backend_gl.odin
++++ b/vendor/karl2d/render_backend_gl.odin
+@@ -794,6 +794,7 @@ gl_load_shader :: proc(
+ 
+ 	if !vs_shader_ok  {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 	
+@@ -801,6 +802,7 @@ gl_load_shader :: proc(
+ 
+ 	if !fs_shader_ok {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 
+@@ -808,6 +810,7 @@ gl_load_shader :: proc(
+ 
+ 	if !program_ok {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 
+diff --git a/vendor/karl2d/render_backend_interface.odin b/vendor/karl2d/render_backend_interface.odin
+index 8c5c96f..e313221 100644
+--- a/vendor/karl2d/render_backend_interface.odin
++++ b/vendor/karl2d/render_backend_interface.odin
+@@ -67,7 +67,13 @@ Draw_Call :: struct {
+ 	changed: bit_set[Draw_Call_Change],
+ }
+ 
+-Render_Backend_State :: struct {}
++Render_Backend_State :: struct {
++	// last_shader_error_buffer holds the compiler or linker log from the most
++	// recent failed shader load. The backend copies the text into this buffer,
++	// so it stays valid after the backend's own error buffer is reused.
++	last_shader_error_buffer: [4096]u8,
++	last_shader_error_length: int,
++}
+ 
+ Render_Backend_Interface :: struct #all_or_none {
+ 	state_type: typeid,
+diff --git a/vendor/karl2d/render_backend_webgl.odin b/vendor/karl2d/render_backend_webgl.odin
+index 12a5af8..fa83556 100644
+--- a/vendor/karl2d/render_backend_webgl.odin
++++ b/vendor/karl2d/render_backend_webgl.odin
+@@ -742,6 +742,7 @@ webgl_load_shader :: proc(
+ 
+ 	if !vs_shader_ok  {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 	
+@@ -749,6 +750,7 @@ webgl_load_shader :: proc(
+ 
+ 	if !fs_shader_ok {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 
+@@ -756,6 +758,7 @@ webgl_load_shader :: proc(
+ 
+ 	if !program_ok {
+ 		log.error(err_msg)
++		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
+ 		return
+ 	}
+ 

@@ -9,7 +9,7 @@
 
 - The gate is green: `make check`, `make test`, `make fmt`, and
   `make SDL3=1 check` pass.
-- Phase 9.1 (blob edge contacts) is done.
+- Phase 9.1 (blob edge contacts) and 10.1 (shader diagnostics) are done.
 - Phases 9.2 to 16 are not started. Each phase has an entry criterion.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -445,6 +445,9 @@ iteration, and the demo has one ECS scene.
 
 ## Decision log
 
+- 2026-11-07: Shader errors are a vendor patch, not an engine workaround. The
+  backends copy their log into `Render_Backend_State`, so D3D11, GL, and WebGL
+  share one path and the engine can show real compiler text.
 - 2026-11-07: Blob edge contacts use an inside test as well as particle-edge and
   edge-edge contacts. Parallel polygon edges can overlap without crossing, so a
   distance-only edge test leaves a gap. The circle stays a broad-phase test.

@@ -10,7 +10,7 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-Five local changes are needed on top of `beta-4`.
+Six local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -44,6 +44,14 @@ Five local changes are needed on top of `beta-4`.
   a window, GPU, or audio device. `karl2d.odin` selects it before the OS
   platform. `make headless` uses this combination and stops after
   `HEADLESS_FRAMES` frames.
+- `render_backend_interface.odin`, `karl2d.odin`, `render_backend_gl.odin`,
+  `render_backend_webgl.odin`, and `render_backend_d3d11.odin` keep the last
+  shader compile or link error. Each backend copies the log into
+  `Render_Backend_State.last_shader_error_buffer`, and `load_shader_from_bytes`
+  clears it at the start of each load. `get_last_shader_error` returns the text.
+  The engine wraps it in `shader_get_last_error`. D3D11 also reports a compile
+  failure that produces no error blob, so a driver that cannot start has a
+  message.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script fails when a patch does not apply, so a

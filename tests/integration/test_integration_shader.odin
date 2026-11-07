@@ -10,6 +10,13 @@ _shader_with_storage :: proc(storage: []u8) -> under_test.Shader {
 	return {handle = k2.Shader_Handle{idx = 1}, constants_data = storage}
 }
 
+// _shader_test_bytes views a string literal as shader source bytes. The loader
+// only reads the bytes.
+@(private)
+_shader_test_bytes :: proc(text: string) -> []byte {
+	return ([^]byte)(raw_data(text))[:len(text)]
+}
+
 @(test)
 shader_set_float_writes_four_bytes :: proc(t: ^testing.T) {
 	// Given a fake renderer and a shader data buffer
@@ -203,4 +210,47 @@ shader_set_constant_writes_i32 :: proc(t: ^testing.T) {
 	// Then
 	value := ([^]i32)(raw_data(shader.constants_data))[0]
 	testing.expect_value(t, value, i32(-7))
+}
+
+@(test)
+shader_load_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
+	// Given a fake backend that fails with a compiler message
+	setup_fake_k2(1, {0, 0})
+	fake_shader_error = "0:1: syntax error: unexpected token"
+
+	// When
+	shader, err := under_test.shader_load_from_bytes(
+		_shader_test_bytes("bad"),
+		_shader_test_bytes("bad"),
+	)
+
+	// Then the zero shader comes back with the compiler log
+	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
+	testing.expect_value(t, under_test.shader_get_last_error(), fake_shader_error)
+}
+
+@(test)
+shader_load_success_clears_the_last_error :: proc(t: ^testing.T) {
+	// Given a failed load that left a message in the backend state
+	setup_fake_k2(1, {0, 0})
+	fake_shader_error = "old compiler error"
+	_, err := under_test.shader_load_from_bytes(
+		_shader_test_bytes("bad"),
+		_shader_test_bytes("bad"),
+	)
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
+	testing.expect_value(t, under_test.shader_get_last_error(), fake_shader_error)
+
+	// When a good shader loads
+	fake_shader_load_ok = true
+	shader, ok_err := under_test.shader_load_from_bytes(
+		_shader_test_bytes("good"),
+		_shader_test_bytes("good"),
+	)
+
+	// Then the load succeeds and the old message is gone
+	testing.expect_value(t, ok_err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect_value(t, under_test.shader_get_last_error(), "")
+	under_test.shader_destroy(shader)
 }

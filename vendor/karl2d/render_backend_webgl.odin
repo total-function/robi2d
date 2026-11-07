@@ -742,6 +742,7 @@ webgl_load_shader :: proc(
 
 	if !vs_shader_ok  {
 		log.error(err_msg)
+		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
 		return
 	}
 	
@@ -749,6 +750,7 @@ webgl_load_shader :: proc(
 
 	if !fs_shader_ok {
 		log.error(err_msg)
+		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
 		return
 	}
 
@@ -756,6 +758,7 @@ webgl_load_shader :: proc(
 
 	if !program_ok {
 		log.error(err_msg)
+		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], err_msg)
 		return
 	}
 

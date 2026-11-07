@@ -67,7 +67,13 @@ Draw_Call :: struct {
 	changed: bit_set[Draw_Call_Change],
 }
 
-Render_Backend_State :: struct {}
+Render_Backend_State :: struct {
+	// last_shader_error_buffer holds the compiler or linker log from the most
+	// recent failed shader load. The backend copies the text into this buffer,
+	// so it stays valid after the backend's own error buffer is reused.
+	last_shader_error_buffer: [4096]u8,
+	last_shader_error_length: int,
+}
 
 Render_Backend_Interface :: struct #all_or_none {
 	state_type: typeid,

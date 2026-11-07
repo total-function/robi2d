@@ -988,7 +988,9 @@ d3d11_load_shader :: proc(
 
 	if vs_blob_errors != nil {
 		log.error("Failed compiling shader:")
-		log.error(strings.string_from_ptr((^u8)(vs_blob_errors->GetBufferPointer()), int(vs_blob_errors->GetBufferSize())))
+		message := strings.string_from_ptr((^u8)(vs_blob_errors->GetBufferPointer()), int(vs_blob_errors->GetBufferSize()))
+		log.error(message)
+		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], message)
 		return
 	}
 
@@ -996,6 +998,10 @@ d3d11_load_shader :: proc(
 	// on the source. There is no bytecode in that case, so there is nothing to make a shader from.
 	if err < 0 || vs_blob == nil {
 		log.error("Failed compiling vertex shader.")
+		s.last_shader_error_length = copy(
+			s.last_shader_error_buffer[:],
+			"Failed compiling vertex shader.",
+		)
 		return
 	}
 
@@ -1163,7 +1169,9 @@ d3d11_load_shader :: proc(
 
 	if ps_blob_errors != nil {
 		log.error("Failed compiling shader:")
-		log.error(strings.string_from_ptr((^u8)(ps_blob_errors->GetBufferPointer()), int(ps_blob_errors->GetBufferSize())))
+		message := strings.string_from_ptr((^u8)(ps_blob_errors->GetBufferPointer()), int(ps_blob_errors->GetBufferSize()))
+		log.error(message)
+		s.last_shader_error_length = copy(s.last_shader_error_buffer[:], message)
 		d3d11_release_constant_buffers(d3d_constant_buffers[:])
 		input_layout->Release()
 		vertex_shader->Release()
@@ -1172,6 +1180,10 @@ d3d11_load_shader :: proc(
 
 	if err < 0 || ps_blob == nil {
 		log.error("Failed compiling pixel shader.")
+		s.last_shader_error_length = copy(
+			s.last_shader_error_buffer[:],
+			"Failed compiling pixel shader.",
+		)
 		d3d11_release_constant_buffers(d3d_constant_buffers[:])
 		input_layout->Release()
 		vertex_shader->Release()

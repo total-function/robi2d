@@ -4,6 +4,14 @@ package engine
 import "core:testing"
 
 @(test)
+shader_get_last_error_before_any_load_is_empty :: proc(t: ^testing.T) {
+	// Given no shader load has run in this process
+	// When the last error is read
+	// Then it is empty
+	testing.expect_value(t, shader_get_last_error(), "")
+}
+
+@(test)
 shader_get_constant_location_finds_a_named_constant :: proc(t: ^testing.T) {
 	// Given a shader with a tint constant
 	lookup := make(map[string]Shader_Constant_Location)

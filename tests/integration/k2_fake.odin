@@ -12,6 +12,11 @@ fake_interfaces_ready := false
 // fake_draw_batch_count counts backend draw calls. karl2d makes one after
 // draw_current_batch sends a non-empty batch.
 fake_draw_batch_count: int
+// fake_shader_load_ok makes the fake shader loader succeed. When false it copies
+// fake_shader_error into the backend state, so a test can read it through the
+// engine getter.
+fake_shader_load_ok: bool
+fake_shader_error: string
 
 // The fake karl2d state is a single package-global that overwrites the internal karl2d state.
 // This package always runs single-threaded (Makefile pins ODIN_TEST_THREADS=1 for
@@ -95,7 +100,7 @@ _init_fake_k2_interfaces :: proc() {
 			_: k2.Texture_Filter,
 		) {},
 		load_shader = proc(
-			_: ^k2.Render_Backend_State,
+			state: ^k2.Render_Backend_State,
 			_: []byte,
 			_: []byte,
 			_: runtime.Allocator,
@@ -104,7 +109,17 @@ _init_fake_k2_interfaces :: proc() {
 			k2.Shader_Handle,
 			k2.Shader_Desc,
 			bool,
-		) {return {}, {}, false},
+		) {
+			if fake_shader_load_ok {
+				return {idx = 1}, {}, true
+			}
+			message := fake_shader_error
+			if message == "" {
+				message = "fake shader error"
+			}
+			state.last_shader_error_length = copy(state.last_shader_error_buffer[:], message)
+			return {}, {}, false
+		},
 		destroy_shader = proc(_: ^k2.Render_Backend_State, _: k2.Shader_Handle) {},
 		resize_swapchain = proc(_: ^k2.Render_Backend_State, _: int, _: int) {},
 		get_swapchain_width = proc(_: ^k2.Render_Backend_State) -> int {return 1920},
@@ -133,7 +148,12 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	}
 	fake_window_scale = scale
 	fake_draw_batch_count = 0
+	fake_shader_load_ok = false
+	fake_shader_error = ""
+	fake_render_backend_state = {}
 	fake_state = {}
+	fake_state.allocator = context.allocator
+	fake_state.frame_allocator = context.temp_allocator
 	fake_state.rb = fake_render_backend
 	fake_state.rb_state = &fake_render_backend_state
 	fake_state.ab = fake_audio_backend

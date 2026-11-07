@@ -58,8 +58,9 @@ shader_load_from_file :: proc(
 
 // shader_load_from_bytes compiles vertex and fragment shader source from memory.
 // layout_formats describes the CPU-side format of vertex inputs.
-// On failure it returns a zero Shader and .Invalid_Data. karl2d logs the
-// compiler output but does not return it, so the engine cannot show the log.
+// On failure it returns a zero Shader and .Invalid_Data. Call
+// shader_get_last_error for the compiler or linker log. A successful load
+// clears that log.
 @(require_results)
 shader_load_from_bytes :: proc(
 	vertex_shader_bytes: []byte,
@@ -78,6 +79,13 @@ shader_load_from_bytes :: proc(
 		return {}, Asset_Error{kind = .Invalid_Data}
 	}
 	return loaded, {}
+}
+
+// shader_get_last_error returns the compiler or linker log from the most recent
+// failed shader load. It returns an empty string when the last load succeeded.
+// The text stays valid until the next shader load, so copy it if you keep it.
+shader_get_last_error :: proc() -> string {
+	return k2.get_last_shader_error()
 }
 
 // shader_destroy frees the shader and its CPU-side buffers.
