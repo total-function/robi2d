@@ -100,6 +100,7 @@ init :: proc() {
 	game_data.settings = example_settings_defaults()
 
 	example_settings_load(&game_data, &engine_state)
+	example_shared_assets_load(&game_data, engine.arena_allocator(&engine_state.gameplay_arena))
 	for arg in os.args {
 		switch arg {
 		case "--debug":
@@ -172,6 +173,7 @@ step :: proc() -> bool {
 
 shutdown :: proc() {
 	example_settings_save(&game_data)
+	example_shared_assets_destroy(&game_data)
 	engine.scene_manager_destroy(&game_data.scene_manager)
 	engine.ui_destroy(&engine_state.ui)
 	engine.arena_destroy(&engine_state.scene_arena)

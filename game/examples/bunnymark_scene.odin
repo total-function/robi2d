@@ -25,7 +25,6 @@ Bunnymark_World :: struct {
 	bunnies: [dynamic]Bunny,
 	rng:     rand.Default_Random_State,
 	alloc:   runtime.Allocator,
-	spawned: int,
 }
 
 // bunnymark_world_init creates an empty world. Call bunnymark_world_destroy
@@ -137,7 +136,10 @@ bunnymark_scene_init :: proc(
 		count = example_sprites_override
 	}
 	bunnymark_world_set_count(&scene.world, count)
-	scene.texture, scene.has_texture = _bunnymark_create_texture()
+	scene.texture, scene.has_texture = example_load_texture(EXAMPLE_BUNNYMARK_BUNNY)
+	if !scene.has_texture {
+		scene.texture, scene.has_texture = _bunnymark_build_texture()
+	}
 }
 
 bunnymark_scene_update :: proc(
@@ -250,10 +252,10 @@ bunnymark_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Dat
 	}
 }
 
-// _bunnymark_create_texture builds a 16x16 bunny sprite in code. A headless or
-// nil-backend run has no GPU, so the scene falls back to plain rectangles.
+// _bunnymark_build_texture builds the 16x16 bunny in code. It is the fallback
+// when the asset pack is missing, and it keeps the benchmark self-contained.
 @(private)
-_bunnymark_create_texture :: proc() -> (engine.Texture, bool) {
+_bunnymark_build_texture :: proc() -> (engine.Texture, bool) {
 	created, err := engine.texture_create(16, 16, .RGBA_8_Norm)
 	if !engine.asset_error_ok(err) {
 		return {}, false

@@ -60,7 +60,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless check check-tests check-tools check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new
+.PHONY: all build run headless check check-tests check-tools check-api-index check-template test test-unit test-integration check-leaks test-sdl3 test-game screenshot fmt clean debug release odin ols api-index new assets check-assets
 
 all: run
 
@@ -135,6 +135,18 @@ check: odin check-tests check-tools check-api-index check-template
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+
+# The examples asset pack is generated and validated by Python scripts. The
+# validator needs ImageMagick and ffprobe, so it is a separate gate target.
+ASSET_GENERATE := tools/assets/generate_assets.py
+ASSET_VALIDATE := tools/assets/validate_assets.py
+
+assets:
+	python3 $(ASSET_GENERATE)
+	python3 $(ASSET_VALIDATE)
+
+check-assets:
+	python3 $(ASSET_VALIDATE)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo

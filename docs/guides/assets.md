@@ -115,6 +115,34 @@ values. Setters take a pointer and update the stored value after calling karl2d.
 The `bus` field is a routing target, not the owner of the bus. Read the volume
 from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
 
+## Examples asset pack
+
+`assets/examples/` is a small original pack for the examples app. It follows
+the rules above and adds a manifest, a validator, and a generator.
+
+```sh
+make assets        # regenerate, then validate
+make check-assets  # validate only
+```
+
+- `tools/assets/generate_assets.py` writes the palette, sprites, atlases, WAV
+  effects, and OGG music from constants. The run is deterministic.
+- `assets/examples/manifest.json` lists every file with its type and expected
+  size, duration, channels, and peak.
+- `tools/assets/validate_assets.py` checks the manifest in both directions,
+  image dimensions and palette size, audio format and peak, and atlas tile
+  bounds.
+- The validator needs ImageMagick and ffprobe, so it is not part of `make
+  check`. Run it with the examples gate.
+
+The launcher, bullet heaven, bunnymark, and settings panel load the pack. Every
+scene falls back to shape drawing when the pack or GPU is missing.
+
+The pilot used one agent and one pack. It recorded two gaps: image generation
+was unavailable because the account had insufficient funds, and the agent
+cannot listen to audio. The full result and metrics are in
+`docs/examples/asset_lessons.md`.
+
 ## Test limits
 
 Loader tests run without a window or GPU. They cover a missing file and invalid

@@ -250,8 +250,19 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - [x] **Trials physics**: 14-particle XPBD blob with shape matching on a tile course, timer, reset, and finish line. See `docs/examples/trials.md`.
 - [x] **Bunnymark**: 1000 to 20,000 code-built sprites, live controls, and a once-per-second print. See `docs/examples/bunnymark.md`.
 
+### Asset pack (milestone 5)
+
+- [x] **Shared palette**: One 16-color palette drives every pixel. `assets/examples/shared/palette.json` is generated from the same constants that draw the sprites.
+- [x] **Manifest and validator**: `assets/examples/manifest.json` lists every file. `tools/assets/validate_assets.py` checks both directions, PNG size/alpha/palette, WAV and OGG facts, and atlas tile bounds. It needs ImageMagick and ffprobe, so it stays out of `make check`.
+- [x] **Deterministic generator**: `make assets` rebuilds every procedural file byte-for-byte, including the OGG after the stream serial is normalized.
+- [x] **Shared audio**: Six synthesized SFX and one 8 s loop, loaded by the launcher and bullet heaven.
+- [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark bunny, the launcher background and logo, and the settings badge. Every path falls back when the pack or GPU is missing.
+
 ### Open
 
+- [ ] **Image generation retry**: The menu background prompt failed with `Insufficient account funds`. Retry it and compare with the procedural background; keep the prompt in `assets/examples/README.md`.
+- [ ] **Audio preview**: The agent cannot listen to the pack. Add a spectrogram or a short preview tool, or require a human listen pass.
+- [ ] **Asset contact sheet**: Build one image with every sprite and audio waveform for a faster visual review.
 - [ ] **Per-frame draw totals**: `draw_get_state` reports only the current unflushed batch. A frame that flushes loses its earlier draw and vertex totals. Bunnymark cannot report its total draw calls, so it prints the exact submitted vertex count and labels the engine values as queued. Add a cumulative per-frame counter when a later slice needs it.
 - [ ] **Example start flags in docs**: `--example`, `--debug`, `--paused`, `--settings`, and `--sprites` exist for screenshots and review. Promote them to a stable CLI if a reviewer workflow depends on them.
 

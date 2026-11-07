@@ -100,15 +100,15 @@ Bullet_Heaven_World :: struct {
 	elapsed:       f32,
 	fire_timer:    f32,
 	spawn_timer:   f32,
-	spawned:       int,
 	kills:         int,
+	hits:          int,
+	pickups:       int,
 	xp:            int,
 	level:         int,
 	damage:        f32,
 	fire_rate:     f32,
 	move_speed:    f32,
 	state:         BH_State,
-	last_upgrade:  BH_Upgrade,
 }
 
 // bh_world_init allocates the pools and the spatial hash. Call
@@ -152,6 +152,8 @@ bh_world_reset :: proc(world: ^Bullet_Heaven_World) {
 	world.fire_timer = 0
 	world.spawn_timer = 0
 	world.kills = 0
+	world.hits = 0
+	world.pickups = 0
 	world.xp = 0
 	world.level = 1
 	world.damage = 20
@@ -235,6 +237,7 @@ bh_world_damage_enemy :: proc(
 	if !found {
 		return false
 	}
+	world.hits += 1
 	enemy.hp -= amount
 	if enemy.hp > 0 {
 		return false
@@ -494,6 +497,7 @@ bh_world_move_gems :: proc(world: ^Bullet_Heaven_World, delta_time: f32) {
 		distance := engine.vec_length(to_player)
 		if distance < BH_PICKUP_RADIUS {
 			world.xp += gem.value
+			world.pickups += 1
 			_, _ = engine.object_pool_remove(&world.gems, handle)
 			if world.xp >= bh_world_xp_next(world.level) {
 				world.xp -= bh_world_xp_next(world.level)

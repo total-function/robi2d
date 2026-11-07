@@ -25,6 +25,11 @@ Every enemy, projectile, and gem is an `engine.Object_Pool` value. The enemy
 positions go into a `Spatial_Hash` each frame, and shots query that hash for
 hits.
 
+Sprites come from `assets/examples/bullet_heaven/atlas.png`. The shared arena
+background is drawn first, then the atlas tiles. The scene plays `pickup.wav`,
+`hit.wav`, and `explosion.wav` at most one per frame, rate limited so a swarm
+cannot flood the mixer. Missing art or audio falls back to circles and silence.
+
 ## Files
 
 | File | Role |
@@ -50,13 +55,14 @@ The world reads no input and draws nothing, so the headless test drives it.
 | Enemies | 1000 live, pool capacity 1024 |
 | Projectiles | up to 6 live, pool capacity 512 |
 | Gems | up to ~120 live, pool capacity 1024 |
-| Batch draw calls | 1 |
-| Batch vertices | about 20.7k with 1000 enemies |
-| Frame time | 16.5 to 16.9 ms, capped at 60 fps |
+| Batch draw calls | 3 (background, atlas, arena outline) |
+| Batch vertices | about 6.5k with 1000 enemies |
+| Frame time | 16.1 to 16.9 ms, capped at 60 fps |
 
 The dev machine caps at 60 fps, so the frame time is a cap, not a headroom
-measure. The cheap path is the 1000 enemy circle submits; the CPU cost is the
-per-frame spatial hash rebuild and the six-segment circle fan per enemy.
+measure. The atlas path submits six vertices per enemy instead of the
+six-segment circle fan. The CPU cost is the per-frame spatial hash rebuild and
+the pool iteration.
 
 ## Wall
 

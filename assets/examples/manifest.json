@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "root": "assets/examples",
+  "palette": "shared/palette.json",
+  "assets": [
+    {
+      "path": "shared/palette.json",
+      "type": "json"
+    },
+    {
+      "path": "shared/atlas.png",
+      "type": "png",
+      "width": 64,
+      "height": 32,
+      "alpha": true,
+      "max_colors": 16
+    },
+    {
+      "path": "shared/atlas.json",
+      "type": "json"
+    },
+    {
+      "path": "shared/ui.png",
+      "type": "png",
+      "width": 48,
+      "height": 48,
+      "alpha": true,
+      "max_colors": 16
+    },
+    {
+      "path": "shared/ui.json",
+      "type": "json"
+    },
+    {
+      "path": "shared/menu_background.png",
+      "type": "png",
+      "width": 1280,
+      "height": 720,
+      "alpha": false,
+      "max_colors": 16
+    },
+    {
+      "path": "shared/sfx/click.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.06,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/sfx/pickup.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.12,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/sfx/hit.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.08,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/sfx/explosion.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.4,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/sfx/build.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.18,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/sfx/error.wav",
+      "type": "wav",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 0.16,
+      "tolerance": 0.01,
+      "peak": [
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "path": "shared/music/menu_loop.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 8.0,
+      "tolerance": 0.05
+    },
+    {
+      "path": "bullet_heaven/atlas.png",
+      "type": "png",
+      "width": 80,
+      "height": 16,
+      "alpha": true,
+      "max_colors": 16
+    },
+    {
+      "path": "bullet_heaven/atlas.json",
+      "type": "json"
+    },
+    {
+      "path": "bunnymark/bunny.png",
+      "type": "png",
+      "width": 16,
+      "height": 16,
+      "alpha": true,
+      "max_colors": 16
+    }
+  ]
+}

@@ -245,7 +245,7 @@ The shell and all four wave 1 slices are in `game/examples`. The gate passes:
   placeholder scene with a wave label.
 - The settings file is `example_settings.json`. It saves on exit and loads on
   start.
-- Bullet heaven holds 1000 enemies at the 60 fps cap, with one bounded batch.
+- Bullet heaven holds 1000 enemies at the 60 fps cap, with three bounded batches and about 6.5k vertices after the atlas pass.
 - Bunnymark reaches 20,000 sprites at about 24.5 ms per frame on the dev
   machine.
 - Auto chess resolves the same seeded battle to the same ticks and winner.
@@ -488,6 +488,24 @@ Record the result in `docs/guides/assets.md` and a short lessons file. The
 lesson file should say which tools are missing, for example sprite slicing,
 palette checking, or audio preview.
 
+### Milestone 5 results
+
+The pilot pack is in `assets/examples/` and passes `make check-assets`.
+
+- One shared 16-color palette, UI icons, a 9-slice badge, a 1280x720 arena
+  background, six SFX, one 8 s music loop, a bullet heaven atlas, and a
+  bunnymark sprite.
+- The launcher, bullet heaven, bunnymark, and settings panel load the pack.
+  Shape and silence fallbacks keep headless runs and pack-free copies working.
+- `tools/assets/generate_assets.py` rebuilds every procedural file.
+  `tools/assets/validate_assets.py` checks the manifest and file facts.
+- `make assets` is byte-identical on a second run, including the OGG.
+- Image generation failed with insufficient account funds. The procedural
+  background replaced it; the prompt is kept for a retry.
+- The agent cannot listen to audio, so validation covers duration, rate,
+  channels, and peak only. A human still has to hear the pack.
+- Metrics and gaps are in `docs/examples/asset_lessons.md`.
+
 ### Parallel agents
 
 - Build the shell first. Only one agent touches it.
@@ -554,7 +572,7 @@ Until a slice hits a wall, keep the engine unchanged.
 | 2 | Bullet heaven and bunnymark | 1000 enemies and benchmark metrics | Done |
 | 3 | Auto chess | Deterministic battle test passes | Done |
 | 4 | Trials | Physics slice settles and resets | Done |
-| 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot |
+| 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot | Done |
 | 6 | Factory | Fixed tick and save pass |
 | 7 | RTS | Selection, pathfinding, and minimap pass |
 | 8 | Colony sim | One day runs without deadlock |

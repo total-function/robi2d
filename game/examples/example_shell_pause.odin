@@ -102,19 +102,23 @@ example_shell_pause_draw :: proc(ctx: ^engine.UI_Context, data: ^Example_Data) {
 	if engine.ui_hud_window(ctx, "Paused", pause_rect, {.RESPONSIVE}) {
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Resume") {
+			example_play_sfx(data, data.assets.click, 0.5)
 			data.paused = false
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Settings") {
+			example_play_sfx(data, data.assets.click, 0.5)
 			data.show_settings = true
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Launcher") {
+			example_play_sfx(data, data.assets.click, 0.5)
 			data.paused = false
 			engine.scene_manager_switch_scene_delayed(&data.scene_manager, .Launcher)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Quit") {
+			example_play_sfx(data, data.assets.click, 0.5)
 			data.quit_requested = true
 		}
 	}
@@ -144,7 +148,18 @@ example_shell_settings_body :: proc(
 	data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
 ) {
-	engine.ui_separator_text(ctx, "Settings")
+	engine.ui_layout_row(ctx, {48, -1}, 48)
+	if data.assets.has_ui {
+		if badge, found := engine.texture_atlas_get_tile(data.assets.ui, "badge"); found {
+			engine.ui_image(ctx, data.assets.ui.texture, badge.source)
+		} else {
+			engine.ui_dummy(ctx, 48, 48)
+		}
+	} else {
+		engine.ui_dummy(ctx, 48, 48)
+	}
+	engine.ui_label(ctx, "Settings")
+	engine.ui_separator(ctx)
 
 	engine.ui_begin_groupbox(ctx, "Audio")
 	engine.ui_layout_row(ctx, {-1})

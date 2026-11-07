@@ -4,10 +4,22 @@ import "../../engine"
 import "base:runtime"
 import "core:fmt"
 
-// Bullet_Heaven_Scene_Data owns the slice world and the metrics timer.
+// Bullet_Heaven_Scene_Data owns the slice world, the atlas, and sound counters.
 Bullet_Heaven_Scene_Data :: struct {
-	world:       Bullet_Heaven_World,
-	print_accum: f32,
+	world:         Bullet_Heaven_World,
+	print_accum:   f32,
+	atlas:         engine.Texture_Atlas,
+	has_atlas:     bool,
+	player_tile:   engine.Texture_Atlas_Tile,
+	enemy_tile:    engine.Texture_Atlas_Tile,
+	shot_tile:     engine.Texture_Atlas_Tile,
+	gem_tile:      engine.Texture_Atlas_Tile,
+	particle_tile: engine.Texture_Atlas_Tile,
+	has_tiles:     bool,
+	last_hits:     int,
+	last_kills:    int,
+	last_pickups:  int,
+	sfx_timer:     f32,
 }
 
 bullet_heaven_scene_init :: proc(
@@ -17,6 +29,24 @@ bullet_heaven_scene_init :: proc(
 ) {
 	scene := &scene_data.(Bullet_Heaven_Scene_Data)
 	bh_world_init(&scene.world, allocator, 7)
+	scene.atlas, scene.has_atlas = example_load_atlas(
+		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
+		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,
+		allocator,
+	)
+	if scene.has_atlas {
+		player, player_ok := engine.texture_atlas_get_tile(scene.atlas, "player")
+		enemy, enemy_ok := engine.texture_atlas_get_tile(scene.atlas, "enemy")
+		shot, shot_ok := engine.texture_atlas_get_tile(scene.atlas, "shot")
+		gem, gem_ok := engine.texture_atlas_get_tile(scene.atlas, "gem")
+		particle, particle_ok := engine.texture_atlas_get_tile(scene.atlas, "particle")
+		scene.player_tile = player
+		scene.enemy_tile = enemy
+		scene.shot_tile = shot
+		scene.gem_tile = gem
+		scene.particle_tile = particle
+		scene.has_tiles = player_ok && enemy_ok && shot_ok && gem_ok && particle_ok
+	}
 }
 
 bullet_heaven_scene_update :: proc(
@@ -27,7 +57,13 @@ bullet_heaven_scene_update :: proc(
 	scene := &scene_data.(Bullet_Heaven_Scene_Data)
 	world := &scene.world
 
+	screen := engine.screen_get_size()
 	engine_state.camera.target = {0, 0}
+	engine_state.camera.zoom = clamp(
+		min(screen.x / (BH_WORLD_HALF_WIDTH * 2), screen.y / (BH_WORLD_HALF_HEIGHT * 2)),
+		0.5,
+		2,
+	)
 	direction := engine.Vec2{0, 0}
 	input := &engine_state.input_manager
 	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
@@ -53,6 +89,24 @@ bullet_heaven_scene_update :: proc(
 	bh_world_move_player(world, direction, engine_state.time.delta)
 	bh_world_update(world, engine_state.time.delta)
 
+	// One effect per frame at most, so a heavy swarm cannot flood the mixer.
+	scene.sfx_timer = max(scene.sfx_timer - engine_state.time.delta, 0)
+	if scene.sfx_timer <= 0 {
+		if world.kills > scene.last_kills {
+			example_play_sfx(game_data, game_data.assets.explosion, 0.45)
+			scene.sfx_timer = 0.12
+		} else if world.pickups > scene.last_pickups {
+			example_play_sfx(game_data, game_data.assets.pickup, 0.3)
+			scene.sfx_timer = 0.04
+		} else if world.hits > scene.last_hits {
+			example_play_sfx(game_data, game_data.assets.hit, 0.25)
+			scene.sfx_timer = 0.06
+		}
+	}
+	scene.last_hits = world.hits
+	scene.last_kills = world.kills
+	scene.last_pickups = world.pickups
+
 	game_data.debug_stats.entities = int(engine.object_pool_len(world.enemies))
 	game_data.debug_stats.projectiles = int(engine.object_pool_len(world.projectiles))
 	game_data.debug_stats.particles = len(world.particles)
@@ -68,6 +122,13 @@ bullet_heaven_scene_draw :: proc(
 	ctx := &engine_state.ui.ctx
 
 	engine.camera_begin(engine_state.camera)
+	half := engine.camera_visible_half_extents(engine_state.camera, engine.screen_get_size())
+	background := engine.texture_get_rect(game_data.assets.background)
+	if game_data.assets.has_background && background.w > 0 && background.h > 0 {
+		scale := max(half.x * 2 / background.w, half.y * 2 / background.h)
+		size := engine.Vec2{background.w * scale, background.h * scale}
+		example_draw_shared_background_rect(game_data, {-size.x / 2, -size.y / 2, size.x, size.y})
+	}
 	engine.shapes_draw_rectangle_outline(
 		{
 			-BH_WORLD_HALF_WIDTH,
@@ -76,46 +137,90 @@ bullet_heaven_scene_draw :: proc(
 			BH_WORLD_HALF_HEIGHT * 2,
 		},
 		2,
-		engine.COLOR_DARK_GRAY,
+		engine.COLOR_LIGHT_GRAY,
 	)
 
 	for handle in bh_scene_gem_handles(world) {
 		gem, found := engine.object_pool_get(&world.gems, handle)
-		if found {
+		if !found {
+			continue
+		}
+		if scene.has_tiles {
+			engine.texture_atlas_draw_tile_fit(
+				scene.atlas,
+				scene.gem_tile,
+				engine.rect_from_center_size(gem.position, {10, 10}),
+			)
+		} else {
 			engine.shapes_draw_circle(gem.position, 5, engine.COLOR_GREEN, 6)
 		}
 	}
 
 	for particle in world.particles {
-		radius := 4 * (1 - particle.age / particle.lifetime)
-		engine.shapes_draw_circle(particle.position, max(radius, 0.5), particle.color, 6)
+		life := 1 - particle.age / particle.lifetime
+		if scene.has_tiles {
+			size := 10 * life
+			engine.texture_atlas_draw_tile_fit(
+				scene.atlas,
+				scene.particle_tile,
+				engine.rect_from_center_size(particle.position, {size, size}),
+			)
+		} else {
+			engine.shapes_draw_circle(particle.position, max(4 * life, 0.5), particle.color, 6)
+		}
 	}
 
 	for handle in bh_scene_enemy_handles(world) {
 		enemy, found := engine.object_pool_get(&world.enemies, handle)
-		if found {
+		if !found {
+			continue
+		}
+		if scene.has_tiles {
+			engine.texture_atlas_draw_tile_fit(
+				scene.atlas,
+				scene.enemy_tile,
+				engine.rect_from_center_size(enemy.position, {18, 18}),
+			)
+		} else {
 			engine.shapes_draw_circle(enemy.position, enemy.radius, engine.COLOR_RED, 6)
 		}
 	}
 
 	for handle in bh_scene_projectile_handles(world) {
 		projectile, found := engine.object_pool_get(&world.projectiles, handle)
-		if found {
+		if !found {
+			continue
+		}
+		if scene.has_tiles {
+			engine.texture_atlas_draw_tile_fit(
+				scene.atlas,
+				scene.shot_tile,
+				engine.rect_from_center_size(projectile.position, {10, 10}),
+			)
+		} else {
 			engine.shapes_draw_circle(projectile.position, 3, engine.COLOR_YELLOW, 6)
 		}
 	}
 
-	engine.shapes_draw_circle(world.player_pos, BH_PLAYER_RADIUS, engine.COLOR_WHITE, 12)
-	engine.shapes_draw_circle_outline(
-		world.player_pos,
-		BH_PLAYER_RADIUS + 2,
-		2,
-		engine.COLOR_LIGHT_BLUE,
-		12,
-	)
+	if scene.has_tiles {
+		engine.texture_atlas_draw_tile_fit(
+			scene.atlas,
+			scene.player_tile,
+			engine.rect_from_center_size(world.player_pos, {26, 26}),
+		)
+	} else {
+		engine.shapes_draw_circle(world.player_pos, BH_PLAYER_RADIUS, engine.COLOR_WHITE, 12)
+		engine.shapes_draw_circle_outline(
+			world.player_pos,
+			BH_PLAYER_RADIUS + 2,
+			2,
+			engine.COLOR_LIGHT_BLUE,
+			12,
+		)
+	}
 	engine.camera_end()
 
-	bullet_heaven_hud_draw(ctx, world, game_data, engine_state)
+	bullet_heaven_hud_draw(ctx, world, scene, game_data, engine_state)
 
 	scene.print_accum += engine_state.time.delta
 	if scene.print_accum >= 1 {
@@ -135,6 +240,9 @@ bullet_heaven_scene_draw :: proc(
 
 bullet_heaven_scene_destroy :: proc(scene_data: ^Example_Scene_Data, game_data: ^Example_Data) {
 	scene := &scene_data.(Bullet_Heaven_Scene_Data)
+	if scene.has_atlas {
+		engine.texture_atlas_destroy(&scene.atlas)
+	}
 	bh_world_destroy(&scene.world)
 }
 
@@ -188,6 +296,7 @@ bh_scene_projectile_handles :: proc(world: ^Bullet_Heaven_World) -> []engine.Obj
 bullet_heaven_hud_draw :: proc(
 	ctx: ^engine.UI_Context,
 	world: ^Bullet_Heaven_World,
+	scene: ^Bullet_Heaven_Scene_Data,
 	game_data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
 ) {
@@ -246,14 +355,17 @@ bullet_heaven_hud_draw :: proc(
 			engine.ui_label(ctx, "Pick one upgrade.")
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "Damage +8") {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_choose_upgrade(world, .Damage)
 			}
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "Fire rate +25%") {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_choose_upgrade(world, .Fire_Rate)
 			}
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "Move speed +12%") {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_choose_upgrade(world, .Move_Speed)
 			}
 		}
@@ -278,7 +390,12 @@ bullet_heaven_hud_draw :: proc(
 			)
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "Restart") {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_reset(world)
+				scene.last_hits = 0
+				scene.last_kills = 0
+				scene.last_pickups = 0
+				scene.sfx_timer = 0
 			}
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {

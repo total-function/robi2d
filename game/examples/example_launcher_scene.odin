@@ -26,6 +26,8 @@ launcher_scene_draw :: proc(
 ) {
 	ctx := &engine_state.ui.ctx
 
+	example_draw_shared_background(game_data)
+
 	launcher_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{560, 400},
@@ -33,7 +35,18 @@ launcher_scene_draw :: proc(
 		EXAMPLE_PANEL_MARGIN,
 	)
 	if engine.ui_hud_window(ctx, "Robi2D Examples", launcher_rect, {.RESPONSIVE}) {
-		engine.ui_separator_text(ctx, "Robi2D Examples")
+		engine.ui_layout_row(ctx, {32, -1}, 32)
+		if game_data.assets.has_atlas {
+			if logo, found := engine.texture_atlas_get_tile(game_data.assets.atlas, "logo");
+			   found {
+				engine.ui_image(ctx, game_data.assets.atlas.texture, logo.source)
+			} else {
+				engine.ui_dummy(ctx, 32, 32)
+			}
+		} else {
+			engine.ui_dummy(ctx, 32, 32)
+		}
+		engine.ui_label(ctx, "Robi2D Examples")
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "One small, playable slice per engine feature.")
 		engine.ui_layout_row(ctx, {-1})
@@ -45,6 +58,7 @@ launcher_scene_draw :: proc(
 				continue
 			}
 			if .SUBMIT in engine.ui_button(ctx, _launcher_label(id)) {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				engine.scene_manager_switch_scene_delayed(&game_data.scene_manager, id)
 			}
 		}

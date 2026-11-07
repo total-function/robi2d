@@ -59,10 +59,25 @@ make fmt
 make SDL3=1 check GAME=examples
 make test-game GAME=examples
 make headless GAME=examples
+make check-assets
 ```
 
 The test checks that every `Example_Id` has a registered scene with a full set
 of callbacks.
+
+## Assets
+
+The pack is in `assets/examples/`. It has one shared palette, UI icons, a badge,
+a 1280x720 arena background, six sound effects, an 8 s music loop, a bullet
+heaven atlas, and a bunnymark sprite.
+
+```sh
+make assets        # regenerate the pack, then validate it
+make check-assets  # validate the checked-in pack
+```
+
+Every scene falls back to shapes or no audio when the pack is missing. See
+`docs/examples/asset_lessons.md` for the workflow result, metrics, and gaps.
 
 ## Pages
 

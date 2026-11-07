@@ -72,6 +72,7 @@ Example_Data :: struct {
 	music_bus:      engine.Audio_Bus,
 	sfx_bus:        engine.Audio_Bus,
 	settings:       Example_Settings,
+	assets:         Example_Shared_Assets,
 	debug_stats:    Debug_Stats,
 	paused:         bool,
 	show_settings:  bool,
