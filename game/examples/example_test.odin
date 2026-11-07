@@ -278,3 +278,39 @@ trials_brake_slows_the_bike :: proc(t: ^testing.T) {
 		speed_after,
 	)
 }
+
+@(test)
+trials_suspension_travels :: proc(t: ^testing.T) {
+	world: Trials_World
+	trials_world_init(&world, context.allocator)
+	defer trials_world_destroy(&world)
+
+	for _ in 0 ..< 180 {
+		trials_world_step(&world, 1.0 / 60.0, 0, 0)
+	}
+	rest_travel := trials_world_rear_travel(&world)
+	testing.expectf(
+		t,
+		rest_travel < TRIALS_REAR_REST,
+		"the spring compresses under the bike: %.1f",
+		rest_travel,
+	)
+
+	minimum := rest_travel
+	maximum := rest_travel
+	for _ in 0 ..< 600 {
+		trials_world_step(&world, 1.0 / 60.0, 1, 0)
+		travel := trials_world_rear_travel(&world)
+		minimum = min(minimum, travel)
+		maximum = max(maximum, travel)
+	}
+
+	testing.expectf(t, maximum - minimum > 0.5, "suspension travels: %.1f", maximum - minimum)
+	testing.expectf(
+		t,
+		minimum >= TRIALS_TRAVEL_MIN - 2 && maximum <= TRIALS_TRAVEL_MAX + 2,
+		"travel stays in range: %.1f..%.1f",
+		minimum,
+		maximum,
+	)
+}

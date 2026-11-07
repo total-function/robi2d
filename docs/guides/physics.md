@@ -215,13 +215,17 @@ engine.rigid_world_step(&world, 1.0 / 60.0)
   bias, and restitution. Static bodies have infinite mass and inertia.
 - `rigid_joint_add_revolute` pins two local anchors together and lets both
   bodies rotate. Jointed pairs do not collide.
+- `rigid_joint_add_slider` keeps one anchor on a line through the other and
+  adds a spring along it. Use it for suspension: the wheel slides on the line,
+  spins freely, and the spring stiffness and damping carry the chassis.
+  `joint.offset` holds the last travel for display and tests.
 - `rigid_body_apply_impulse`, `rigid_body_apply_angular_impulse`, and
   `rigid_body_apply_torque` add forces between steps.
 - `rigid_world_clear` rebuilds a scene without reallocating the arrays.
 
 The Trials bike is the first user: a triangle chassis, two circle wheels, and
-two revolute joints. Throttle and brake torques drive the rear wheel, and lean
-applies a chassis torque.
+two slider spring joints. Throttle and brake torques drive the rear wheel,
+lean applies a chassis torque, and the springs absorb the bumps.
 
 ### Limits
 

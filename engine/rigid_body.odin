@@ -69,11 +69,31 @@ Rigid_Body :: struct {
 
 // Rigid_Joint is one revolute joint. The two local anchors stay at the same
 // world point while both bodies may rotate.
+// Rigid_Joint_Kind selects the joint constraint.
+Rigid_Joint_Kind :: enum {
+	// Revolute pins two anchors together and lets both bodies rotate.
+	Revolute,
+	// Slider keeps one anchor on a line through the other anchor and adds a
+	// spring along that line. The wheel can still spin.
+	Slider,
+}
+
+// Rigid_Joint is one revolute or slider joint.
 Rigid_Joint :: struct {
+	kind:           Rigid_Joint_Kind,
 	body_a:         Rigid_Body_Handle,
 	body_b:         Rigid_Body_Handle,
 	local_anchor_a: Vec2,
 	local_anchor_b: Vec2,
+	// Slider fields. local_axis points from anchor_a toward anchor_b.
+	local_axis:     Vec2,
+	rest_offset:    f32,
+	stiffness:      f32,
+	damping:        f32,
+	min_offset:     f32,
+	max_offset:     f32,
+	// offset is the travel measured in the last step, for display and tests.
+	offset:         f32,
 }
 
 // Rigid_Contact is one contact point generated for a step.
@@ -287,10 +307,55 @@ rigid_joint_add_revolute :: proc(
 	append(
 		&world.joints,
 		Rigid_Joint {
+			kind = .Revolute,
 			body_a = body_a,
 			body_b = body_b,
 			local_anchor_a = rigid_body_local_point(a^, world_anchor),
 			local_anchor_b = rigid_body_local_point(b^, world_anchor),
+		},
+	)
+	return true
+}
+
+// rigid_joint_add_slider keeps the body_b anchor on a line through the body_a
+// anchor along world_axis, and adds a spring along that line. The travel is
+// clamped softly to min_offset and max_offset. The wheel may still rotate.
+rigid_joint_add_slider :: proc(
+	world: ^Rigid_World,
+	body_a: Rigid_Body_Handle,
+	body_b: Rigid_Body_Handle,
+	world_anchor_a: Vec2,
+	world_anchor_b: Vec2,
+	world_axis: Vec2,
+	rest_offset: f32,
+	stiffness: f32,
+	damping: f32,
+	min_offset: f32,
+	max_offset: f32,
+) -> bool {
+	a, found_a := rigid_body_get(world, body_a)
+	b, found_b := rigid_body_get(world, body_b)
+	if !found_a || !found_b {
+		return false
+	}
+	axis := vec_normalize(world_axis)
+	if vec_length(axis) <= 0.0001 {
+		return false
+	}
+	append(
+		&world.joints,
+		Rigid_Joint {
+			kind = .Slider,
+			body_a = body_a,
+			body_b = body_b,
+			local_anchor_a = rigid_body_local_point(a^, world_anchor_a),
+			local_anchor_b = rigid_body_local_point(b^, world_anchor_b),
+			local_axis = vec_rotate(axis, -a.rotation),
+			rest_offset = rest_offset,
+			stiffness = stiffness,
+			damping = damping,
+			min_offset = min_offset,
+			max_offset = max_offset,
 		},
 	)
 	return true
@@ -379,6 +444,7 @@ rigid_world_step :: proc(world: ^Rigid_World, delta_time: f32) {
 		}
 	}
 
+	_rigid_apply_joint_springs(world, delta_time)
 	clear(&world.contacts)
 	_rigid_world_generate_contacts(world, delta_time)
 
@@ -1033,7 +1099,91 @@ _rigid_apply_pair_impulse :: proc(a: ^Rigid_Body, b: ^Rigid_Body, impulse: Vec2,
 }
 
 @(private)
+_rigid_apply_joint_springs :: proc(world: ^Rigid_World, delta_time: f32) {
+	for &joint in world.joints {
+		if joint.kind != .Slider {
+			continue
+		}
+		a, found_a := rigid_body_get(world, joint.body_a)
+		b, found_b := rigid_body_get(world, joint.body_b)
+		if !found_a || !found_b {
+			continue
+		}
+		ra := vec_rotate(joint.local_anchor_a, a.rotation)
+		rb := vec_rotate(joint.local_anchor_b, b.rotation)
+		anchor_a := a.position + ra
+		anchor_b := b.position + rb
+		axis := vec_normalize(vec_rotate(joint.local_axis, a.rotation))
+		offset := vec_dot(anchor_b - anchor_a, axis)
+		joint.offset = offset
+
+		va := _rigid_point_velocity(a^, ra)
+		vb := _rigid_point_velocity(b^, rb)
+		axis_velocity := vec_dot(vb - va, axis)
+		force := -joint.stiffness * (offset - joint.rest_offset) - joint.damping * axis_velocity
+		if offset < joint.min_offset {
+			force += -joint.stiffness * 16 * (offset - joint.min_offset)
+		}
+		if offset > joint.max_offset {
+			force += -joint.stiffness * 16 * (offset - joint.max_offset)
+		}
+		impulse := -axis * (force * delta_time)
+		_rigid_apply_pair_impulse(a, b, impulse, ra, rb)
+	}
+}
+
+@(private)
 _rigid_solve_joint :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
+	switch joint.kind {
+	case .Revolute:
+		_rigid_solve_revolute(world, joint, delta_time)
+	case .Slider:
+		_rigid_solve_slider(world, joint, delta_time)
+	}
+}
+
+@(private)
+_rigid_solve_slider :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
+	a, found_a := rigid_body_get(world, joint.body_a)
+	b, found_b := rigid_body_get(world, joint.body_b)
+	if !found_a || !found_b {
+		return
+	}
+	ra := vec_rotate(joint.local_anchor_a, a.rotation)
+	rb := vec_rotate(joint.local_anchor_b, b.rotation)
+	anchor_a := a.position + ra
+	anchor_b := b.position + rb
+	axis := vec_normalize(vec_rotate(joint.local_axis, a.rotation))
+	delta := anchor_b - anchor_a
+	offset := vec_dot(delta, axis)
+	perpendicular := delta - axis * offset
+	length := vec_length(perpendicular)
+	if length <= 1e-4 {
+		return
+	}
+	normal := perpendicular / length
+
+	va := _rigid_point_velocity(a^, ra)
+	vb := _rigid_point_velocity(b^, rb)
+	relative := vec_dot(vb - va, normal)
+	target := -(RIGID_CONTACT_BIAS / delta_time) * length
+
+	rn_a := _rigid_cross(ra, normal)
+	rn_b := _rigid_cross(rb, normal)
+	effective :=
+		a.inverse_mass +
+		b.inverse_mass +
+		a.inverse_inertia * rn_a * rn_a +
+		b.inverse_inertia * rn_b * rn_b
+	if effective <= 0 {
+		return
+	}
+	impulse := (relative - target) / effective
+	_rigid_apply_pair_impulse(a, b, normal * impulse, ra, rb)
+}
+
+@(private)
+_rigid_solve_revolute :: proc(world: ^Rigid_World, joint: ^Rigid_Joint, delta_time: f32) {
 	a, found_a := rigid_body_get(world, joint.body_a)
 	b, found_b := rigid_body_get(world, joint.body_b)
 	if !found_a || !found_b {

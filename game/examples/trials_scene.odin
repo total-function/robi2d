@@ -128,11 +128,13 @@ trials_scene_draw :: proc(
 	if scene.print_accum >= 1 {
 		scene.print_accum -= 1
 		engine.logger_infof(
-			"trials: time=%.1f x=%.0f speed=%.0f pitch=%.2f contacts=%d",
+			"trials: time=%.1f x=%.0f speed=%.0f pitch=%.2f travel=%.0f/%.0f contacts=%d",
 			world.timer,
 			trials_world_center(world).x,
 			trials_world_speed(world),
 			trials_world_rotation(world),
+			trials_world_rear_travel(world),
+			trials_world_front_travel(world),
 			trials_world_contacts(world),
 		)
 	}
@@ -186,9 +188,10 @@ trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
 	bar_a := local_to_world(chassis^, {20, -22})
 	bar_b := local_to_world(chassis^, {28, -28})
 	engine.shapes_draw_line(bar_a, bar_b, 3, engine.COLOR_LIGHT_GRAY)
-	fork_a := local_to_world(chassis^, {20, -18})
-	fork_b := local_to_world(chassis^, TRIALS_FRONT_AXLE)
-	engine.shapes_draw_line(fork_a, fork_b, 4, engine.COLOR_GRAY)
+	rear_mount := local_to_world(chassis^, TRIALS_REAR_MOUNT)
+	front_mount := local_to_world(chassis^, TRIALS_FRONT_MOUNT)
+	trials_draw_suspension(rear_mount, rear.position)
+	trials_draw_suspension(front_mount, front.position)
 
 	trials_draw_tire(scene, rear^)
 	trials_draw_tire(scene, front^)
@@ -203,6 +206,30 @@ trials_draw_bike :: proc(scene: ^Trials_Scene_Data, world: ^Trials_World) {
 	engine.shapes_draw_line(hip, peg, 4, engine.COLOR_WHITE)
 	engine.shapes_draw_circle(head, 5, engine.COLOR_CYAN, 10)
 	engine.shapes_draw_circle_outline(head, 5, 1, engine.COLOR_BLACK, 10)
+}
+
+// trials_draw_suspension draws the fork or swingarm line and a spring zigzag.
+@(private)
+trials_draw_suspension :: proc(from, to: engine.Vec2) {
+	direction := to - from
+	length := engine.vec_length(direction)
+	if length <= 1 {
+		return
+	}
+	engine.shapes_draw_line(from, to, 3, engine.COLOR_GRAY)
+
+	direction /= length
+	perpendicular := engine.Vec2{-direction.y, direction.x}
+	points: [8]engine.Vec2
+	points[0] = from
+	coils := 6
+	for index in 1 ..= coils {
+		t := f32(index) / f32(coils + 1)
+		side: f32 = index % 2 == 0 ? 6 : -6
+		points[index] = from + direction * (length * t) + perpendicular * side
+	}
+	points[coils + 1] = to
+	engine.shapes_draw_polyline(points[:coils + 2], 2, engine.COLOR_YELLOW)
 }
 
 @(private)
@@ -227,7 +254,7 @@ trials_hud_draw :: proc(
 	center := trials_world_center(world)
 	hud_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
-		{430, 210},
+		{430, 240},
 		.Top_Center,
 		EXAMPLE_PANEL_MARGIN,
 	)
@@ -248,6 +275,15 @@ trials_hud_draw :: proc(
 				TRIALS_FINISH_X,
 				trials_world_speed(world),
 				trials_world_contacts(world),
+			),
+		)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.tprintf(
+				"Suspension rear %.0f front %.0f",
+				trials_world_rear_travel(world),
+				trials_world_front_travel(world),
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})

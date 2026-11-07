@@ -123,8 +123,8 @@ in one solver. Mass-ratio and ordering bugs are easier to contain.
 
 **Done:** circles, convex polygons, a static one-sided chain, two-point
 reference-face contact manifolds, sequential impulse contacts with friction,
-restitution, and position bias, revolute joints, impulses and torques, and a
-one-way XPBD particle pushout.
+restitution, and position bias, revolute joints, slider spring joints for
+suspension, impulses and torques, and a one-way XPBD particle pushout.
 
 Tests cover a circle and a polygon on a chain, a wheel roll, joint drift, joint
 rotation, inertia, a three-box stack, a box on a slope with friction, and cloth

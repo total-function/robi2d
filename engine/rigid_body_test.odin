@@ -255,3 +255,59 @@ rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
 		)
 	}
 }
+
+@(test)
+rigid_slider_spring_holds_the_wheel :: proc(t: ^testing.T) {
+	world: Rigid_World
+	rigid_world_init(&world)
+	defer rigid_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	bracket_points := []Vec2{{-20, -10}, {20, -10}, {20, 10}, {-20, 10}}
+	bracket := rigid_body_add_polygon(&world, {0, 0}, bracket_points, 1, .Static, 0.5)
+	wheel := rigid_body_add_circle(&world, {3, 30}, 8, 0.5, .Dynamic, 1)
+	testing.expect(
+		t,
+		rigid_joint_add_slider(
+			&world,
+			bracket,
+			wheel,
+			{0, 0},
+			{3, 30},
+			{0, 1},
+			30,
+			100,
+			10,
+			10,
+			50,
+		),
+	)
+
+	for _ in 0 ..< 180 {
+		rigid_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := rigid_body_get(&world, wheel)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(
+		t,
+		abs(body.position.x) < 0.5,
+		"slider keeps the wheel on the line: %v",
+		body.position.x,
+	)
+	testing.expectf(
+		t,
+		body.position.y > 20 && body.position.y < 40,
+		"spring travel: %v",
+		body.position.y,
+	)
+	testing.expectf(
+		t,
+		abs(world.joints[0].offset - body.position.y) < 0.5,
+		"offset matches travel",
+	)
+	testing.expect(t, body.position.y == body.position.y, "slider stays finite")
+}

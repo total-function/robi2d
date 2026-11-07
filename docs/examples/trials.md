@@ -21,9 +21,16 @@ The bike has three rigid bodies:
 | Rear wheel | Circle, 16 px | 0.45 | Drive wheel |
 | Front wheel | Circle, 16 px | 0.45 | Rolling wheel |
 
-Two revolute joints connect the chassis corners to the wheel centers. The
-joints allow the wheels to spin and keep the axles on the frame. The pair does
-not collide with itself.
+Two slider spring joints connect the chassis to the wheel centers. Each joint
+keeps its wheel on a line through a chassis mount, allows the wheel to spin,
+and adds a spring along the line. The wheel can move 10 to 38 px from the
+mount. Rest offsets are 30 px rear and 32 px front, with 80 stiffness and 8
+damping. The spring compresses under load and extends over a crest. The pair
+does not collide with itself.
+
+The rear mount is at `(-12, -6)` and the front mount at `(14, -14)` in chassis
+space. The suspension lines are drawn from the mounts to the wheel centers,
+with a spring zigzag on top.
 
 - **Throttle**: torque on the rear wheel. The tire friction turns the torque
   into forward force.
@@ -31,6 +38,8 @@ not collide with itself.
 - **Lean**: a PD torque on the chassis toward the terrain pitch plus up to
   0.35 rad. The torque is large enough to lift a wheel, so left and right shift
   weight instead of only tilting a drawing.
+- **Suspension**: the slider springs absorb bumps. The chassis bobs while the
+  wheels follow the ground.
 - **Rider**: a visual attached to the chassis. It leans with the real body.
 
 The tire sprite comes from `assets/examples/trials/atlas.png`. Both tires are
@@ -79,6 +88,10 @@ opposite sign.
 `trials_brake_slows_the_bike` accelerates, brakes for 90 steps, and checks the
 forward speed drops.
 
+`trials_suspension_travels` settles the bike, checks the spring is compressed
+under the bike, then drives the course and checks the rear travel varies by at
+least 0.5 px and stays inside the 10 to 38 px range.
+
 ## Pressure report
 
 | Measure | Result |
@@ -88,6 +101,8 @@ forward speed drops.
 | Fixed step cost | no measurable cost for 3 bodies and 10 iterations |
 | Drive test | reaches the finish in about 9.5 s |
 | Lean | PD target of plus or minus 0.35 rad, 140k stiffness, 12k damping |
+| Suspension | slider springs, 80 stiffness, 8 damping, 10 to 38 px travel |
+| Rest travel | about 27 px rear and 29 px front |
 | Course render | one 320-strip fill and one polyline per frame |
 | Music | own `trials/music.ogg` loop |
 
@@ -97,9 +112,9 @@ The earlier XPBD version was a single soft ring plus a drawn frame. Shape
 matching kept the ring nearly round, but it had no mass, inertia, or joints, so
 the frame could not carry the rider or lift a wheel.
 
-The rigid version fixes that. The chassis is a real body, the wheels are jointed
-to it, and lean and braking change the contact patch. The cost is a new engine
-module and more tuning.
+The rigid version fixes that. The chassis is a real body, the wheels are
+connected by slider springs, and lean and braking change the contact patch. The
+cost is a new engine module and more tuning.
 
 ## Wall
 

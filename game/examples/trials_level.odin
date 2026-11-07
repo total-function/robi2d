@@ -22,8 +22,16 @@ TRIALS_MAX_WHEEL_SPEED :: 38
 // TRIALS_CHASSIS is the triangle frame. The two lower vertices are the wheel
 // axles. The points are local and centered near the center of mass.
 TRIALS_CHASSIS := [?]engine.Vec2{{-32, 8}, {0, -22}, {32, 8}}
-TRIALS_REAR_AXLE :: engine.Vec2{-32, 8}
-TRIALS_FRONT_AXLE :: engine.Vec2{32, 8}
+TRIALS_REAR_MOUNT :: engine.Vec2{-12, -6}
+TRIALS_FRONT_MOUNT :: engine.Vec2{14, -14}
+TRIALS_REAR_AXIS :: engine.Vec2{-20, 14}
+TRIALS_FRONT_AXIS :: engine.Vec2{18, 22}
+TRIALS_REAR_REST :: 30
+TRIALS_FRONT_REST :: 32
+TRIALS_SPRING_STIFFNESS :: 80
+TRIALS_SPRING_DAMPING :: 8
+TRIALS_TRAVEL_MIN :: 10
+TRIALS_TRAVEL_MAX :: 38
 
 // TRIALS_TERRAIN is the smooth course surface. The last point is the end of the
 // course and every point is a vertex of the drawn and collided chain.
@@ -55,6 +63,8 @@ Trials_World :: struct {
 	chassis:       engine.Rigid_Body_Handle,
 	rear_wheel:    engine.Rigid_Body_Handle,
 	front_wheel:   engine.Rigid_Body_Handle,
+	rear_joint:    int,
+	front_joint:   int,
 	alloc:         runtime.Allocator,
 	timer:         f32,
 	finished:      bool,
@@ -84,8 +94,12 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		.Dynamic,
 		0.4,
 	)
-	rear_position := TRIALS_SPAWN + TRIALS_REAR_AXLE
-	front_position := TRIALS_SPAWN + TRIALS_FRONT_AXLE
+	rear_axis := engine.vec_normalize(TRIALS_REAR_AXIS)
+	front_axis := engine.vec_normalize(TRIALS_FRONT_AXIS)
+	rear_mount := TRIALS_SPAWN + TRIALS_REAR_MOUNT
+	front_mount := TRIALS_SPAWN + TRIALS_FRONT_MOUNT
+	rear_position := rear_mount + rear_axis * TRIALS_REAR_REST
+	front_position := front_mount + front_axis * TRIALS_FRONT_REST
 	world.rear_wheel = engine.rigid_body_add_circle(
 		&world.world,
 		rear_position,
@@ -102,17 +116,33 @@ trials_world_reset :: proc(world: ^Trials_World) {
 		.Dynamic,
 		1.0,
 	)
-	_ = engine.rigid_joint_add_revolute(
+	world.rear_joint = len(world.world.joints)
+	_ = engine.rigid_joint_add_slider(
 		&world.world,
 		world.chassis,
 		world.rear_wheel,
+		rear_mount,
 		rear_position,
+		rear_axis,
+		TRIALS_REAR_REST,
+		TRIALS_SPRING_STIFFNESS,
+		TRIALS_SPRING_DAMPING,
+		TRIALS_TRAVEL_MIN,
+		TRIALS_TRAVEL_MAX,
 	)
-	_ = engine.rigid_joint_add_revolute(
+	world.front_joint = len(world.world.joints)
+	_ = engine.rigid_joint_add_slider(
 		&world.world,
 		world.chassis,
 		world.front_wheel,
+		front_mount,
 		front_position,
+		front_axis,
+		TRIALS_FRONT_REST,
+		TRIALS_SPRING_STIFFNESS,
+		TRIALS_SPRING_DAMPING,
+		TRIALS_TRAVEL_MIN,
+		TRIALS_TRAVEL_MAX,
 	)
 
 	if body, found := engine.rigid_body_get(&world.world, world.chassis); found {
@@ -237,6 +267,22 @@ trials_world_speed :: proc(world: ^Trials_World) -> f32 {
 		return 0
 	}
 	return body.velocity.x
+}
+
+// trials_world_rear_travel returns the rear suspension offset.
+trials_world_rear_travel :: proc(world: ^Trials_World) -> f32 {
+	if world.rear_joint < 0 || world.rear_joint >= len(world.world.joints) {
+		return 0
+	}
+	return world.world.joints[world.rear_joint].offset
+}
+
+// trials_world_front_travel returns the front suspension offset.
+trials_world_front_travel :: proc(world: ^Trials_World) -> f32 {
+	if world.front_joint < 0 || world.front_joint >= len(world.world.joints) {
+		return 0
+	}
+	return world.world.joints[world.front_joint].offset
 }
 
 // trials_world_contacts returns the contact count of the last step.

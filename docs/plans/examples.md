@@ -201,8 +201,8 @@ Pressure report: turn state, grid queries, RNG use, UI needs.
 
 Scope:
 
-- One bike: a rigid triangle chassis, two circle wheels, two revolute joints,
-  a frame, and a rider.
+- One bike: a rigid triangle chassis, two circle wheels, two slider spring
+  joints for suspension, a frame, and a rider.
 - Three smooth obstacles: a rise, a hill, and a roller.
 - Timer and reset.
 - One finish line.
