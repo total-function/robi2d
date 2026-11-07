@@ -1442,3 +1442,37 @@ soft_parallel_edges_use_the_manifold :: proc(t: ^testing.T) {
 	)
 	testing.expect(t, after_a == after_a && after_b == after_b, "manifold stays finite")
 }
+
+@(test)
+soft_blob_pair_sleeps_as_an_island :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+	world.damping = 0.9
+	world.soft_rigid_friction = 0.6
+
+	wall_points := []Vec2{{-10, -60}, {10, -60}, {10, 60}, {-10, 60}}
+	_ = physics_rigid_add_polygon(&world, {-48, 0}, wall_points, 1, .Static, 0.9)
+	_ = physics_rigid_add_polygon(&world, {48, 0}, wall_points, 1, .Static, 0.9)
+	first := physics_soft_add_blob(&world, {-18, 0}, 20, 12)
+	second := physics_soft_add_blob(&world, {18, 0}, 20, 12)
+	physics_soft_set_shape_stiffness(&world, first, 0.8)
+	physics_soft_set_shape_stiffness(&world, second, 0.8)
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	first_body, first_found := physics_soft_get(&world, first)
+	second_body, second_found := physics_soft_get(&world, second)
+	testing.expect(t, first_found && second_found)
+	if !first_found || !second_found {
+		return
+	}
+	testing.expect(t, first_body.sleeping && second_body.sleeping, "the pair sleeps")
+	testing.expect_value(t, first_body.island_root, second_body.island_root)
+
+	testing.expect(t, physics_soft_wake(&world, first))
+	testing.expect(t, !first_body.sleeping, "the woken body is awake")
+	testing.expect(t, !second_body.sleeping, "the island partner wakes")
+}

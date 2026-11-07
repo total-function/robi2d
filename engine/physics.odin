@@ -58,6 +58,11 @@ Physics_World :: struct {
 	soft_sleep_enabled:           bool,
 	soft_sleep_speed:             f32,
 	soft_sleep_time:              f32,
+	soft_island_pairs:            [dynamic][2]int,
+	soft_island_parent:           [dynamic]int,
+	soft_island_timer:            [dynamic]f32,
+	soft_island_speed:            [dynamic]f32,
+	soft_island_sleeping:         [dynamic]bool,
 	// Rigid broad phase. The hash holds dynamic body centers.
 	rigid_spatial_hash:           Spatial_Hash(int),
 	rigid_hash_capacity:          int,
@@ -125,6 +130,11 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 	world.soft_free_slots = make([dynamic]int, 0, 0, allocator)
 	world.soft_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.soft_contact_cache = make(map[u64]_XPBD_Contact, allocator)
+	world.soft_island_pairs = make([dynamic][2]int, 0, 64, allocator)
+	world.soft_island_parent = make([dynamic]int, 0, 0, allocator)
+	world.soft_island_timer = make([dynamic]f32, 0, 0, allocator)
+	world.soft_island_speed = make([dynamic]f32, 0, 0, allocator)
+	world.soft_island_sleeping = make([dynamic]bool, 0, 0, allocator)
 	world.soft_edge_boxes = make([dynamic]_Soft_Edge_Box, 0, 0, allocator)
 	world.rigid_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.rigid_static_contact_scratch = make([dynamic]int, 0, 64, allocator)
@@ -152,6 +162,11 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	clear(&world.soft_free_slots)
 	clear(&world.soft_contact_scratch)
 	clear(&world.soft_contact_cache)
+	clear(&world.soft_island_pairs)
+	clear(&world.soft_island_parent)
+	clear(&world.soft_island_timer)
+	clear(&world.soft_island_speed)
+	clear(&world.soft_island_sleeping)
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_clear(&world.soft_spatial_hash)
 	}
@@ -187,6 +202,11 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	delete(world.soft_free_slots)
 	delete(world.soft_contact_scratch)
 	delete(world.soft_contact_cache)
+	delete(world.soft_island_pairs)
+	delete(world.soft_island_parent)
+	delete(world.soft_island_timer)
+	delete(world.soft_island_speed)
+	delete(world.soft_island_sleeping)
 	if world.soft_hash_capacity > 0 {
 		spatial_hash_destroy(&world.soft_spatial_hash)
 	}
@@ -246,4 +266,5 @@ physics_world_step :: proc(world: ^Physics_World, delta_time: f32) {
 	}
 
 	_physics_soft_contacts(world)
+	_physics_soft_update_sleep(world, delta_time)
 }

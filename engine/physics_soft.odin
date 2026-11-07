@@ -94,6 +94,8 @@ Soft_Body :: struct {
 	sleeping:         bool,
 	// sleep_time is how long the body has been below the sleep speed.
 	sleep_time:       f32,
+	// island_root is the representative body of the last contact island.
+	island_root:      int,
 }
 
 // Soft_Body_Handle identifies one body in a solver. The slot index stays
@@ -275,43 +277,105 @@ _physics_soft_recover :: proc(solver: ^Physics_World, substep_time: f32) {
 		particle.velocity = (particle.position - particle.previous) / substep_time
 		particle.velocity *= solver.damping
 	}
-	_physics_soft_update_sleep(solver, substep_time)
 }
 
-// _physics_soft_update_sleep puts slow soft bodies to sleep.
 @(private)
-_physics_soft_update_sleep :: proc(solver: ^Physics_World, substep_time: f32) {
+_soft_record_pair :: proc(world: ^Physics_World, a_index, b_index: int) {
+	if a_index < 0 || b_index < 0 || a_index == b_index {
+		return
+	}
+	append(&world.soft_island_pairs, [2]int{a_index, b_index})
+}
+
+@(private)
+_soft_island_find :: proc(parent: []int, index: int) -> int {
+	root := index
+	for parent[root] != root {
+		root = parent[root]
+	}
+	current := index
+	for parent[current] != current {
+		next := parent[current]
+		parent[current] = root
+		current = next
+	}
+	return root
+}
+
+@(private)
+_soft_island_union :: proc(parent: []int, a_index, b_index: int) {
+	root_a := _soft_island_find(parent, a_index)
+	root_b := _soft_island_find(parent, b_index)
+	if root_a != root_b {
+		parent[root_b] = root_a
+	}
+}
+
+// _physics_soft_update_sleep groups touching soft bodies into islands and uses
+// one sleep timer per island. One moving body keeps its whole island awake.
+@(private)
+_physics_soft_update_sleep :: proc(solver: ^Physics_World, delta_time: f32) {
+	count := len(solver.soft_bodies)
+	if count == 0 {
+		return
+	}
+	resize(&solver.soft_island_parent, count)
+	resize(&solver.soft_island_timer, count)
+	resize(&solver.soft_island_speed, count)
+	resize(&solver.soft_island_sleeping, count)
+	for index in 0 ..< count {
+		solver.soft_island_parent[index] = index
+		solver.soft_island_timer[index] = 1e30
+		solver.soft_island_speed[index] = 0
+		solver.soft_island_sleeping[index] = false
+	}
+	for pair in solver.soft_island_pairs {
+		_soft_island_union(solver.soft_island_parent[:], pair[0], pair[1])
+	}
+
 	speed_squared := solver.soft_sleep_speed * solver.soft_sleep_speed
 	tolerated_squared := speed_squared * 16
-	for &body in solver.soft_bodies {
-		if !solver.soft_sleep_enabled {
-			body.sleeping = false
-			body.sleep_time = 0
-			continue
-		}
-		if body.sleeping {
-			continue
-		}
-		maximum_speed_squared: f32
-		for index in body.particle_start ..< body.particle_start + body.particle_count {
-			particle := solver.particles[index]
+	for &body, index in solver.soft_bodies {
+		root := _soft_island_find(solver.soft_island_parent[:], index)
+		body.island_root = root
+		solver.soft_island_timer[root] = min(solver.soft_island_timer[root], body.sleep_time)
+		for particle_index in body.particle_start ..< body.particle_start + body.particle_count {
+			particle := solver.particles[particle_index]
 			if particle.inverse_mass <= 0 {
 				continue
 			}
-			maximum_speed_squared = max(
-				maximum_speed_squared,
+			solver.soft_island_speed[root] = max(
+				solver.soft_island_speed[root],
 				vec_length_squared(particle.velocity),
 			)
 		}
-		if maximum_speed_squared <= speed_squared {
-			body.sleep_time += substep_time
-		} else if maximum_speed_squared > tolerated_squared {
-			body.sleep_time = 0
+	}
+
+	for root in 0 ..< count {
+		if solver.soft_island_timer[root] == 1e30 {
+			continue
 		}
-		if body.sleep_time >= solver.soft_sleep_time {
-			body.sleeping = true
-			for index in body.particle_start ..< body.particle_start + body.particle_count {
-				solver.particles[index].velocity = {}
+		if !solver.soft_sleep_enabled {
+			solver.soft_island_timer[root] = 0
+			continue
+		}
+		if solver.soft_island_speed[root] <= speed_squared {
+			solver.soft_island_timer[root] += delta_time
+		} else if solver.soft_island_speed[root] > tolerated_squared {
+			solver.soft_island_timer[root] = 0
+		}
+		if solver.soft_island_timer[root] >= solver.soft_sleep_time {
+			solver.soft_island_sleeping[root] = true
+		}
+	}
+
+	for &body, index in solver.soft_bodies {
+		root := _soft_island_find(solver.soft_island_parent[:], index)
+		body.sleep_time = solver.soft_island_timer[root]
+		body.sleeping = solver.soft_island_sleeping[root]
+		if body.sleeping {
+			for particle_index in body.particle_start ..< body.particle_start + body.particle_count {
+				solver.particles[particle_index].velocity = {}
 			}
 		}
 	}
@@ -586,8 +650,17 @@ _soft_body_wake :: proc(world: ^Physics_World, body_index: int) {
 		return
 	}
 	body := &world.soft_bodies[body_index]
+	root := body.island_root
 	body.sleeping = false
 	body.sleep_time = 0
+	if root >= 0 {
+		for &other in world.soft_bodies {
+			if other.island_root == root {
+				other.sleeping = false
+				other.sleep_time = 0
+			}
+		}
+	}
 }
 
 // physics_soft_wake wakes a sleeping soft body. Call it after you change a
@@ -597,8 +670,7 @@ physics_soft_wake :: proc(world: ^Physics_World, handle: Soft_Body_Handle) -> bo
 	if !found {
 		return false
 	}
-	body.sleeping = false
-	body.sleep_time = 0
+	_soft_body_wake(world, world.particles[body.particle_start].body_index)
 	return true
 }
 
@@ -735,6 +807,7 @@ _physics_soft_contacts :: proc(world: ^Physics_World) {
 	if !_soft_any_body_awake(world) {
 		return
 	}
+	clear(&world.soft_island_pairs)
 	if world.soft_collide_particles {
 		_physics_ensure_soft_hash(world)
 		if world.soft_hash_capacity > 0 {
@@ -924,6 +997,7 @@ physics_collide_particles :: proc(
 			if !_soft_pair_active(solver, particle_a.body_index, particle_b.body_index) {
 				continue
 			}
+			_soft_record_pair(solver, particle_a.body_index, particle_b.body_index)
 			_xpbd_solver_resolve_particle_contact(
 				solver,
 				index_a,
@@ -962,6 +1036,7 @@ physics_collide_particles :: proc(
 			if !_soft_pair_active(solver, pinned.body_index, particle_b.body_index) {
 				continue
 			}
+			_soft_record_pair(solver, pinned.body_index, particle_b.body_index)
 			_xpbd_solver_resolve_particle_contact(
 				solver,
 				pinned_index,
@@ -1357,6 +1432,7 @@ _xpbd_solver_add_body :: proc(
 			edge_start = edge_begin,
 			edge_count = len(solver.edges) - edge_begin,
 			collision_radius = collision_radius,
+			island_root = -1,
 		},
 	)
 
@@ -1537,6 +1613,7 @@ physics_collide_blobs :: proc(
 			if !_soft_pair_active(solver, body_index, other_index) {
 				continue
 			}
+			_soft_record_pair(solver, body_index, other_index)
 			_xpbd_solver_collide_blob_blob(
 				solver,
 				body_a,
@@ -1559,6 +1636,7 @@ physics_collide_blobs :: proc(
 			if !_soft_pair_active(solver, body_index, edge_body_index) {
 				continue
 			}
+			_soft_record_pair(solver, body_index, edge_body_index)
 			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, restitution, correction)
 		}
 
@@ -1574,6 +1652,7 @@ physics_collide_blobs :: proc(
 			if !_soft_pair_active(solver, body_index, particle.body_index) {
 				continue
 			}
+			_soft_record_pair(solver, body_index, particle.body_index)
 			_xpbd_solver_collide_blob_particle(
 				solver,
 				body_a,
@@ -2025,6 +2104,7 @@ physics_collide_edges :: proc(
 			if !_soft_pair_active(solver, body_a, particle.body_index) {
 				continue
 			}
+			_soft_record_pair(solver, body_a, particle.body_index)
 			_ = _xpbd_solver_resolve_edge_particle(
 				solver,
 				edge,
@@ -2104,6 +2184,7 @@ physics_collide_edges :: proc(
 				if !_soft_pair_active(solver, body_a_index, body_b_index) {
 					continue
 				}
+				_soft_record_pair(solver, body_a_index, body_b_index)
 				for edge_a_index in body_a.edge_start ..< body_a.edge_start + body_a.edge_count {
 					edge_a := &solver.edges[edge_a_index]
 					for edge_b_index in body_b.edge_start ..< body_b.edge_start + body_b.edge_count {

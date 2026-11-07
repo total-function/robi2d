@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.14 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.15 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 744 engine cases passing. Trials and the physics demo use one
+Tests keep the 745 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -345,6 +345,26 @@ many-large-static test checks eight platforms and boxes.
 
 **Wall:** The sweep is single-threaded. Huge statics that all overlap still
 cost per dynamic body.
+
+### 9.15 Soft body island sleeping (M)
+
+**Problem:** Soft sleep was per body. A resting group could keep one body awake
+or wake only one member.
+
+**Entry criterion:** a scene has soft bodies resting in contact, or a wake
+leaves part of a group asleep.
+
+**Files:** `engine/physics_soft.odin`, `engine/physics.odin`,
+`engine/physics_soft_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.10.
+
+**Done:** Contact pairs build union-find islands once per fixed step. Each
+island has one sleep timer, and waking any member wakes the island. A squeezed
+blob pair slept after 150 steps, and `physics_soft_wake` woke both in one call.
+
+**Wall:** Islands come from broad-phase contact pairs, so a resting pair with
+no active broad-phase contact becomes two islands.
 
 ### Deferred
 
@@ -671,10 +691,11 @@ iteration, and the demo has one ECS scene.
 | 15 | 9.12 Edge-edge broad phase | self-collision need | Done |
 | 16 | 9.13 Static rigid broad phase | many static shapes | Done |
 | 17 | 9.14 Large static AABB broad phase | many large statics | Done |
-| 18 | 11.x Assets | game need | P2 |
-| 19 | 14.x Web | game need | P2 |
-| 20 | 15.x Scene graph and prefabs | game need | P3 |
-| 21 | 16.x ECS | game need | P3 |
+| 18 | 9.15 Soft body island sleeping | resting soft groups | Done |
+| 19 | 11.x Assets | game need | P2 |
+| 20 | 14.x Web | game need | P2 |
+| 21 | 15.x Scene graph and prefabs | game need | P3 |
+| 22 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -735,6 +756,10 @@ iteration, and the demo has one ECS scene.
   resting blob stack it reduced horizontal drift from 0.59 px to 0.43 px but
   raised vertical jitter from 2.1 px to 3.1 px. It was not enabled. The
   single-point resolver stays.
+
+- 2026-11-07: 9.15 is complete. Soft bodies form contact islands with one sleep
+  timer, and waking any member wakes the island. A squeezed blob pair slept
+  after 150 steps.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

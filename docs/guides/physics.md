@@ -266,18 +266,20 @@ The solver wakes a rigid body when:
 Call `physics_rigid_wake` after you change `position` or `velocity` directly.
 Read `Rigid_Body.sleeping` to check the state.
 
-**Soft sleep.** A soft body sleeps after `soft_sleep_time` seconds when every
-free particle stays below `soft_sleep_speed`.
+**Soft sleep.** Touching soft bodies form a contact island with one shared
+sleep timer. An island sleeps after `soft_sleep_time` seconds when every free
+particle in every island member stays below `soft_sleep_speed`.
 
-The solver wakes a soft body when:
+The solver wakes a soft island when:
 
 - `physics_soft_set_particle_position`, `physics_soft_translate`, or
   `physics_soft_set_velocity` moves it;
-- a moving particle or body contacts it;
-- a moving rigid body touches it through coupling;
-- you call `physics_soft_wake`.
+- a moving particle or body contacts any member;
+- a moving rigid body touches a member through coupling;
+- you call `physics_soft_wake` on any member.
 
-Read `Soft_Body.sleeping` to check the state. Set `soft_sleep_enabled` or
+Read `Soft_Body.sleeping` to check the state. `Soft_Body.island_root` reports
+the last island representative. Set `soft_sleep_enabled` or
 `rigid_sleep_enabled` to false to keep those bodies awake.
 
 ### Fast bodies
@@ -307,7 +309,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 - Coupling is a position projection inside the substep, not one shared contact
   constraint. A very heavy body or a stiff cloth may need a smaller step or
   more substeps.
-- Soft body sleep is per body. One moving particle keeps the whole body awake.
+- Soft bodies sleep as contact islands. One moving body keeps the whole island
+  awake.
 - Self-collision uses a sweep on edge AABBs. A very dense fold still tests many
   candidate pairs.
 - Large statics use a sorted sweep. A scene where many huge statics all overlap
