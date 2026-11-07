@@ -235,37 +235,307 @@ def fade_edges(samples: list[float], rate: int = 22050, seconds: float = 0.01) -
     return samples
 
 
-def synth_music() -> list[float]:
-    rate = 22050
-    duration = 8.0
-    total = int(rate * duration)
-    samples = [0.0] * total
+MUSIC_STYLES = {
+    "ambient": {
+        "arp": 0.10,
+        "bass": 0.10,
+        "pad": 0.16,
+        "wave": "sine",
+        "arp_decay": 5.0,
+        "steps": 2,
+        "kick": False,
+        "snare": False,
+        "hat": 0.0,
+        "octave": 1,
+    },
+    "pluck": {
+        "arp": 0.14,
+        "bass": 0.14,
+        "pad": 0.07,
+        "wave": "triangle",
+        "arp_decay": 10.0,
+        "steps": 2,
+        "kick": False,
+        "snare": False,
+        "hat": 0.0,
+        "octave": 1,
+    },
+    "drive": {
+        "arp": 0.12,
+        "bass": 0.20,
+        "pad": 0.04,
+        "wave": "square",
+        "arp_decay": 14.0,
+        "steps": 2,
+        "kick": True,
+        "snare": False,
+        "hat": 0.035,
+        "octave": 2,
+    },
+    "rock": {
+        "arp": 0.10,
+        "bass": 0.24,
+        "pad": 0.03,
+        "wave": "saw",
+        "arp_decay": 9.0,
+        "steps": 2,
+        "kick": True,
+        "snare": True,
+        "hat": 0.03,
+        "octave": 1,
+    },
+    "chip": {
+        "arp": 0.12,
+        "bass": 0.16,
+        "pad": 0.025,
+        "wave": "square",
+        "arp_decay": 26.0,
+        "steps": 4,
+        "kick": True,
+        "snare": False,
+        "hat": 0.03,
+        "octave": 2,
+    },
+}
 
-    # Am - F - C - G, two seconds each. Frequencies in hertz.
-    chords = [
-        (220.00, [220.00, 261.63, 329.63]),
-        (174.61, [174.61, 220.00, 261.63]),
-        (261.63, [261.63, 329.63, 392.00]),
-        (196.00, [196.00, 246.94, 293.66]),
-    ]
+MUSIC_TRACKS = {
+    "launcher": {
+        "bpm": 90,
+        "bars": 4,
+        "style": "ambient",
+        "seed": 11,
+        "chords": [
+            (110.00, [220.00, 261.63, 329.63]),
+            (87.31, [174.61, 220.00, 261.63]),
+            (130.81, [261.63, 329.63, 392.00]),
+            (98.00, [196.00, 246.94, 293.66]),
+        ],
+    },
+    "auto_chess": {
+        "bpm": 120,
+        "bars": 8,
+        "style": "pluck",
+        "seed": 22,
+        "chords": [
+            (130.81, [261.63, 329.63, 392.00]),
+            (110.00, [220.00, 261.63, 329.63]),
+            (87.31, [174.61, 220.00, 261.63]),
+            (98.00, [196.00, 246.94, 293.66]),
+        ],
+    },
+    "bullet_heaven": {
+        "bpm": 150,
+        "bars": 8,
+        "style": "drive",
+        "seed": 33,
+        "chords": [
+            (73.42, [146.83, 174.61, 220.00]),
+            (58.27, [116.54, 146.83, 174.61]),
+            (87.31, [174.61, 220.00, 261.63]),
+            (65.41, [130.81, 164.81, 196.00]),
+        ],
+    },
+    "trials": {
+        "bpm": 128,
+        "bars": 8,
+        "style": "rock",
+        "seed": 44,
+        "chords": [
+            (82.41, [164.81, 196.00, 246.94]),
+            (130.81, [261.63, 329.63, 392.00]),
+            (98.00, [196.00, 246.94, 293.66]),
+            (73.42, [146.83, 185.00, 220.00]),
+        ],
+    },
+    "bunnymark": {
+        "bpm": 160,
+        "bars": 8,
+        "style": "chip",
+        "seed": 55,
+        "chords": [
+            (98.00, [196.00, 246.94, 293.66]),
+            (73.42, [146.83, 185.00, 220.00]),
+            (82.41, [164.81, 196.00, 246.94]),
+            (65.41, [130.81, 164.81, 196.00]),
+        ],
+    },
+    "factory": {
+        "bpm": 120,
+        "bars": 8,
+        "style": "drive",
+        "seed": 66,
+        "chords": [
+            (130.81, [261.63, 329.63, 392.00]),
+            (98.00, [196.00, 246.94, 293.66]),
+            (110.00, [220.00, 261.63, 329.63]),
+            (87.31, [174.61, 220.00, 261.63]),
+        ],
+    },
+    "rts": {
+        "bpm": 104,
+        "bars": 6,
+        "style": "rock",
+        "seed": 77,
+        "chords": [
+            (73.42, [146.83, 174.61, 220.00]),
+            (58.27, [116.54, 146.83, 174.61]),
+            (65.41, [130.81, 164.81, 196.00]),
+            (55.00, [110.00, 138.59, 164.81]),
+        ],
+    },
+    "colony": {
+        "bpm": 76,
+        "bars": 4,
+        "style": "ambient",
+        "seed": 88,
+        "chords": [
+            (82.41, [164.81, 196.00, 246.94]),
+            (130.81, [261.63, 329.63, 392.00]),
+            (98.00, [196.00, 246.94, 293.66]),
+            (73.42, [146.83, 185.00, 220.00]),
+        ],
+    },
+    "four_x": {
+        "bpm": 68,
+        "bars": 4,
+        "style": "pluck",
+        "seed": 99,
+        "chords": [
+            (65.41, [130.81, 164.81, 196.00]),
+            (87.31, [174.61, 220.00, 261.63]),
+            (110.00, [220.00, 261.63, 329.63]),
+            (98.00, [196.00, 246.94, 293.66]),
+        ],
+    },
+}
 
-    for index in range(total):
+
+def waveform(kind: str, phase: float) -> float:
+    if kind == "sine":
+        return math.sin(phase)
+    if kind == "square":
+        return 1.0 if math.sin(phase) >= 0 else -1.0
+    if kind == "triangle":
+        return 2.0 / math.pi * math.asin(math.sin(phase))
+    cycle = (phase / (2 * math.pi)) % 1.0
+    return 2.0 * cycle - 1.0
+
+
+def add_tone(
+    samples: list[float],
+    rate: int,
+    start: int,
+    duration: float,
+    frequency: float,
+    amplitude: float,
+    wave: str,
+    decay: float,
+) -> None:
+    count = min(int(duration * rate), len(samples) - start)
+    for index in range(count):
         t = index / rate
-        bar = int(t // 2.0) % 4
-        local = t % 2.0
-        bass, triad = chords[bar]
+        attack = min(t / 0.006, 1.0)
+        envelope = attack * math.exp(-t * decay)
+        samples[start + index] += (
+            waveform(wave, 2 * math.pi * frequency * t) * envelope * amplitude
+        )
 
-        pad = sum(math.sin(2 * math.pi * note * t) for note in triad) / 3.0
-        samples[index] += pad * 0.10
 
-        step = int(local / 0.25)
-        arp_note = triad[step % 3] * (2 if step % 4 == 3 else 1)
-        step_t = local % 0.25
-        arp_env = math.exp(-step_t * 9)
-        samples[index] += square(2 * math.pi * arp_note * t) * arp_env * 0.12
+def add_pad(
+    samples: list[float],
+    rate: int,
+    start: int,
+    duration: float,
+    frequencies: list[float],
+    amplitude: float,
+) -> None:
+    count = min(int(duration * rate), len(samples) - start)
+    for index in range(count):
+        t = index / rate
+        attack = min(t / 0.08, 1.0)
+        release = min((duration - t) / 0.08, 1.0)
+        value = sum(math.sin(2 * math.pi * note * t) for note in frequencies)
+        samples[start + index] += value / len(frequencies) * attack * release * amplitude
 
-        bass_env = math.exp(-(local % 0.5) * 4)
-        samples[index] += math.sin(2 * math.pi * bass / 2 * t) * bass_env * 0.18
+
+def add_kick(samples: list[float], rate: int, start: int, amplitude: float) -> None:
+    duration = 0.12
+    count = min(int(duration * rate), len(samples) - start)
+    for index in range(count):
+        t = index / rate
+        frequency = 115 - 70 * (t / duration)
+        samples[start + index] += (
+            math.sin(2 * math.pi * frequency * t) * math.exp(-t * 18) * amplitude
+        )
+
+
+def add_noise(
+    samples: list[float],
+    rate: int,
+    start: int,
+    duration: float,
+    amplitude: float,
+    decay: float,
+    rng: random.Random,
+) -> None:
+    count = min(int(duration * rate), len(samples) - start)
+    for index in range(count):
+        t = index / rate
+        samples[start + index] += rng.uniform(-1, 1) * math.exp(-t * decay) * amplitude
+
+
+def synth_music(track: dict) -> list[float]:
+    rate = 22050
+    style = MUSIC_STYLES[track["style"]]
+    bpm = track["bpm"]
+    beat = 60.0 / bpm
+    bar_seconds = beat * 4
+    bars = track["bars"]
+    total = int(bar_seconds * bars * rate)
+    samples = [0.0] * total
+    rng = random.Random(track["seed"])
+    chords = track["chords"]
+
+    for bar in range(bars):
+        start = int(bar * bar_seconds * rate)
+        root, triad = chords[bar % len(chords)]
+        add_pad(samples, rate, start, bar_seconds, triad, style["pad"])
+
+        for step in range(style["steps"] * 4):
+            step_seconds = beat / style["steps"]
+            step_start = start + int(step * step_seconds * rate)
+            note = triad[step % 3]
+            if style["octave"] == 2 and step % 4 == 2:
+                note *= 2
+            add_tone(
+                samples,
+                rate,
+                step_start,
+                step_seconds * (2 if track["style"] == "ambient" else 1),
+                note,
+                style["arp"],
+                style["wave"],
+                style["arp_decay"],
+            )
+            if style["hat"] > 0 and step % 2 == 1:
+                add_noise(samples, rate, step_start, 0.03, style["hat"], 80, rng)
+
+        for beat_index in range(4):
+            beat_start = start + int(beat_index * beat * rate)
+            add_tone(
+                samples,
+                rate,
+                beat_start,
+                beat * 0.9,
+                root / 2,
+                style["bass"],
+                "sine",
+                4.0,
+            )
+            if style["kick"] and (beat_index % 2 == 0 or track["style"] == "chip"):
+                add_kick(samples, rate, beat_start, 0.35)
+            if style["snare"] and beat_index in (1, 3):
+                add_noise(samples, rate, beat_start, 0.09, 0.12, 35, rng)
 
     return fade_edges(samples)
 
@@ -500,6 +770,30 @@ def build_bunny() -> Canvas:
     return c
 
 
+def build_tire() -> Canvas:
+    c = Canvas(32, 32)
+    c.circle(16, 16, 15.5, rgba("ink"))
+    c.circle(16, 16, 13.5, rgba("stone"))
+    c.circle(16, 16, 11.5, rgba("ink"))
+    c.circle(16, 16, 9.5, rgba("dark_red"))
+
+    for step in range(12):
+        angle = step * 2 * math.pi / 12
+        x = int(16 + math.cos(angle) * 13)
+        y = int(16 + math.sin(angle) * 13)
+        c.rect(x - 1, y - 1, 3, 3, rgba("ink"))
+
+    for step in range(6):
+        angle = step * 2 * math.pi / 6
+        x = int(16 + math.cos(angle) * 9)
+        y = int(16 + math.sin(angle) * 9)
+        c.line(16, 16, x, y, rgba("bone"))
+
+    c.circle(16, 16, 5, rgba("ash"))
+    c.circle(16, 16, 2.5, rgba("yellow"))
+    return c
+
+
 def build_menu_background() -> Canvas:
     c = Canvas(1280, 720)
     c.rect(0, 0, 1280, 720, rgba("deep"))
@@ -588,6 +882,12 @@ def main() -> None:
     write_png(os.path.join(ASSET_ROOT, "bullet_heaven", "atlas.png"), bh_sheet)
     write_descriptor(os.path.join(ASSET_ROOT, "bullet_heaven", "atlas.json"), bh_tiles)
 
+    write_png(os.path.join(ASSET_ROOT, "trials", "atlas.png"), build_tire())
+    write_descriptor(
+        os.path.join(ASSET_ROOT, "trials", "atlas.json"),
+        [{"name": "tire", "source": [0.0, 0.0, 32.0, 32.0], "origin": [16, 16]}],
+    )
+
     write_png(os.path.join(ASSET_ROOT, "bunnymark", "bunny.png"), build_bunny())
 
     write_png(
@@ -598,9 +898,25 @@ def main() -> None:
     for name, samples in synth_sfx().items():
         write_wav(os.path.join(ASSET_ROOT, "shared", "sfx", name), samples)
 
-    music_wav = os.path.join(ASSET_ROOT, "shared", "music", "menu_loop.wav")
-    write_wav(music_wav, synth_music())
-    if shutil.which("ffmpeg"):
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("ffmpeg is required to build the OGG music loops")
+
+    music_paths = {
+        "launcher": "shared/music/launcher.ogg",
+        "auto_chess": "auto_chess/music.ogg",
+        "bullet_heaven": "bullet_heaven/music.ogg",
+        "trials": "trials/music.ogg",
+        "bunnymark": "bunnymark/music.ogg",
+        "factory": "factory/music.ogg",
+        "rts": "rts/music.ogg",
+        "colony": "colony/music.ogg",
+        "four_x": "four_x/music.ogg",
+    }
+    for name, relative_path in music_paths.items():
+        output = os.path.join(ASSET_ROOT, relative_path)
+        os.makedirs(os.path.dirname(output), exist_ok=True)
+        wav_path = os.path.splitext(output)[0] + ".wav"
+        write_wav(wav_path, synth_music(MUSIC_TRACKS[name]))
         subprocess.run(
             [
                 "ffmpeg",
@@ -610,7 +926,7 @@ def main() -> None:
                 "-fflags",
                 "+bitexact",
                 "-i",
-                music_wav,
+                wav_path,
                 "-c:a",
                 "libvorbis",
                 "-q:a",
@@ -619,14 +935,12 @@ def main() -> None:
                 "+bitexact",
                 "-serial_offset",
                 "1",
-                os.path.join(ASSET_ROOT, "shared", "music", "menu_loop.ogg"),
+                output,
             ],
             check=True,
         )
-        normalize_ogg(os.path.join(ASSET_ROOT, "shared", "music", "menu_loop.ogg"))
-        os.remove(music_wav)
-    else:
-        raise SystemExit("ffmpeg is required to build the OGG music loop")
+        normalize_ogg(output)
+        os.remove(wav_path)
 
     manifest = {
         "version": 1,
@@ -666,7 +980,15 @@ def main() -> None:
             {"path": "shared/sfx/explosion.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.4, "tolerance": 0.01, "peak": [0.1, 1.0]},
             {"path": "shared/sfx/build.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.18, "tolerance": 0.01, "peak": [0.1, 1.0]},
             {"path": "shared/sfx/error.wav", "type": "wav", "sample_rate": 22050, "channels": 1, "duration": 0.16, "tolerance": 0.01, "peak": [0.1, 1.0]},
-            {"path": "shared/music/menu_loop.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 8.0, "tolerance": 0.05},
+            {"path": "shared/music/launcher.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 10.667, "tolerance": 0.1},
+            {"path": "factory/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 16.0, "tolerance": 0.1},
+            {"path": "rts/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 13.846, "tolerance": 0.1},
+            {"path": "colony/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.632, "tolerance": 0.1},
+            {"path": "four_x/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 14.118, "tolerance": 0.1},
+            {"path": "bullet_heaven/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.8, "tolerance": 0.1},
+            {"path": "auto_chess/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 16.0, "tolerance": 0.1},
+            {"path": "trials/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 15.0, "tolerance": 0.1},
+            {"path": "bunnymark/music.ogg", "type": "ogg", "sample_rate": 22050, "channels": 1, "duration": 12.0, "tolerance": 0.1},
             {
                 "path": "bullet_heaven/atlas.png",
                 "type": "png",
@@ -676,6 +998,15 @@ def main() -> None:
                 "max_colors": 16,
             },
             {"path": "bullet_heaven/atlas.json", "type": "json"},
+            {
+                "path": "trials/atlas.png",
+                "type": "png",
+                "width": 32,
+                "height": 32,
+                "alpha": True,
+                "max_colors": 16,
+            },
+            {"path": "trials/atlas.json", "type": "json"},
             {
                 "path": "bunnymark/bunny.png",
                 "type": "png",

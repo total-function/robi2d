@@ -72,6 +72,7 @@ Bunnymark is not a game example. It is a sprite throughput benchmark.
   union that every scene can see. Child packages would cause an import cycle.
 - Keep the shared shell small. Examples own their rules.
 - Use assets, but keep the pack small and shared where possible.
+- Do not use image generation. Every asset is procedural and reproducible.
 - Use assets to test the full agentic workflow: generate, post-process,
   validate, integrate, screenshot, review, record tool gaps.
 - Do not add CI. The gate stays local.
@@ -137,7 +138,7 @@ Do not put example rules in the shell.
 |---|---|---|---|---|
 | Bullet heaven | 1 | One player, auto-fire, 1000 enemies, XP drops, one upgrade | Object pool, spatial hash, particles, batch counts | Done |
 | Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Done |
-| Trials physics | 1 | One bike or ragdoll blob, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Done |
+| Trials physics | 1 | One bike, smooth course, 3 obstacles, timer, reset | XPBD contacts, shape matching, camera | Done |
 | Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Done |
 | Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Planned |
 | RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Planned |
@@ -200,16 +201,17 @@ Pressure report: turn state, grid queries, RNG use, UI needs.
 
 Scope:
 
-- One bike or ragdoll blob.
-- Three obstacles.
+- One bike: a physics rear wheel, a cosmetic front wheel, a frame, and a rider.
+- Three smooth obstacles: a rise, a hill, and a roller.
 - Timer and reset.
 - One finish line.
 
 Done when:
 
-- The body settles on a slope without exploding.
-- Reset restores every body and the timer.
-- A test checks contact count and rest position.
+- The bike settles on a slope without exploding.
+- The bike rolls over the whole course and reaches the finish without snagging.
+- Reset restores the bike and the timer.
+- A test checks contact count, rest position, and a full drive to the finish.
 - The docs page says whether XPBD, shape matching, or the rigid body layer
   was enough.
 
@@ -249,7 +251,7 @@ The shell and all four wave 1 slices are in `game/examples`. The gate passes:
 - Bunnymark reaches 20,000 sprites at about 24.5 ms per frame on the dev
   machine.
 - Auto chess resolves the same seeded battle to the same ticks and winner.
-- Trials settles a 14-particle blob on the tile course and resets it.
+- Trials settles the bike on a smooth course, resets it, and drives the full course to the finish in the regression test.
 
 The one wall is draw accounting. `draw_get_state` reports the unflushed batch,
 so a frame with more than one batch cannot report total draw calls or vertices.
@@ -345,9 +347,9 @@ the agentic workflow. Keep the pack small. Do not block a slice on art.
 
 ### What we can make
 
-- 2D images: yes. Use the image generation tool for concepts, backgrounds,
-  portraits, and cover art. Use scripts and ImageMagick for exact pixel art,
-  sprite sheets, tiles, UI frames, and icons.
+- 2D images: yes. Use Python scripts and ImageMagick for every image: pixel
+  art, sprite sheets, tiles, backgrounds, UI frames, and icons. Do not use an
+  image generation model.
 - Music: yes, simple loops. Use procedural synthesis. This is not orchestral
   music.
 - Sound effects: yes. Use procedural synthesis for clicks, hits, pickups,
@@ -360,7 +362,6 @@ the agentic workflow. Keep the pack small. Do not block a slice on art.
 - `ffmpeg` for OGG and audio inspection.
 - `ImageMagick` (`magick`, `convert`) for PNG work, resizing, palette limits,
   and composition.
-- The image generation tool for concept and texture work.
 - Pillow and numpy are not installed. Add them only if the scripts need them.
   Prefer Python stdlib plus ImageMagick.
 
@@ -372,7 +373,7 @@ the agentic workflow. Keep the pack small. Do not block a slice on art.
 - Nearest-neighbor filtering.
 - UI frames usable as 9-slices.
 - Short SFX under 1 second.
-- Music loops 8 to 16 seconds.
+- Music loops 10 to 16 seconds, one per scene.
 - 44.1 kHz or 22.05 kHz audio.
 
 ### Asset layout
@@ -415,23 +416,22 @@ assets/examples/
 ### Image workflow
 
 1. Write a short asset brief: size, palette, silhouette, animation frames.
-2. Use the image generation tool for concept art or backgrounds.
-3. Use a Python or SVG script for exact sprites, tiles, and UI frames.
-4. Rasterize and compose with ImageMagick.
-5. Limit the palette and check alpha.
-6. Pack the atlas and write JSON metadata.
-7. Validate dimensions and names.
-8. Load the asset in the example and take a screenshot.
-9. Inspect the screenshot and iterate.
-10. Commit the final asset and the script that made it.
+2. Use a Python script for exact sprites, tiles, backgrounds, and UI frames.
+3. Rasterize and compose with ImageMagick.
+4. Limit the palette and check alpha.
+5. Pack the atlas and write JSON metadata.
+6. Validate dimensions and names.
+7. Load the asset in the example and take a screenshot.
+8. Inspect the screenshot and iterate.
+9. Commit the final asset and the script that made it.
 
-Use image generation where it adds value. Do not ask it for exact sprite sheets
-if a script can draw the shape faster and more reliably.
+Every asset is procedural. An image generation model is not part of the
+workflow.
 
 ### Audio workflow
 
 1. Write a short sound brief: length, pitch, feel, loop or one-shot.
-2. Synthesize a WAV with a Python stdlib script. Use sine, square, triangle,
+2. Synthesize a WAV with a Python stdlib script. Give every scene its own loop. Use sine, square, triangle,
    noise, envelopes, and a seeded random source.
 3. Convert music loops to OGG with ffmpeg.
 4. Check duration, sample rate, channels, and peak level with ffprobe.
@@ -493,15 +493,19 @@ palette checking, or audio preview.
 The pilot pack is in `assets/examples/` and passes `make check-assets`.
 
 - One shared 16-color palette, UI icons, a 9-slice badge, a 1280x720 arena
-  background, six SFX, one 8 s music loop, a bullet heaven atlas, and a
-  bunnymark sprite.
-- The launcher, bullet heaven, bunnymark, and settings panel load the pack.
-  Shape and silence fallbacks keep headless runs and pack-free copies working.
+  background, six SFX, nine music loops, a bullet heaven atlas, a trials tire,
+  and a bunnymark sprite.
+- The launcher, bullet heaven, auto chess, trials, bunnymark, and settings panel
+  load the pack. Shape and silence fallbacks keep headless runs and pack-free
+  copies working.
 - `tools/assets/generate_assets.py` rebuilds every procedural file.
   `tools/assets/validate_assets.py` checks the manifest and file facts.
 - `make assets` is byte-identical on a second run, including the OGG.
-- Image generation failed with insufficient account funds. The procedural
-  background replaced it; the prompt is kept for a retry.
+- Every image is procedural; no image generation model is used.
+- Nine music loops cover the launcher and every example id. The shell switches
+  the track on a scene change.
+- The Trials tire is a 32x32 atlas tile. The bike frame and rider are drawn in
+  code.
 - The agent cannot listen to audio, so validation covers duration, rate,
   channels, and peak only. A human still has to hear the pack.
 - Metrics and gaps are in `docs/examples/asset_lessons.md`.
@@ -588,7 +592,7 @@ Each sub-item is one commit with its test and its backlog update.
 | Seven games become seven unfinished games | Vertical slices only. Stop at one loop. |
 | Shared shell grows too large | Keep it under 800 lines. Examples own their rules. |
 | Assets slow down code work | Build the shell and slices first. Add assets per slice. |
-| Image generation makes unusable sprites | Use scripts for exact sprites. Use image generation for art. |
+| Procedural art looks crude | Keep sprites small and consistent. Improve the palette, not the tool count. |
 | Audio work expands | Only short SFX and one loop per example. |
 | Examples force engine work too early | Log the wall. Do not start a roadmap phase on a guess. |
 | Parallel agents conflict | One owner per file set. Shell first. |

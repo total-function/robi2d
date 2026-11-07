@@ -157,7 +157,7 @@ trials_settles_on_slope_without_exploding :: proc(t: ^testing.T) {
 		trials_world_step(&world, 1.0 / 60.0, 0)
 	}
 
-	body, found := engine.xpbd_solver_get_body(&world.solver, world.blob)
+	body, found := engine.xpbd_solver_get_body(&world.solver, world.wheel)
 	testing.expect(t, found)
 	if found {
 		for index in body.particle_start ..< body.particle_start + body.particle_count {
@@ -194,4 +194,23 @@ trials_reset_restores_body_and_timer :: proc(t: ^testing.T) {
 		"reset returns the blob to spawn: %v",
 		center,
 	)
+}
+
+@(test)
+trials_wheel_drives_over_the_hill :: proc(t: ^testing.T) {
+	world: Trials_World
+	trials_world_init(&world, context.allocator)
+	defer trials_world_destroy(&world)
+
+	testing.expect(t, trials_world_teleport(&world, {650, 560}), "place before the hill")
+	for _ in 0 ..< 3600 {
+		trials_world_step(&world, 1.0 / 60.0, 1)
+		if world.finished {
+			break
+		}
+	}
+
+	center := trials_world_center(&world)
+	testing.expectf(t, world.finished, "the wheel must reach the finish: %v", center)
+	testing.expect(t, center.y == center.y, "the wheel stays finite")
 }

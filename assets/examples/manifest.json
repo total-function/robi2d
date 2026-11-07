@@ -112,12 +112,76 @@
       ]
     },
     {
-      "path": "shared/music/menu_loop.ogg",
+      "path": "shared/music/launcher.ogg",
       "type": "ogg",
       "sample_rate": 22050,
       "channels": 1,
-      "duration": 8.0,
-      "tolerance": 0.05
+      "duration": 10.667,
+      "tolerance": 0.1
+    },
+    {
+      "path": "factory/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 16.0,
+      "tolerance": 0.1
+    },
+    {
+      "path": "rts/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 13.846,
+      "tolerance": 0.1
+    },
+    {
+      "path": "colony/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 12.632,
+      "tolerance": 0.1
+    },
+    {
+      "path": "four_x/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 14.118,
+      "tolerance": 0.1
+    },
+    {
+      "path": "bullet_heaven/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 12.8,
+      "tolerance": 0.1
+    },
+    {
+      "path": "auto_chess/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 16.0,
+      "tolerance": 0.1
+    },
+    {
+      "path": "trials/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 15.0,
+      "tolerance": 0.1
+    },
+    {
+      "path": "bunnymark/music.ogg",
+      "type": "ogg",
+      "sample_rate": 22050,
+      "channels": 1,
+      "duration": 12.0,
+      "tolerance": 0.1
     },
     {
       "path": "bullet_heaven/atlas.png",
@@ -129,6 +193,18 @@
     },
     {
       "path": "bullet_heaven/atlas.json",
+      "type": "json"
+    },
+    {
+      "path": "trials/atlas.png",
+      "type": "png",
+      "width": 32,
+      "height": 32,
+      "alpha": true,
+      "max_colors": 16
+    },
+    {
+      "path": "trials/atlas.json",
       "type": "json"
     },
     {

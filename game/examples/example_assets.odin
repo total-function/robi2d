@@ -12,11 +12,21 @@ EXAMPLE_SHARED_ATLAS_DESCRIPTOR :: "assets/examples/shared/atlas.json"
 EXAMPLE_SHARED_UI_IMAGE :: "assets/examples/shared/ui.png"
 EXAMPLE_SHARED_UI_DESCRIPTOR :: "assets/examples/shared/ui.json"
 EXAMPLE_SHARED_BACKGROUND :: "assets/examples/shared/menu_background.png"
-EXAMPLE_SHARED_MUSIC :: "assets/examples/shared/music/menu_loop.ogg"
+EXAMPLE_LAUNCHER_MUSIC :: "assets/examples/shared/music/launcher.ogg"
+EXAMPLE_BULLET_HEAVEN_MUSIC :: "assets/examples/bullet_heaven/music.ogg"
+EXAMPLE_AUTO_CHESS_MUSIC :: "assets/examples/auto_chess/music.ogg"
+EXAMPLE_TRIALS_MUSIC :: "assets/examples/trials/music.ogg"
+EXAMPLE_FACTORY_MUSIC :: "assets/examples/factory/music.ogg"
+EXAMPLE_RTS_MUSIC :: "assets/examples/rts/music.ogg"
+EXAMPLE_COLONY_MUSIC :: "assets/examples/colony/music.ogg"
+EXAMPLE_FOUR_X_MUSIC :: "assets/examples/four_x/music.ogg"
+EXAMPLE_BUNNYMARK_MUSIC :: "assets/examples/bunnymark/music.ogg"
 EXAMPLE_SFX_CLICK :: "assets/examples/shared/sfx/click.wav"
 EXAMPLE_SFX_PICKUP :: "assets/examples/shared/sfx/pickup.wav"
 EXAMPLE_SFX_HIT :: "assets/examples/shared/sfx/hit.wav"
 EXAMPLE_SFX_EXPLOSION :: "assets/examples/shared/sfx/explosion.wav"
+EXAMPLE_TRIALS_ATLAS_IMAGE :: "assets/examples/trials/atlas.png"
+EXAMPLE_TRIALS_ATLAS_DESCRIPTOR :: "assets/examples/trials/atlas.json"
 EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE :: "assets/examples/bullet_heaven/atlas.png"
 EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR :: "assets/examples/bullet_heaven/atlas.json"
 EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/bunnymark/bunny.png"
@@ -30,8 +40,9 @@ Example_Shared_Assets :: struct {
 	has_ui:         bool,
 	background:     engine.Texture,
 	has_background: bool,
-	music:          engine.Audio_Sound,
-	has_music:      bool,
+	music:          [Example_Id]engine.Audio_Sound,
+	has_music:      [Example_Id]bool,
+	active_music:   Maybe(Example_Id),
 	click:          engine.Audio_Clip,
 	pickup:         engine.Audio_Clip,
 	hit:            engine.Audio_Clip,
@@ -127,22 +138,73 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 	data.assets.hit = hit
 	data.assets.explosion = explosion
 
-	music, music_error := engine.audio_sound_load_from_file(EXAMPLE_SHARED_MUSIC)
-	if engine.asset_error_ok(music_error) {
-		data.assets.music = music
-		data.assets.has_music = true
-		engine.audio_sound_set_bus(&data.assets.music, data.music_bus)
-		engine.audio_sound_set_loop(&data.assets.music, true)
-		engine.audio_sound_set_volume(&data.assets.music, 0.55)
-		engine.audio_sound_play(data.assets.music)
+	for id in Example_Id {
+		sound, music_error := engine.audio_sound_load_from_file(example_music_path(id))
+		if !engine.asset_error_ok(music_error) {
+			continue
+		}
+		data.assets.music[id] = sound
+		data.assets.has_music[id] = true
+		engine.audio_sound_set_bus(&data.assets.music[id], data.music_bus)
+		engine.audio_sound_set_loop(&data.assets.music[id], true)
+		engine.audio_sound_set_volume(&data.assets.music[id], id == .Launcher ? 0.45 : 0.55)
+	}
+}
+
+// example_music_path returns the track for one scene id. Every scene has its
+// own loop, including the wave 2 and 3 placeholders.
+example_music_path :: proc(id: Example_Id) -> string {
+	switch id {
+	case .Launcher:
+		return EXAMPLE_LAUNCHER_MUSIC
+	case .Bullet_Heaven:
+		return EXAMPLE_BULLET_HEAVEN_MUSIC
+	case .Auto_Chess:
+		return EXAMPLE_AUTO_CHESS_MUSIC
+	case .Trials:
+		return EXAMPLE_TRIALS_MUSIC
+	case .Bunnymark:
+		return EXAMPLE_BUNNYMARK_MUSIC
+	case .Factory:
+		return EXAMPLE_FACTORY_MUSIC
+	case .Rts:
+		return EXAMPLE_RTS_MUSIC
+	case .Colony:
+		return EXAMPLE_COLONY_MUSIC
+	case .Four_X:
+		return EXAMPLE_FOUR_X_MUSIC
+	}
+	return EXAMPLE_LAUNCHER_MUSIC
+}
+
+// example_music_update starts the track for the current scene and stops the
+// previous one. It is cheap to call every frame.
+example_music_update :: proc(data: ^Example_Data) {
+	current, has_scene := data.scene_manager.current_scene_id.?
+	if !has_scene {
+		return
+	}
+	if active, has_active := data.assets.active_music.?; has_active && active == current {
+		return
+	}
+	if active, has_active := data.assets.active_music.?;
+	   has_active && data.assets.has_music[active] {
+		engine.audio_sound_stop(data.assets.music[active])
+	}
+	data.assets.active_music = current
+	if data.assets.has_music[current] {
+		engine.logger_infof("music: %v", current)
+		engine.audio_sound_play(data.assets.music[current])
 	}
 }
 
 // example_shared_assets_destroy frees every shared pack resource.
 example_shared_assets_destroy :: proc(data: ^Example_Data) {
-	if data.assets.has_music {
-		engine.audio_sound_stop(data.assets.music)
-		engine.audio_sound_destroy(data.assets.music)
+	for id in Example_Id {
+		if data.assets.has_music[id] {
+			engine.audio_sound_stop(data.assets.music[id])
+			engine.audio_sound_destroy(data.assets.music[id])
+		}
 	}
 	if data.assets.click != engine.Audio_Clip_None {
 		engine.audio_clip_destroy(data.assets.click)

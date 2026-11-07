@@ -146,6 +146,7 @@ step :: proc() -> bool {
 		game_data.debug_stats = {}
 		engine.scene_manager_update_scene(&game_data.scene_manager, &engine_state)
 	}
+	example_music_update(&game_data)
 
 	engine.screen_clear(EXAMPLE_CLEAR_COLOR)
 	engine.scene_manager_draw_scene(&game_data.scene_manager, &engine_state)

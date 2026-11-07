@@ -32,6 +32,7 @@ bunnymark: sprites=20000 frame=24.70ms queued_draw_calls=1 queued_vertices=20004
 - `queued_draw_calls` and `queued_vertices` come from `draw_get_state`. They
   describe the batch that has not flushed yet, not the whole frame. See the
   wall below.
+- The scene has its own `bunnymark/music.ogg` loop.
 
 The sprite is `assets/examples/bunnymark/bunny.png`. When the pack is missing
 or there is no GPU, the scene builds the same 16x16 image in code, and a

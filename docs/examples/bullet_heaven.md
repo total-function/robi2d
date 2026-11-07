@@ -28,7 +28,8 @@ hits.
 Sprites come from `assets/examples/bullet_heaven/atlas.png`. The shared arena
 background is drawn first, then the atlas tiles. The scene plays `pickup.wav`,
 `hit.wav`, and `explosion.wav` at most one per frame, rate limited so a swarm
-cannot flood the mixer. Missing art or audio falls back to circles and silence.
+cannot flood the mixer. It has its own `bullet_heaven/music.ogg` loop. Missing
+art or audio falls back to circles and silence.
 
 ## Files
 

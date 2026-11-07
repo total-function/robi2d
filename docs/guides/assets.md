@@ -126,7 +126,8 @@ make check-assets  # validate only
 ```
 
 - `tools/assets/generate_assets.py` writes the palette, sprites, atlases, WAV
-  effects, and OGG music from constants. The run is deterministic.
+  effects, and nine OGG music loops from constants. The run is deterministic
+  and uses no image generation model.
 - `assets/examples/manifest.json` lists every file with its type and expected
   size, duration, channels, and peak.
 - `tools/assets/validate_assets.py` checks the manifest in both directions,
@@ -135,13 +136,14 @@ make check-assets  # validate only
 - The validator needs ImageMagick and ffprobe, so it is not part of `make
   check`. Run it with the examples gate.
 
-The launcher, bullet heaven, bunnymark, and settings panel load the pack. Every
-scene falls back to shape drawing when the pack or GPU is missing.
+The launcher, bullet heaven, auto chess, trials, bunnymark, and settings panel
+load the pack. Every scene falls back to shape drawing when the pack or GPU is
+missing. Each scene starts its own music loop; the shell stops the previous
+track.
 
-The pilot used one agent and one pack. It recorded two gaps: image generation
-was unavailable because the account had insufficient funds, and the agent
-cannot listen to audio. The full result and metrics are in
-`docs/examples/asset_lessons.md`.
+The pilot used one agent and one pack. It recorded one open gap: the agent
+cannot listen to audio, so validation covers format and peak only. The full
+result and metrics are in `docs/examples/asset_lessons.md`.
 
 ## Test limits
 

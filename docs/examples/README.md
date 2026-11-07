@@ -68,8 +68,11 @@ of callbacks.
 ## Assets
 
 The pack is in `assets/examples/`. It has one shared palette, UI icons, a badge,
-a 1280x720 arena background, six sound effects, an 8 s music loop, a bullet
-heaven atlas, and a bunnymark sprite.
+a 1280x720 arena background, six sound effects, nine procedural music loops, a
+bullet heaven atlas, a trials tire, and a bunnymark sprite.
+
+Every scene has its own track: the launcher and all eight example ids. The shell
+stops the previous track when the scene changes.
 
 ```sh
 make assets        # regenerate the pack, then validate it
