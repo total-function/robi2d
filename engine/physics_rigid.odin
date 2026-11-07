@@ -304,12 +304,16 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 					) {}
 				}
 			case .Chain:
-				for index in 0 ..< len(other.shape.points) - 1 {
+				segment_count := len(other.shape.points) - 1
+				if other.shape.closed {
+					segment_count = len(other.shape.points)
+				}
+				for index in 0 ..< segment_count {
 					if _swept_circle_segment(
 						start,
 						relative_motion,
 						other.shape.points[index],
-						other.shape.points[index + 1],
+						other.shape.points[(index + 1) % len(other.shape.points)],
 						body.shape.radius,
 						&best_time,
 						&best_normal,

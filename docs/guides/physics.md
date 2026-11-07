@@ -221,8 +221,9 @@ engine.physics_world_step(&world, 1.0 / 60.0)
 
 - Bodies store position, rotation, linear and angular velocity, mass, inertia,
   friction, and restitution.
-- Shapes are a circle, a convex polygon, or a static one-sided chain. Polygons
-  are limited to `RIGID_MAX_POLYGON_POINTS` (16).
+- Shapes are a circle, a convex polygon, or a static chain. Open chains are
+  one-sided terrain. Closed chains are two-sided loops with a closing segment.
+  Polygons are limited to `RIGID_MAX_POLYGON_POINTS` (16).
 - Each fixed step runs 8 substeps. Each substep predicts position and rotation,
   rebuilds contacts, solves joints and contacts by position, then recovers
   velocity from the pose change. `Physics_World.rigid_iterations` sets the
@@ -320,7 +321,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
   still costs per dynamic body.
 - A swept circle handles extreme-speed circles against static and dynamic
   shapes. Non-circle fast shapes still rely on the 64-substep cap.
-- The chain is one-sided and static. It is for terrain, not for a closed mesh.
+- Open chains are one-sided terrain. Closed chains are two-sided loops. Both
+  are static.
 
 ## Limits
 

@@ -671,3 +671,35 @@ rigid_extreme_speed_hits_a_moving_box :: proc(t: ^testing.T) {
 	testing.expect(t, box_body.position.x == box_body.position.x, "box stays finite")
 	testing.expect(t, bullet_body.position.x == bullet_body.position.x, "bullet stays finite")
 }
+
+@(test)
+rigid_box_stays_inside_closed_chain :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	loop_points := []Vec2{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}
+	_ = physics_rigid_add_chain(&world, loop_points, closed = true)
+	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
+	box := physics_rigid_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := physics_rigid_get(&world, box)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(
+		t,
+		abs(body.position.y - 80) < 3,
+		"box rests on the loop floor: %v",
+		body.position.y,
+	)
+	testing.expectf(t, abs(body.position.x) < 5, "box stays inside the loop: %v", body.position.x)
+	testing.expect(t, body.position.y < 100, "box does not fall through")
+	testing.expect(t, body.position.y == body.position.y, "box stays finite")
+}

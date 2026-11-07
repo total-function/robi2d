@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.17 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.18 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 747 engine cases passing. Trials and the physics demo use one
+Tests keep the 748 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -404,8 +404,29 @@ dynamic-pair tunneling bug appears.
 inelastic impulse to both bodies. A 60000 px/s bullet stops at a thin moving
 box. Without the sweep it tunneled to x=1198.
 
-**Wall:** Only dynamic circles are swept. Fast polygons still rely on the cap.
+**Wall:** Only dynamic circles are swept. Fast polygons still relied on the cap.
 The dynamic impulse ignores target rotation.
+
+### 9.18 Closed chain shape (M)
+
+**Problem:** The chain was one-sided and open. A cave or container needs a
+closed two-sided loop.
+
+**Entry criterion:** a game needs enclosed terrain, or a body falls through the
+open ends of a chain.
+
+**Files:** `engine/rigid_body.odin`, `engine/physics_rigid.odin`,
+`engine/rigid_body_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.4.
+
+**Done:** `physics_rigid_add_chain(..., closed = true)` adds the closing segment
+and uses two-sided closest-point contacts for circles and polygon vertices. A
+box rests on the floor of a closed loop without falling through.
+
+**Wall:** Closed chain polygon contacts use vertex-segment checks, so a very
+large polygon against a thin loop could miss an edge crossing. The chain stays
+static.
 
 ### Deferred
 
@@ -735,10 +756,11 @@ iteration, and the demo has one ECS scene.
 | 18 | 9.15 Soft body island sleeping | resting soft groups | Done |
 | 19 | 9.16 Extreme-speed rigid sweep | fast projectile need | Done |
 | 20 | 9.17 Extreme-speed dynamic pair sweep | fast projectile need | Done |
-| 21 | 11.x Assets | game need | P2 |
-| 22 | 14.x Web | game need | P2 |
-| 23 | 15.x Scene graph and prefabs | game need | P3 |
-| 24 | 16.x ECS | game need | P3 |
+| 21 | 9.18 Closed chain shape | enclosed terrain need | Done |
+| 22 | 11.x Assets | game need | P2 |
+| 23 | 14.x Web | game need | P2 |
+| 24 | 15.x Scene graph and prefabs | game need | P3 |
+| 25 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -811,6 +833,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.17 is complete. The sweep uses relative motion for dynamic
   targets and applies an inelastic impulse to both bodies. A 60000 px/s bullet
   stops at a thin moving box.
+
+- 2026-11-07: 9.18 is complete. `physics_rigid_add_chain(..., closed = true)`
+  adds a closing segment and two-sided contacts. A box rests inside a closed
+  loop without falling through.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

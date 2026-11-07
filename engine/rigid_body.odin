@@ -42,6 +42,8 @@ Rigid_Shape :: struct {
 	radius: f32,
 	// points are local for Polygon and world positions for Chain.
 	points: []Vec2,
+	// closed makes a Chain a two-sided loop with a closing segment.
+	closed: bool,
 }
 
 // Rigid_Body is one circle, polygon, or chain. position is the center of mass
@@ -178,16 +180,21 @@ physics_rigid_add_polygon :: proc(
 	return body.handle
 }
 
-// physics_rigid_add_chain adds a static one-sided surface. points are world
-// positions. Contacts push dynamic bodies above the surface, never below it.
+// physics_rigid_add_chain adds a static surface. points are world positions.
+// Open chains are one-sided: contacts push dynamic bodies above the surface.
+// Closed chains are two-sided loops with a closing segment.
 @(require_results)
-physics_rigid_add_chain :: proc(world: ^Physics_World, points: []Vec2) -> Rigid_Body_Handle {
+physics_rigid_add_chain :: proc(
+	world: ^Physics_World,
+	points: []Vec2,
+	closed := false,
+) -> Rigid_Body_Handle {
 	assert(len(points) >= 2, "physics_rigid_add_chain: points must have at least 2 entries")
 	cloned := make([]Vec2, len(points), world.allocator)
 	copy(cloned, points)
 	body := Rigid_Body {
 		kind = .Static,
-		shape = {kind = .Chain, points = cloned},
+		shape = {kind = .Chain, points = cloned, closed = closed},
 		inverse_mass = 0,
 		inverse_inertia = 0,
 	}
@@ -1204,6 +1211,9 @@ _rigid_circle_polygon_contact :: proc(
 }
 
 @(private)
+_RIGID_CHAIN_POINT_RADIUS :: 1.0
+
+@(private)
 _rigid_chain_circle_contacts :: proc(
 	world: ^Physics_World,
 	chain: ^Rigid_Body,
@@ -1211,9 +1221,13 @@ _rigid_chain_circle_contacts :: proc(
 	delta_time: f32,
 ) {
 	points := chain.shape.points
-	for index in 0 ..< len(points) - 1 {
+	segment_count := len(points) - 1
+	if chain.shape.closed {
+		segment_count = len(points)
+	}
+	for index in 0 ..< segment_count {
 		p := points[index]
-		q := points[index + 1]
+		q := points[(index + 1) % len(points)]
 		closest := _rigid_closest_point_on_segment(body^.position, p, q)
 		delta := body^.position - closest
 		distance := vec_length(delta)
@@ -1222,6 +1236,17 @@ _rigid_chain_circle_contacts :: proc(
 		}
 		segment := q - p
 		up := vec_normalize(Vec2{segment.y, -segment.x})
+		if chain.shape.closed {
+			normal := up
+			if distance > 1e-5 {
+				normal = delta / distance
+			} else if vec_dot(delta, up) < 0 {
+				normal = -up
+			}
+			depth := body^.shape.radius - distance
+			_rigid_add_contact(world, body, nil, normal, closest, depth, delta_time)
+			continue
+		}
 		if vec_dot(body^.position - closest, up) < -body^.shape.radius * 0.25 {
 			continue
 		}
@@ -1247,11 +1272,38 @@ _rigid_chain_polygon_contacts :: proc(
 	delta_time: f32,
 ) {
 	points := chain.shape.points
+	segment_count := len(points) - 1
+	if chain.shape.closed {
+		segment_count = len(points)
+	}
 	for local in body.shape.points {
 		vertex := physics_rigid_world_point(body^, local)
-		for index in 0 ..< len(points) - 1 {
+		for index in 0 ..< segment_count {
 			p := points[index]
-			q := points[index + 1]
+			q := points[(index + 1) % len(points)]
+			if chain.shape.closed {
+				closest := _rigid_closest_point_on_segment(vertex, p, q)
+				delta := vertex - closest
+				distance := vec_length(delta)
+				if distance > _RIGID_CHAIN_POINT_RADIUS {
+					continue
+				}
+				normal: Vec2
+				if distance > 1e-5 {
+					normal = delta / distance
+				} else {
+					normal = body.position - closest
+					normal_length := vec_length(normal)
+					if normal_length > 1e-5 {
+						normal /= normal_length
+					} else {
+						normal = vec_normalize(Vec2{q.y - p.y, p.x - q.x})
+					}
+				}
+				depth := _RIGID_CHAIN_POINT_RADIUS - distance
+				_rigid_add_contact(world, body, nil, normal, vertex, depth, delta_time)
+				continue
+			}
 			if vertex.x < min(p.x, q.x) || vertex.x > max(p.x, q.x) {
 				continue
 			}
