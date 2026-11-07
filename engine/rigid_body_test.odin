@@ -563,3 +563,40 @@ rigid_large_static_holds_a_box :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(body.position.y - 60) < 3, "box rest y: %v", body.position.y)
 	testing.expect(t, body.position.y == body.position.y, "box stays finite")
 }
+
+@(test)
+rigid_many_large_statics_hold_boxes :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	platform_points := []Vec2{{-300, -20}, {300, -20}, {300, 20}, {-300, 20}}
+	box_points := []Vec2{{-15, -15}, {15, -15}, {15, 15}, {-15, 15}}
+	boxes: [8]Rigid_Body_Handle
+	for index in 0 ..< 8 {
+		x := -f32(7) * 400 + f32(index) * 800
+		_ = physics_rigid_add_polygon(&world, {x, 100}, platform_points, 1, .Static, 0.8)
+		boxes[index] = physics_rigid_add_polygon(&world, {x, 50}, box_points, 1, .Dynamic, 0.8)
+	}
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	for handle, index in boxes {
+		body, found := physics_rigid_get(&world, handle)
+		testing.expect(t, found)
+		if !found {
+			continue
+		}
+		testing.expectf(
+			t,
+			abs(body.position.y - 65) < 3,
+			"box %d rest y: %v",
+			index,
+			body.position.y,
+		)
+		testing.expect(t, body.position.y == body.position.y, "box stays finite")
+	}
+}

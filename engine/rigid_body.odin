@@ -1,6 +1,7 @@
 package engine
 
 import "core:math"
+import "core:sort"
 
 // PHYSICS_RIGID_DEFAULT_ITERATIONS is the default position iteration count per
 // substep. More iterations make stacks steadier at a higher cost.
@@ -592,6 +593,109 @@ _rigid_ensure_hash :: proc(world: ^Physics_World, count: int) {
 _RIGID_STATIC_LARGE_RADIUS :: 256
 
 @(private)
+_Rigid_Sweep_Box :: struct {
+	index: int,
+	min_x: f32,
+	max_x: f32,
+	min_y: f32,
+	max_y: f32,
+}
+
+@(private)
+_rigid_sweep_box :: proc(body: Rigid_Body, index: int) -> _Rigid_Sweep_Box {
+	radius := _rigid_body_bounding_radius(body)
+	return {
+		index = index,
+		min_x = body.position.x - radius,
+		max_x = body.position.x + radius,
+		min_y = body.position.y - radius,
+		max_y = body.position.y + radius,
+	}
+}
+
+@(private)
+_rigid_prepare_large_sweep :: proc(world: ^Physics_World) {
+	boxes := &world.rigid_large_boxes
+	clear(boxes)
+	for static_index in world.rigid_large_statics {
+		body := &world.rigid_bodies[static_index]
+		append(boxes, _rigid_sweep_box(body^, static_index))
+	}
+	sort.quick_sort_proc(boxes[:], proc(left, right: _Rigid_Sweep_Box) -> int {
+		if left.min_x < right.min_x {
+			return -1
+		}
+		if left.min_x > right.min_x {
+			return 1
+		}
+		return 0
+	})
+
+	dynamics := &world.rigid_dynamic_boxes
+	clear(dynamics)
+	for &body, index in world.rigid_bodies {
+		if body.kind != .Dynamic || body.shape.kind == .Chain {
+			continue
+		}
+		if body.sleeping {
+			continue
+		}
+		append(dynamics, _rigid_sweep_box(body, index))
+	}
+	sort.quick_sort_proc(dynamics[:], proc(left, right: _Rigid_Sweep_Box) -> int {
+		if left.min_x < right.min_x {
+			return -1
+		}
+		if left.min_x > right.min_x {
+			return 1
+		}
+		return 0
+	})
+}
+
+@(private)
+_rigid_large_static_contacts :: proc(world: ^Physics_World, delta_time: f32) {
+	boxes := &world.rigid_large_boxes
+	dynamics := &world.rigid_dynamic_boxes
+	if len(boxes) == 0 || len(dynamics) == 0 {
+		return
+	}
+	active := &world.rigid_sweep_active
+	clear(active)
+	cursor := 0
+	for dynamic_box in dynamics {
+		for cursor < len(boxes) && boxes[cursor].min_x <= dynamic_box.max_x {
+			append(active, cursor)
+			cursor += 1
+		}
+		index := 0
+		for index < len(active) {
+			box := boxes[active[index]]
+			if box.max_x < dynamic_box.min_x {
+				unordered_remove(active, index)
+			} else {
+				index += 1
+			}
+		}
+		dynamic_body := &world.rigid_bodies[dynamic_box.index]
+		for box_index in active {
+			box := boxes[box_index]
+			if box.min_x > dynamic_box.max_x || box.max_x < dynamic_box.min_x {
+				continue
+			}
+			if box.min_y > dynamic_box.max_y || box.max_y < dynamic_box.min_y {
+				continue
+			}
+			static_body := &world.rigid_bodies[box.index]
+			if _rigid_bodies_joined(world, static_body.handle, dynamic_body.handle) {
+				continue
+			}
+			_rigid_pair_contacts(world, static_body, dynamic_body, delta_time)
+		}
+	}
+}
+
+@(private)
 _rigid_ensure_static_hash :: proc(world: ^Physics_World, count: int) {
 	if count <= world.rigid_static_hash_capacity {
 		return
@@ -682,28 +786,10 @@ _rigid_world_generate_contacts :: proc(world: ^Physics_World, delta_time: f32) {
 	maximum_small_static_radius := _rigid_prepare_static_broad_phase(world)
 
 	// Static against dynamic first, so ground contacts keep their order. Large
-	// statics stay linear; small statics are found through the static hash.
-	for static_index in world.rigid_large_statics {
-		static_body := &world.rigid_bodies[static_index]
-		static_radius := _rigid_body_bounding_radius(static_body^)
-		for &dynamic_body in world.rigid_bodies {
-			if dynamic_body.kind != .Dynamic || dynamic_body.shape.kind == .Chain {
-				continue
-			}
-			if dynamic_body.sleeping {
-				continue
-			}
-			dynamic_radius := _rigid_body_bounding_radius(dynamic_body)
-			reach := static_radius + dynamic_radius
-			if vec_length_squared(dynamic_body.position - static_body.position) > reach * reach {
-				continue
-			}
-			if _rigid_bodies_joined(world, static_body.handle, dynamic_body.handle) {
-				continue
-			}
-			_rigid_pair_contacts(world, static_body, &dynamic_body, delta_time)
-		}
-	}
+	// statics sweep against the sorted dynamic boxes; small statics use the
+	// static hash.
+	_rigid_prepare_large_sweep(world)
+	_rigid_large_static_contacts(world, delta_time)
 
 	if maximum_small_static_radius > 0 {
 		for &dynamic_body in world.rigid_bodies {

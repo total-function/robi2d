@@ -69,6 +69,9 @@ Physics_World :: struct {
 	rigid_static_hash_cell_size:  f32,
 	rigid_static_contact_scratch: [dynamic]int,
 	rigid_large_statics:          [dynamic]int,
+	rigid_large_boxes:            [dynamic]_Rigid_Sweep_Box,
+	rigid_dynamic_boxes:          [dynamic]_Rigid_Sweep_Box,
+	rigid_sweep_active:           [dynamic]int,
 	terrain:                      Physics_Terrain,
 	// rigid_solver holds private rigid solver state. Do not modify it.
 	rigid_solver:                 _Rigid_Physics_World,
@@ -126,6 +129,9 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 	world.rigid_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.rigid_static_contact_scratch = make([dynamic]int, 0, 64, allocator)
 	world.rigid_large_statics = make([dynamic]int, 0, 8, allocator)
+	world.rigid_large_boxes = make([dynamic]_Rigid_Sweep_Box, 0, 0, allocator)
+	world.rigid_dynamic_boxes = make([dynamic]_Rigid_Sweep_Box, 0, 0, allocator)
+	world.rigid_sweep_active = make([dynamic]int, 0, 0, allocator)
 	world.rigid_bodies = make([dynamic]Rigid_Body, 0, 8, allocator)
 	world.rigid_joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
 	world.rigid_contacts = make([dynamic]Rigid_Contact, 0, 32, allocator)
@@ -159,6 +165,9 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	}
 	clear(&world.rigid_static_contact_scratch)
 	clear(&world.rigid_large_statics)
+	clear(&world.rigid_large_boxes)
+	clear(&world.rigid_dynamic_boxes)
+	clear(&world.rigid_sweep_active)
 	world.terrain = {}
 	clear(&world.rigid_bodies)
 	clear(&world.rigid_joints)
@@ -191,6 +200,9 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	delete(world.rigid_contact_scratch)
 	delete(world.rigid_static_contact_scratch)
 	delete(world.rigid_large_statics)
+	delete(world.rigid_large_boxes)
+	delete(world.rigid_dynamic_boxes)
+	delete(world.rigid_sweep_active)
 	delete(world.rigid_bodies)
 	delete(world.rigid_joints)
 	delete(world.rigid_contacts)

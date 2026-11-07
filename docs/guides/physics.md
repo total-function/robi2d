@@ -310,8 +310,8 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 - Soft body sleep is per body. One moving particle keeps the whole body awake.
 - Self-collision uses a sweep on edge AABBs. A very dense fold still tests many
   candidate pairs.
-- Very large static shapes stay linear. A scene with many huge statics is still
-  linear in static times dynamic bodies.
+- Large statics use a sorted sweep. A scene where many huge statics all overlap
+  still costs per dynamic body.
 - Adaptive rigid substepping is capped at 64. Extreme speeds can still tunnel.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
@@ -338,10 +338,11 @@ Each world has one static ground and one row of boxes.
 | 400 | 20 ms | 2.4 ms |
 
 Dynamic bodies use a spatial hash, so each body only tests nearby candidates.
-Small static bodies use a second hash. Very large statics stay linear, which is
-cheap when a scene has few of them. A level with 100 small platforms and 100
-dynamic boxes measured 6.7 ms per step before the static hash and 3.4 ms after.
-The settled column has every body asleep.
+Small static bodies use a second hash. Large statics sweep against sorted
+dynamic boxes. A level with 100 small platforms and 100 dynamic boxes measured
+6.7 ms per step before the static hash and 3.4 ms after. A level with 100 large
+platforms measured 7.5 ms before the sweep and 3.8 ms after. The settled
+column has every body asleep.
 
 Soft bodies also sleep. A pinned cloth with damping 0.995 measured after 600
 warmup steps:
