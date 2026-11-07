@@ -602,6 +602,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_soft_set_velocity :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, velocity: Vec2, )` | physics_soft_set_velocity sets every particle velocity in the body to velocity in pixels per second. |
 | `physics_soft_translate :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, delta: Vec2, ) -> bool` | physics_soft_translate moves every particle by delta pixels and clears the velocity. |
 | `physics_soft_vertex_count :: proc(solver: ^Physics_World, handle: Soft_Body_Handle) -> int` | physics_soft_vertex_count returns the particle count, or 0 for an unknown handle. |
+| `physics_soft_wake :: proc(world: ^Physics_World, handle: Soft_Body_Handle) -> bool` | physics_soft_wake wakes a sleeping soft body. |
 | `physics_world_clear :: proc(world: ^Physics_World)` | physics_world_clear removes every soft and rigid body, joint, and contact but keeps the allocated storage. |
 | `physics_world_destroy :: proc(world: ^Physics_World)` | physics_world_destroy frees every array and rigid shape, then zeroes the world. |
 | `physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator)` | physics_world_init creates an empty world. |

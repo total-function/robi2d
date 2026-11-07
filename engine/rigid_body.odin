@@ -381,7 +381,16 @@ physics_collide_soft_rigid :: proc(world: ^Physics_World, friction: f32 = 0.2) {
 			if !hit {
 				continue
 			}
-			if body.kind == .Dynamic && body.sleeping {
+			soft_body_index := particle.body_index
+			if soft_body_index >= 0 && world.soft_bodies[soft_body_index].sleeping {
+				if !_rigid_body_is_moving(world, &body) {
+					continue
+				}
+				_soft_body_wake(world, soft_body_index)
+			} else if body.kind == .Dynamic && body.sleeping {
+				if soft_body_index >= 0 && !_soft_body_is_moving(world, soft_body_index) {
+					continue
+				}
 				_rigid_wake_body(&body)
 			}
 

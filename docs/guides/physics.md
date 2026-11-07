@@ -245,11 +245,14 @@ lean applies a chassis torque, and the springs absorb the bumps.
 
 ### Sleeping
 
-A dynamic body sleeps after `rigid_sleep_time` seconds below both
-`rigid_sleep_linear_speed` and `rigid_sleep_angular_speed`. A sleeping body
-skips gravity, integration, joints, and contacts. Its velocity is zero.
+Rigid bodies and soft bodies both sleep when they are slow enough. A sleeping
+body skips gravity, integration, constraints, and contacts. Its velocity is
+zero.
 
-The solver wakes a sleeping body when:
+**Rigid sleep.** A dynamic body sleeps after `rigid_sleep_time` seconds below
+both `rigid_sleep_linear_speed` and `rigid_sleep_angular_speed`.
+
+The solver wakes a rigid body when:
 
 - `physics_rigid_apply_impulse`, `physics_rigid_apply_angular_impulse`, or
   `physics_rigid_apply_torque` touches it;
@@ -258,10 +261,21 @@ The solver wakes a sleeping body when:
 - a soft particle touches it.
 
 Call `physics_rigid_wake` after you change `position` or `velocity` directly.
-Read `Rigid_Body.sleeping` to check the state. Set `rigid_sleep_enabled` to
-false to keep every body awake. The other tuning fields are
-`rigid_sleep_linear_speed`, `rigid_sleep_angular_speed`, and
-`rigid_sleep_time`.
+Read `Rigid_Body.sleeping` to check the state.
+
+**Soft sleep.** A soft body sleeps after `soft_sleep_time` seconds when every
+free particle stays below `soft_sleep_speed`.
+
+The solver wakes a soft body when:
+
+- `physics_soft_set_particle_position`, `physics_soft_translate`, or
+  `physics_soft_set_velocity` moves it;
+- a moving particle or body contacts it;
+- a moving rigid body touches it through coupling;
+- you call `physics_soft_wake`.
+
+Read `Soft_Body.sleeping` to check the state. Set `soft_sleep_enabled` or
+`rigid_sleep_enabled` to false to keep those bodies awake.
 
 ### Fast bodies
 
@@ -290,7 +304,9 @@ very heavy body or a stiff cloth may need a smaller step or more substeps.
 - Coupling is a position projection inside the substep, not one shared contact
   constraint. A very heavy body or a stiff cloth may need a smaller step or
   more substeps.
-- Soft bodies do not sleep. A settled cloth or blob still runs every substep.
+- Soft body sleep is per body. One moving particle keeps the whole body awake.
+- Soft contact passes still check every edge against every particle while a
+  body is awake. A broad phase is the next soft body win.
 - Adaptive rigid substepping is capped at 64. Extreme speeds can still tunnel.
 - The chain is one-sided and static. It is for terrain, not for a closed mesh.
 
@@ -318,8 +334,18 @@ Each world has one static ground and one row of boxes.
 
 Dynamic bodies use a spatial hash, so each body only tests nearby candidates.
 Static bodies still test every dynamic body, which is cheap when a scene has
-few large static shapes. The settled column has every body asleep. The numbers
-are a rough guide, not a gate.
+few large static shapes. The settled column has every body asleep.
+
+Soft bodies also sleep. A pinned cloth with damping 0.995 measured after 600
+warmup steps:
+
+| Cloth | Awake | Settled |
+|---|---|---|
+| 10x10 | 1.16 ms | 0.135 ms |
+| 20x20 | 16.1 ms | 0.56 ms |
+
+The settled gain is larger because a sleeping body also skips the soft contact
+passes. The numbers are a rough guide, not a gate.
 
 ## Deferred
 

@@ -1326,3 +1326,58 @@ physics_step_runs_soft_contacts :: proc(t: ^testing.T) {
 		vec_distance(position_a, position_b),
 	)
 }
+
+@(test)
+soft_cloth_sleeps_and_wakes_on_move :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, true)
+
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	body, found := physics_soft_get(&world, cloth)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expect(t, body.sleeping, "the settled cloth sleeps")
+
+	testing.expect(t, physics_soft_set_particle_position(&world, cloth, 5, {5, 0}))
+	testing.expect(t, !body.sleeping, "moving a particle wakes the cloth")
+}
+
+@(test)
+soft_sleeping_cloth_wakes_on_contact :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, false)
+	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
+	_ = physics_rigid_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
+
+	for _ in 0 ..< 300 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	body, found := physics_soft_get(&world, cloth)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expect(t, body.sleeping, "the cloth rests and sleeps")
+
+	point := physics_soft_add_point(&world, {0, -120}, 1, 1, 4)
+	physics_soft_set_velocity(&world, point, {0, 300})
+
+	for _ in 0 ..< 120 {
+		physics_world_step(&world, 1.0 / 60.0)
+		if !body.sleeping {
+			break
+		}
+	}
+	testing.expect(t, !body.sleeping, "a moving particle wakes the cloth")
+}

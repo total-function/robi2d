@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.9 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.10 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 738 engine cases passing. Trials and the physics demo use one
+Tests keep the 740 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -241,6 +241,29 @@ capped at 64. A fast circle at 6000 px/s hits a thin wall without crossing it.
 
 **Wall:** Extreme speeds can still tunnel at the cap. The count uses the
 velocity at the start of the fixed step.
+
+### 9.10 Soft body sleeping (M)
+
+**Problem:** Settled soft bodies ran every constraint and contact pass. A
+20x20 pinned cloth cost 16.1 ms per step.
+
+**Entry criterion:** a scene has settled cloth, rope, or blobs, or the
+measured soft step cost passes the frame budget.
+
+**Files:** `engine/physics_soft.odin`, `engine/physics.odin`,
+`engine/rigid_body.odin`, `engine/physics_soft_test.odin`,
+`docs/guides/physics.md`.
+
+**Depends on:** 9.8 for the sleep pattern.
+
+**Done:** A soft body sleeps after `soft_sleep_time` when every free particle
+stays below `soft_sleep_speed`. Sleeping bodies skip gravity, constraints,
+shape matching, terrain, and contact passes. They wake on a particle move, a
+moving contact, coupling, or `physics_soft_wake`. Settled cloth costs 0.135 ms
+at 10x10 and 0.56 ms at 20x20.
+
+**Wall:** Sleep is per body, so one moving particle keeps the whole body
+awake. Awake soft contacts still use an edge-particle loop.
 
 ### Deferred
 
@@ -562,10 +585,11 @@ iteration, and the demo has one ECS scene.
 | 10 | 9.7 Rigid broad phase | body count | Done |
 | 11 | 9.8 Rigid sleeping | resting body count | Done |
 | 12 | 9.9 Continuous rigid collision | fast body need | Done |
-| 13 | 11.x Assets | game need | P2 |
-| 14 | 14.x Web | game need | P2 |
-| 15 | 15.x Scene graph and prefabs | game need | P3 |
-| 16 | 16.x ECS | game need | P3 |
+| 13 | 9.10 Soft body sleeping | settled body count | Done |
+| 14 | 11.x Assets | game need | P2 |
+| 15 | 14.x Web | game need | P2 |
+| 16 | 15.x Scene graph and prefabs | game need | P3 |
+| 17 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -601,6 +625,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.9 is complete. The step raises its substep count when a fast
   rigid body would move more than half the smallest shape feature. The count is
   capped at 64. A fast circle no longer crosses a thin wall in one step.
+
+- 2026-11-07: 9.10 is complete. Soft bodies sleep after a quiet period and wake
+  on a particle move, a moving contact, coupling, or `physics_soft_wake`. A
+  settled 20x20 cloth fell from 16.1 ms to 0.56 ms per step.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

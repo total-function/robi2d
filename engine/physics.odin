@@ -51,6 +51,11 @@ Physics_World :: struct {
 	soft_spatial_hash:         Spatial_Hash(int),
 	soft_hash_capacity:        int,
 	soft_hash_cell_size:       f32,
+	// Soft sleeping. A body below soft_sleep_speed for soft_sleep_time sleeps
+	// until a particle move, contact, coupling, or scene action wakes it.
+	soft_sleep_enabled:        bool,
+	soft_sleep_speed:          f32,
+	soft_sleep_time:           f32,
 	// Rigid broad phase. The hash holds dynamic body centers.
 	rigid_spatial_hash:        Spatial_Hash(int),
 	rigid_hash_capacity:       int,
@@ -94,6 +99,9 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 		soft_collide_blobs        = true,
 		soft_collide_edges        = true,
 		soft_hash_cell_size       = 32,
+		soft_sleep_enabled        = true,
+		soft_sleep_speed          = 4,
+		soft_sleep_time           = 0.5,
 		rigid_hash_cell_size      = 64,
 		allocator                 = allocator,
 	}

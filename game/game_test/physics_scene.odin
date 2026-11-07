@@ -200,9 +200,9 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 
 	_ = engine.physics_rigid_add_chain(&data.solver, []engine.Vec2{{-960, 192}, {960, 192}})
 	box_points := []engine.Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
-	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 60}, box_points, 1, .Dynamic, 0.7)
-	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 20}, box_points, 1, .Dynamic, 0.7)
-	_ = engine.physics_rigid_add_polygon(&data.solver, {300, -20}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 172}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 132}, box_points, 1, .Dynamic, 0.7)
+	_ = engine.physics_rigid_add_polygon(&data.solver, {300, 92}, box_points, 1, .Dynamic, 0.7)
 	_ = engine.physics_rigid_add_polygon(
 		&data.solver,
 		{-80, -50},

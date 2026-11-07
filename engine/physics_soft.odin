@@ -88,6 +88,11 @@ Soft_Body :: struct {
 	// shape_stiffness pulls the particles toward the rest shape each substep.
 	// Zero disables shape matching.
 	shape_stiffness:  f32,
+	// sleeping is true when every particle is slow and the solver skips the
+	// body.
+	sleeping:         bool,
+	// sleep_time is how long the body has been below the sleep speed.
+	sleep_time:       f32,
 }
 
 // Soft_Body_Handle identifies one body in a solver. The slot index stays
@@ -144,9 +149,78 @@ _physics_soft_prepare :: proc(solver: ^Physics_World) {
 	}
 }
 
+// _soft_pair_active decides whether a contact pair should run. It wakes a
+// sleeping body only when the other body is moving, so resting neighbors do
+// not trade sleep.
+@(private)
+_soft_pair_active :: proc(world: ^Physics_World, a_index, b_index: int) -> bool {
+	if a_index < 0 || b_index < 0 {
+		return true
+	}
+	if a_index == b_index {
+		return !world.soft_bodies[a_index].sleeping
+	}
+	a := &world.soft_bodies[a_index]
+	b := &world.soft_bodies[b_index]
+	if a.sleeping && b.sleeping {
+		return false
+	}
+	if a.sleeping {
+		if _soft_body_is_moving(world, b_index) {
+			_soft_body_wake(world, a_index)
+			return true
+		}
+		return false
+	}
+	if b.sleeping {
+		if _soft_body_is_moving(world, a_index) {
+			_soft_body_wake(world, b_index)
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+// _soft_particle_sleeping reports that a particle belongs to a sleeping body.
+@(private)
+_soft_particle_sleeping :: proc(solver: ^Physics_World, particle: Physics_Particle) -> bool {
+	if particle.body_index < 0 || particle.body_index >= len(solver.soft_bodies) {
+		return false
+	}
+	return solver.soft_bodies[particle.body_index].sleeping
+}
+
+// _soft_body_is_moving reports that a body is awake and above the sleep speed.
+@(private)
+_soft_body_is_moving :: proc(solver: ^Physics_World, body_index: int) -> bool {
+	if body_index < 0 || body_index >= len(solver.soft_bodies) {
+		return false
+	}
+	body := &solver.soft_bodies[body_index]
+	if body.sleeping {
+		return false
+	}
+	limit := solver.soft_sleep_speed * solver.soft_sleep_speed
+	for index in body.particle_start ..< body.particle_start + body.particle_count {
+		if solver.particles[index].inverse_mass <= 0 {
+			continue
+		}
+		if vec_length_squared(solver.particles[index].velocity) > limit {
+			return true
+		}
+	}
+	return false
+}
+
 // _physics_soft_predict integrates soft particles for one substep.
 _physics_soft_predict :: proc(solver: ^Physics_World, substep_time: f32) {
 	for &particle in solver.particles {
+		if _soft_particle_sleeping(solver, particle) {
+			particle.previous = particle.position
+			particle.velocity = {}
+			continue
+		}
 		if particle.inverse_mass <= 0 {
 			particle.previous = particle.position
 			particle.velocity = {}
@@ -165,6 +239,9 @@ _physics_soft_solve :: proc(solver: ^Physics_World, substep_time: f32) {
 	}
 	for _ in 0 ..< solver.soft_iterations {
 		for &constraint in solver.constraints {
+			if _soft_particle_sleeping(solver, solver.particles[constraint.a]) {
+				continue
+			}
 			switch constraint.kind {
 			case .Distance:
 				_xpbd_solver_solve_distance(solver, &constraint, substep_time)
@@ -175,6 +252,9 @@ _physics_soft_solve :: proc(solver: ^Physics_World, substep_time: f32) {
 	}
 
 	for &body in solver.soft_bodies {
+		if body.sleeping {
+			continue
+		}
 		if body.shape_stiffness > 0 {
 			_xpbd_solver_solve_shape_matching(solver, &body)
 		}
@@ -184,11 +264,55 @@ _physics_soft_solve :: proc(solver: ^Physics_World, substep_time: f32) {
 // _physics_soft_recover derives soft particle velocity from the pose change.
 _physics_soft_recover :: proc(solver: ^Physics_World, substep_time: f32) {
 	for &particle in solver.particles {
+		if _soft_particle_sleeping(solver, particle) {
+			particle.velocity = {}
+			continue
+		}
 		if particle.inverse_mass <= 0 {
 			continue
 		}
 		particle.velocity = (particle.position - particle.previous) / substep_time
 		particle.velocity *= solver.damping
+	}
+	_physics_soft_update_sleep(solver, substep_time)
+}
+
+// _physics_soft_update_sleep puts slow soft bodies to sleep.
+@(private)
+_physics_soft_update_sleep :: proc(solver: ^Physics_World, substep_time: f32) {
+	speed_squared := solver.soft_sleep_speed * solver.soft_sleep_speed
+	tolerated_squared := speed_squared * 16
+	for &body in solver.soft_bodies {
+		if !solver.soft_sleep_enabled {
+			body.sleeping = false
+			body.sleep_time = 0
+			continue
+		}
+		if body.sleeping {
+			continue
+		}
+		maximum_speed_squared: f32
+		for index in body.particle_start ..< body.particle_start + body.particle_count {
+			particle := solver.particles[index]
+			if particle.inverse_mass <= 0 {
+				continue
+			}
+			maximum_speed_squared = max(
+				maximum_speed_squared,
+				vec_length_squared(particle.velocity),
+			)
+		}
+		if maximum_speed_squared <= speed_squared {
+			body.sleep_time += substep_time
+		} else if maximum_speed_squared > tolerated_squared {
+			body.sleep_time = 0
+		}
+		if body.sleep_time >= solver.soft_sleep_time {
+			body.sleeping = true
+			for index in body.particle_start ..< body.particle_start + body.particle_count {
+				solver.particles[index].velocity = {}
+			}
+		}
 	}
 }
 
@@ -455,8 +579,30 @@ physics_soft_add_point :: proc(
 	return _xpbd_solver_add_body(solver, particle_start, constraint_start)
 }
 
+@(private)
+_soft_body_wake :: proc(world: ^Physics_World, body_index: int) {
+	if body_index < 0 || body_index >= len(world.soft_bodies) {
+		return
+	}
+	body := &world.soft_bodies[body_index]
+	body.sleeping = false
+	body.sleep_time = 0
+}
+
+// physics_soft_wake wakes a sleeping soft body. Call it after you change a
+// particle directly.
+physics_soft_wake :: proc(world: ^Physics_World, handle: Soft_Body_Handle) -> bool {
+	body, found := physics_soft_get(world, handle)
+	if !found {
+		return false
+	}
+	body.sleeping = false
+	body.sleep_time = 0
+	return true
+}
+
 // physics_soft_set_velocity sets every particle velocity in the body to velocity
-// in pixels per second.
+// in pixels per second. It wakes the body.
 physics_soft_set_velocity :: proc(
 	solver: ^Physics_World,
 	handle: Soft_Body_Handle,
@@ -466,6 +612,7 @@ physics_soft_set_velocity :: proc(
 	if !found {
 		return
 	}
+	_soft_body_wake(solver, solver.particles[body.particle_start].body_index)
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		solver.particles[index].velocity = velocity
 	}
@@ -485,6 +632,7 @@ physics_soft_set_shape_stiffness :: proc(
 		return false
 	}
 	body.shape_stiffness = max(stiffness, 0)
+	_soft_body_wake(solver, solver.particles[body.particle_start].body_index)
 	return true
 }
 
@@ -505,6 +653,7 @@ physics_soft_set_particle_position :: proc(
 	if particle.inverse_mass <= 0 {
 		return false
 	}
+	_soft_body_wake(solver, particle.body_index)
 	particle.position = position
 	particle.previous = position
 	particle.step_start = position
@@ -523,6 +672,7 @@ physics_soft_translate :: proc(
 	if !found {
 		return false
 	}
+	_soft_body_wake(solver, solver.particles[body.particle_start].body_index)
 	for index in body.particle_start ..< body.particle_start + body.particle_count {
 		particle := &solver.particles[index]
 		particle.position += delta
@@ -559,11 +709,31 @@ _physics_resolve_tile_contact :: proc(
 	}
 }
 
+// _soft_any_body_awake reports that a soft body or an unowned particle can
+// still move.
+@(private)
+_soft_any_body_awake :: proc(world: ^Physics_World) -> bool {
+	for &body in world.soft_bodies {
+		if !body.sleeping {
+			return true
+		}
+	}
+	for particle in world.particles {
+		if particle.body_index < 0 && particle.inverse_mass > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // _physics_soft_contacts runs the enabled soft contact passes once per fixed
 // step. These are body and terrain contacts, not the per-substep soft to rigid
 // coupling.
 @(private)
 _physics_soft_contacts :: proc(world: ^Physics_World) {
+	if !_soft_any_body_awake(world) {
+		return
+	}
 	if world.soft_collide_particles {
 		_physics_ensure_soft_hash(world)
 		if world.soft_hash_capacity > 0 {
@@ -620,6 +790,9 @@ _physics_collide_terrain :: proc(world: ^Physics_World) {
 	tile_size := terrain.tile_size
 	for &particle in world.particles {
 		if particle.inverse_mass <= 0 {
+			continue
+		}
+		if _soft_particle_sleeping(world, particle) {
 			continue
 		}
 		radius := terrain.particle_radius
@@ -747,6 +920,9 @@ physics_collide_particles :: proc(
 			if !self_collision && particle_a.body_index == particle_b.body_index {
 				continue
 			}
+			if !_soft_pair_active(solver, particle_a.body_index, particle_b.body_index) {
+				continue
+			}
 			_xpbd_solver_resolve_particle_contact(
 				solver,
 				index_a,
@@ -780,6 +956,9 @@ physics_collide_particles :: proc(
 				continue
 			}
 			if !self_collision && pinned.body_index == particle_b.body_index {
+				continue
+			}
+			if !_soft_pair_active(solver, pinned.body_index, particle_b.body_index) {
 				continue
 			}
 			_xpbd_solver_resolve_particle_contact(
@@ -1354,6 +1533,9 @@ physics_collide_blobs :: proc(
 				continue
 			}
 			center_b := _xpbd_solver_body_center(solver, other_index)
+			if !_soft_pair_active(solver, body_index, other_index) {
+				continue
+			}
 			_xpbd_solver_collide_blob_blob(
 				solver,
 				body_a,
@@ -1373,6 +1555,9 @@ physics_collide_blobs :: proc(
 			if solver.soft_bodies[edge_body_index].collision_radius > 0 {
 				continue
 			}
+			if !_soft_pair_active(solver, body_index, edge_body_index) {
+				continue
+			}
 			_xpbd_solver_collide_blob_edge(solver, body_a, center_a, edge, restitution, correction)
 		}
 
@@ -1383,6 +1568,9 @@ physics_collide_blobs :: proc(
 			}
 			particle_body := &solver.soft_bodies[particle.body_index]
 			if particle_body.collision_radius > 0 || particle_body.particle_count != 1 {
+				continue
+			}
+			if !_soft_pair_active(solver, body_index, particle.body_index) {
 				continue
 			}
 			_xpbd_solver_collide_blob_particle(
@@ -1797,6 +1985,9 @@ physics_collide_edges :: proc(
 			if !self_collision && particle.body_index == body_a {
 				continue
 			}
+			if !_soft_pair_active(solver, body_a, particle.body_index) {
+				continue
+			}
 			_xpbd_solver_resolve_edge_particle(
 				solver,
 				edge,
@@ -1820,6 +2011,9 @@ physics_collide_edges :: proc(
 				continue
 			}
 			if !self_collision && body_a == body_b {
+				continue
+			}
+			if !_soft_pair_active(solver, body_a, body_b) {
 				continue
 			}
 			if !_xpbd_edge_aabb_overlap(solver, edge_a, edge_b) {
