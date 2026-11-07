@@ -132,7 +132,6 @@ else
   line display optional "no DISPLAY or WAYLAND_DISPLAY; screenshots need one"
   shots_missing=1
 fi
-check_optional xvfb-run xvfb-run "install xvfb for headless screenshots"
 check_optional wasm-ld wasm-ld "install LLVM lld for the web build"
 if have pkg-config && pkg-config --exists sdl3 2>/dev/null; then
   line sdl3 ok "pkg-config sdl3"

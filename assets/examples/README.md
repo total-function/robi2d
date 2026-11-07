@@ -134,7 +134,7 @@ Each track uses a different tempo, chord progression, and timbre.
 The OGG stream serial is normalized to `0x524F4249` after encoding, because
 ffmpeg picks a random serial on every run.
 
-All pack art and audio is original. Use the project license in `license/`.
+All pack art and audio is original.
 
 ## Controls that load the pack
 

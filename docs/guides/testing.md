@@ -84,8 +84,7 @@ without Make. The starter template includes this code.
 
 A screenshot needs a real GL context. `make headless` uses the nil renderer and
 cannot capture pixels. Offscreen capture with no visible window is still open in
-`docs/plans/backlog.md`. On a machine without a display, install `xvfb` and run
-the capture under it.
+`docs/plans/backlog.md`.
 
 ## Scripted play and trace
 
