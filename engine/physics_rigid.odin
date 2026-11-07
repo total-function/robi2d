@@ -231,17 +231,26 @@ _swept_circle_segment :: proc(
 	return true
 }
 
-// _rigid_sweep_fast_circles moves a fast circle to its first static hit before
-// the substep loop. Adaptive substeps handle normal speeds; this covers speeds
-// above the substep cap.
+// _rigid_sweep_fast_bodies moves a fast dynamic body to its first hit before
+// the substep loop. Circles use their radius. Polygons use their bounding
+// circle, which is conservative and can stop up to the corner radius early.
 @(private)
-_rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
+_rigid_sweep_fast_bodies :: proc(world: ^Physics_World, delta_time: f32) {
 	for &body in world.rigid_bodies {
-		if body.kind != .Dynamic || body.shape.kind != .Circle || body.sleeping {
+		if body.kind != .Dynamic || body.sleeping || body.shape.kind == .Chain {
+			continue
+		}
+		sweep_radius: f32
+		switch body.shape.kind {
+		case .Circle:
+			sweep_radius = body.shape.radius
+		case .Polygon:
+			sweep_radius = _rigid_body_bounding_radius(body)
+		case .Chain:
 			continue
 		}
 		motion := body.velocity * delta_time
-		if vec_length(motion) <= body.shape.radius {
+		if vec_length(motion) <= sweep_radius {
 			continue
 		}
 		start := body.position
@@ -257,11 +266,17 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 			if _rigid_bodies_joined(world, body.handle, other.handle) {
 				continue
 			}
-			// A fast circle pair is handled by the lower index, so a moving
-			// circle against a slow body still runs here.
-			if other.kind == .Dynamic && other.shape.kind == .Circle && !other.sleeping {
+			// A fast pair is handled by the lower index, so a moving body
+			// against a slow body still runs here.
+			if other.kind == .Dynamic && other.shape.kind != .Chain && !other.sleeping {
+				other_sweep_radius: f32
+				if other.shape.kind == .Circle {
+					other_sweep_radius = other.shape.radius
+				} else {
+					other_sweep_radius = _rigid_body_bounding_radius(other)
+				}
 				other_motion := other.velocity * delta_time
-				if vec_length(other_motion) > other.shape.radius &&
+				if vec_length(other_motion) > other_sweep_radius &&
 				   other.handle.index < body.handle.index {
 					continue
 				}
@@ -282,7 +297,7 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 					start,
 					relative_motion,
 					other.position,
-					body.shape.radius + other.shape.radius,
+					sweep_radius + other.shape.radius,
 					&best_time,
 					&best_normal,
 				) {}
@@ -298,7 +313,7 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 						relative_motion,
 						point_a,
 						point_b,
-						body.shape.radius,
+						sweep_radius,
 						&best_time,
 						&best_normal,
 					) {}
@@ -314,7 +329,7 @@ _rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
 						relative_motion,
 						other.shape.points[index],
 						other.shape.points[(index + 1) % len(other.shape.points)],
-						body.shape.radius,
+						sweep_radius,
 						&best_time,
 						&best_normal,
 					) {}

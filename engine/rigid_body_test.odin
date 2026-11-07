@@ -703,3 +703,32 @@ rigid_box_stays_inside_closed_chain :: proc(t: ^testing.T) {
 	testing.expect(t, body.position.y < 100, "box does not fall through")
 	testing.expect(t, body.position.y == body.position.y, "box stays finite")
 }
+
+@(test)
+rigid_fast_box_does_not_tunnel :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+
+	wall_points := []Vec2{{-4, -100}, {4, -100}, {4, 100}, {-4, 100}}
+	_ = physics_rigid_add_polygon(&world, {200, 0}, wall_points, 1, .Static, 0.5)
+	box_points := []Vec2{{-5, -5}, {5, -5}, {5, 5}, {-5, 5}}
+	box := physics_rigid_add_polygon(&world, {-100, 0}, box_points, 1, .Dynamic, 0.5)
+	body, found := physics_rigid_get(&world, box)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	body.velocity = {60000, 0}
+
+	physics_world_step(&world, 1.0 / 60.0)
+
+	testing.expectf(
+		t,
+		body.position.x > 100 && body.position.x < 215,
+		"fast box stops at the wall: %v",
+		body.position.x,
+	)
+	testing.expect(t, body.position.x == body.position.x, "box stays finite")
+}
