@@ -600,3 +600,36 @@ rigid_many_large_statics_hold_boxes :: proc(t: ^testing.T) {
 		testing.expect(t, body.position.y == body.position.y, "box stays finite")
 	}
 }
+
+@(test)
+rigid_extreme_speed_sweep_stops_at_wall :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {}
+
+	wall_points := []Vec2{{-4, -100}, {4, -100}, {4, 100}, {-4, 100}}
+	_ = physics_rigid_add_polygon(&world, {200, 0}, wall_points, 1, .Static, 0.5)
+
+	bullet := physics_rigid_add_circle(&world, {-100, 0}, 5, 1, .Dynamic, 0.5)
+	miss := physics_rigid_add_circle(&world, {-100, 300}, 5, 1, .Dynamic, 0.5)
+	bullet_body, bullet_found := physics_rigid_get(&world, bullet)
+	miss_body, miss_found := physics_rigid_get(&world, miss)
+	testing.expect(t, bullet_found && miss_found)
+	if !bullet_found || !miss_found {
+		return
+	}
+	bullet_body.velocity = {60000, 0}
+	miss_body.velocity = {60000, 0}
+
+	physics_world_step(&world, 1.0 / 60.0)
+
+	testing.expectf(
+		t,
+		bullet_body.position.x > 100 && bullet_body.position.x < 215,
+		"bullet stops at the wall: %v",
+		bullet_body.position.x,
+	)
+	testing.expectf(t, miss_body.position.x > 500, "miss keeps moving: %v", miss_body.position.x)
+	testing.expect(t, bullet_body.position.x == bullet_body.position.x, "bullet stays finite")
+}

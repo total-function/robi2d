@@ -12,7 +12,7 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.15 are complete.
+- Phase 10 is complete. Phases 9.4 to 9.16 are complete.
   Phases 9.2 and 11 onward are not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -175,7 +175,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 745 engine cases passing. Trials and the physics demo use one
+Tests keep the 746 engine cases passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -239,8 +239,8 @@ more than half the smallest shape feature in one substep. The feature is the
 smallest local extent, so a thin wall counts by its thickness. The count is
 capped at 64. A fast circle at 6000 px/s hits a thin wall without crossing it.
 
-**Wall:** Extreme speeds can still tunnel at the cap. The count uses the
-velocity at the start of the fixed step.
+**Wall:** Extreme-speed circles are covered by 9.16. Other shapes still rely on
+the cap. The count uses the velocity at the start of the fixed step.
 
 ### 9.10 Soft body sleeping (M)
 
@@ -365,6 +365,27 @@ blob pair slept after 150 steps, and `physics_soft_wake` woke both in one call.
 
 **Wall:** Islands come from broad-phase contact pairs, so a resting pair with
 no active broad-phase contact becomes two islands.
+
+### 9.16 Extreme-speed rigid sweep (M)
+
+**Problem:** Adaptive substepping caps at 64, so a very fast circle could cross a
+thin static shape in one step.
+
+**Entry criterion:** a game needs very fast projectiles against thin static
+geometry, or a tunneling bug appears above the substep cap.
+
+**Files:** `engine/physics_rigid.odin`, `engine/physics.odin`,
+`engine/rigid_body_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 9.9.
+
+**Done:** A fast dynamic circle sweeps against static circles, polygons, and
+chains before the substep loop. It stops at the first hit and removes the
+normal velocity. A 60000 px/s bullet stops at a thin wall. Without the sweep it
+tunneled to x=997.
+
+**Wall:** Only dynamic circles against static shapes are swept. Dynamic-dynamic
+pairs and non-circle shapes still rely on the cap.
 
 ### Deferred
 
@@ -692,10 +713,11 @@ iteration, and the demo has one ECS scene.
 | 16 | 9.13 Static rigid broad phase | many static shapes | Done |
 | 17 | 9.14 Large static AABB broad phase | many large statics | Done |
 | 18 | 9.15 Soft body island sleeping | resting soft groups | Done |
-| 19 | 11.x Assets | game need | P2 |
-| 20 | 14.x Web | game need | P2 |
-| 21 | 15.x Scene graph and prefabs | game need | P3 |
-| 22 | 16.x ECS | game need | P3 |
+| 19 | 9.16 Extreme-speed rigid sweep | fast projectile need | Done |
+| 20 | 11.x Assets | game need | P2 |
+| 21 | 14.x Web | game need | P2 |
+| 22 | 15.x Scene graph and prefabs | game need | P3 |
+| 23 | 16.x ECS | game need | P3 |
 
 ## Decision log
 
@@ -760,6 +782,10 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: 9.15 is complete. Soft bodies form contact islands with one sleep
   timer, and waking any member wakes the island. A squeezed blob pair slept
   after 150 steps.
+
+- 2026-11-07: 9.16 is complete. Fast dynamic circles sweep against static
+  shapes before the substep loop. A 60000 px/s bullet stops at a thin wall
+  instead of tunneling through it.
 
 - 2026-11-07: Shape matching comes before a rigid body layer. It fits one
   rotation per body and keeps the soft solver, contacts, and body handles. It

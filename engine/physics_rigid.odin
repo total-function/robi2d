@@ -1,5 +1,7 @@
 package engine
 
+import "core:math"
+
 // The rigid layer runs on the same extended position based dynamics (XPBD)
 // model as the soft bodies. Each fixed step predicts body poses, solves joint
 // and contact constraints by position, then recovers velocity from the pose
@@ -141,6 +143,165 @@ _rigid_body_feature_size :: proc(body: Rigid_Body) -> f32 {
 		return 0
 	}
 	return 0
+}
+
+// _swept_circle_point finds the first motion-segment hit against a circle.
+@(private)
+_swept_circle_point :: proc(
+	start, motion, center: Vec2,
+	radius: f32,
+	time: ^f32,
+	normal: ^Vec2,
+) -> bool {
+	coefficient_a := vec_length_squared(motion)
+	if coefficient_a <= 1e-8 {
+		return false
+	}
+	relative := start - center
+	coefficient_b := 2 * vec_dot(relative, motion)
+	coefficient_c := vec_length_squared(relative) - radius * radius
+	discriminant := coefficient_b * coefficient_b - 4 * coefficient_a * coefficient_c
+	if discriminant < 0 {
+		return false
+	}
+	root := math.sqrt_f32(discriminant)
+	candidate := (-coefficient_b - root) / (2 * coefficient_a)
+	if candidate < 0 || candidate > 1 {
+		candidate = (-coefficient_b + root) / (2 * coefficient_a)
+	}
+	if candidate < 0 || candidate > 1 || candidate >= time^ {
+		return false
+	}
+	hit_point := start + motion * candidate
+	delta := hit_point - center
+	length := vec_length(delta)
+	if length <= 1e-6 {
+		return false
+	}
+	time^ = candidate
+	normal^ = delta / length
+	return true
+}
+
+// _swept_circle_segment finds the first motion-segment hit against a segment
+// capsule. The motion starts outside the capsule.
+@(private)
+_swept_circle_segment :: proc(
+	start, motion, point_a, point_b: Vec2,
+	radius: f32,
+	time: ^f32,
+	normal: ^Vec2,
+) -> bool {
+	hit := false
+	if _swept_circle_point(start, motion, point_a, radius, time, normal) {
+		hit = true
+	}
+	if _swept_circle_point(start, motion, point_b, radius, time, normal) {
+		hit = true
+	}
+
+	edge := point_b - point_a
+	length_squared := vec_length_squared(edge)
+	if length_squared <= 1e-8 {
+		return hit
+	}
+	length := math.sqrt_f32(length_squared)
+	edge_normal := Vec2{-edge.y, edge.x} / length
+	start_distance := vec_dot(start - point_a, edge_normal)
+	end_distance := vec_dot(start + motion - point_a, edge_normal)
+	if abs(start_distance) <= radius {
+		return hit
+	}
+	target := start_distance > 0 ? radius : -radius
+	denominator := end_distance - start_distance
+	if abs(denominator) <= 1e-8 {
+		return hit
+	}
+	candidate := (target - start_distance) / denominator
+	if candidate < 0 || candidate > 1 || candidate >= time^ {
+		return hit
+	}
+	hit_point := start + motion * candidate
+	projection := vec_dot(hit_point - point_a, edge) / length_squared
+	if projection < 0 || projection > 1 {
+		return hit
+	}
+	time^ = candidate
+	normal^ = start_distance > 0 ? edge_normal : -edge_normal
+	return true
+}
+
+// _rigid_sweep_fast_circles moves a fast circle to its first static hit before
+// the substep loop. Adaptive substeps handle normal speeds; this covers speeds
+// above the substep cap.
+@(private)
+_rigid_sweep_fast_circles :: proc(world: ^Physics_World, delta_time: f32) {
+	for &body in world.rigid_bodies {
+		if body.kind != .Dynamic || body.shape.kind != .Circle || body.sleeping {
+			continue
+		}
+		motion := body.velocity * delta_time
+		if vec_length(motion) <= body.shape.radius {
+			continue
+		}
+		start := body.position
+		best_time: f32 = 2
+		best_normal: Vec2
+		for &other in world.rigid_bodies {
+			if other.kind != .Static || other.handle.index == body.handle.index {
+				continue
+			}
+			switch other.shape.kind {
+			case .Circle:
+				if _swept_circle_point(
+					start,
+					motion,
+					other.position,
+					body.shape.radius + other.shape.radius,
+					&best_time,
+					&best_normal,
+				) {}
+			case .Polygon:
+				for index in 0 ..< len(other.shape.points) {
+					point_a := physics_rigid_world_point(other, other.shape.points[index])
+					point_b := physics_rigid_world_point(
+						other,
+						other.shape.points[(index + 1) % len(other.shape.points)],
+					)
+					if _swept_circle_segment(
+						start,
+						motion,
+						point_a,
+						point_b,
+						body.shape.radius,
+						&best_time,
+						&best_normal,
+					) {}
+				}
+			case .Chain:
+				for index in 0 ..< len(other.shape.points) - 1 {
+					if _swept_circle_segment(
+						start,
+						motion,
+						other.shape.points[index],
+						other.shape.points[index + 1],
+						body.shape.radius,
+						&best_time,
+						&best_normal,
+					) {}
+				}
+			}
+		}
+		if best_time <= 1 {
+			body.position = start + motion * best_time
+			normal_velocity := vec_dot(body.velocity, best_normal)
+			if normal_velocity < 0 {
+				body.velocity -= best_normal * normal_velocity
+			}
+			body.sleeping = false
+			body.sleep_time = 0
+		}
+	}
 }
 
 // _physics_substep_count raises the substep count when a fast rigid body would

@@ -241,6 +241,9 @@ physics_world_step :: proc(world: ^Physics_World, delta_time: f32) {
 	assert(world.substeps > 0, "physics_world_step: substeps must be > 0")
 	assert(world.soft_iterations > 0, "physics_world_step: soft_iterations must be > 0")
 
+	if world.rigid_enabled {
+		_rigid_sweep_fast_circles(world, delta_time)
+	}
 	substeps := _physics_substep_count(world, delta_time)
 	substep_time := delta_time / f32(substeps)
 	world.stepping = true
