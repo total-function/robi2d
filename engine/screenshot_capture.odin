@@ -2,6 +2,8 @@
 package engine
 
 import "core:c"
+import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import stbi "vendor:stb/image"
 
@@ -12,6 +14,9 @@ import stbi "vendor:stb/image"
 @(require_results)
 screenshot_capture :: proc(path: string) -> bool {
 	if path == "" {
+		return false
+	}
+	if !_screenshot_prepare_path(path) {
 		return false
 	}
 	width := screen_get_width()
@@ -26,4 +31,16 @@ screenshot_capture :: proc(path: string) -> bool {
 	c_path := strings.clone_to_cstring(path, context.temp_allocator)
 	written := stbi.write_png(c_path, c.int(width), c.int(height), 4, raw_data(pixels), 0)
 	return written != 0
+}
+
+@(private)
+_screenshot_prepare_path :: proc(path: string) -> bool {
+	directory := filepath.dir(path)
+	if len(directory) == 0 || directory == "." {
+		return true
+	}
+	if err := os.make_directory_all(directory); err != nil && err != .Exist {
+		return false
+	}
+	return true
 }

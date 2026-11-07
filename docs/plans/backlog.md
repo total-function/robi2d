@@ -30,7 +30,8 @@
 
 #### Web build
 
-- [ ] **Browser storage and screenshots**: The web build compiles and runs once `wasm-ld` is installed. Saves report `Write_Failed` and screenshots return false, because the engine has no browser storage backend and no backbuffer readback on js/wasm. Add localStorage or IndexedDB for settings, and a canvas readback if screenshots are needed.
+- [x] **Browser storage**: Web saves use localStorage under a `robi2d:` key. The value is a base64-encoded JSON envelope, and both the examples and game_test persist settings in the browser.
+- [ ] **Browser screenshots**: Screenshots return false because the engine has no backbuffer readback on js/wasm. Add a canvas readback if screenshots are needed.
 
 #### ECS / game object system
 
@@ -119,6 +120,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 ### Done
 
+- **Web-ready games**: The examples and game_test build for web. The examples asset pack is embedded with `#load`, game arguments are empty on web, and screenshots create their own output directory on desktop.
 - **Headless mode**: A null karl2d platform plus the nil render and audio backends run the frame loop with no window, GPU, or audio device. `make headless` builds it and stops after `HEADLESS_FRAMES`.
 - **Camera and screen size**: `Camera` holds its move, rotation, and zoom speeds, default zoom, zoom limits, follow speed, and visibility padding. Wheel zoom works in Interactive and Follow modes, and the default zoom range is 0.25 to 4. `screen_set_size` resizes the drawing area, and `camera_update` handles window resize and scale changes.
 - **Arenas**: Frame, scene, and gameplay arenas live on `Engine_State` (`engine/arena.odin`, `engine/engine_state.odin`). `context.temp_allocator` is freed every frame: do **not** allocate multi-frame data from it (toast text lives about 180 frames and would become a use-after-free). The scene arena resets on scene switch, so data that must outlive a reset uses the heap. The texture atlas uses the heap because it is process-lifetime data. Arena reset still invalidates an existing map.

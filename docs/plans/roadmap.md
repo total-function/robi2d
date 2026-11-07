@@ -12,8 +12,9 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.20 are complete.
-  Phases 9.2 and 11 onward are not started.
+- Phase 10 is complete. Phases 9.4 to 9.20 are complete. Phase 14.1 and the
+  web-ready examples and demo are done. Phases 9.2 and 11 onward are otherwise
+  not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -690,7 +691,8 @@ suppression except the cases in the guide.
 
 ## Phase 14: Web platform (P2)
 
-**Problem:** The web build has no browser storage and no screenshot readback.
+**Problem:** The web build has no screenshot readback. Browser storage is done
+in 14.1.
 
 **Entry criterion:** a game ships on the web and needs saves or screenshots.
 
@@ -698,10 +700,13 @@ suppression except the cases in the guide.
 
 Add localStorage or IndexedDB for the settings and save files.
 
-**Files:** new `engine/save_file_js.odin` or extend `engine/save_file_web.odin`,
-`docs/guides/assets.md`.
+**Files:** `engine/save_file_web.odin`, `docs/guides/architecture.md`.
 
 **Done when:** a save round-trips on the web, and the desktop path is unchanged.
+
+**Done:** `save_write_file` and `save_read_file` store base64 JSON in
+localStorage under `robi2d:` plus the save path. A browser round trip passes with
+the examples and game_test, and the desktop file path is unchanged.
 
 ### 14.2 Browser screenshots (M)
 

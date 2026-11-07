@@ -3,8 +3,8 @@ package engine
 
 import "core:strings"
 
-// save_path builds the default save path on web. Saves still fail because the
-// engine has no browser storage backend yet.
+// save_path builds the localStorage key path on web. The save root overrides
+// are desktop-only because the browser scopes storage to the page origin.
 save_path :: proc(
 	app_name: string,
 	file_name: string,

@@ -8,11 +8,13 @@ API only.
 
 ```sh
 make run
+make run TARGET=web
 make test-game
 make screenshot
 ```
 
-These targets default to `GAME=examples`.
+These targets default to `GAME=examples`. The web build embeds the asset pack
+and opens the launcher. The game arguments below apply to desktop builds.
 
 `game/examples` is not the starter template. Use `make new GAME=my_game` when
 you want a new game.
@@ -28,6 +30,9 @@ The build accepts these process arguments:
 | `--sprites <n>` | Starts bunnymark with `n` sprites |
 | `--shot <path> --shot-frame <n>` | Saves one screenshot, from the engine |
 | `--save-dir <path>` | Overrides the save root for this run |
+
+Screenshots and save-root overrides are desktop-only. Web saves use
+localStorage, and web screenshots return false.
 
 ```sh
 ./bin/examples --example Bullet_Heaven --debug \

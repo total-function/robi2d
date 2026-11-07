@@ -33,7 +33,8 @@ if !engine.save_error_ok(err) {
 ```
 
 The default path is `.saves/my_game/settings.json`. Set `ROBI2D_SAVE_ROOT` or
-pass `--save-dir` to move the root.
+pass `--save-dir` to move the root. On web, the same path becomes a localStorage
+key with the `robi2d:` prefix, and the value is base64-encoded JSON.
 
 Load it before you use the values:
 

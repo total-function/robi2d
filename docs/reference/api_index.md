@@ -607,6 +607,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_world_destroy :: proc(world: ^Physics_World)` | physics_world_destroy frees every array and rigid shape, then zeroes the world. |
 | `physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator)` | physics_world_init creates an empty world. |
 | `physics_world_step :: proc(world: ^Physics_World, delta_time: f32)` | physics_world_step advances the simulation by delta_time seconds. |
+| `process_args :: proc() -> []string` | process_args returns the process command line. |
 | `save_path :: proc( app_name: string, file_name: string, allocator := context.temp_allocator, ) -> ( path: string, err: Save_Error, )` | save_path returns the path for an app file under the configured save root. |
 | `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
 | `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |

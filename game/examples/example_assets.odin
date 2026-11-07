@@ -2,11 +2,9 @@ package game
 
 import "../../engine"
 import "base:runtime"
-import "core:os"
 
-// The asset pack is relative to the repository root, where make run and the
-// built binary start. A missing pack falls back to the shapes each scene draws.
-EXAMPLE_ASSET_ROOT :: "assets/examples"
+// The asset pack is embedded at build time. An unknown path falls back to the
+// shapes each scene draws.
 EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/shared/atlas.png"
 EXAMPLE_SHARED_ATLAS_DESCRIPTOR :: "assets/examples/shared/atlas.json"
 EXAMPLE_SHARED_UI_IMAGE :: "assets/examples/shared/ui.png"
@@ -31,6 +29,60 @@ EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE :: "assets/examples/bullet_heaven/atlas.png"
 EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR :: "assets/examples/bullet_heaven/atlas.json"
 EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/bunnymark/bunny.png"
 
+// example_asset_bytes returns the embedded bytes for one asset path.
+@(private)
+example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
+	switch path {
+	case EXAMPLE_SHARED_ATLAS_IMAGE:
+		return #load("../../assets/examples/shared/atlas.png"), true
+	case EXAMPLE_SHARED_ATLAS_DESCRIPTOR:
+		return #load("../../assets/examples/shared/atlas.json"), true
+	case EXAMPLE_SHARED_UI_IMAGE:
+		return #load("../../assets/examples/shared/ui.png"), true
+	case EXAMPLE_SHARED_UI_DESCRIPTOR:
+		return #load("../../assets/examples/shared/ui.json"), true
+	case EXAMPLE_SHARED_BACKGROUND:
+		return #load("../../assets/examples/shared/menu_background.png"), true
+	case EXAMPLE_LAUNCHER_MUSIC:
+		return #load("../../assets/examples/shared/music/launcher.ogg"), true
+	case EXAMPLE_BULLET_HEAVEN_MUSIC:
+		return #load("../../assets/examples/bullet_heaven/music.ogg"), true
+	case EXAMPLE_AUTO_CHESS_MUSIC:
+		return #load("../../assets/examples/auto_chess/music.ogg"), true
+	case EXAMPLE_TRIALS_MUSIC:
+		return #load("../../assets/examples/trials/music.ogg"), true
+	case EXAMPLE_FACTORY_MUSIC:
+		return #load("../../assets/examples/factory/music.ogg"), true
+	case EXAMPLE_RTS_MUSIC:
+		return #load("../../assets/examples/rts/music.ogg"), true
+	case EXAMPLE_COLONY_MUSIC:
+		return #load("../../assets/examples/colony/music.ogg"), true
+	case EXAMPLE_FOUR_X_MUSIC:
+		return #load("../../assets/examples/four_x/music.ogg"), true
+	case EXAMPLE_BUNNYMARK_MUSIC:
+		return #load("../../assets/examples/bunnymark/music.ogg"), true
+	case EXAMPLE_SFX_CLICK:
+		return #load("../../assets/examples/shared/sfx/click.wav"), true
+	case EXAMPLE_SFX_PICKUP:
+		return #load("../../assets/examples/shared/sfx/pickup.wav"), true
+	case EXAMPLE_SFX_HIT:
+		return #load("../../assets/examples/shared/sfx/hit.wav"), true
+	case EXAMPLE_SFX_EXPLOSION:
+		return #load("../../assets/examples/shared/sfx/explosion.wav"), true
+	case EXAMPLE_TRIALS_ATLAS_IMAGE:
+		return #load("../../assets/examples/trials/atlas.png"), true
+	case EXAMPLE_TRIALS_ATLAS_DESCRIPTOR:
+		return #load("../../assets/examples/trials/atlas.json"), true
+	case EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE:
+		return #load("../../assets/examples/bullet_heaven/atlas.png"), true
+	case EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR:
+		return #load("../../assets/examples/bullet_heaven/atlas.json"), true
+	case EXAMPLE_BUNNYMARK_BUNNY:
+		return #load("../../assets/examples/bunnymark/bunny.png"), true
+	}
+	return nil, false
+}
+
 // Example_Shared_Assets holds the pack resources that outlive scene switches.
 // A flag is false when the resource is missing or the backend rejected it.
 Example_Shared_Assets :: struct {
@@ -49,7 +101,7 @@ Example_Shared_Assets :: struct {
 	explosion:      engine.Audio_Clip,
 }
 
-// example_load_atlas reads an atlas image and descriptor from disk.
+// example_load_atlas reads an atlas image and descriptor from the asset pack.
 example_load_atlas :: proc(
 	image_path: string,
 	descriptor_path: string,
@@ -58,16 +110,13 @@ example_load_atlas :: proc(
 	atlas: engine.Texture_Atlas,
 	ok: bool,
 ) {
-	image_bytes, image_error := os.read_entire_file(image_path, context.temp_allocator)
-	if image_error != nil {
+	image_bytes, image_ok := example_asset_bytes(image_path)
+	if !image_ok {
 		engine.logger_warnf("asset: cannot read %s", image_path)
 		return {}, false
 	}
-	descriptor_bytes, descriptor_error := os.read_entire_file(
-		descriptor_path,
-		context.temp_allocator,
-	)
-	if descriptor_error != nil {
+	descriptor_bytes, descriptor_ok := example_asset_bytes(descriptor_path)
+	if !descriptor_ok {
 		engine.logger_warnf("asset: cannot read %s", descriptor_path)
 		return {}, false
 	}
@@ -89,9 +138,13 @@ example_load_atlas :: proc(
 	return atlas, true
 }
 
-// example_load_texture reads one pixel-art texture from disk.
+// example_load_texture loads one pixel-art texture from the asset pack.
 example_load_texture :: proc(path: string) -> (texture: engine.Texture, ok: bool) {
-	loaded, err := engine.texture_load_from_file(path)
+	bytes, found := example_asset_bytes(path)
+	if !found {
+		return {}, false
+	}
+	loaded, err := engine.texture_load_from_bytes(bytes)
 	if !engine.asset_error_ok(err) {
 		return {}, false
 	}
@@ -103,16 +156,20 @@ example_load_texture :: proc(path: string) -> (texture: engine.Texture, ok: bool
 	return loaded, true
 }
 
-// example_load_clip reads one sound effect.
+// example_load_clip loads one sound effect from the asset pack.
 example_load_clip :: proc(path: string) -> engine.Audio_Clip {
-	clip, err := engine.audio_clip_load_from_file(path)
+	bytes, found := example_asset_bytes(path)
+	if !found {
+		return engine.Audio_Clip_None
+	}
+	clip, err := engine.audio_clip_load_from_bytes(bytes)
 	if !engine.asset_error_ok(err) {
 		return engine.Audio_Clip_None
 	}
 	return clip
 }
 
-// example_shared_assets_load reads the shared pack. A missing file leaves its
+// example_shared_assets_load reads the shared pack. A missing entry leaves its
 // flag false and the shell falls back to no art or no sound.
 example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Allocator) {
 	data.assets.atlas, data.assets.has_atlas = example_load_atlas(
@@ -139,7 +196,11 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 	data.assets.explosion = explosion
 
 	for id in Example_Id {
-		sound, music_error := engine.audio_sound_load_from_file(example_music_path(id))
+		music_bytes, found := example_asset_bytes(example_music_path(id))
+		if !found {
+			continue
+		}
+		sound, music_error := engine.audio_sound_load_from_bytes(music_bytes)
 		if !engine.asset_error_ok(music_error) {
 			continue
 		}

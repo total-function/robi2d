@@ -3,7 +3,6 @@ package game_test
 import "../../engine"
 import "../../engine_runtime"
 import "core:fmt"
-import "core:os"
 
 GAME_DEFAULT_SCREEN_WIDTH :: 1280
 GAME_DEFAULT_SCREEN_HEIGHT :: 720
@@ -139,17 +138,6 @@ game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
 	screenshot_key_pending = false
 	screenshot_key_count += 1
 	path := fmt.tprintf("shots/screenshot_%d.png", screenshot_key_count)
-
-	if err := os.make_directory_all("shots"); err != nil && err != .Exist {
-		engine.logger_error("screenshot: cannot create shots directory")
-		engine.ui_toast(
-			&engine_state.ui.ctx,
-			"screenshot: cannot create shots directory",
-			.CLOSE,
-			240,
-		)
-		return
-	}
 
 	if engine.screenshot_capture(path) {
 		engine.logger_infof("screenshot: wrote %s", path)

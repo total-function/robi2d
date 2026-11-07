@@ -318,3 +318,38 @@ trials_suspension_travels :: proc(t: ^testing.T) {
 		maximum,
 	)
 }
+
+@(test)
+example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
+	paths := []string {
+		EXAMPLE_SHARED_ATLAS_IMAGE,
+		EXAMPLE_SHARED_ATLAS_DESCRIPTOR,
+		EXAMPLE_SHARED_UI_IMAGE,
+		EXAMPLE_SHARED_UI_DESCRIPTOR,
+		EXAMPLE_SHARED_BACKGROUND,
+		EXAMPLE_LAUNCHER_MUSIC,
+		EXAMPLE_BULLET_HEAVEN_MUSIC,
+		EXAMPLE_AUTO_CHESS_MUSIC,
+		EXAMPLE_TRIALS_MUSIC,
+		EXAMPLE_FACTORY_MUSIC,
+		EXAMPLE_RTS_MUSIC,
+		EXAMPLE_COLONY_MUSIC,
+		EXAMPLE_FOUR_X_MUSIC,
+		EXAMPLE_BUNNYMARK_MUSIC,
+		EXAMPLE_SFX_CLICK,
+		EXAMPLE_SFX_PICKUP,
+		EXAMPLE_SFX_HIT,
+		EXAMPLE_SFX_EXPLOSION,
+		EXAMPLE_TRIALS_ATLAS_IMAGE,
+		EXAMPLE_TRIALS_ATLAS_DESCRIPTOR,
+		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
+		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,
+		EXAMPLE_BUNNYMARK_BUNNY,
+	}
+
+	for path in paths {
+		bytes, found := example_asset_bytes(path)
+		testing.expectf(t, found, "asset is embedded: %s", path)
+		testing.expectf(t, len(bytes) > 0, "asset is not empty: %s", path)
+	}
+}

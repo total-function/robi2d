@@ -39,15 +39,16 @@ Games write settings under `.saves/<app>/` by default:
 - Demo: `.saves/game_test/settings.json`
 - Template game: `.saves/<game>/settings.json`
 
-The folder is gitignored. Override the root with `ROBI2D_SAVE_ROOT` or
-`--save-dir`. The flag wins when both are set:
+The folder is gitignored. On desktop, override the root with
+`ROBI2D_SAVE_ROOT` or `--save-dir`. The flag wins when both are set:
 
 ```sh
 ROBI2D_SAVE_ROOT=/tmp/robi2d-saves make run
 make run ARGS="--save-dir /tmp/robi2d-saves"
 ```
 
-Each app appends its own folder under the chosen root.
+Each app appends its own folder under the chosen root. On web, the app name and
+file name become a localStorage key scoped to the page origin.
 
 ## Create a game
 
@@ -119,10 +120,13 @@ make run TARGET=web
 ```
 
 The command serves `bin/web` at `http://localhost:8000`. Open that address in a
-browser. Use a different `GAME` to build another game.
+browser. The web build embeds the examples asset pack, and game arguments are
+desktop-only.
 
-Limits on web: settings do not persist because the engine has no browser storage
-backend, and screenshots return false. The game still runs.
+On web, saves use browser localStorage under a `robi2d:` key, so settings
+persist for the same origin. The game must reach its normal shutdown path to
+save; closing the tab can skip that path. Screenshots return false. Browser
+storage limits and private mode can block saves.
 
 ## Repository layout
 

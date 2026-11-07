@@ -5,7 +5,6 @@ package game
 
 import "../../engine"
 import "../../engine_runtime"
-import "core:os"
 import "core:reflect"
 import "core:strconv"
 
@@ -47,7 +46,7 @@ example_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(
 // example_parse_start_scene reads `--example <Enum_Name>` from the process
 // arguments. A screenshot or a reviewer run can open one scene directly.
 example_parse_start_scene :: proc() -> Example_Id {
-	args := os.args
+	args := engine.process_args()
 	for index in 0 ..< len(args) - 1 {
 		if args[index] != "--example" {
 			continue
@@ -62,7 +61,7 @@ example_parse_start_scene :: proc() -> Example_Id {
 
 // example_parse_sprites reads `--sprites <n>` for a bunnymark run.
 example_parse_sprites :: proc() -> int {
-	args := os.args
+	args := engine.process_args()
 	for index in 0 ..< len(args) - 1 {
 		if args[index] != "--sprites" {
 			continue
@@ -101,7 +100,7 @@ init :: proc() {
 
 	example_settings_load(&game_data, &engine_state)
 	example_shared_assets_load(&game_data, engine.arena_allocator(&engine_state.gameplay_arena))
-	for arg in os.args {
+	for arg in engine.process_args() {
 		switch arg {
 		case "--debug":
 			game_data.show_debug = true

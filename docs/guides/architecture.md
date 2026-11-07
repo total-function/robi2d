@@ -189,14 +189,16 @@ with `delete(bytes, allocator)`. The file helpers free their own buffers. If the
 game type holds strings or slices, `save_decode` allocates them from the same
 allocator, and the game frees them.
 
-`save_write_file` is atomic. It writes `path.tmp`, then renames it over `path`.
-A crash during the write leaves the old file intact.
+On desktop, `save_write_file` is atomic. It writes `path.tmp`, then renames it
+over `path`. A crash during the write leaves the old file intact. On web, the
+same call stores a base64-encoded JSON envelope in localStorage under `robi2d:`
+followed by the save path. Missing keys return `.Not_Found` on both platforms.
 
 A missing file is a normal result: `save_read_file` returns `.Not_Found` and
 leaves the destination at the zero value. Corrupt JSON and an empty file return
 `.Invalid_Data`. `save_path` chooses the default location under `.saves/<app>/`
-and honors `ROBI2D_SAVE_ROOT` and `--save-dir`; the game still owns the file
-name. A game may keep settings and encoded input bindings in one file.
+and honors `ROBI2D_SAVE_ROOT` and `--save-dir` on desktop; the game still owns
+the file name. A game may keep settings and encoded input bindings in one file.
 
 ## Arena rules
 
