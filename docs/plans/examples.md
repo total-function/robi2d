@@ -377,14 +377,18 @@ Colony sim and 4X are in `game/examples`. The gate passes: `make check`,
 - The colony runs eight colonists, three needs, four jobs, a 60 s day, and one
   raid that steals food near nightfall. The colony saves to
   `.saves/examples/colony.json` at version 1.
-- One colony fixed step took about 0.001 ms in the debug test runner. The scene
-  log reported about 0.001 to 0.002 ms in a headless run. The budget is 2 ms.
+- One colony fixed step took about 0.01 ms in the debug test runner. The scene
+  log reported about 0.004 to 0.011 ms in a headless run. The budget is 2 ms.
 - `colony_runs_one_day_without_starvation` runs one day, checks that all eight
   colonists live, and checks that every job type finished.
+- Every colonist has a name, a separate standing spot, and a job log line. A
+  separation pass keeps a working group from stacking.
 - The 4X slice has a 20x20 map, three cities, warriors and scouts, a turn loop, a
   simple greedy AI, and fog from unit and city vision.
 - One 4X turn took about 0.01 ms in the debug test runner over 200 turns. The
   budget is 16 ms.
+- A player attack walks into range first when the unit has moves left. Visible
+  targets within reach get a yellow ring.
 - The 4X world saves to `.saves/examples/four_x.json` at version 1. A test
   encodes and decodes the turn, terrain, fog, cities, and units.
 - `four_x_ten_turns_run_without_errors` plays ten turns twice and compares the

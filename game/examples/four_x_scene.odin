@@ -15,6 +15,7 @@ FOUR_X_PLAYER_COLOR :: engine.Color{78, 150, 232, 255}
 FOUR_X_AI_COLOR :: engine.Color{224, 92, 82, 255}
 FOUR_X_FOG_COLOR :: engine.Color{0, 0, 0, 160}
 FOUR_X_GRID_COLOR :: engine.Color{0, 0, 0, 36}
+FOUR_X_ATTACK_COLOR :: engine.Color{252, 214, 88, 255}
 
 // Four_X_Scene_Data owns the world, the selected unit, and the HUD message.
 Four_X_Scene_Data :: struct {
@@ -32,7 +33,7 @@ four_x_scene_init :: proc(
 	scene := &scene_data.(Four_X_Scene_Data)
 	four_x_world_init(&scene.world)
 	scene.selected = -1
-	scene.message = "Click a blue unit, then a tile or a red unit. Space ends the turn."
+	scene.message = "Click a blue unit, then a red unit to attack or a tile to move."
 }
 
 four_x_scene_update :: proc(
@@ -118,7 +119,7 @@ four_x_scene_draw :: proc(
 		engine.COLOR_DARK_GRAY,
 	)
 	four_x_scene_draw_map(&scene.world)
-	four_x_scene_draw_cities(&scene.world)
+	four_x_scene_draw_cities(&scene.world, scene.selected)
 	four_x_scene_draw_units(&scene.world, scene.selected)
 	engine.camera_end()
 
@@ -166,20 +167,28 @@ four_x_scene_click :: proc(scene: ^Four_X_Scene_Data, tile: engine.Tile_Position
 	}
 
 	if unit_index >= 0 && world.units[unit_index].team == .AI {
-		if four_x_attack_unit(world, scene.selected, unit_index) {
+		if selected.attacked {
+			scene.message = "This unit already attacked this turn."
+			return
+		}
+		if four_x_player_attack_unit(world, scene.selected, unit_index) {
 			scene.message = "Enemy unit attacked."
 		} else {
-			scene.message = "Move next to the enemy unit first."
+			scene.message = "Out of reach. Move closer, then attack again."
 		}
 		return
 	}
 
 	city_index := four_x_city_at(world, tile)
 	if city_index >= 0 && world.cities[city_index].team == .AI {
-		if four_x_attack_city(world, scene.selected, city_index) {
+		if selected.attacked {
+			scene.message = "This unit already attacked this turn."
+			return
+		}
+		if four_x_player_attack_city(world, scene.selected, city_index) {
 			scene.message = "Enemy city attacked."
 		} else {
-			scene.message = "Move next to the enemy city first."
+			scene.message = "Out of reach. Move closer, then attack again."
 		}
 		return
 	}
@@ -257,7 +266,13 @@ four_x_scene_draw_map :: proc(world: ^Four_X_World) {
 
 // four_x_scene_draw_cities draws cities the player owns or can see.
 @(private)
-four_x_scene_draw_cities :: proc(world: ^Four_X_World) {
+four_x_scene_draw_cities :: proc(world: ^Four_X_World, selected: int) {
+	selected_unit: Four_X_Unit
+	has_selected := selected >= 0 && selected < world.unit_count && world.units[selected].hp > 0
+	if has_selected {
+		selected_unit = world.units[selected]
+	}
+
 	for index in 0 ..< world.city_count {
 		city := world.cities[index]
 		tile := city.position
@@ -269,6 +284,15 @@ four_x_scene_draw_cities :: proc(world: ^Four_X_World) {
 		color := city.team == .Player ? FOUR_X_PLAYER_COLOR : FOUR_X_AI_COLOR
 		engine.shapes_draw_rectangle(inset, color)
 		engine.shapes_draw_rectangle_outline(inset, 2, engine.COLOR_WHITE)
+		if has_selected &&
+		   city.team != selected_unit.team &&
+		   four_x_tile_distance(city.position, selected_unit.position) <= selected_unit.moves + 1 {
+			engine.shapes_draw_rectangle_outline(
+				engine.rect_expand(rect, 2, 2),
+				2,
+				FOUR_X_ATTACK_COLOR,
+			)
+		}
 
 		pips := min(city.population, 5)
 		for pip in 0 ..< pips {
@@ -289,6 +313,12 @@ four_x_scene_draw_cities :: proc(world: ^Four_X_World) {
 // selection ring.
 @(private)
 four_x_scene_draw_units :: proc(world: ^Four_X_World, selected: int) {
+	selected_unit: Four_X_Unit
+	has_selected := selected >= 0 && selected < world.unit_count && world.units[selected].hp > 0
+	if has_selected {
+		selected_unit = world.units[selected]
+	}
+
 	for index in 0 ..< world.unit_count {
 		unit := world.units[index]
 		if unit.hp <= 0 {
@@ -311,6 +341,10 @@ four_x_scene_draw_units :: proc(world: ^Four_X_World, selected: int) {
 		}
 		if index == selected {
 			engine.shapes_draw_circle_outline(center, 13, 2, engine.COLOR_YELLOW, 16)
+		} else if has_selected &&
+		   unit.team != selected_unit.team &&
+		   four_x_tile_distance(unit.position, selected_unit.position) <= selected_unit.moves + 1 {
+			engine.shapes_draw_circle_outline(center, 13, 2, FOUR_X_ATTACK_COLOR, 16)
 		}
 		hp_fraction := f32(unit.hp) / f32(max(unit.max_hp, 1))
 		engine.shapes_draw_rectangle(
@@ -454,7 +488,7 @@ four_x_scene_hud_draw :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, scene.message)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "Left click selects or commands. Space ends the turn.")
+		engine.ui_label(ctx, "Click a red unit or city to attack. Space ends the turn.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

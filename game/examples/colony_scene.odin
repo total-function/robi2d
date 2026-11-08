@@ -3,6 +3,7 @@ package game
 import "../../engine"
 import "base:runtime"
 import "core:fmt"
+import "core:strings"
 import "core:time"
 
 // COLONY_HUD_WIDTH is the right-hand panel width. The camera shifts left by
@@ -17,13 +18,15 @@ COLONY_BED_COLOR :: engine.Color{82, 118, 170, 255}
 COLONY_HUT_COLOR :: engine.Color{184, 118, 62, 255}
 COLONY_RAID_COLOR :: engine.Color{224, 78, 72, 255}
 
-// Colony_Scene_Data owns the colony world and the HUD message.
+// Colony_Scene_Data owns the colony world and the HUD message. last_jobs holds
+// the previous job of each colonist, so the log can name every job change.
 Colony_Scene_Data :: struct {
 	world:      Colony_World,
 	message:    string,
 	step_ms:    f64,
 	step_count: int,
 	log_timer:  f32,
+	last_jobs:  [COLONY_COLONIST_COUNT]Colony_Job,
 }
 
 colony_scene_init :: proc(
@@ -61,7 +64,22 @@ colony_scene_update :: proc(
 	input := &engine_state.input_manager
 	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
 		colony_reset(&scene.world)
+		scene.last_jobs = {}
 		scene.message = "Colony reset."
+	}
+
+	for index in 0 ..< COLONY_COLONIST_COUNT {
+		colonist := &scene.world.colonists[index]
+		if colonist.job == scene.last_jobs[index] {
+			continue
+		}
+		engine.logger_infof(
+			"colony: %s %v -> %v",
+			colony_colonist_name(colonist.name),
+			scene.last_jobs[index],
+			colonist.job,
+		)
+		scene.last_jobs[index] = colonist.job
 	}
 
 	game_data.debug_stats.entities = colony_alive_count(&scene.world)
@@ -75,13 +93,22 @@ colony_scene_update :: proc(
 		if scene.step_count > 0 {
 			average_ms = scene.step_ms / f64(scene.step_count)
 		}
+		builder := strings.builder_make(context.temp_allocator)
+		defer strings.builder_destroy(&builder)
+		for index in 0 ..< COLONY_COLONIST_COUNT {
+			colonist := scene.world.colonists[index]
+			if index > 0 {
+				strings.write_byte(&builder, ' ')
+			}
+			fmt.sbprintf(&builder, "%s:%v", colony_colonist_name(colonist.name), colonist.job)
+		}
 		engine.logger_infof(
-			"colony: day=%d jobs=%d food=%d wood=%d step=%.3f ms",
+			"colony: day=%d food=%d wood=%d step=%.3f ms | %s",
 			scene.world.day,
-			colony_completed_total(&scene.world),
 			scene.world.food,
 			scene.world.wood,
 			average_ms,
+			strings.to_string(builder),
 		)
 		scene.step_ms = 0
 		scene.step_count = 0
@@ -362,8 +389,8 @@ colony_scene_hud_draw :: proc(
 			engine.ui_label(
 				ctx,
 				fmt.tprintf(
-					"C%d %v food %.0f%% rest %.0f%% mood %.0f%%",
-					index + 1,
+					"%s %v food %.0f%% rest %.0f%% mood %.0f%%",
+					colony_colonist_name(colonist.name),
 					colonist.job,
 					colonist.food * 100,
 					colonist.rest * 100,
@@ -398,6 +425,7 @@ colony_scene_hud_draw :: proc(
 		if .SUBMIT in engine.ui_button(ctx, "Reset (R)") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
 			colony_reset(world)
+			scene.last_jobs = {}
 			scene.message = "Colony reset."
 		}
 

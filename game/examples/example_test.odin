@@ -746,6 +746,42 @@ colony_needs_fall_and_rise_with_the_day :: proc(t: ^testing.T) {
 }
 
 @(test)
+colony_colonists_do_not_stack :: proc(t: ^testing.T) {
+	// Given a fresh colony
+	world: Colony_World
+	colony_world_init(&world)
+
+	// When the colony works through the busy part of the day
+	for _ in 0 ..< 30 * 60 {
+		colony_world_step(&world, 1.0 / 60.0)
+	}
+
+	// Then no two living colonists share a spot
+	minimum := f32(COLONY_SEPARATION - 2)
+	for index_a in 0 ..< COLONY_COLONIST_COUNT {
+		a := world.colonists[index_a]
+		if !a.alive {
+			continue
+		}
+		for index_b in index_a + 1 ..< COLONY_COLONIST_COUNT {
+			b := world.colonists[index_b]
+			if !b.alive {
+				continue
+			}
+			distance := engine.vec_distance(a.position, b.position)
+			testing.expectf(
+				t,
+				distance >= minimum,
+				"%s and %s stack at %.1f px",
+				colony_colonist_name(a.name),
+				colony_colonist_name(b.name),
+				distance,
+			)
+		}
+	}
+}
+
+@(test)
 colony_save_round_trip_restores_state :: proc(t: ^testing.T) {
 	// Given a colony with jobs, needs, stores, and a finished hut
 	world: Colony_World
@@ -776,6 +812,7 @@ colony_save_round_trip_restores_state :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.completed_farm, world.completed_farm)
 	testing.expect_value(t, loaded.completed_rest, world.completed_rest)
 	for index in 0 ..< COLONY_COLONIST_COUNT {
+		testing.expect_value(t, loaded.colonists[index].name, world.colonists[index].name)
 		testing.expect_value(t, loaded.colonists[index].job, world.colonists[index].job)
 		testing.expect_value(t, loaded.colonists[index].target, world.colonists[index].target)
 		testing.expect_value(t, loaded.colonists[index].alive, world.colonists[index].alive)
@@ -896,6 +933,36 @@ four_x_turn_resolves_movement_combat_and_growth :: proc(t: ^testing.T) {
 		initial_population,
 		world.cities[0].population,
 	)
+}
+
+@(test)
+four_x_player_attacks_from_range :: proc(t: ^testing.T) {
+	// Given a player warrior two tiles from an enemy warrior
+	world: Four_X_World
+	four_x_world_init(&world)
+	player := &world.units[0]
+	enemy := &world.units[2]
+	player.position = {5, 5}
+	player.moves = 2
+	enemy.position = {7, 5}
+
+	// When the player orders an attack
+	testing.expect(t, four_x_player_attack_unit(&world, 0, 2), "the attack must reach")
+
+	// Then the unit walked next to the target before it attacked
+	testing.expect_value(t, player.position, engine.Tile_Position{6, 5})
+	testing.expect_value(t, player.moves, 1)
+	testing.expect_value(t, enemy.hp, enemy.max_hp - 4)
+	testing.expect(t, player.attacked, "the attack is spent")
+
+	// When the player attacks an enemy city two tiles away
+	four_x_world_init(&world)
+	player = &world.units[0]
+	player.position = {14, 10}
+	player.moves = 4
+	testing.expect(t, four_x_player_attack_city(&world, 0, 2), "the city attack must reach")
+	testing.expect_value(t, player.position, engine.Tile_Position{15, 10})
+	testing.expect_value(t, world.cities[2].hp, world.cities[2].max_hp - 4)
 }
 
 @(test)

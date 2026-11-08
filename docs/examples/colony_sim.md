@@ -30,6 +30,11 @@ A single raid steals food near nightfall. The world saves to one versioned file.
   to 4 food, lowers mood, and leaves.
 - Eight colonists share three fields, one stockpile, one build site, and eight
   beds. The map is drawn with shapes.
+- The colonists are Ada, Ben, Cleo, Dev, Eve, Finn, Gus, and Hana.
+- Shared work spots give each colonist its own standing position. A separation
+  pass also pushes any pair that gets too close, so colonists do not stack.
+- The HUD lists each name and job. The console log prints one line when a
+  colonist changes job, plus a once-per-second line with every name and job.
 
 ## Determinism
 
@@ -53,7 +58,9 @@ and compares the map, stores, jobs, targets, and needs.
   colonists live and every job type finished.
 - `colony_needs_fall_and_rise_with_the_day` checks that rest falls during work
   and rises at night.
-- `colony_save_round_trip_restores_state` checks the saved world.
+- `colony_colonists_do_not_stack` runs the busy part of the day and checks every
+  pair of colonists.
+- `colony_save_round_trip_restores_state` checks the saved world, including names.
 - `colony_step_cost_is_under_budget` runs 10,000 fixed steps against the 2 ms
   budget.
 - `make play SCENARIO=colony_day` runs a headless day and checks that the day
@@ -70,8 +77,8 @@ and compares the map, stores, jobs, targets, and needs.
 
 - The world is a 24x16 tile array plus eight colonist values. One fixed step
   allocates nothing and scans a fixed number of colonists.
-- On the dev machine, one step took about 0.001 ms in the debug test runner. The
-  scene log reported about 0.001 to 0.002 ms in a headless run. The budget is
+- On the dev machine, one step took about 0.01 ms in the debug test runner. The
+  scene log reported about 0.004 to 0.011 ms in a headless run. The budget is
   2 ms.
 - The scene draws 384 tile rectangles, eight colonists, three need bars each, and
   the raider. The HUD lists every colonist.

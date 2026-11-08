@@ -131,8 +131,8 @@ four_x_world_init :: proc(world: ^Four_X_World) {
 
 	_ = four_x_add_unit(world, .Warrior, .Player, {4, 4})
 	_ = four_x_add_unit(world, .Scout, .Player, {2, 3})
-	_ = four_x_add_unit(world, .Warrior, .AI, {15, 10})
-	_ = four_x_add_unit(world, .Scout, .AI, {14, 9})
+	_ = four_x_add_unit(world, .Warrior, .AI, {10, 6})
+	_ = four_x_add_unit(world, .Scout, .AI, {12, 8})
 	four_x_update_fog(world)
 }
 
@@ -410,6 +410,112 @@ four_x_attack_city :: proc(world: ^Four_X_World, attacker_index, city_index: int
 		city.food = 0
 	}
 	return true
+}
+
+// four_x_player_attack_unit orders one player unit to attack an enemy. If the
+// target is not adjacent, the unit walks to a tile next to it first when its
+// remaining moves allow the trip.
+four_x_player_attack_unit :: proc(
+	world: ^Four_X_World,
+	attacker_index, target_index: int,
+) -> bool {
+	if attacker_index < 0 || attacker_index >= world.unit_count {
+		return false
+	}
+	if target_index < 0 || target_index >= world.unit_count {
+		return false
+	}
+	attacker := &world.units[attacker_index]
+	target := &world.units[target_index]
+	if attacker.team != .Player || target.team == .Player {
+		return false
+	}
+	if attacker.hp <= 0 || target.hp <= 0 || attacker.attacked {
+		return false
+	}
+	if four_x_tile_distance(attacker.position, target.position) <= 1 {
+		return four_x_attack_unit(world, attacker_index, target_index)
+	}
+
+	path: [FOUR_X_MAX_PATH]engine.Tile_Position
+	count := four_x_find_path(world, attacker.position, target.position, &path)
+	if count < 2 {
+		return false
+	}
+	steps := count - 2
+	if steps > attacker.moves {
+		return false
+	}
+	destination := path[count - 2]
+	if four_x_unit_at(world, destination) >= 0 {
+		return false
+	}
+	if four_x_city_at(world, destination) >= 0 {
+		return false
+	}
+	attacker.position = destination
+	attacker.moves -= steps
+	return four_x_attack_unit(world, attacker_index, target_index)
+}
+
+// four_x_player_attack_city orders one player unit to attack an enemy city. If
+// the unit is not adjacent, it moves to the nearest reachable tile beside the
+// city first.
+four_x_player_attack_city :: proc(world: ^Four_X_World, attacker_index, city_index: int) -> bool {
+	if attacker_index < 0 || attacker_index >= world.unit_count {
+		return false
+	}
+	if city_index < 0 || city_index >= world.city_count {
+		return false
+	}
+	attacker := &world.units[attacker_index]
+	city := &world.cities[city_index]
+	if attacker.team != .Player || city.team == .Player {
+		return false
+	}
+	if attacker.hp <= 0 || attacker.attacked {
+		return false
+	}
+	if four_x_tile_distance(attacker.position, city.position) <= 1 {
+		return four_x_attack_city(world, attacker_index, city_index)
+	}
+
+	offsets := [4]engine.Tile_Position{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	best_steps := FOUR_X_MAX_PATH + 1
+	best_destination: engine.Tile_Position
+	found := false
+	for offset in offsets {
+		destination := city.position + offset
+		if !four_x_terrain_passable(world, destination) {
+			continue
+		}
+		if four_x_city_at(world, destination) >= 0 {
+			continue
+		}
+		if four_x_unit_at(world, destination) >= 0 {
+			continue
+		}
+		path: [FOUR_X_MAX_PATH]engine.Tile_Position
+		count := four_x_find_path(world, attacker.position, destination, &path)
+		if count <= 0 {
+			continue
+		}
+		steps := count - 1
+		if steps > attacker.moves {
+			continue
+		}
+		if !found || steps < best_steps {
+			found = true
+			best_steps = steps
+			best_destination = destination
+		}
+	}
+	if !found {
+		return false
+	}
+	attacker.position = best_destination
+	attacker.moves -= best_steps
+	return four_x_attack_city(world, attacker_index, city_index)
 }
 
 // four_x_reveal marks every tile within radius of a point as visible.

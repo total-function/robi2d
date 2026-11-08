@@ -7,7 +7,9 @@ one simple AI. A turn resolves movement, combat, and city growth.
 
 - Left click a blue unit to select it.
 - Left click an empty tile to move the selected unit within its remaining moves.
-- Left click an adjacent red unit or red city to attack it.
+- Left click a red unit or red city to attack it. If the target is not adjacent,
+  the unit walks next to it first when its remaining moves allow the trip.
+- A red target within your unit's move plus one tile gets a yellow ring.
 - Right click clears the selection.
 - `Space` or `End turn` runs the AI, grows cities, and starts the next turn.
 - `R` resets the world.
@@ -22,7 +24,8 @@ one simple AI. A turn resolves movement, combat, and city growth.
   12 hp and 2 population.
 - A warrior has 10 hp, 2 moves, 4 attack, and 2 vision.
 - A scout has 6 hp, 3 moves, 2 attack, and 4 vision.
-- Two player units and two AI units start near their cities.
+- Two player units start by the western cities. Two AI units start near the lake
+  and advance toward the player.
 - Fog starts around the player units and cities. A tile stays explored after it
   leaves vision, so the map shows remembered ground in dim light.
 
@@ -61,6 +64,8 @@ world, decodes it, and compares every value.
   result, and checks the city and unit state.
 - `four_x_turn_resolves_movement_combat_and_growth` checks a move, an attack, and
   city growth.
+- `four_x_player_attacks_from_range` checks that a unit walks into range before
+  it attacks a unit or a city.
 - `four_x_fog_follows_units_and_cities` moves a scout and checks visible and
   explored tiles.
 - `four_x_save_round_trip_restores_turn_map_and_fog` checks the saved world.

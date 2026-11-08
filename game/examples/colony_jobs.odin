@@ -20,6 +20,8 @@ COLONY_MAX_FOOD :: 60
 COLONY_RAID_TIME :: 0.62
 COLONY_RAID_STEAL :: 4
 COLONY_RAID_SPEED :: 75
+COLONY_TARGET_SPACING :: 18
+COLONY_SEPARATION :: 17
 COLONY_SAVE_VERSION :: 1
 COLONY_SAVE_FILE :: "colony.json"
 
@@ -49,8 +51,21 @@ Colony_Need :: enum {
 	Mood,
 }
 
+// Colony_Name is the name tag on one colonist.
+Colony_Name :: enum {
+	Ada,
+	Ben,
+	Cleo,
+	Dev,
+	Eve,
+	Finn,
+	Gus,
+	Hana,
+}
+
 // Colony_Colonist holds one settler. Needs are in the range 0 to 1.
 Colony_Colonist :: struct {
+	name:     Colony_Name,
 	position: engine.Vec2,
 	food:     f32,
 	rest:     f32,
@@ -111,6 +126,7 @@ colony_world_init :: proc(world: ^Colony_World) {
 
 	for index in 0 ..< COLONY_COLONIST_COUNT {
 		world.colonists[index] = {
+			name     = Colony_Name(index),
 			position = colony_tile_center({11 + index % 4, 11 + index / 4}),
 			food     = 0.80,
 			rest     = 0.85,
@@ -119,6 +135,29 @@ colony_world_init :: proc(world: ^Colony_World) {
 			alive    = true,
 		}
 	}
+}
+
+// colony_colonist_name returns the display name for a name tag.
+colony_colonist_name :: proc(name: Colony_Name) -> string {
+	switch name {
+	case .Ada:
+		return "Ada"
+	case .Ben:
+		return "Ben"
+	case .Cleo:
+		return "Cleo"
+	case .Dev:
+		return "Dev"
+	case .Eve:
+		return "Eve"
+	case .Finn:
+		return "Finn"
+	case .Gus:
+		return "Gus"
+	case .Hana:
+		return "Hana"
+	}
+	return "Colonist"
 }
 
 // colony_reset restores the starting colony. The scene uses it for the reset
@@ -170,6 +209,74 @@ colony_stockpile_tile :: proc() -> engine.Tile_Position {
 // colony_build_tile returns the build site tile.
 colony_build_tile :: proc() -> engine.Tile_Position {
 	return {14, 7}
+}
+
+// colony_shared_target_position returns a distinct standing spot around a tile
+// that several colonists use. The eight offsets keep a group from stacking.
+colony_shared_target_position :: proc(index: int, tile: engine.Tile_Position) -> engine.Vec2 {
+	offsets := [COLONY_COLONIST_COUNT]engine.Vec2 {
+		{-COLONY_TARGET_SPACING, -COLONY_TARGET_SPACING},
+		{0, -COLONY_TARGET_SPACING},
+		{COLONY_TARGET_SPACING, -COLONY_TARGET_SPACING},
+		{-COLONY_TARGET_SPACING, 0},
+		{COLONY_TARGET_SPACING, 0},
+		{-COLONY_TARGET_SPACING, COLONY_TARGET_SPACING},
+		{0, COLONY_TARGET_SPACING},
+		{COLONY_TARGET_SPACING, COLONY_TARGET_SPACING},
+	}
+	return colony_tile_center(tile) + offsets[index % COLONY_COLONIST_COUNT]
+}
+
+// colony_clamp_position keeps a colonist inside the map after a separation
+// push.
+@(private)
+colony_clamp_position :: proc(position: engine.Vec2) -> engine.Vec2 {
+	margin := f32(COLONY_TILE_SIZE / 2)
+	return {
+		clamp(position.x, margin, f32(COLONY_WORLD_WIDTH) - margin),
+		clamp(position.y, margin, f32(COLONY_WORLD_HEIGHT) - margin),
+	}
+}
+
+// colony_separate_colonists pushes overlapping colonists apart. It runs after
+// jobs, so a group that walks the same route does not share one spot.
+@(private)
+colony_separate_colonists :: proc(world: ^Colony_World) {
+	minimum := f32(COLONY_SEPARATION)
+	for _ in 0 ..< 2 {
+		for index_a in 0 ..< COLONY_COLONIST_COUNT {
+			a := &world.colonists[index_a]
+			if !a.alive {
+				continue
+			}
+			for index_b in index_a + 1 ..< COLONY_COLONIST_COUNT {
+				b := &world.colonists[index_b]
+				if !b.alive {
+					continue
+				}
+				delta := b.position - a.position
+				distance_squared := engine.vec_length_squared(delta)
+				if distance_squared >= minimum * minimum {
+					continue
+				}
+				direction: engine.Vec2
+				distance := engine.vec_length(delta)
+				if distance > 0.001 {
+					direction = delta / distance
+				} else {
+					fallback := engine.Vec2{f32(index_a % 3) - 1, f32(index_b % 3) - 1}
+					if engine.vec_length_squared(fallback) < 0.1 {
+						fallback = {1, 0}
+					}
+					direction = engine.vec_normalize(fallback)
+					distance = 0
+				}
+				push := direction * ((minimum - distance) / 2)
+				a.position = colony_clamp_position(a.position - push)
+				b.position = colony_clamp_position(b.position + push)
+			}
+		}
+	}
 }
 
 // colony_alive_count returns how many colonists are alive.
@@ -379,7 +486,11 @@ colony_update_job :: proc(world: ^Colony_World, index: int, delta_time: f32) {
 		return
 	case .Haul:
 		if !colonist.has_item {
-			if !colony_move_toward(colonist, colony_tile_center(colony_wood_tile()), delta_time) {
+			if !colony_move_toward(
+				colonist,
+				colony_shared_target_position(index, colony_wood_tile()),
+				delta_time,
+			) {
 				return
 			}
 			if world.loose_wood > 0 {
@@ -395,7 +506,11 @@ colony_update_job :: proc(world: ^Colony_World, index: int, delta_time: f32) {
 			return
 		}
 
-		if !colony_move_toward(colonist, colony_tile_center(colony_stockpile_tile()), delta_time) {
+		if !colony_move_toward(
+			colonist,
+			colony_shared_target_position(index, colony_stockpile_tile()),
+			delta_time,
+		) {
 			return
 		}
 		world.wood += 1
@@ -413,7 +528,11 @@ colony_update_job :: proc(world: ^Colony_World, index: int, delta_time: f32) {
 			colonist.work = 0
 			return
 		}
-		if !colony_move_toward(colonist, colony_tile_center(colony_build_tile()), delta_time) {
+		if !colony_move_toward(
+			colonist,
+			colony_shared_target_position(index, colony_build_tile()),
+			delta_time,
+		) {
 			return
 		}
 		colonist.work += delta_time
@@ -439,7 +558,7 @@ colony_update_job :: proc(world: ^Colony_World, index: int, delta_time: f32) {
 	case .Farm:
 		if !colony_move_toward(
 			colonist,
-			colony_tile_center(colony_field_tile(index)),
+			colony_shared_target_position(index, colony_field_tile(index)),
 			delta_time,
 		) {
 			return
@@ -494,6 +613,7 @@ colony_world_step :: proc(world: ^Colony_World, delta_time: f32) {
 		}
 		colony_update_job(world, index, delta_time)
 	}
+	colony_separate_colonists(world)
 }
 
 // colony_world_save writes the colony under the app save root.
