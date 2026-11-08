@@ -2,7 +2,9 @@
 package game
 
 import "../../engine"
+import "core:fmt"
 import "core:testing"
+import "core:time"
 
 @(test)
 examples_register_every_scene :: proc(t: ^testing.T) {
@@ -317,6 +319,371 @@ trials_suspension_travels :: proc(t: ^testing.T) {
 		minimum,
 		maximum,
 	)
+}
+
+@(test)
+factory_belts_deliver_items_to_chest :: proc(t: ^testing.T) {
+	// Given a miner, a belt line, and a chest
+	grid: Factory_Grid
+	factory_grid_init(&grid)
+	factory_grid_set(&grid, 8, 2, .Miner, .East)
+	for col in 3 ..= 12 {
+		factory_grid_set(&grid, 8, col, .Belt, .East)
+	}
+	factory_grid_set(&grid, 8, 13, .Chest, .North)
+
+	// When the grid runs for enough ticks
+	for _ in 0 ..< 80 {
+		factory_grid_tick(&grid)
+	}
+
+	// Then the chest holds at least one item
+	testing.expectf(
+		t,
+		factory_grid_chest_total(&grid) > 0,
+		"chest total: %d",
+		factory_grid_chest_total(&grid),
+	)
+}
+
+@(test)
+factory_same_ticks_give_same_grid :: proc(t: ^testing.T) {
+	// Given two identical demo grids
+	first: Factory_Grid
+	second: Factory_Grid
+	factory_grid_init_demo(&first)
+	factory_grid_init_demo(&second)
+
+	// When both run the same number of fixed ticks
+	for _ in 0 ..< 500 {
+		factory_grid_tick(&first)
+		factory_grid_tick(&second)
+	}
+
+	// Then every cell matches and the line has produced plates
+	testing.expectf(t, factory_grid_chest_total(&first) > 0, "the demo line must deliver plates")
+	for row in 0 ..< FACTORY_SIZE {
+		for col in 0 ..< FACTORY_SIZE {
+			testing.expectf(
+				t,
+				first.cells[row][col] == second.cells[row][col],
+				"cell %d,%d differs",
+				row,
+				col,
+			)
+		}
+	}
+}
+
+@(test)
+factory_save_round_trip_restores_grid :: proc(t: ^testing.T) {
+	// Given a grid with items and machine counters
+	grid: Factory_Grid
+	factory_grid_init_demo(&grid)
+	for _ in 0 ..< 120 {
+		factory_grid_tick(&grid)
+	}
+	grid.cells[0][0] = {
+		building    = .Chest,
+		ore_count   = 3,
+		plate_count = 2,
+	}
+
+	// When the grid is encoded and decoded
+	bytes, encode_error := engine.save_encode(grid, FACTORY_SAVE_VERSION)
+	testing.expect(t, engine.save_error_ok(encode_error), "the grid must encode")
+	defer delete(bytes)
+
+	loaded: Factory_Grid
+	version, decode_error := engine.save_decode(bytes, &loaded, FACTORY_SAVE_VERSION)
+
+	// Then the version and every cell are restored
+	testing.expect(t, engine.save_error_ok(decode_error), "the grid must decode")
+	testing.expect_value(t, version, u32(FACTORY_SAVE_VERSION))
+	testing.expect_value(t, loaded, grid)
+}
+
+@(test)
+factory_tick_cost_is_under_budget :: proc(t: ^testing.T) {
+	// Given a demo grid
+	grid: Factory_Grid
+	factory_grid_init_demo(&grid)
+	ticks := 10000
+
+	// When 10,000 fixed ticks run
+	start := time.tick_now()
+	for _ in 0 ..< ticks {
+		factory_grid_tick(&grid)
+	}
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	average_ms := elapsed * 1000 / f64(ticks)
+
+	// Then the average tick stays under the 2 ms factory budget
+	fmt.printfln("factory tick: %.4f ms", average_ms)
+	testing.expectf(t, average_ms < 2.0, "factory tick: %.4f ms", average_ms)
+}
+
+@(test)
+rts_path_goes_around_the_wall :: proc(t: ^testing.T) {
+	// Given a wall between the start and the goal
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+
+	// When a path is searched across the wall
+	start := engine.Tile_Position{10, 15}
+	goal := engine.Tile_Position{30, 15}
+	path, found := rts_world_path_to_tile(&world, start, goal)
+	defer delete(path)
+
+	// Then every step is walkable and the path uses a gap in the wall
+	testing.expect(t, found, "a path must exist")
+	testing.expectf(t, len(path) > 20, "path length: %d", len(path))
+	used_gap := false
+	for tile in path {
+		testing.expectf(
+			t,
+			rts_tile_walkable(&world.tile_map, tile),
+			"path tile %v must be walkable",
+			tile,
+		)
+		if tile.x == RTS_WALL_COLUMN &&
+		   (tile.y < RTS_WAVE_GAP_ROW || tile.y >= RTS_MAP_HEIGHT - RTS_WAVE_GAP_ROW) {
+			used_gap = true
+		}
+	}
+	testing.expect(t, used_gap, "the path must pass through a wall gap")
+}
+
+@(test)
+rts_commands_assign_paths_and_targets :: proc(t: ^testing.T) {
+	// Given all player units selected
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+
+	selected := rts_world_select_box(
+		&world,
+		{2 * RTS_TILE_SIZE, 5 * RTS_TILE_SIZE},
+		{8 * RTS_TILE_SIZE, 17 * RTS_TILE_SIZE},
+	)
+	testing.expect_value(t, selected, RTS_UNITS_PER_SIDE)
+
+	// When the group receives a move command
+	assigned := rts_world_command_move(&world, {900, 480})
+	testing.expect_value(t, assigned, selected)
+	for unit in world.units[:world.unit_count] {
+		if unit.team != .Player || !unit.selected {
+			continue
+		}
+		testing.expect_value(t, unit.order, Rts_Order.Move)
+		testing.expectf(t, unit.path_len > 0, "a move command must set a path")
+	}
+
+	// When the group receives an attack command
+	enemy_index := -1
+	for index in 0 ..< world.unit_count {
+		if world.units[index].team == .Enemy {
+			enemy_index = index
+			break
+		}
+	}
+	testing.expect(t, enemy_index >= 0, "the enemy group must exist")
+	assigned = rts_world_command_attack(&world, enemy_index)
+	testing.expect_value(t, assigned, selected)
+	for unit in world.units[:world.unit_count] {
+		if unit.team != .Player || !unit.selected {
+			continue
+		}
+		testing.expect_value(t, unit.order, Rts_Order.Attack)
+		testing.expect_value(t, unit.attack_target, enemy_index)
+	}
+}
+
+@(test)
+rts_units_auto_acquire_and_attack :: proc(t: ^testing.T) {
+	// Given one player and one enemy unit within the aggro radius
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+
+	enemy_index := -1
+	for index in 0 ..< world.unit_count {
+		if world.units[index].team == .Enemy {
+			enemy_index = index
+			break
+		}
+	}
+	testing.expect(t, enemy_index >= 0, "the enemy group must exist")
+	world.units[0].position = {500, 500}
+	world.units[enemy_index].position = {600, 500}
+
+	// When the two units run for two simulated seconds
+	for _ in 0 ..< 120 {
+		rts_world_step(&world, 1.0 / 60.0)
+	}
+
+	// Then the player unit closes in and damages the enemy
+	testing.expectf(
+		t,
+		world.units[enemy_index].hp < world.units[enemy_index].max_hp,
+		"enemy hp after combat: %d",
+		world.units[enemy_index].hp,
+	)
+}
+
+@(test)
+rts_units_do_not_stack_after_group_move :: proc(t: ^testing.T) {
+	// Given every player unit ordered to one spot
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+	_ = rts_world_select_box(&world, {0, 0}, {f32(RTS_WORLD_WIDTH), f32(RTS_WORLD_HEIGHT)})
+	_ = rts_world_command_move(&world, {400, 480})
+
+	// When the group moves for ten simulated seconds
+	for _ in 0 ..< 600 {
+		rts_world_step(&world, 1.0 / 60.0)
+	}
+
+	// Then no two living units share a stack
+	minimum := f32(RTS_UNIT_SEPARATION - 1)
+	for index_a in 0 ..< world.unit_count {
+		a := world.units[index_a]
+		if a.hp <= 0 {
+			continue
+		}
+		for index_b in index_a + 1 ..< world.unit_count {
+			b := world.units[index_b]
+			if b.hp <= 0 {
+				continue
+			}
+			distance := engine.vec_distance(a.position, b.position)
+			testing.expectf(
+				t,
+				distance >= minimum,
+				"units %d and %d stack at %.1f px",
+				index_a,
+				index_b,
+				distance,
+			)
+		}
+	}
+}
+
+@(test)
+rts_units_follow_parallel_lanes :: proc(t: ^testing.T) {
+	// Given two units on the same path with different lane offsets
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+
+	start := engine.Tile_Position{3, 3}
+	goal := engine.Tile_Position{10, 3}
+	path, found := rts_world_path_to_tile(&world, start, goal)
+	testing.expect(t, found, "the lane test needs a path")
+	defer delete(path)
+
+	first := &world.units[0]
+	second := &world.units[1]
+	first.position = rts_world_tile_center(&world, start)
+	second.position = first.position
+	first.lane_offset = -12
+	second.lane_offset = 12
+	for unit in ([2]^Rts_Unit{first, second}) {
+		unit.path_len = len(path)
+		for index in 0 ..< len(path) {
+			unit.path[index] = path[index]
+		}
+		unit.path_index = 1
+	}
+
+	// When both follow the same path for half a second
+	for _ in 0 ..< 30 {
+		_ = rts_world_follow_path(&world, first, 1.0 / 60.0)
+		_ = rts_world_follow_path(&world, second, 1.0 / 60.0)
+	}
+
+	// Then they travel in different lanes
+	testing.expectf(
+		t,
+		abs(first.position.y - second.position.y) > 10,
+		"lane separation: %.1f px",
+		abs(first.position.y - second.position.y),
+	)
+}
+
+@(test)
+rts_minimap_shows_units_and_camera :: proc(t: ^testing.T) {
+	// Given a world and a minimap pixel buffer
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+	minimap := engine.Minimap {
+		width  = RTS_MAP_WIDTH,
+		height = RTS_MAP_HEIGHT,
+		pixels = make([]engine.Color, RTS_MAP_WIDTH * RTS_MAP_HEIGHT),
+	}
+	defer delete(minimap.pixels)
+
+	// When the minimap is filled with a camera view
+	rts_world_fill_minimap(&world, &minimap, {0, 0, 640, 480})
+
+	// Then both teams and the camera rectangle have pixels
+	player_seen := false
+	enemy_seen := false
+	camera_seen := false
+	for pixel in minimap.pixels {
+		if pixel == RTS_MINIMAP_PLAYER_COLOR {
+			player_seen = true
+		}
+		if pixel == RTS_MINIMAP_ENEMY_COLOR {
+			enemy_seen = true
+		}
+		if pixel == RTS_MINIMAP_CAMERA_COLOR {
+			camera_seen = true
+		}
+	}
+	testing.expect(t, player_seen, "the minimap must show player units")
+	testing.expect(t, enemy_seen, "the minimap must show enemy units")
+	testing.expect(t, camera_seen, "the minimap must show the camera rectangle")
+
+	unit := world.units[0]
+	tile := rts_world_tile_at(&world, unit.position)
+	pixel, inside := engine.minimap_tile_to_texture(minimap, tile)
+	testing.expect(t, inside, "the unit tile must be on the minimap")
+	testing.expect_value(
+		t,
+		minimap.pixels[pixel.y * minimap.width + pixel.x],
+		RTS_MINIMAP_PLAYER_COLOR,
+	)
+}
+
+@(test)
+rts_forty_units_update_under_budget :: proc(t: ^testing.T) {
+	// Given both groups with orders across the wall
+	world: Rts_World
+	rts_world_init(&world, context.allocator)
+	defer rts_world_destroy(&world)
+	_ = rts_world_select_box(&world, {0, 0}, {f32(RTS_WORLD_WIDTH), f32(RTS_WORLD_HEIGHT)})
+	command_start := time.tick_now()
+	_ = rts_world_command_move(&world, {900, 480})
+	_ = rts_world_send_wave(&world)
+	command_ms := time.duration_seconds(time.tick_diff(command_start, time.tick_now())) * 1000
+	steps := 120
+
+	// When 40 units update for two simulated seconds
+	start := time.tick_now()
+	for _ in 0 ..< steps {
+		rts_world_step(&world, 1.0 / 60.0)
+	}
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	average_ms := elapsed * 1000 / f64(steps)
+
+	// Then the group command and the average update stay under the 4 ms RTS budget
+	fmt.printfln("rts command: %.4f ms; rts update: %.4f ms", command_ms, average_ms)
+	testing.expectf(t, command_ms < 4.0, "rts command: %.4f ms", command_ms)
+	testing.expectf(t, average_ms < 4.0, "rts update: %.4f ms", average_ms)
 }
 
 @(test)

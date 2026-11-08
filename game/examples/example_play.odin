@@ -260,10 +260,21 @@ example_play_observe :: proc(data: ^Example_Data, frame: int) -> Example_Trace {
 		trace.Y = center.y
 		trace.Time = scene_state.world.timer
 		trace.Finished = scene_state.world.finished
+	case .Factory:
+		scene_state := &scene.scene_data.(Factory_Scene_Data)
+		trace.Score = factory_grid_chest_total(&scene_state.grid)
+		trace.Count = factory_grid_item_count(&scene_state.grid)
+		trace.Time = f32(scene_state.grid.tick)
+	case .Rts:
+		scene_state := &scene.scene_data.(Rts_Scene_Data)
+		trace.Score = rts_world_alive_count(&scene_state.world, .Player)
+		trace.Count = rts_world_alive_count(&scene_state.world, .Enemy)
+		trace.Time = scene_state.world.elapsed
+		trace.Finished = scene_state.world.wave_sent
 	case .Bunnymark:
 		scene_state := &scene.scene_data.(Bunnymark_Scene_Data)
 		trace.Count = len(scene_state.world.bunnies)
-	case .Factory, .Rts, .Colony, .Four_X:
+	case .Colony, .Four_X:
 	}
 	return trace
 }

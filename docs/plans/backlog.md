@@ -96,6 +96,10 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - [x] **Blob edge contacts**: Blob to blob contacts use the ring edges, with an inside test for overlapping polygons. The bounding circle is a broad-phase test only, so a squashed blob no longer collides as a circle. See `docs/guides/physics.md`.
 - [x] **Shape matching**: `physics_soft_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.
 
+#### Pathfinding
+
+- [ ] **Group path query**: `pathfinding_find_path` searches from one start tile. The RTS example ran one A* search per unit at first, and 40 searches took 8.8 ms in a release test. The example now builds a game-side breadth-first flow field for a group order. A public multi-source or flow-field query would move that cost into the engine and serve colony and 4X agents too.
+
 ### Low priority
 
 #### Engine core
@@ -291,6 +295,11 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - [x] **Auto chess**: 8x8 board, three unit types, buy phase, one opponent, and a seeded deterministic battle. See `docs/examples/auto_chess.md`.
 - [x] **Trials physics**: A bike with a 16-particle rear wheel, shape matching, a smooth height-field course, a cosmetic front wheel, frame, and rider. A regression test drives the whole course to the finish. See `docs/examples/trials.md`.
 - [x] **Bunnymark**: 1000 to 20,000 code-built sprites, live controls, and a once-per-second print. See `docs/examples/bunnymark.md`.
+
+### Wave 2
+
+- [x] **Factory**: A 16x16 grid with a miner, belts, an assembler, one recipe, a fixed tick, and a versioned grid save. A test runs the same ticks twice and compares every cell. See `docs/examples/factory.md`.
+- [x] **RTS**: 20 units per side, box select, move and attack orders, unit separation, parallel movement lanes, one enemy wave, a single-start engine path query, a game-side group flow field, and a minimap with units and the camera rectangle. See `docs/examples/rts.md`.
 
 ### Asset pack (milestone 5)
 

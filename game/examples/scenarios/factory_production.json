@@ -1,0 +1,10 @@
+{
+  "scene": "Factory",
+  "seed": 1,
+  "frames": 600,
+  "steps": [],
+  "expect": {
+    "reached": { "score": 1 },
+    "final": { "finished": false }
+  }
+}

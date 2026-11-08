@@ -140,8 +140,8 @@ Do not put example rules in the shell.
 | Auto chess | 1 | 8x8 board, 3 units, buy phase, auto battle, one opponent | Deterministic RNG, turn state, grid queries | Done |
 | Trials physics | 1 | One bike, smooth course, 3 obstacles, timer, reset | Rigid bodies, slider springs, camera | Done |
 | Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Done |
-| Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Planned |
-| RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Planned |
+| Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Done |
+| RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Done |
 | Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Planned |
 | 4X | 3 | 20x20 map, 3 cities, 2 units, turn loop, fog, one AI | World map, turns, fog, large UI, save | Planned |
 
@@ -298,6 +298,33 @@ Done when:
 - A headless test checks command assignment and path result.
 
 Not yet: build queues, tech trees, fog, multiple factions.
+
+### Wave 2 results
+
+Factory and RTS are in `game/examples`. The gate passes: `make check`,
+`make test`, `make fmt`, `make SDL3=1 check GAME=examples`,
+`make test-game GAME=examples`, `make headless GAME=examples`, and
+`make check-play`.
+
+- The factory runs a 16x16 grid with a miner, belts, an assembler, a chest, and
+  one recipe: 2 ore into 1 plate. The demo line delivers a plate in about 3 s.
+- One factory tick took about 0.01 ms in the debug test runner and about 0.002 ms
+  in a release test. The budget is 2 ms.
+- The factory grid saves to `.saves/examples/factory.json` at version 1. A test
+  encodes and decodes the whole grid.
+- The RTS has 20 units per side, a 40x30 tile map, a wall with two gaps, box
+  select, move and attack orders, one enemy wave, and a minimap with unit
+  markers and a camera rectangle.
+- A 40-unit RTS command (player order plus enemy wave) took about 1.2 ms in the
+  debug test runner and about 0.2 ms in a release test. One fixed update with
+  unit separation took about 0.3 ms debug and about 0.01 ms release. The budget
+  is 4 ms.
+- The group order uses one game-side breadth-first flow field, not one A* search
+  per unit. Each unit also follows a lane offset, so the group spreads out. The
+  engine search stayed single-start: 40 A* calls took 8.8 ms in a release test.
+  The gap is in `docs/plans/backlog.md`.
+
+Both scenes have a docs page, a music loop, a headless scenario, and tests.
 
 ## Wave 3
 
@@ -581,8 +608,8 @@ Until a slice hits a wall, keep the engine unchanged.
 | 3 | Auto chess | Deterministic battle test passes | Done |
 | 4 | Trials | Physics slice settles and resets | Done |
 | 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot | Done |
-| 6 | Factory | Fixed tick and save pass |
-| 7 | RTS | Selection, pathfinding, and minimap pass |
+| 6 | Factory | Fixed tick and save pass | Done |
+| 7 | RTS | Selection, pathfinding, and minimap pass | Done |
 | 8 | Colony sim | One day runs without deadlock |
 | 9 | 4X | Ten turns run and save |
 | 10 | Review | Keep, promote, or park each example |

@@ -75,8 +75,8 @@ Run it with `make play SCENARIO=trials_finish`, or run every scenario with
 
 ## Shell
 
-- **Launcher**: one button per example. Wave 2 and 3 examples open a placeholder
-  that says which wave will replace it.
+- **Launcher**: one button per example. Wave 3 examples open a placeholder that
+  says which wave will replace it.
 - **Pause**: `P` or `Escape` on a game scene. The pause panel has Resume,
   Settings, Launcher, and Quit. A paused frame skips scene update and fixed
   update.
@@ -136,4 +136,6 @@ Every scene falls back to shapes or no audio when the pack is missing. See
 - [Bullet heaven](bullet_heaven.md)
 - [Auto chess](auto_chess.md)
 - [Trials physics](trials.md)
+- [Factory](factory.md)
+- [RTS](rts.md)
 - [Bunnymark](bunnymark.md)

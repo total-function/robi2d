@@ -51,6 +51,8 @@ Example_Scene_Data :: union {
 	Bullet_Heaven_Scene_Data,
 	Auto_Chess_Scene_Data,
 	Trials_Scene_Data,
+	Factory_Scene_Data,
+	Rts_Scene_Data,
 	Bunnymark_Scene_Data,
 	Placeholder_Scene_Data,
 }
@@ -81,8 +83,8 @@ Example_Data :: struct {
 }
 
 // example_scene_create returns the scene for one example id. The launcher and
-// the wave one examples have their own scenes. Later waves return a
-// placeholder until their scene file lands.
+// the wave one and wave two examples have their own scenes. Later waves return
+// a placeholder until their scene file lands.
 example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data, Example_Data) {
 	switch id {
 	case .Launcher:
@@ -93,9 +95,13 @@ example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data,
 		return auto_chess_scene_create()
 	case .Trials:
 		return trials_scene_create()
+	case .Factory:
+		return factory_scene_create()
+	case .Rts:
+		return rts_scene_create()
 	case .Bunnymark:
 		return bunnymark_scene_create()
-	case .Factory, .Rts, .Colony, .Four_X:
+	case .Colony, .Four_X:
 		return placeholder_scene_create(id)
 	}
 	return placeholder_scene_create(id)

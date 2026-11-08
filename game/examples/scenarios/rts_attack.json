@@ -1,0 +1,9 @@
+{
+  "scene": "Rts",
+  "seed": 1,
+  "frames": 1200,
+  "steps": [],
+  "expect": {
+    "final": { "finished": true }
+  }
+}

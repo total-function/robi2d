@@ -125,7 +125,7 @@ screenshot: build
 
 # Capture every example and one contact sheet. Needs a visible window.
 SHOT_SCENES := Launcher:30 Bullet_Heaven:700 Auto_Chess:120 Trials:240 \
-	Bunnymark:120 Factory:30 Rts:30 Colony:30 Four_X:30
+	Bunnymark:120 Factory:120 Rts:60 Colony:30 Four_X:30
 
 shots: build
 	@mkdir -p shots/examples
@@ -171,7 +171,7 @@ build-play: odin
 		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
-PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive
+PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack
 
 play: build-play
 	@mkdir -p shots/traces
