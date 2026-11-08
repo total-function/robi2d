@@ -83,7 +83,7 @@ and compares the map, stores, jobs, targets, and needs.
 - The scene draws 384 tile rectangles, eight colonists, three need bars each, and
   the raider. The HUD lists every colonist.
 - The shell owns pause, settings, and save paths. The colony owns no pause code.
-- The scene has its own `colony/music.ogg` loop.
+- The scene has its own `colony/music.ogg` pastoral loop.
 
 ## Wall
 

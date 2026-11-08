@@ -93,17 +93,17 @@ Sprites use transparency plus at most 16 palette colors.
 
 ## Music
 
-| Scene | Track |
-|---|---|
-| Launcher | `shared/music/launcher.ogg` |
-| Bullet heaven | `bullet_heaven/music.ogg` |
-| Auto chess | `auto_chess/music.ogg` |
-| Trials physics | `trials/music.ogg` |
-| Factory | `factory/music.ogg` |
-| RTS | `rts/music.ogg` |
-| Colony sim | `colony/music.ogg` |
-| 4X | `four_x/music.ogg` |
-| Bunnymark | `bunnymark/music.ogg` |
+| Scene | Track | Style |
+|---|---|---|
+| Launcher | `shared/music/launcher.ogg` | ambient |
+| Bullet heaven | `bullet_heaven/music.ogg` | drive |
+| Auto chess | `auto_chess/music.ogg` | pluck |
+| Trials physics | `trials/music.ogg` | rock |
+| Factory | `factory/music.ogg` | drive |
+| RTS | `rts/music.ogg` | rock |
+| Colony sim | `colony/music.ogg` | pastoral |
+| 4X | `four_x/music.ogg` | march |
+| Bunnymark | `bunnymark/music.ogg` | chip |
 
 The shell starts the track for the current scene and stops the previous one.
 Each track uses a different tempo, chord progression, and timbre.

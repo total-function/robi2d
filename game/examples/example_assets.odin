@@ -238,8 +238,8 @@ example_music_path :: proc(id: Example_Id) -> string {
 	return EXAMPLE_LAUNCHER_MUSIC
 }
 
-// example_music_update starts the track for the current scene and stops the
-// previous one. It is cheap to call every frame.
+// example_music_update starts the track for the current scene and stops every
+// other track. It is cheap to call every frame.
 example_music_update :: proc(data: ^Example_Data) {
 	current, has_scene := data.scene_manager.current_scene_id.?
 	if !has_scene {
@@ -248,13 +248,14 @@ example_music_update :: proc(data: ^Example_Data) {
 	if active, has_active := data.assets.active_music.?; has_active && active == current {
 		return
 	}
-	if active, has_active := data.assets.active_music.?;
-	   has_active && data.assets.has_music[active] {
-		engine.audio_sound_stop(data.assets.music[active])
+	for id in Example_Id {
+		if id != current && data.assets.has_music[id] {
+			engine.audio_sound_stop(data.assets.music[id])
+		}
 	}
 	data.assets.active_music = current
 	if data.assets.has_music[current] {
-		engine.logger_infof("music: %v", current)
+		engine.logger_infof("music: %v (%s)", current, example_music_path(current))
 		engine.audio_sound_play(data.assets.music[current])
 	}
 }

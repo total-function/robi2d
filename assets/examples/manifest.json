@@ -140,7 +140,7 @@
       "type": "ogg",
       "sample_rate": 22050,
       "channels": 1,
-      "duration": 12.632,
+      "duration": 13.333,
       "tolerance": 0.1
     },
     {
@@ -148,7 +148,7 @@
       "type": "ogg",
       "sample_rate": 22050,
       "channels": 1,
-      "duration": 14.118,
+      "duration": 10.0,
       "tolerance": 0.1
     },
     {

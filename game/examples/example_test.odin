@@ -3,6 +3,7 @@ package game
 
 import "../../engine"
 import "core:fmt"
+import "core:slice"
 import "core:testing"
 import "core:time"
 
@@ -1072,6 +1073,20 @@ four_x_turn_cost_is_under_budget :: proc(t: ^testing.T) {
 	// Then the average turn stays under the 16 ms 4X budget
 	fmt.printfln("four_x turn: %.4f ms", average_ms)
 	testing.expectf(t, average_ms < 16.0, "four_x turn: %.4f ms", average_ms)
+}
+
+@(test)
+example_music_bytes_are_unique_per_scene :: proc(t: ^testing.T) {
+	// Given the launcher, colony, and 4X tracks in the embedded pack
+	launcher, launcher_found := example_asset_bytes(EXAMPLE_LAUNCHER_MUSIC)
+	colony, colony_found := example_asset_bytes(EXAMPLE_COLONY_MUSIC)
+	four_x, four_x_found := example_asset_bytes(EXAMPLE_FOUR_X_MUSIC)
+
+	// Then each scene carries different music bytes
+	testing.expect(t, launcher_found && colony_found && four_x_found)
+	testing.expect(t, !slice.equal(launcher, colony), "colony music must differ from launcher")
+	testing.expect(t, !slice.equal(launcher, four_x), "4X music must differ from launcher")
+	testing.expect(t, !slice.equal(colony, four_x), "colony and 4X music must differ")
 }
 
 @(test)

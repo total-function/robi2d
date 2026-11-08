@@ -100,7 +100,7 @@ world, decodes it, and compares every value.
   and cities that are visible.
 - The AI checks a fixed list of player units and cities for its target. It uses a
   greedy step toward the target, not an engine path search.
-- The scene has its own `four_x/music.ogg` loop.
+- The scene has its own `four_x/music.ogg` march loop.
 
 ## Wall
 
