@@ -75,7 +75,9 @@ Run it with `make play SCENARIO=trials_finish`, or run every scenario with
 
 ## Shell
 
-- **Launcher**: one button per example. Every example id opens its own scene.
+- **Launcher**: genre tabs with one button per example. Every example id opens
+  its own scene. The groups are Action, Strategy, Sim, Physics, and Roguelikes.
+  Each group lays its buttons out in pairs, so the list stays short.
 - **Pause**: `P` or `Escape` on a game scene. The pause panel has Resume,
   Settings, Launcher, and Quit. A paused frame skips scene update and fixed
   update.
@@ -86,6 +88,16 @@ Run it with `make play SCENARIO=trials_finish`, or run every scenario with
 - **Save file**: `.saves/examples/settings.json` by default. The format is the
   engine's versioned JSON envelope at version 1. Set `ROBI2D_SAVE_ROOT` or pass
   `--save-dir` to move the save root.
+
+### Launcher groups
+
+| Group | Examples |
+|---|---|
+| Action | Bullet heaven, Platformer, Stealth, Bunnymark |
+| Strategy | Auto chess, RTS, Tower defense, 4X |
+| Sim | Factory, Colony sim |
+| Physics | Trials physics, Physics puzzle |
+| Roguelikes | Roguelike |
 
 The shell owns pause, settings, debug, and switching scenes. It owns no example
 rules. The shell files stay under about 800 lines.
@@ -116,11 +128,12 @@ of callbacks.
 ## Assets
 
 The pack is in `assets/examples/`. It has one shared palette, UI icons, a badge,
-a 1280x720 arena background, six sound effects, nine procedural music loops, a
-bullet heaven atlas, a trials tire, and a bunnymark sprite.
+a 1280x720 arena background, six sound effects, nine procedural music loops for
+the launcher and the Wave 1 to Wave 3 examples, a bullet heaven atlas, a trials
+tire, and a bunnymark sprite.
 
-Every scene has its own track: the launcher and all eight example ids. The shell
-stops the previous track when the scene changes.
+The Wave 4 examples reuse the launcher loop until their own tracks land. The
+shell stops the previous track when the scene changes.
 
 ```sh
 make assets        # regenerate the pack, then validate it
@@ -132,6 +145,7 @@ Every scene falls back to shapes or no audio when the pack is missing. See
 
 ## Pages
 
+- [Launcher and shell](README.md#shell)
 - [Bullet heaven](bullet_heaven.md)
 - [Auto chess](auto_chess.md)
 - [Trials physics](trials.md)
@@ -140,3 +154,8 @@ Every scene falls back to shapes or no audio when the pack is missing. See
 - [Colony sim](colony_sim.md)
 - [4X](four_x.md)
 - [Bunnymark](bunnymark.md)
+- [Platformer](platformer.md)
+- [Physics puzzle](physics_puzzle.md)
+- [Tower defense](tower_defense.md)
+- [Roguelike](roguelike.md)
+- [Stealth](stealth.md)

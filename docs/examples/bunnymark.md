@@ -25,14 +25,23 @@ Press `Bunnymark`, then a count button. To start at a count from the shell:
 Once per second the scene prints:
 
 ```text
-bunnymark: sprites=20000 frame=24.70ms queued_draw_calls=1 queued_vertices=20004 drawn_vertices=120000
+bunnymark: sprites=20000 frame=24.70ms frame_draw_calls=21 frame_vertices=121494 queued_draw_calls=1 queued_vertices=20004 drawn_vertices=120000
 ```
 
-- `drawn_vertices` is `sprites * 6`, the vertices the sprite draw submits.
+- `frame_draw_calls` and `frame_vertices` come from `draw_get_frame_state`.
+  They are the complete totals for the previous frame. They include every
+  flushed batch plus the sprite draws, the HUD, the shell, and the UI.
 - `queued_draw_calls` and `queued_vertices` come from `draw_get_state`. They
-  describe the batch that has not flushed yet, not the whole frame. See the
-  wall below.
-- The scene has its own `bunnymark/music.ogg` loop.
+  count only the batch that has not flushed at the print point. A flush resets
+  them.
+- `drawn_vertices` is `sprites * 6`. It counts sprite vertices only, so you can
+  see the sprite share apart from the HUD and UI.
+
+The scene reads the frame totals in `scene_update`. The counters still hold the
+previous frame there. `screen_clear` resets them later in the step, so a read
+after that point would report a partial frame.
+
+The scene has its own `bunnymark/music.ogg` loop.
 
 The sprite is `assets/examples/bunnymark/bunny.png`. When the pack is missing
 or there is no GPU, the scene builds the same 16x16 image in code, and a
@@ -42,17 +51,18 @@ headless run still draws rectangles in its fallback path.
 
 Measured on the dev machine at 1280x720 logical size, with a 60 fps cap:
 
-| Sprites | Frame time | Drawn vertices | Queued batch |
+| Sprites | Frame time | Frame totals | Queued batch |
 |---|---|---|---|
-| 1,000 | 16.9 to 17.2 ms | 6,000 | 1 call, 6,000 vertices |
-| 5,000 | 16.4 to 16.6 ms | 30,000 | 1 call, 30,000 vertices |
-| 10,000 | 16.7 to 16.8 ms | 60,000 | 1 call, 10,002 vertices |
-| 20,000 | 24.1 to 25.4 ms | 120,000 | 1 call, 20,004 vertices |
+| 1,000 | 16.9 to 17.2 ms | 17 to 19 calls, 7,278 to 7,488 vertices | 1 call, 6,000 vertices |
+| 5,000 | 16.4 to 16.6 ms | 19 calls, 31,488 vertices | 1 call, 30,000 vertices |
+| 10,000 | 16.7 to 16.8 ms | 20 calls, 61,494 vertices | 1 call, 10,002 vertices |
+| 20,000 | 24.1 to 25.4 ms | 21 calls, 121,494 vertices | 1 call, 20,004 vertices |
 
-Hardware varies. Do not use these numbers as a gate. The 20,000 case is the
-first to fall below 60 fps on this machine. At 10,000 the frame still fits the
-16.7 ms cap, and the queued count shows that the earlier vertices already
-flushed.
+Frame time comes from a visible run. Frame totals come from a headless run
+with a fixed step, because the count is the same on every backend. Hardware
+varies, so do not use these numbers as a gate. The 20,000 case is the first to
+fall below 60 fps on this machine. At 10,000 the frame still fits the 16.7 ms
+cap, and the queued count shows that the earlier vertices already flushed.
 
 ## Test
 
@@ -62,12 +72,3 @@ flushed.
 - updates one frame and checks every position is finite;
 - trims to 400, then 100, then 0;
 - grows to the 20,000 cap and checks the cap holds.
-
-## Wall
-
-`draw_get_state` reports the queued batch, and a flush resets the counters.
-A frame that draws more than one batch cannot report its total draw calls or
-total vertices from the public API. The scene reports the exact submitted
-vertex count from the sprite count and labels the engine values as queued.
-A cumulative per-frame counter belongs in a later engine change; see the
-backlog.

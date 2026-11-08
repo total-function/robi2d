@@ -8,6 +8,7 @@ import "core:fmt"
 RTS_CAMERA_PAN_SPEED :: 420
 RTS_MINIMAP_SCALE :: 4
 RTS_MINIMAP_REFRESH_SECONDS :: 0.1
+RTS_MINIMAP_MARGIN :: 16
 RTS_GROUND_COLOR :: engine.Color{40, 72, 50, 255}
 RTS_WALL_DRAW_COLOR :: engine.Color{104, 86, 68, 255}
 RTS_GRID_LINE_COLOR :: engine.Color{32, 56, 40, 255}
@@ -70,7 +71,9 @@ rts_scene_update :: proc(
 	}
 
 	mouse := engine.mouse_get_position()
-	over_panel := rts_scene_point_in_hud(mouse) || rts_scene_point_in_minimap(mouse)
+	over_panel :=
+		rts_scene_point_in_hud(mouse) ||
+		rts_scene_point_in_minimap(mouse, engine_state.ui.ctx.style.padding)
 	world_position := engine.mouse_get_world_position(&engine_state.camera)
 
 	if !over_panel && engine.mouse_button_went_down(input, .Gameplay, .Left) {
@@ -107,8 +110,7 @@ rts_scene_update :: proc(
 	if scene.minimap_timer >= RTS_MINIMAP_REFRESH_SECONDS {
 		scene.minimap_timer = 0
 		if scene.has_minimap && scene.minimap.texture.handle != engine.TEXTURE_NONE {
-			view := rts_scene_camera_view(engine_state)
-			rts_world_fill_minimap(&scene.world, &scene.minimap, view)
+			rts_world_fill_minimap(&scene.world, &scene.minimap, {})
 			engine.minimap_upload(&scene.minimap)
 		}
 	}
@@ -207,7 +209,7 @@ rts_scene_draw :: proc(
 	}
 	engine.camera_end()
 
-	rts_scene_draw_minimap(scene)
+	rts_scene_draw_minimap(scene, engine_state)
 	rts_scene_hud_draw(ctx, scene, game_data, engine_state)
 }
 
@@ -313,31 +315,47 @@ rts_scene_draw_paths :: proc(world: ^Rts_World) {
 	}
 }
 
-// rts_scene_draw_minimap draws the minimap texture and a border.
+// rts_scene_draw_minimap draws the shared minimap widget and centers the camera
+// on a click.
 @(private)
-rts_scene_draw_minimap :: proc(scene: ^Rts_Scene_Data) {
+rts_scene_draw_minimap :: proc(scene: ^Rts_Scene_Data, engine_state: ^engine.Engine_State) {
 	if !scene.has_minimap || scene.minimap.texture.handle == engine.TEXTURE_NONE {
 		return
 	}
-	rect := rts_scene_minimap_rect()
-	engine.texture_draw_fit(
-		scene.minimap.texture,
-		{0, 0, f32(RTS_MAP_WIDTH), f32(RTS_MAP_HEIGHT)},
-		rect,
+	view := rts_scene_camera_view(engine_state)
+	world_position, clicked := engine.ui_minimap(
+		&engine_state.ui.ctx,
+		&scene.minimap,
+		view,
+		{
+			id = "rts_minimap",
+			pixel_scale = RTS_MINIMAP_SCALE,
+			tile_size = RTS_TILE_SIZE,
+			anchor = .Bottom_Right,
+			margin = EXAMPLE_PANEL_MARGIN,
+		},
 	)
-	engine.shapes_draw_rectangle_outline(rect, 2, engine.COLOR_WHITE)
+	if clicked {
+		engine_state.camera.target = {
+			clamp(world_position.x, 0, f32(RTS_WORLD_WIDTH)),
+			clamp(world_position.y, 0, f32(RTS_WORLD_HEIGHT)),
+		}
+	}
 }
 
+// rts_scene_minimap_rect returns the bottom-right area that holds the minimap
+// frame. The update uses it to keep a click from starting a selection box.
 @(private)
-rts_scene_minimap_rect :: proc() -> engine.Rect {
+rts_scene_minimap_rect :: proc(padding: i32) -> engine.Rect {
 	screen := engine.screen_get_size()
 	width := f32(RTS_MAP_WIDTH * RTS_MINIMAP_SCALE)
 	height := f32(RTS_MAP_HEIGHT * RTS_MINIMAP_SCALE)
+	frame_padding := f32(padding)
 	return {
-		screen.x - width - EXAMPLE_PANEL_MARGIN,
-		screen.y - height - EXAMPLE_PANEL_MARGIN,
-		width,
-		height,
+		screen.x - width - f32(RTS_MINIMAP_MARGIN) - frame_padding,
+		screen.y - height - f32(RTS_MINIMAP_MARGIN) - frame_padding,
+		width + frame_padding * 2,
+		height + frame_padding * 2,
 	}
 }
 
@@ -363,8 +381,8 @@ rts_scene_point_in_hud :: proc(point: engine.Vec2) -> bool {
 }
 
 @(private)
-rts_scene_point_in_minimap :: proc(point: engine.Vec2) -> bool {
-	rect := rts_scene_minimap_rect()
+rts_scene_point_in_minimap :: proc(point: engine.Vec2, padding: i32) -> bool {
+	rect := rts_scene_minimap_rect(padding)
 	return engine.rect_is_point_in(point, rect)
 }
 

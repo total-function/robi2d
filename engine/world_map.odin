@@ -34,25 +34,36 @@ World_Map_Chunk_Entry :: struct($Tile: typeid) {
 }
 
 // World_Map is a chunked tile map. tile_size is in pixels and chunk sizes are in
-// tiles.
+// tiles. on_chunk_load fills a chunk when it streams in, and on_chunk_unload
+// saves it before the chunk is recycled.
 World_Map :: struct($Tile: typeid) {
-	tile_size:       int,
-	chunk_width:     int,
-	chunk_height:    int,
-	layer_count:     int,
+	tile_size:         int,
+	chunk_width:       int,
+	chunk_height:      int,
+	layer_count:       int,
 	// world_extent is the world size in chunks. Empty means unbounded.
-	world_extent:    Maybe(Tile_Position),
+	world_extent:      Maybe(Tile_Position),
 	// chunks holds the loaded chunks, sorted by position.
-	chunks:          [dynamic]World_Map_Chunk_Entry(Tile),
+	chunks:            [dynamic]World_Map_Chunk_Entry(Tile),
 	// free_chunks holds dropped chunks that can be reused.
-	free_chunks:     [dynamic]World_Map_Chunk(Tile),
-	allocator:       runtime.Allocator,
+	free_chunks:       [dynamic]World_Map_Chunk(Tile),
+	allocator:         runtime.Allocator,
 	// on_chunk_load runs after a chunk is allocated, including a chunk reused
 	// from the free list. A reused chunk is cleared before the call, so a
 	// streamed map can fill every tile it needs. With no callback, a dropped
 	// chunk is still cleared when it comes back.
-	on_chunk_load:   proc(user_data: rawptr, position: Tile_Position),
-	chunk_load_data: rawptr,
+	on_chunk_load:     proc(user_data: rawptr, position: Tile_Position),
+	// chunk_load_data is the erased game pointer passed to on_chunk_load. The
+	// caller owns it and keeps it valid while the map streams.
+	chunk_load_data:   rawptr,
+	// on_chunk_unload runs before a dropped chunk is cleared and recycled. The
+	// chunk is still in the map, so the callback reads its current tiles. Use it
+	// to save edits or remove the chunk's entities. The chunk can be reused for
+	// another position after the call.
+	on_chunk_unload:   proc(user_data: rawptr, position: Tile_Position),
+	// chunk_unload_data is the erased game pointer passed to on_chunk_unload. The
+	// caller owns it and keeps it valid while the map streams.
+	chunk_unload_data: rawptr,
 }
 
 @(private)
@@ -392,6 +403,12 @@ _world_map_drop_chunk :: proc(
 	index, found := _world_map_chunk_index(world_map^, chunk_position)
 	if !found {
 		return false
+	}
+
+	// The chunk is still loaded during the hook, so the game can read every
+	// tile it is about to lose.
+	if world_map.on_chunk_unload != nil {
+		world_map.on_chunk_unload(world_map.chunk_unload_data, chunk_position)
 	}
 
 	append(&world_map.free_chunks, world_map.chunks[index].chunk)

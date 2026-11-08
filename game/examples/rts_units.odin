@@ -67,28 +67,26 @@ Rts_Unit :: struct {
 	path_index:      int,
 }
 
-// Rts_World owns the map, the units, and the wave state.
+// Rts_World owns the map, the units, the group flow field, and the wave state.
 Rts_World :: struct {
-	tile_map:   engine.World_Map(Rts_Terrain),
-	units:      [RTS_MAX_UNITS]Rts_Unit,
-	unit_count: int,
-	elapsed:    f32,
-	wave_timer: f32,
-	wave_sent:  bool,
-}
-
-// Rts_Flow is one breadth-first field from a set of goal tiles. A group command
-// builds one field instead of one A* search per unit.
-@(private)
-Rts_Flow :: struct {
-	distance: [RTS_MAP_WIDTH][RTS_MAP_HEIGHT]int,
-	next:     [RTS_MAP_WIDTH][RTS_MAP_HEIGHT]engine.Tile_Position,
+	tile_map:    engine.World_Map(Rts_Terrain),
+	units:       [RTS_MAX_UNITS]Rts_Unit,
+	unit_count:  int,
+	// flow is rebuilt by each group order and read by every unit in the group.
+	flow:        engine.Path_Flow_Field,
+	flow_builds: int,
+	elapsed:     f32,
+	wave_timer:  f32,
+	wave_sent:   bool,
+	// allocator owns the flow field slices.
+	allocator:   runtime.Allocator,
 }
 
 // rts_world_init creates the map and the starting units. Call
 // rts_world_destroy when done.
 rts_world_init :: proc(world: ^Rts_World, allocator: runtime.Allocator) {
 	world^ = {}
+	world.allocator = allocator
 	extent: engine.Tile_Position = {3, 2}
 	engine.world_map_init(
 		&world.tile_map,
@@ -104,14 +102,18 @@ rts_world_init :: proc(world: ^Rts_World, allocator: runtime.Allocator) {
 	rts_world_reset(world)
 }
 
-// rts_world_destroy frees the map.
+// rts_world_destroy frees the flow field and the map.
 rts_world_destroy :: proc(world: ^Rts_World) {
+	engine.pathfinding_flow_field_destroy(&world.flow)
 	engine.world_map_destroy(&world.tile_map)
 	world^ = {}
 }
 
-// rts_world_reset rebuilds the map and both starting groups.
+// rts_world_reset rebuilds the map and both starting groups. It clears the old
+// group field because the new map may have different goals.
 rts_world_reset :: proc(world: ^Rts_World) {
+	engine.pathfinding_flow_field_destroy(&world.flow)
+	world.flow_builds = 0
 	world.unit_count = 0
 	world.elapsed = 0
 	world.wave_timer = 0
@@ -185,8 +187,9 @@ rts_world_bounds :: proc() -> engine.Path_Bounds {
 	return {min = {0, 0}, max = {RTS_MAP_WIDTH - 1, RTS_MAP_HEIGHT - 1}}
 }
 
-// rts_world_path_to_tile returns a walkable path, or nil and false. The caller
-// owns the returned slice and frees it with `allocator`.
+// rts_world_path_to_tile runs the single-start A* query for one unit. A group
+// order uses the shared flow field instead. The caller owns the path slice and
+// frees it with `allocator`.
 rts_world_path_to_tile :: proc(
 	world: ^Rts_World,
 	start, goal: engine.Tile_Position,
@@ -243,65 +246,28 @@ rts_world_tile_in_bounds :: proc(tile: engine.Tile_Position) -> bool {
 	return tile.x >= 0 && tile.x < RTS_MAP_WIDTH && tile.y >= 0 && tile.y < RTS_MAP_HEIGHT
 }
 
-// rts_world_build_flow runs one breadth-first search backward from the goal
-// tiles. Every walkable tile gets a distance and a next step toward a goal.
+// rts_world_rebuild_flow replaces the group field with one engine field. Call
+// it when a group order changes, not every frame.
 @(private)
-rts_world_build_flow :: proc(world: ^Rts_World, goals: []engine.Tile_Position) -> Rts_Flow {
-	flow: Rts_Flow
-	for x in 0 ..< RTS_MAP_WIDTH {
-		for y in 0 ..< RTS_MAP_HEIGHT {
-			flow.distance[x][y] = -1
-		}
-	}
-
-	queue: [RTS_MAP_WIDTH * RTS_MAP_HEIGHT]engine.Tile_Position
-	head := 0
-	tail := 0
-	for goal in goals {
-		if !rts_world_tile_in_bounds(goal) {
-			continue
-		}
-		if !rts_tile_walkable(&world.tile_map, goal) {
-			continue
-		}
-		if flow.distance[goal.x][goal.y] == 0 {
-			continue
-		}
-		flow.distance[goal.x][goal.y] = 0
-		queue[tail] = goal
-		tail += 1
-	}
-
-	offsets := [4]engine.Tile_Position{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-	for head < tail {
-		current := queue[head]
-		head += 1
-		for offset in offsets {
-			neighbor := engine.Tile_Position{current.x + offset.x, current.y + offset.y}
-			if !rts_world_tile_in_bounds(neighbor) {
-				continue
-			}
-			if flow.distance[neighbor.x][neighbor.y] >= 0 {
-				continue
-			}
-			if !rts_tile_walkable(&world.tile_map, neighbor) {
-				continue
-			}
-			flow.distance[neighbor.x][neighbor.y] = flow.distance[current.x][current.y] + 1
-			flow.next[neighbor.x][neighbor.y] = current
-			queue[tail] = neighbor
-			tail += 1
-		}
-	}
-	return flow
+rts_world_rebuild_flow :: proc(world: ^Rts_World, goals: []engine.Tile_Position) {
+	engine.pathfinding_flow_field_destroy(&world.flow)
+	world.flow = engine.pathfinding_flow_field_build(
+		&world.tile_map,
+		goals,
+		rts_world_bounds(),
+		rts_tile_walkable,
+		world.allocator,
+	)
+	world.flow_builds += 1
 }
 
-// rts_world_assign_flow_path copies one unit's route from a flow field.
+// rts_world_assign_flow_path copies one unit's route from the group field.
 @(private)
-rts_world_assign_flow_path :: proc(world: ^Rts_World, unit_index: int, flow: ^Rts_Flow) -> bool {
+rts_world_assign_flow_path :: proc(world: ^Rts_World, unit_index: int) -> bool {
 	unit := &world.units[unit_index]
 	start := rts_world_tile_at(world, unit.position)
-	if !rts_world_tile_in_bounds(start) || flow.distance[start.x][start.y] < 0 {
+	direction, found := engine.pathfinding_flow_field_direction(world.flow, start)
+	if !found {
 		return false
 	}
 
@@ -309,13 +275,15 @@ rts_world_assign_flow_path :: proc(world: ^Rts_World, unit_index: int, flow: ^Rt
 	unit.path[0] = start
 	count := 1
 	current := start
-	for flow.distance[current.x][current.y] > 0 {
-		if count >= RTS_MAX_PATH {
-			break
-		}
-		current = flow.next[current.x][current.y]
+	for direction != current && count < RTS_MAX_PATH {
+		current = direction
 		unit.path[count] = current
 		count += 1
+		next, next_found := engine.pathfinding_flow_field_direction(world.flow, current)
+		if !next_found {
+			break
+		}
+		direction = next
 	}
 	unit.path_len = count
 	unit.path_index = count > 1 ? 1 : count
@@ -386,8 +354,8 @@ rts_world_selected_count :: proc(world: ^Rts_World) -> int {
 }
 
 // rts_world_command_move sends every selected unit to a spot near target. It
-// returns the number of units that received a path. One flow field serves the
-// whole group, so a 20-unit order costs one map search, not 20.
+// returns the number of units that received a path. One engine flow field
+// serves the whole group, so a 20-unit order costs one map search, not 20.
 rts_world_command_move :: proc(world: ^Rts_World, target: engine.Vec2) -> int {
 	selected := rts_world_selected_count(world)
 	if selected == 0 {
@@ -418,14 +386,14 @@ rts_world_command_move :: proc(world: ^Rts_World, target: engine.Vec2) -> int {
 		slot += 1
 	}
 
-	flow := rts_world_build_flow(world, goals[:goal_count])
+	rts_world_rebuild_flow(world, goals[:goal_count])
 	assigned := 0
 	for index in 0 ..< world.unit_count {
 		unit := &world.units[index]
 		if unit.team != .Player || unit.hp <= 0 || !unit.selected {
 			continue
 		}
-		if rts_world_assign_flow_path(world, index, &flow) {
+		if rts_world_assign_flow_path(world, index) {
 			assigned += 1
 		} else {
 			rts_world_clear_path(unit)
@@ -447,7 +415,7 @@ rts_world_command_attack :: proc(world: ^Rts_World, target_index: int) -> int {
 	goal := rts_world_find_free_goal(world, rts_world_tile_at(world, target.position))
 	goals: [1]engine.Tile_Position
 	goals[0] = goal
-	flow := rts_world_build_flow(world, goals[:])
+	rts_world_rebuild_flow(world, goals[:])
 
 	assigned := 0
 	for index in 0 ..< world.unit_count {
@@ -457,7 +425,7 @@ rts_world_command_attack :: proc(world: ^Rts_World, target_index: int) -> int {
 		}
 		unit.order = .Attack
 		unit.attack_target = target_index
-		if !rts_world_assign_flow_path(world, index, &flow) {
+		if !rts_world_assign_flow_path(world, index) {
 			rts_world_clear_path(unit)
 		}
 		assigned += 1
@@ -514,13 +482,13 @@ rts_world_send_wave :: proc(world: ^Rts_World) -> int {
 		slot += 1
 	}
 
-	flow := rts_world_build_flow(world, goals[:goal_count])
+	rts_world_rebuild_flow(world, goals[:goal_count])
 	for index in 0 ..< world.unit_count {
 		unit := &world.units[index]
 		if unit.team != .Enemy || unit.hp <= 0 {
 			continue
 		}
-		if !rts_world_assign_flow_path(world, index, &flow) {
+		if !rts_world_assign_flow_path(world, index) {
 			rts_world_clear_path(unit)
 			unit.order = .None
 		}
@@ -773,9 +741,9 @@ rts_minimap_terrain_color :: proc(tile: Rts_Terrain) -> engine.Color {
 	return RTS_MINIMAP_GROUND_COLOR
 }
 
-// rts_world_fill_minimap paints terrain, unit markers, and the camera rectangle
-// into a minimap. It does not touch the texture, so a test can call it with a
-// plain pixel buffer.
+// rts_world_fill_minimap paints terrain and unit markers into a minimap. A
+// non-empty view adds a pixel camera outline. It does not touch the texture, so
+// a test can call it with a plain pixel buffer.
 rts_world_fill_minimap :: proc(world: ^Rts_World, minimap: ^engine.Minimap, view: engine.Rect) {
 	engine.minimap_build(
 		minimap,

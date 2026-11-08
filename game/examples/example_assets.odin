@@ -95,6 +95,12 @@ Example_Shared_Assets :: struct {
 	music:          [Example_Id]engine.Audio_Sound,
 	has_music:      [Example_Id]bool,
 	active_music:   Maybe(Example_Id),
+	// outgoing_music is the track that fades out after a scene switch.
+	outgoing_music: Maybe(Example_Id),
+	// music_fade_in raises the new track to its base volume.
+	music_fade_in:  engine.Audio_Fade,
+	// music_fade_out lowers the old track before it stops.
+	music_fade_out: engine.Audio_Fade,
 	click:          engine.Audio_Clip,
 	pickup:         engine.Audio_Clip,
 	hit:            engine.Audio_Clip,
@@ -200,6 +206,10 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 		if !found {
 			continue
 		}
+		if example_music_track(id) != id {
+			// A shared track is loaded once, under its first scene id.
+			continue
+		}
 		sound, music_error := engine.audio_sound_load_from_bytes(music_bytes)
 		if !engine.asset_error_ok(music_error) {
 			continue
@@ -212,8 +222,9 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 	}
 }
 
-// example_music_path returns the track for one scene id. Every scene has its
-// own loop, including the wave 2 and 3 placeholders.
+// example_music_path returns the track for one scene id. Every landed scene
+// has its own loop. The wave 4 scenes share the launcher loop until the asset
+// agent adds their tracks.
 example_music_path :: proc(id: Example_Id) -> string {
 	switch id {
 	case .Launcher:
@@ -234,29 +245,131 @@ example_music_path :: proc(id: Example_Id) -> string {
 		return EXAMPLE_COLONY_MUSIC
 	case .Four_X:
 		return EXAMPLE_FOUR_X_MUSIC
+	case .Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth:
+		return EXAMPLE_LAUNCHER_MUSIC
 	}
 	return EXAMPLE_LAUNCHER_MUSIC
 }
 
-// example_music_update starts the track for the current scene and stops every
-// other track. It is cheap to call every frame.
-example_music_update :: proc(data: ^Example_Data) {
+// EXAMPLE_MUSIC_FADE_DURATION is the length of the music crossfade in seconds.
+EXAMPLE_MUSIC_FADE_DURATION :: 0.6
+
+// example_music_track returns the id that owns the sound for one scene. Scenes
+// that share a path share one loaded sound, so a switch between them does not
+// restart the loop.
+@(private)
+example_music_track :: proc(id: Example_Id) -> Example_Id {
+	path := example_music_path(id)
+	for candidate in Example_Id {
+		if example_music_path(candidate) == path {
+			return candidate
+		}
+	}
+	return id
+}
+
+// example_music_volume returns the base volume for one scene track.
+@(private)
+example_music_volume :: proc(id: Example_Id) -> f32 {
+	return id == .Launcher ? 0.45 : 0.55
+}
+
+// example_music_stop_outgoing stops the track left over from the previous
+// switch and restores its base volume for the next play.
+@(private)
+example_music_stop_outgoing :: proc(data: ^Example_Data) {
+	if id, has_outgoing := data.assets.outgoing_music.?; has_outgoing {
+		if data.assets.has_music[id] {
+			engine.audio_sound_stop(data.assets.music[id])
+			engine.audio_sound_set_volume(&data.assets.music[id], example_music_volume(id))
+		}
+		data.assets.outgoing_music = nil
+	}
+}
+
+// example_music_apply_fades advances both fades and applies their volumes.
+@(private)
+example_music_apply_fades :: proc(data: ^Example_Data, delta_time: f32) {
+	if id, has_outgoing := data.assets.outgoing_music.?; has_outgoing {
+		if data.assets.has_music[id] {
+			volume := engine.audio_fade_update(&data.assets.music_fade_out, delta_time)
+			engine.audio_sound_set_volume(&data.assets.music[id], volume)
+			if !data.assets.music_fade_out.active {
+				engine.audio_sound_stop(data.assets.music[id])
+				engine.audio_sound_set_volume(&data.assets.music[id], example_music_volume(id))
+				data.assets.outgoing_music = nil
+			}
+		} else {
+			data.assets.outgoing_music = nil
+		}
+	}
+	if id, has_active := data.assets.active_music.?; has_active {
+		if data.assets.has_music[id] {
+			volume := engine.audio_fade_update(&data.assets.music_fade_in, delta_time)
+			engine.audio_sound_set_volume(&data.assets.music[id], volume)
+		}
+	}
+}
+
+// example_music_update crossfades to the track for the current scene. It keeps
+// a hard-stop fallback when a fade cannot run, and it is cheap to call every
+// frame.
+example_music_update :: proc(data: ^Example_Data, delta_time: f32) {
 	current, has_scene := data.scene_manager.current_scene_id.?
 	if !has_scene {
 		return
 	}
-	if active, has_active := data.assets.active_music.?; has_active && active == current {
+
+	example_music_apply_fades(data, delta_time)
+
+	track := example_music_track(current)
+	if active, has_active := data.assets.active_music.?; has_active && active == track {
 		return
 	}
-	for id in Example_Id {
-		if id != current && data.assets.has_music[id] {
-			engine.audio_sound_stop(data.assets.music[id])
+
+	previous := data.assets.active_music
+	example_music_stop_outgoing(data)
+	data.assets.active_music = track
+
+	if !data.assets.has_music[track] {
+		// The new scene has no track. Fade the old one out if it still plays.
+		if old, has_old := previous.?; has_old && data.assets.has_music[old] {
+			data.assets.outgoing_music = old
+			engine.audio_fade_out(
+				&data.assets.music_fade_out,
+				engine.audio_sound_get_volume(data.assets.music[old]),
+				EXAMPLE_MUSIC_FADE_DURATION,
+			)
 		}
+		return
 	}
-	data.assets.active_music = current
-	if data.assets.has_music[current] {
-		engine.logger_infof("music: %v (%s)", current, example_music_path(current))
-		engine.audio_sound_play(data.assets.music[current])
+
+	base_volume := example_music_volume(track)
+	engine.audio_sound_set_volume(&data.assets.music[track], 0)
+	engine.audio_sound_play(data.assets.music[track])
+	engine.logger_infof("music: %v (%s)", current, example_music_path(current))
+
+	if EXAMPLE_MUSIC_FADE_DURATION <= 0 || delta_time <= 0 {
+		engine.audio_sound_set_volume(&data.assets.music[track], base_volume)
+		if old, has_old := previous.?; has_old && old != track {
+			if data.assets.has_music[old] {
+				engine.audio_sound_stop(data.assets.music[old])
+				engine.audio_sound_set_volume(&data.assets.music[old], example_music_volume(old))
+			}
+		}
+		return
+	}
+
+	engine.audio_fade_to(&data.assets.music_fade_in, 0, base_volume, EXAMPLE_MUSIC_FADE_DURATION)
+	if old, has_old := previous.?; has_old && old != track {
+		if data.assets.has_music[old] {
+			data.assets.outgoing_music = old
+			engine.audio_fade_out(
+				&data.assets.music_fade_out,
+				engine.audio_sound_get_volume(data.assets.music[old]),
+				EXAMPLE_MUSIC_FADE_DURATION,
+			)
+		}
 	}
 }
 

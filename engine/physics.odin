@@ -25,6 +25,7 @@ Physics_World :: struct {
 	// Rigid body state.
 	rigid_bodies:                 [dynamic]Rigid_Body,
 	rigid_joints:                 [dynamic]Rigid_Joint,
+	soft_rigid_joints:            [dynamic]Soft_Rigid_Joint,
 	rigid_contacts:               [dynamic]Rigid_Contact,
 	// gravity is applied to every particle and rigid body in pixels per second
 	// squared.
@@ -144,6 +145,7 @@ physics_world_init :: proc(world: ^Physics_World, allocator := context.allocator
 	world.rigid_sweep_active = make([dynamic]int, 0, 0, allocator)
 	world.rigid_bodies = make([dynamic]Rigid_Body, 0, 8, allocator)
 	world.rigid_joints = make([dynamic]Rigid_Joint, 0, 8, allocator)
+	world.soft_rigid_joints = make([dynamic]Soft_Rigid_Joint, 0, 8, allocator)
 	world.rigid_contacts = make([dynamic]Rigid_Contact, 0, 32, allocator)
 	_rigid_xpbd_init(&world.rigid_solver, allocator)
 }
@@ -186,6 +188,7 @@ physics_world_clear :: proc(world: ^Physics_World) {
 	world.terrain = {}
 	clear(&world.rigid_bodies)
 	clear(&world.rigid_joints)
+	clear(&world.soft_rigid_joints)
 	clear(&world.rigid_contacts)
 	_rigid_xpbd_clear(&world.rigid_solver)
 }
@@ -225,6 +228,7 @@ physics_world_destroy :: proc(world: ^Physics_World) {
 	delete(world.rigid_sweep_active)
 	delete(world.rigid_bodies)
 	delete(world.rigid_joints)
+	delete(world.soft_rigid_joints)
 	delete(world.rigid_contacts)
 	_rigid_xpbd_destroy(&world.rigid_solver)
 	world^ = {}

@@ -941,6 +941,185 @@ ui_image :: proc(
 }
 
 //==============================================================================
+// MINIMAP
+//==============================================================================
+
+// Default drawn size of one minimap pixel, in UI pixels.
+@(private)
+_UI_MINIMAP_SCALE :: 4
+// Default gap between the minimap window and the screen edge, in UI pixels.
+@(private)
+_UI_MINIMAP_MARGIN :: 16
+// Default widget id.
+@(private)
+_UI_MINIMAP_ID :: "minimap"
+// Width of the camera outline, in UI pixels.
+@(private)
+_UI_MINIMAP_CAMERA_BORDER :: 1
+
+// UI_Minimap_Options describes how a minimap widget is placed and mapped back
+// to world space.
+UI_Minimap_Options :: struct {
+	// id names the HUD window. Two minimaps in one frame need different ids.
+	id:          string,
+	// pixel_scale is the drawn size of one minimap pixel in UI pixels. 0 uses 4.
+	pixel_scale: i32,
+	// tile_size is the world size of one minimap tile in world pixels. A click
+	// maps back with it. 0 uses 1.
+	tile_size:   f32,
+	// anchor is the screen corner that holds the window.
+	anchor:      UI_Anchor,
+	// margin is the gap to the screen edge in UI pixels. 0 uses 16.
+	margin:      i32,
+}
+
+// Draws a framed HUD window with a minimap texture and the camera rectangle.
+// A left press inside the map returns the world point under the pointer and
+// clicked = true. A press outside the map, a press while a modal is open, or a
+// zero minimap returns clicked = false. The caller draws the map pixels before
+// the call.
+ui_minimap :: proc(
+	ctx: ^UI_Context,
+	minimap: ^Minimap,
+	camera_world_rect: Rect,
+	options := UI_Minimap_Options{},
+) -> (
+	world_position: Vec2,
+	clicked: bool,
+) {
+	if minimap == nil || minimap.width <= 0 || minimap.height <= 0 {
+		return {}, false
+	}
+
+	resolved := options
+	if len(resolved.id) == 0 {
+		resolved.id = _UI_MINIMAP_ID
+	}
+	if resolved.pixel_scale <= 0 {
+		resolved.pixel_scale = _UI_MINIMAP_SCALE
+	}
+	if resolved.tile_size <= 0 {
+		resolved.tile_size = 1
+	}
+
+	frame := _ui_minimap_frame_rect(ctx, minimap^, resolved)
+	viewport := _ui_minimap_viewport_rect(ctx, frame, minimap^, resolved)
+	if ui_hud_window(ctx, resolved.id, frame, {.RESPONSIVE}) {
+		ui_layout_row(ctx, {viewport.w}, viewport.h)
+		ui_image(ctx, minimap_texture(minimap^), {0, 0, f32(minimap.width), f32(minimap.height)})
+		_ui_minimap_draw_camera_rect(ctx, minimap^, viewport, camera_world_rect, resolved)
+
+		inside := _ui_rect_overlaps_vec2(viewport, ctx.mouse_pos)
+		if inside &&
+		   ctx.disabled_depth == 0 &&
+		   !ctx.modal_active &&
+		   .LEFT in ctx.mouse_pressed_bits {
+			world_position = _ui_minimap_world_position(
+				minimap^,
+				viewport,
+				resolved,
+				{f32(ctx.mouse_pos.x), f32(ctx.mouse_pos.y)},
+			)
+			clicked = true
+		}
+	}
+	return world_position, clicked
+}
+
+// _ui_minimap_frame_rect returns the full window rect, including its padding.
+@(private)
+_ui_minimap_frame_rect :: proc(
+	ctx: ^UI_Context,
+	minimap: Minimap,
+	options: UI_Minimap_Options,
+) -> UI_Rect {
+	padding := ctx.style.padding
+	size := UI_Vec2 {
+		i32(minimap.width) * options.pixel_scale + padding * 2,
+		i32(minimap.height) * options.pixel_scale + padding * 2,
+	}
+	margin := options.margin > 0 ? options.margin : _UI_MINIMAP_MARGIN
+	return ui_anchor_rect(ctx.screen_size, size, options.anchor, margin)
+}
+
+// _ui_minimap_viewport_rect returns the texture rect inside the window frame.
+@(private)
+_ui_minimap_viewport_rect :: proc(
+	ctx: ^UI_Context,
+	frame: UI_Rect,
+	minimap: Minimap,
+	options: UI_Minimap_Options,
+) -> UI_Rect {
+	padding := ctx.style.padding
+	return {
+		frame.x + padding,
+		frame.y + padding,
+		i32(minimap.width) * options.pixel_scale,
+		i32(minimap.height) * options.pixel_scale,
+	}
+}
+
+// _ui_minimap_world_position maps a UI point inside the viewport to world
+// space. The point is a fraction of a tile, so a moving click is smooth.
+@(private)
+_ui_minimap_world_position :: proc(
+	minimap: Minimap,
+	viewport: UI_Rect,
+	options: UI_Minimap_Options,
+	point: Vec2,
+) -> Vec2 {
+	scale := f32(options.pixel_scale)
+	tile_x := f32(minimap.origin.x) + (point.x - f32(viewport.x)) / scale
+	tile_y := f32(minimap.origin.y) + (point.y - f32(viewport.y)) / scale
+	return {tile_x * options.tile_size, tile_y * options.tile_size}
+}
+
+// _ui_minimap_draw_camera_rect outlines the camera world rect on the minimap.
+@(private)
+_ui_minimap_draw_camera_rect :: proc(
+	ctx: ^UI_Context,
+	minimap: Minimap,
+	viewport: UI_Rect,
+	camera_world_rect: Rect,
+	options: UI_Minimap_Options,
+) {
+	if camera_world_rect.w <= 0 || camera_world_rect.h <= 0 {
+		return
+	}
+	scale := f32(options.pixel_scale)
+	tile_size := options.tile_size
+	if tile_size <= 0 {
+		return
+	}
+
+	left := (camera_world_rect.x / tile_size - f32(minimap.origin.x)) * scale
+	top := (camera_world_rect.y / tile_size - f32(minimap.origin.y)) * scale
+	right :=
+		((camera_world_rect.x + camera_world_rect.w) / tile_size - f32(minimap.origin.x)) * scale
+	bottom :=
+		((camera_world_rect.y + camera_world_rect.h) / tile_size - f32(minimap.origin.y)) * scale
+
+	left = clamp(left, 0, f32(viewport.w))
+	top = clamp(top, 0, f32(viewport.h))
+	right = clamp(right, 0, f32(viewport.w))
+	bottom = clamp(bottom, 0, f32(viewport.h))
+	if right <= left || bottom <= top {
+		return
+	}
+
+	color := ctx.style.roles[.ON_SURFACE]
+	x0 := viewport.x + i32(left)
+	y0 := viewport.y + i32(top)
+	x1 := viewport.x + i32(right)
+	y1 := viewport.y + i32(bottom)
+	border := i32(_UI_MINIMAP_CAMERA_BORDER)
+	_ui_draw_rect(ctx, UI_Rect{x0, y0, x1 - x0, border}, color)
+	_ui_draw_rect(ctx, UI_Rect{x0, y1 - border, x1 - x0, border}, color)
+	_ui_draw_rect(ctx, UI_Rect{x0, y0, border, y1 - y0}, color)
+	_ui_draw_rect(ctx, UI_Rect{x1 - border, y0, border, y1 - y0}, color)
+}
+
+//==============================================================================
 // LISTBOX
 //==============================================================================
 

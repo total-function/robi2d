@@ -645,3 +645,93 @@ world_map_chunk_callback_clears_a_reused_chunk :: proc(t: ^testing.T) {
 	callback_tile, _ := world_map_get(&world_map, {1, 1})
 	testing.expect_value(t, callback_tile.type, 99)
 }
+
+@(private)
+World_Map_Unload_Test :: struct {
+	world_map: ^Test_World_Map,
+	calls:     int,
+	position:  Tile_Position,
+	layer_0:   Test_Tile,
+	layer_1:   Test_Tile,
+	found:     bool,
+}
+
+@(private)
+_world_map_unload_test_callback :: proc(user_data: rawptr, position: Tile_Position) {
+	state := (^World_Map_Unload_Test)(user_data)
+	state.calls += 1
+	state.position = position
+	local := Tile_Position{position.x * 4, position.y * 4}
+	state.layer_0, state.found = world_map_get(state.world_map, local, 0)
+	state.layer_1, _ = world_map_get(state.world_map, local, 1)
+}
+
+@(test)
+world_map_chunk_unload_callback_fires_for_a_dropped_chunk :: proc(t: ^testing.T) {
+	// Given a two-layer map with a tile in the chunk
+	world_map := test_world_map_make(layer_count = 2)
+	defer world_map_destroy(&world_map)
+	world_map_set(&world_map, {0, 0}, Test_Tile{type = 42}, 0)
+	state := World_Map_Unload_Test {
+		world_map = &world_map,
+	}
+	world_map.on_chunk_unload = _world_map_unload_test_callback
+	world_map.chunk_unload_data = &state
+
+	// When the chunk is dropped
+	dropped := _world_map_drop_chunk(&world_map, {0, 0})
+
+	// Then the callback ran once and saw the tile before it was cleared
+	testing.expect_value(t, dropped, true)
+	testing.expect_value(t, state.calls, 1)
+	testing.expect_value(t, state.position, Tile_Position{0, 0})
+	testing.expect_value(t, state.found, true)
+	testing.expect_value(t, state.layer_0.type, 42)
+}
+
+@(test)
+world_map_chunk_unload_callback_skips_a_kept_chunk :: proc(t: ^testing.T) {
+	// Given a map with a chunk in view and an unload callback
+	world_map := test_world_map_make(layer_count = 2)
+	defer world_map_destroy(&world_map)
+	state := World_Map_Unload_Test {
+		world_map = &world_map,
+	}
+	world_map.on_chunk_unload = _world_map_unload_test_callback
+	world_map.chunk_unload_data = &state
+	camera := DEFAULT_CAMERA
+	camera.target = {0, 0}
+	camera.zoom = 1
+	camera.visibility_padding = 0
+	screen_size := Vec2{160, 160}
+
+	// When the streaming update keeps the visible chunk
+	world_map_update(&world_map, camera, screen_size, 1, 2)
+
+	// Then the unload callback did not run
+	testing.expect_value(t, state.calls, 0)
+	_, found := _world_map_get_chunk(&world_map, {0, 0})
+	testing.expect_value(t, found, true)
+}
+
+@(test)
+world_map_chunk_unload_callback_reads_every_layer :: proc(t: ^testing.T) {
+	// Given a two-layer chunk with a different tile in each layer
+	world_map := test_world_map_make(layer_count = 2)
+	defer world_map_destroy(&world_map)
+	world_map_set(&world_map, {0, 0}, Test_Tile{type = 7}, 0)
+	world_map_set(&world_map, {0, 0}, Test_Tile{type = 9}, 1)
+	state := World_Map_Unload_Test {
+		world_map = &world_map,
+	}
+	world_map.on_chunk_unload = _world_map_unload_test_callback
+	world_map.chunk_unload_data = &state
+
+	// When the chunk is dropped
+	_world_map_drop_chunk(&world_map, {0, 0})
+
+	// Then the callback read both layers
+	testing.expect_value(t, state.calls, 1)
+	testing.expect_value(t, state.layer_0.type, 7)
+	testing.expect_value(t, state.layer_1.type, 9)
+}

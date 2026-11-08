@@ -99,6 +99,31 @@ Rigid_Joint :: struct {
 	offset:         f32,
 }
 
+// Soft_Rigid_Joint_Handle identifies one soft-to-rigid joint. The index stays
+// valid until physics_world_clear. A removed joint stays in the list with
+// `removed` set, so other handles keep their index.
+Soft_Rigid_Joint_Handle :: struct {
+	index: int,
+}
+
+// SOFT_RIGID_JOINT_HANDLE_NONE is the invalid soft-to-rigid joint handle.
+SOFT_RIGID_JOINT_HANDLE_NONE :: Soft_Rigid_Joint_Handle {
+	index = -1,
+}
+
+// Soft_Rigid_Joint keeps one soft particle at a local point on a rigid body.
+// The particle and the body share the position correction by inverse mass.
+Soft_Rigid_Joint :: struct {
+	soft_body:      Soft_Body_Handle,
+	// particle_index is relative to the soft body's first particle.
+	particle_index: int,
+	rigid_body:     Rigid_Body_Handle,
+	// local_anchor is in the rigid body's local space.
+	local_anchor:   Vec2,
+	// removed marks a joint that no longer acts. The slot is not reused.
+	removed:        bool,
+}
+
 // Rigid_Contact is one contact point generated for a step. The XPBD solver
 // keeps its own anchors and response values in private storage.
 Rigid_Contact :: struct {
@@ -343,6 +368,65 @@ physics_joint_add_slider :: proc(
 			max_offset = max_offset,
 		},
 	)
+	return true
+}
+
+// physics_joint_add_soft_rigid keeps one soft particle at the local_anchor of a
+// rigid body. Both sides share the correction by inverse mass. The joint runs
+// inside every substep and wipes its error in a few iterations. It returns
+// false for a stale body handle or a particle index outside the soft body.
+@(require_results)
+physics_joint_add_soft_rigid :: proc(
+	world: ^Physics_World,
+	soft_handle: Soft_Body_Handle,
+	particle_index: int,
+	rigid_handle: Rigid_Body_Handle,
+	local_anchor: Vec2,
+) -> (
+	handle: Soft_Rigid_Joint_Handle,
+	ok: bool,
+) {
+	soft, found_soft := physics_soft_get(world, soft_handle)
+	if !found_soft || particle_index < 0 || particle_index >= soft.particle_count {
+		return SOFT_RIGID_JOINT_HANDLE_NONE, false
+	}
+	if _, found_rigid := physics_rigid_get(world, rigid_handle); !found_rigid {
+		return SOFT_RIGID_JOINT_HANDLE_NONE, false
+	}
+	handle = Soft_Rigid_Joint_Handle {
+		index = len(world.soft_rigid_joints),
+	}
+	append(
+		&world.soft_rigid_joints,
+		Soft_Rigid_Joint {
+			soft_body = soft_handle,
+			particle_index = particle_index,
+			rigid_body = rigid_handle,
+			local_anchor = local_anchor,
+		},
+	)
+	return handle, true
+}
+
+// physics_joint_remove_soft_rigid stops a soft-to-rigid joint. It returns false
+// for an unknown or already removed handle. Call it between steps, never inside
+// physics_world_step.
+physics_joint_remove_soft_rigid :: proc(
+	world: ^Physics_World,
+	handle: Soft_Rigid_Joint_Handle,
+) -> bool {
+	assert(
+		!world.stepping,
+		"physics_joint_remove_soft_rigid: remove a joint between steps, not inside physics_world_step",
+	)
+	if handle.index < 0 || handle.index >= len(world.soft_rigid_joints) {
+		return false
+	}
+	joint := &world.soft_rigid_joints[handle.index]
+	if joint.removed {
+		return false
+	}
+	joint.removed = true
 	return true
 }
 
@@ -1954,6 +2038,44 @@ _rigid_wake_jointed_bodies :: proc(world: ^Physics_World) {
 	}
 }
 
+// _SOFT_RIGID_JOINT_WAKE_DISTANCE is the joint error in pixels that wakes a
+// sleeping body. A smaller error means the pair is at rest.
+@(private)
+_SOFT_RIGID_JOINT_WAKE_DISTANCE :: 2.0
+
+// _rigid_wake_soft_rigid_joints wakes the sleeping side of a soft-to-rigid
+// joint when the joint is stretched. A resting pair can sleep together.
+@(private)
+_rigid_wake_soft_rigid_joints :: proc(world: ^Physics_World) {
+	for &joint in world.soft_rigid_joints {
+		if joint.removed {
+			continue
+		}
+		soft, found_soft := physics_soft_get(world, joint.soft_body)
+		rigid, found_rigid := physics_rigid_get(world, joint.rigid_body)
+		if !found_soft || !found_rigid {
+			continue
+		}
+		if joint.particle_index < 0 || joint.particle_index >= soft.particle_count {
+			continue
+		}
+		if soft.sleeping == rigid.sleeping {
+			continue
+		}
+		particle := world.particles[soft.particle_start + joint.particle_index].position
+		anchor := physics_rigid_world_point(rigid^, joint.local_anchor)
+		if vec_distance(particle, anchor) <= _SOFT_RIGID_JOINT_WAKE_DISTANCE {
+			continue
+		}
+		if soft.sleeping {
+			_soft_body_wake(world, world.particles[soft.particle_start].body_index)
+		}
+		if rigid.sleeping {
+			_rigid_wake_body(rigid)
+		}
+	}
+}
+
 // _rigid_joint_dormant reports that a joint cannot move this substep.
 @(private)
 _rigid_joint_dormant :: proc(world: ^Physics_World, joint: ^Rigid_Joint) -> bool {
@@ -1965,9 +2087,11 @@ _rigid_joint_dormant :: proc(world: ^Physics_World, joint: ^Rigid_Joint) -> bool
 	return _rigid_dormant(a) && _rigid_dormant(b)
 }
 
-// _rigid_xpbd_solve runs rigid joints and contacts for one substep.
+// _rigid_xpbd_solve runs rigid joints, soft-to-rigid joints, and contacts for
+// one substep.
 _rigid_xpbd_solve :: proc(world: ^Physics_World, _substep_time: f32) {
 	_rigid_wake_jointed_bodies(world)
+	_rigid_wake_soft_rigid_joints(world)
 	iterations := world.rigid_iterations > 0 ? world.rigid_iterations : 1
 	for _ in 0 ..< iterations {
 		for &joint in world.rigid_joints {
@@ -1980,6 +2104,9 @@ _rigid_xpbd_solve :: proc(world: ^Physics_World, _substep_time: f32) {
 			case .Slider:
 				_rigid_xpbd_solve_slider(world, &joint)
 			}
+		}
+		for &joint in world.soft_rigid_joints {
+			_rigid_xpbd_solve_soft_rigid(world, &joint)
 		}
 		for &contact in world.rigid_solver.contacts {
 			_rigid_xpbd_solve_contact(world, &contact)
@@ -2182,6 +2309,50 @@ _rigid_xpbd_solve_slider :: proc(world: ^Physics_World, joint: ^Rigid_Joint) {
 	a.rotation += a.inverse_inertia * _rigid_cross(ra, push)
 	b.position -= push * b.inverse_mass
 	b.rotation -= b.inverse_inertia * _rigid_cross(rb, push)
+}
+
+// _rigid_xpbd_solve_soft_rigid pulls one soft particle to the world anchor of a
+// rigid body. Both sides share the correction by inverse mass and inertia.
+@(private)
+_rigid_xpbd_solve_soft_rigid :: proc(world: ^Physics_World, joint: ^Soft_Rigid_Joint) {
+	if joint.removed {
+		return
+	}
+	soft, found_soft := physics_soft_get(world, joint.soft_body)
+	if !found_soft || joint.particle_index < 0 || joint.particle_index >= soft.particle_count {
+		return
+	}
+	rigid, found_rigid := physics_rigid_get(world, joint.rigid_body)
+	if !found_rigid {
+		return
+	}
+	if soft.sleeping && (rigid.kind != .Dynamic || rigid.sleeping) {
+		return
+	}
+	particle := &world.particles[soft.particle_start + joint.particle_index]
+	anchor := physics_rigid_world_point(rigid^, joint.local_anchor)
+	delta := anchor - particle.position
+	distance := vec_length(delta)
+	if distance <= 1e-6 {
+		return
+	}
+	normal := delta / distance
+	r := anchor - rigid.position
+	cross_normal := _rigid_cross(r, normal)
+	rigid_weight: f32
+	if rigid.kind == .Dynamic {
+		rigid_weight = rigid.inverse_mass + rigid.inverse_inertia * cross_normal * cross_normal
+	}
+	weight := particle.inverse_mass + rigid_weight
+	if weight <= 0 {
+		return
+	}
+	correction := distance / weight
+	particle.position += normal * (correction * particle.inverse_mass)
+	if rigid.kind == .Dynamic {
+		rigid.position -= normal * (correction * rigid.inverse_mass)
+		rigid.rotation -= rigid.inverse_inertia * cross_normal * correction
+	}
 }
 
 // _rigid_xpbd_solve_contact solves the normal constraint, then a tangent

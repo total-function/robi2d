@@ -116,12 +116,14 @@ bunnymark_world_update :: proc(world: ^Bunnymark_World, delta_time: f32) {
 	}
 }
 
-// Bunnymark_Scene_Data holds the world, the sprite texture, and the print timer.
+// Bunnymark_Scene_Data holds the world, the sprite texture, the print timer, and
+// the last complete frame draw totals.
 Bunnymark_Scene_Data :: struct {
 	world:       Bunnymark_World,
 	texture:     engine.Texture,
 	has_texture: bool,
 	print_accum: f32,
+	frame_state: engine.Draw_State,
 }
 
 bunnymark_scene_init :: proc(
@@ -149,6 +151,9 @@ bunnymark_scene_update :: proc(
 ) {
 	scene := &scene_data.(Bunnymark_Scene_Data)
 	engine_state.camera.target = {0, 0}
+	// The frame totals still hold the previous frame here. `screen_clear` resets
+	// them later in the step.
+	scene.frame_state = engine.draw_get_frame_state()
 	bunnymark_world_update(&scene.world, engine_state.time.delta)
 	game_data.debug_stats.sprites = len(scene.world.bunnies)
 }
@@ -222,13 +227,15 @@ bunnymark_scene_draw :: proc(
 	scene.print_accum += engine_state.time.delta
 	if scene.print_accum >= 1 {
 		scene.print_accum -= 1
-		state := engine.draw_get_state()
+		queued := engine.draw_get_state()
 		engine.logger_infof(
-			"bunnymark: sprites=%d frame=%.2fms queued_draw_calls=%d queued_vertices=%d drawn_vertices=%d",
+			"bunnymark: sprites=%d frame=%.2fms frame_draw_calls=%d frame_vertices=%d queued_draw_calls=%d queued_vertices=%d drawn_vertices=%d",
 			len(scene.world.bunnies),
 			engine.engine_get_frame_time() * 1000,
-			state.draw_count,
-			state.vertex_count,
+			scene.frame_state.draw_count,
+			scene.frame_state.vertex_count,
+			queued.draw_count,
+			queued.vertex_count,
 			len(scene.world.bunnies) * 6,
 		)
 	}

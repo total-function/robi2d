@@ -50,6 +50,7 @@
 
 #### Audio gaps
 
+- [ ] **Audio occlusion**: `audio_spatial_placement` returns pan and distance attenuation only. It has no wall or line-of-sight term, so a sound behind a wall is quieter only because it is farther away. The stealth guards show the gap. A small helper could scale attenuation by a `ray_world_map` result. Keep it in `engine/` only when a second example needs it.
 - [ ] **Microphone / audio capture**: Blocked. karl2d has no recording API, so the engine cannot expose capture.
 
 #### Physics engine (XPBD softbody)
@@ -96,9 +97,11 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - [x] **Blob edge contacts**: Blob to blob contacts use the ring edges, with an inside test for overlapping polygons. The bounding circle is a broad-phase test only, so a squashed blob no longer collides as a circle. See `docs/guides/physics.md`.
 - [x] **Shape matching**: `physics_soft_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.
 
+- [ ] **Per-body rigid body removal**: The engine removes no single rigid body. The physics puzzle resets the world to restore its crate. A `physics_rigid_remove` that also unlinks contacts and joints would let a scene drop one body without a world reset.
+
 #### Pathfinding
 
-- [ ] **Group path query**: `pathfinding_find_path` searches from one start tile. The RTS example ran one A* search per unit at first, and 40 searches took 8.8 ms in a release test. The example now builds a game-side breadth-first flow field for a group order. A public multi-source or flow-field query would move that cost into the engine and serve colony and 4X agents too.
+- [x] **Group path query**: `Path_Flow_Field` is one breadth-first field built backward from the goal tiles. `pathfinding_flow_field_build` fills the direction and distance slices once, `pathfinding_flow_field_direction` gives the next tile for any member of the group, and `pathfinding_flow_field_distance` reports the step count. A query allocates nothing. Tower defense and the RTS group order both read one field. See `engine/pathfinding.odin`.
 
 ### Low priority
 
@@ -124,6 +127,9 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 ### Done
 
+- **Per-frame draw totals**: `draw_get_frame_state` returns every draw call and vertex since the last `screen_clear`, including the batch that has not flushed. `draw_frame_reset` starts a new total without clearing the screen, and the queued batch still counts. Vendor patch 0008 adds `get_frame_batch_state` and `reset_frame_batch_state`: `draw_current_batch` adds each submitted batch and `clear` resets the totals. `draw_get_state` still reports only the queued batch. See `docs/vendor/karl2d_changes.md`.
+- **World_Map chunk unload callback**: `World_Map.on_chunk_unload` and `chunk_unload_data` run before a dropped chunk is cleared and recycled. The platformer saves its per-chunk edits there and reapplies them in `on_chunk_load`. A test drops and reloads a chunk, then checks the edit set.
+- **Soft-to-rigid joint**: `physics_joint_add_soft_rigid` pins one soft particle at a local anchor on a rigid body, and `physics_joint_remove_soft_rigid` releases it. The solver wakes both sides when one moves. The physics puzzle hangs its crate from the rope with it.
 - **Web-ready games**: The examples and game_test build for web. The examples asset pack is embedded with `#load`, game arguments are empty on web, and screenshots create their own output directory on desktop.
 - **Headless mode**: A null karl2d platform plus the nil render and audio backends run the frame loop with no window, GPU, or audio device. `make headless` builds it and stops after `HEADLESS_FRAMES`.
 - **Camera and screen size**: `Camera` holds its move, rotation, and zoom speeds, default zoom, zoom limits, follow speed, and visibility padding. Wheel zoom works in Interactive and Follow modes, and the default zoom range is 0.25 to 4. `screen_set_size` resizes the drawing area, and `camera_update` handles window resize and scale changes.
@@ -164,12 +170,11 @@ Display a scaled-down view of the game world as a texture within a UI panel.
   pixels, and unloaded chunks draw as fog. The World demo keeps a 64x64 window
   centered on the player, marks the player and bullets, and draws it with
   `ui_image`.
-- [ ] `ui_minimap(ctx, texture, camera_world_rect) -> (world_pos: Vec2, clicked: bool)` draws a framed minimap with a camera viewport indicator overlay.
+- [x] `ui_minimap(ctx, texture, camera_world_rect) -> (world_pos: Vec2, clicked: bool)` draws a framed minimap with a camera viewport indicator overlay.
   - Frame: uses `ui_hud_window` internally (no title, no resize, no scroll).
   - Viewport indicator: outlined rect showing what the camera currently sees, computed from `camera_world_rect`.
   - Click: converts click position within the minimap to world coordinates.
-  - Open: the demo owns the window and the click mapping. A shared widget
-    waits for a second game.
+  - `UI_Minimap_Options` sets the id, pixel scale, tile size, anchor, and margin. The tower defense scene draws it in the bottom-right corner and pans the camera to a click. See `engine/ui_widgets.odin`.
 
 ### Medium priority
 
@@ -304,7 +309,11 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 ### Wave 3
 
 - [x] **Colony sim**: Eight colonists, three needs, four jobs, a 60 s day cycle, and one raid. A fixed-array world saves to `.saves/examples/colony.json` at version 1. A test runs one day without starvation or deadlock, and one step stays under the 2 ms budget. See `docs/examples/colony_sim.md`.
-- [x] **4X**: A 20x20 map, three cities, warriors and scouts, a turn loop, fog from unit and city vision, and a simple greedy AI. The world saves to `.saves/examples/four_x.json` at version 1. A test plays ten turns twice, compares the results, and checks the 16 ms turn budget. See `docs/examples/four_x.md`.
+- [x] **4X**: A 20x20 map, three cities, warriors and scouts, a turn loop, fog from unit and city vision, and a simple greedy AI. The world saves to `.saves/examples/four_x.json` at version 2. A test plays ten turns twice, compares the results, and checks the 16 ms turn budget. See `docs/examples/four_x.md`.
+
+### Wave 4
+
+- [x] **Save migrations**: The 4X world and the roguelike floor save at version 2. A version 1 fixture for each loads and fills the new field, `last_event` for 4X and `floor_seed` for the roguelike. See `docs/examples/four_x.md` and `docs/examples/roguelike.md`.
 
 ### Asset pack (milestone 5)
 
@@ -317,10 +326,6 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - [x] **Procedural-only assets**: No image generation model is used. Every image, sound, and loop comes from `tools/assets/generate_assets.py` and is reproducible.
 - [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per track under `shots/assets/audio/`.
 - [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png` with every image and a palette strip.
-
-### Open
-
-- [ ] **Per-frame draw totals**: `draw_get_state` reports only the current unflushed batch. A frame that flushes loses its earlier draw and vertex totals. Bunnymark cannot report its total draw calls, so it prints the exact submitted vertex count and labels the engine values as queued. Add a cumulative per-frame counter when a later slice needs it.
 
 ---
 

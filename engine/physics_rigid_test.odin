@@ -783,3 +783,120 @@ rigid_swept_polygon_misses_a_graze :: proc(t: ^testing.T) {
 	testing.expect(t, hit, "a head-on path hits")
 	testing.expect(t, time > 0 && time <= 1, "hit time is inside the step")
 }
+
+@(test)
+soft_rigid_joint_holds_a_hanging_body :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
+	joint, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
+	testing.expect(t, ok)
+	testing.expect_value(t, joint.index, 0)
+
+	for _ in 0 ..< 120 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := physics_rigid_get(&world, crate)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(t, abs(body.position.y + 40) < 4, "hanging y: %v", body.position.y)
+	testing.expect(t, body.position.y == body.position.y, "body stays finite")
+
+	particle, particle_found := physics_soft_particle_position(&world, rope, 5)
+	testing.expect(t, particle_found)
+	if !particle_found {
+		return
+	}
+	anchor := physics_rigid_world_point(body^, {0, -14})
+	testing.expectf(
+		t,
+		vec_distance(particle, anchor) < 1,
+		"joint drift: %v",
+		vec_distance(particle, anchor),
+	)
+}
+
+@(test)
+soft_rigid_joint_removal_releases_body :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
+	joint, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
+	testing.expect(t, ok)
+	for _ in 0 ..< 60 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	testing.expect(t, physics_joint_remove_soft_rigid(&world, joint))
+	testing.expect(t, !physics_joint_remove_soft_rigid(&world, joint))
+	testing.expect(t, physics_rigid_wake(&world, crate))
+
+	for _ in 0 ..< 60 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+
+	body, found := physics_rigid_get(&world, crate)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	testing.expectf(t, body.position.y > 0, "released y: %v", body.position.y)
+	testing.expect(t, body.position.y == body.position.y, "body stays finite")
+}
+
+@(test)
+soft_rigid_joint_rejects_a_bad_particle :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
+	_, ok := physics_joint_add_soft_rigid(&world, rope, 99, crate, {0, -14})
+	testing.expect_value(t, ok, false)
+	_, ok = physics_joint_add_soft_rigid(&world, SOFT_BODY_HANDLE_NONE, 0, crate, {0, -14})
+	testing.expect_value(t, ok, false)
+}
+
+@(test)
+soft_rigid_joint_wakes_a_sleeping_body :: proc(t: ^testing.T) {
+	world: Physics_World
+	physics_world_init(&world)
+	defer physics_world_destroy(&world)
+	world.gravity = {0, 300}
+
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
+	_, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
+	testing.expect(t, ok)
+	body, found := physics_rigid_get(&world, crate)
+	testing.expect(t, found)
+	if !found {
+		return
+	}
+	body.linear_damping = 3
+	body.angular_damping = 3
+	for _ in 0 ..< 180 {
+		physics_world_step(&world, 1.0 / 60.0)
+	}
+	testing.expect(t, body.sleeping, "the crate sleeps at rest")
+
+	// When the rope moves, the joint wakes the crate and carries it
+	physics_soft_translate(&world, rope, {30, 0})
+	physics_world_step(&world, 1.0 / 60.0)
+
+	testing.expect(t, !body.sleeping, "the crate wakes with the rope")
+	testing.expectf(t, body.position.x > 2, "the crate followed the rope: %v", body.position.x)
+	testing.expect(t, body.position.x == body.position.x, "body stays finite")
+}

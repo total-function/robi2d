@@ -1,0 +1,11 @@
+{
+  "scene": "Platformer",
+  "seed": 1,
+  "frames": 1100,
+  "steps": [
+    { "frame": 0, "held": ["D"] },
+    { "frame": 140, "held": ["D", "Space"] },
+    { "frame": 148, "held": ["D"] }
+  ],
+  "expect": { "final": { "finished": true } }
+}

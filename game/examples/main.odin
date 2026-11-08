@@ -154,17 +154,19 @@ step :: proc() -> bool {
 
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
 	engine.camera_update(&engine_state.camera, &engine_state)
+	example_shell_transition_update(&game_data, &engine_state)
 	if !game_data.paused {
 		game_data.debug_stats = {}
 		engine.scene_manager_update_scene(&game_data.scene_manager, &engine_state)
 	}
-	example_music_update(&game_data)
+	example_music_update(&game_data, engine_state.time.delta)
 	example_play_record(&game_data)
 	example_play_frame += 1
 
 	engine.screen_clear(EXAMPLE_CLEAR_COLOR)
 	engine.scene_manager_draw_scene(&game_data.scene_manager, &engine_state)
 	example_shell_draw(&game_data, &engine_state)
+	example_shell_transition_draw(&game_data)
 	engine.ui_end(&engine_state.ui)
 	engine.ui_render(&engine_state.ui)
 

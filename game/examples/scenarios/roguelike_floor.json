@@ -1,0 +1,9 @@
+{
+  "scene": "Roguelike",
+  "seed": 7,
+  "frames": 600,
+  "steps": [
+    { "frame": 0, "held": ["T"] }
+  ],
+  "expect": { "final": { "finished": true } }
+}

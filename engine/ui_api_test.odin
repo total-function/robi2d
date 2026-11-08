@@ -33,6 +33,7 @@ _UI_API_Types :: struct {
 	image:       UI_Command_Image,
 	arc:         UI_Command_Arc,
 	stack:       UI_Stack(UI_Pool_Item, 4),
+	minimap:     UI_Minimap_Options,
 }
 
 @(private)
@@ -100,6 +101,15 @@ _UI_API_Procs :: struct {
 	toast:          proc(_: ^UI_Context, _: string, _: UI_Icon, _: i32, _: UI_Rect, _: i32),
 	spinner:        proc(_: ^UI_Context, _: string, _: i32),
 	image:          proc(_: ^UI_Context, _: Texture, _: Rect, _: UI_Color),
+	minimap:        proc(
+		_: ^UI_Context,
+		_: ^Minimap,
+		_: Rect,
+		_: UI_Minimap_Options,
+	) -> (
+		Vec2,
+		bool,
+	),
 	listbox:        proc(_: ^UI_Context, _: []string, _: ^int, _: i32) -> UI_Result_Set,
 	dropdown:       proc(_: ^UI_Context, _: []string, _: ^int, _: string),
 	tab_bar:        proc(_: ^UI_Context, _: []string, _: ^int, _: []i32),
@@ -154,6 +164,7 @@ _ui_api_procs := _UI_API_Procs {
 	toast          = ui_toast,
 	spinner        = ui_spinner,
 	image          = ui_image,
+	minimap        = ui_minimap,
 	listbox        = ui_listbox,
 	dropdown       = ui_dropdown,
 	tab_bar        = ui_tab_bar,

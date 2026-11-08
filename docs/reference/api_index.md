@@ -177,6 +177,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `color_to_hex :: proc( color: Color, include_alpha := false, allocator := context.temp_allocator, ) -> string` | color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is true. |
 | `color_to_hsla :: proc(color: Color) -> (hue: f32, saturation: f32, lightness: f32, alpha: f32)` | color_to_hsla returns hue in degrees, saturation, lightness, and alpha. |
 | `draw_flush :: proc()` | draw_flush forces the current karl2d draw batch out to the render backend. |
+| `draw_frame_reset :: proc()` | draw_frame_reset starts a new draw total without clearing the screen. |
+| `draw_get_frame_state :: proc() -> Draw_State` | draw_get_frame_state returns every draw call and vertex drawn since the last `screen_clear`, including the batch that has not flushed yet. |
 | `draw_get_state :: proc() -> Draw_State` | draw_get_state returns the draw calls and vertices waiting for the next flush. |
 | `fade_alpha :: proc(fade: Fade) -> f32` | fade_alpha returns the current opacity from 0 to 1. |
 | `fade_draw :: proc(fade: Fade)` | fade_draw fills the whole frame with the fade color at the current alpha. |
@@ -310,6 +312,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_layout_row :: proc(ctx: ^UI_Context, widths: []i32, height: i32 = 0)` |  |
 | `ui_listbox :: proc( ctx: ^UI_Context, items: []string, selected: ^int, item_height: i32, ) -> UI_Result_Set` | Draws a scrolling list in a panel. |
 | `ui_menuitem :: proc(ctx: ^UI_Context, label: string) -> (result: UI_Result_Set)` | Draws one context menu row. |
+| `ui_minimap :: proc( ctx: ^UI_Context, minimap: ^Minimap, camera_world_rect: Rect, options := UI_Minimap_Options{}, ) -> ( world_position: Vec2, clicked: bool, )` | Draws a framed HUD window with a minimap texture and the camera rectangle. |
 | `ui_modal :: proc( ctx: ^UI_Context, title: string, message: string, buttons: []string, body_rect: UI_Rect, extra_options: UI_Options = {}, ) -> int` | Draws a window with a message and a row of buttons. |
 | `ui_new :: proc( font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT, allocator := context.allocator, ) -> ^UI` | ui_new allocates and initializes a UI. |
 | `ui_number :: proc( ctx: ^UI_Context, value: ^UI_Real, step: UI_Real, fmt_string: string = UI_SLIDER_FMT, options: UI_Options = {.ALIGN_CENTER}, ) -> ( result: UI_Result_Set, )` | Draws a drag number field. |
@@ -456,6 +459,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `minimap_tile_to_texture :: proc( minimap: Minimap, tile_position: Tile_Position, ) -> ( pixel: [2]int, inside: bool, )` | minimap_tile_to_texture maps a world tile to a minimap pixel. |
 | `minimap_upload :: proc(minimap: ^Minimap) -> bool` | minimap_upload sends the pixel buffer to the texture. |
 | `pathfinding_find_path :: proc( world_map: ^World_Map($Tile), start: Tile_Position, goal: Tile_Position, bounds: Path_Bounds, is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, options := Path_Options{allow_diagonal = true}, ) -> ( path: []Tile_Position, found: bool, )` | pathfinding_find_path runs A* over tiles in bounds. |
+| `pathfinding_flow_field_build :: proc( world_map: ^World_Map($Tile), goals: []Tile_Position, bounds: Path_Bounds, is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool, allocator := context.allocator, ) -> Path_Flow_Field` | pathfinding_flow_field_build runs one four-way breadth-first search backward from the goal tiles and fills a field over bounds. |
+| `pathfinding_flow_field_destroy :: proc(field: ^Path_Flow_Field)` | pathfinding_flow_field_destroy frees the field slices. |
+| `pathfinding_flow_field_direction :: proc( field: Path_Flow_Field, position: Tile_Position, ) -> ( direction: Tile_Position, found: bool, )` | pathfinding_flow_field_direction returns the next tile toward a goal. |
+| `pathfinding_flow_field_distance :: proc( field: Path_Flow_Field, position: Tile_Position, ) -> ( distance: int, found: bool, )` | pathfinding_flow_field_distance returns the step count to the nearest goal. |
 | `world_map_asset_load :: proc( world_map: ^World_Map($Tile), bytes: []u8, config: World_Map_Asset_Config(Tile), ) -> bool` | Paints the world map from a JSON asset. |
 | `world_map_destroy :: proc(world_map: ^World_Map($Tile))` | world_map_destroy frees every loaded and recycled chunk, then the chunk lists. |
 | `world_map_get :: proc( world_map: ^World_Map($Tile), tile_position: Tile_Position, layer: int = 0, ) -> ( tile: Tile, found: bool, )` | world_map_get returns a tile and whether its chunk is loaded. |
@@ -581,6 +588,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_debug_draw :: proc( solver: ^Physics_World, point_radius: f32 = 2, point_color: Color = COLOR_RED, line_color: Color = COLOR_WHITE, )` | physics_debug_draw draws every constraint as a line and every particle as a circle. |
 | `physics_joint_add_revolute :: proc( world: ^Physics_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor: Vec2, ) -> bool` | physics_joint_add_revolute joins two bodies at a world point. |
 | `physics_joint_add_slider :: proc( world: ^Physics_World, body_a: Rigid_Body_Handle, body_b: Rigid_Body_Handle, world_anchor_a: Vec2, world_anchor_b: Vec2, world_axis: Vec2, rest_offset: f32, stiffness: f32, damping: f32, min_offset: f32, max_offset: f32, ) -> bool` | physics_joint_add_slider keeps the body_b anchor on a line through the body_a anchor along world_axis, and adds a spring along that line. |
+| `physics_joint_add_soft_rigid :: proc( world: ^Physics_World, soft_handle: Soft_Body_Handle, particle_index: int, rigid_handle: Rigid_Body_Handle, local_anchor: Vec2, ) -> ( handle: Soft_Rigid_Joint_Handle, ok: bool, )` | physics_joint_add_soft_rigid keeps one soft particle at the local_anchor of a rigid body. |
+| `physics_joint_remove_soft_rigid :: proc( world: ^Physics_World, handle: Soft_Rigid_Joint_Handle, ) -> bool` | physics_joint_remove_soft_rigid stops a soft-to-rigid joint. |
 | `physics_particle_interpolated_position :: proc(particle: Physics_Particle, alpha: f32) -> Vec2` | physics_particle_interpolated_position returns the draw position between the last two fixed steps. |
 | `physics_rigid_add_chain :: proc( world: ^Physics_World, points: []Vec2, closed := false, ) -> Rigid_Body_Handle` | physics_rigid_add_chain adds a static surface. |
 | `physics_rigid_add_circle :: proc( world: ^Physics_World, position: Vec2, radius: f32, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | physics_rigid_add_circle adds a circle body. |

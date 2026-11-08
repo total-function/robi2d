@@ -65,6 +65,17 @@ Plus one benchmark:
 
 Bunnymark is not a game example. It is a sprite throughput benchmark.
 
+Wave 4 adds five more examples:
+
+8. Platformer
+9. Physics puzzle
+10. Tower defense
+11. Roguelike
+12. Stealth
+
+Wave 4a is the platformer, physics puzzle, and tower defense. Wave 4b is the
+roguelike and stealth.
+
 ## Decisions
 
 - Use one app: `game/examples`.
@@ -116,6 +127,17 @@ game/examples/
   four_x_scene.odin
   four_x_turns.odin
   bunnymark_scene.odin
+  platformer_scene.odin
+  platformer_world.odin
+  platformer_chunks.odin
+  physics_puzzle_scene.odin
+  physics_puzzle_world.odin
+  tower_defense_scene.odin
+  tower_defense_world.odin
+  roguelike_scene.odin
+  roguelike_world.odin
+  stealth_scene.odin
+  stealth_world.odin
 ```
 
 ## Shared shell
@@ -144,6 +166,11 @@ Do not put example rules in the shell.
 | RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Done |
 | Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Done |
 | 4X | 3 | 20x20 map, 3 cities, 2 units, turn loop, fog, one AI | World map, turns, fog, large UI, save | Done |
+| Platformer | 4a | One chunked world, run and jump, two enemies, coins, one exit | World streaming, `world_map_render`, animation state machine, raycast, touch, particles | Done |
+| Physics puzzle | 4a | One rope, one crate, one goal, reset | Soft bodies, soft-to-rigid coupling, shape matching, sleeping | Done |
+| Tower defense | 4a | One maze, three towers, ten waves, minimap | Group pathing, pools, spatial hash, `ui_minimap`, draw totals | Done |
+| Roguelike | 4b | One floor, three monsters, FOV, stairs, inventory | Noise, ray FOV, pathfinding, turn loop, save migration | Done |
+| Stealth | 4b | One room, two guards, vision, one exit | Render texture, shader, post-process, spatial audio | Done |
 
 ## Wave 1
 
@@ -398,6 +425,237 @@ Both scenes have a docs page, a music loop, a headless scenario, and tests. The
 wave added no engine work. The walls stay in the RTS group path query and the
 open draw-total item.
 
+## Wave 4
+
+Wave 4 covers the features that have no example yet: tile-map rendering, sprite
+animation, soft physics, procedural generation, field of view, shaders,
+post-process, and spatial audio. It also drives open engine items.
+
+Wave 4a is the core loop, physics, and strategy wave. Wave 4b is the generation,
+persistence, and rendering wave.
+
+### Wave 4a
+
+#### Platformer
+
+Scope:
+
+- One chunked world with 16x16-tile chunks and three layers.
+- Run, jump, coyote time (a short grace period after leaving a ledge), and
+  one-way platforms.
+- Two enemy types and one checkpoint.
+- Coins, doors, and breakable blocks.
+- Persistent edits: a collected coin, an opened door, a broken block, and a
+  checkpoint stay changed after the chunk unloads and returns.
+- Sprite animation states: idle, run, jump, and fall.
+- Plain or dual-grid tile rendering, plus animated water or torch tiles.
+- Touch and gamepad input.
+- Dust and landing particles.
+
+Done when:
+
+- The player walks two chunks away, returns, and every edit is still there.
+- A test drops and reloads a chunk, then checks the edit set.
+- The animation state machine enters and leaves each state.
+- A scenario reaches the exit.
+- The gate passes.
+
+Pressure report: chunk load cost, draw calls, live entity count, edit-set size.
+
+Expected wall: `World_Map` has `on_chunk_load` but no `on_chunk_unload`. Add
+`on_chunk_unload` and `chunk_unload_data`, call the hook before a chunk is
+recycled, and keep this example as the regression test. The scene keeps a
+per-chunk edit store, saves it on unload, and reapplies it on load.
+
+Not yet: combat depth, a boss, multiple worlds.
+
+#### Physics puzzle
+
+Scope:
+
+- One crane: a soft rope pinned at the top, a rigid crate on the end, and one
+  goal pad.
+- The player moves the crane and releases the crate.
+- Reset clears the world.
+- Soft-to-rigid coupling and shape stiffness.
+- One win state.
+
+Done when:
+
+- The rope is stable at rest.
+- The crate reaches the goal in a fixed-step test.
+- Reset restores the rope, crate, and goal state.
+- A scenario wins.
+- The gate passes.
+
+Pressure report: soft step cost, coupling stability, sleep and wake behavior.
+
+Expected wall: the engine has no soft-to-rigid joint. The scene pins the rope
+end to the crate each fixed step. If that is unstable, add a soft-rigid joint.
+If the slice breaks the crate, add `physics_rigid_remove`.
+
+Not yet: multiple puzzles, cutting, construction.
+
+#### Tower defense
+
+Scope:
+
+- One 20x20 build grid with one entrance and one exit.
+- The player builds walls and three tower types.
+- Enemies path through the maze the player builds.
+- Ten waves, two enemy types, 50 enemies at peak.
+- A minimap with the camera rectangle and enemy markers.
+- Speed control and pause.
+
+Done when:
+
+- 50 enemies path through a maze under the 4 ms budget.
+- Towers acquire and damage targets.
+- Save and load restore the maze, towers, and wave.
+- A scenario clears wave three.
+- The gate passes.
+
+Pressure report: group path build cost, pool counts, draw calls, spatial hash
+queries.
+
+Expected engine items: group path query, shared `ui_minimap` widget, and
+per-frame draw totals. This is the second game that needs a minimap, so it
+justifies the shared widget.
+
+Not yet: tower upgrades, heroes, multiple maps.
+
+### Wave 4b
+
+#### Roguelike
+
+Scope:
+
+- One 40x30 floor with rooms and corridors.
+- Player, three monster types, field of view, stairs, one item, and a small
+  inventory.
+- A turn loop. Monsters path with `pathfinding_find_path`.
+- Save at version 2. Load a version 1 fixture and migrate it.
+
+Done when:
+
+- The generated floor is connected.
+- A wall hides tiles and monsters from view.
+- Monsters path around walls.
+- The version 1 fixture loads and migrates.
+- A scenario clears the floor.
+- The gate passes.
+
+Pressure report: turn cost, FOV ray count, path cost, save size.
+
+Expected engine items: shared state serialize and replay, and UI submenus or
+animation if the inventory needs them.
+
+Not yet: multiple floors, classes, meta progression.
+
+#### Stealth
+
+Scope:
+
+- One room with a player, two guards, vision cones, light and shadow, and one
+  exit.
+- A custom shader draws the light and shadow mask.
+- A post-process pass adds a color grade or vignette.
+- Walls block vision with `ray_world_map`.
+- Guard footsteps use `audio_spatial_placement`.
+
+Done when:
+
+- A wall blocks a guard's vision.
+- The shader compiles and the post-process pass runs.
+- The player reaches the exit without being seen.
+- A scenario finishes.
+- The gate passes.
+
+Pressure report: render target cost, shader constants, post-process cost,
+vision rays.
+
+Expected engine items: audio occlusion for sounds behind walls, and a Web shader
+check.
+
+Not yet: multiple rooms, patrol routes, distraction tools.
+
+### Existing example updates
+
+These updates close feature gaps and remove duplicate game-side code. Do them
+only after the new example proves the API.
+
+| Example | Update | When |
+|---|---|---|
+| Shell | Scene fade, music crossfade, save/load toast | Done |
+| Launcher | Group ids by genre with tabs or boxes | Done |
+| Bullet heaven | Use `Particle_Pool` for hits and deaths | Done |
+| 4X | Save version 2 and a version 1 migration test | Done |
+| Auto chess | Unit and shop tooltips | Optional |
+| Trials | Dust particles and landing vibration | Optional |
+| RTS | Use the new group path query and `ui_minimap` | Done |
+| Bunnymark | Report total draw calls and vertices | Done |
+| Colony sim | Use the group path query if it gains walls | Optional |
+| Factory | No change | Never |
+
+### Wave 4a results
+
+The platformer, physics puzzle, and tower defense are in `game/examples`. The
+gate passes: `make check`, `make test`, `make fmt`,
+`make SDL3=1 check GAME=examples`, `make test-game GAME=examples`,
+`make headless GAME=examples`, and `make check-play`.
+
+- **Platformer**: one chunk paint took 0.21 to 0.34 ms against a 1 ms budget.
+  One fixed step took 0.008 to 0.012 ms against 2 ms. At most 8 enemies were
+  live, and the edit store holds 18 chunks.
+- **Physics puzzle**: one fixed step took 0.22 to 0.34 ms against 2 ms. The
+  rope has 17 particles and 30 constraints, and the joint drift at rest stays
+  under 1 px.
+- **Tower defense**: one flow field rebuild over 400 tiles took 0.13 to 0.27 ms
+  in the debug runner and 0.0237 ms in release. One fixed step with 50 enemies
+  took 0.19 to 0.25 ms against 4 ms. The demo clears three waves in 59.5 s
+  with all 20 lives.
+
+The wave added five engine APIs:
+
+- `Path_Flow_Field` builds one group path search from the goal tiles.
+- `ui_minimap` draws the shared framed minimap with a camera rectangle and
+  click mapping.
+- `draw_get_frame_state` and `draw_frame_reset` report a total across flushes.
+- `World_Map.on_chunk_unload` and `chunk_unload_data` let a game save edits and
+  despawn entities before a chunk is recycled.
+- `physics_joint_add_soft_rigid` and `physics_joint_remove_soft_rigid` hang a
+  rigid body from a soft particle.
+
+Vendor patch 0008 adds the frame batch counters. Per-body rigid body removal
+stays open in `docs/plans/backlog.md`.
+
+### Wave 4b results
+
+The roguelike and stealth are in `game/examples`. The gate passes: `make check`,
+`make test`, `make fmt`, `make SDL3=1 check GAME=examples`,
+`make test-game GAME=examples`, `make headless GAME=examples`, and
+`make check-play`.
+
+- **Roguelike**: one turn with six monsters took 2.1 to 2.5 ms against the 8 ms
+  budget. The field of view casts 196 rays per update. One floor saves to
+  `.saves/examples/roguelike.json` in 17,709 bytes at version 2. The scenario
+  reaches the stairs in 22 turns with 5 hit points left.
+- **Stealth**: one fixed step with two guards took 0.007 to 0.011 ms against the
+  4 ms budget. Each step casts up to two vision rays. The safe route wins in 519
+  steps, or 8.65 s. The room draws 510 tile rectangles in 10 to 16 draw calls,
+  with 1,614 to 2,178 sprite vertices per frame. The custom light pass ran in the
+  visible GL smoke run.
+
+The wave added no engine APIs. The scenes use the existing `World_Map`,
+`ray_world_map`, `pathfinding_find_path`, `Post_Process`, shader, and spatial
+audio APIs. Two walls stay open:
+
+- **Audio occlusion**: `audio_spatial_placement` has pan and distance only. A
+  guard behind the wall is quieter because it is farther away, not because the
+  wall blocks the sound. The item is in `docs/plans/backlog.md`.
+- **Web shader check**: the WebGL light fragment shader ships with the scene,
+  but this machine did not run a web build. A browser run should confirm it.
+
 ## Asset plan
 
 ### Should we make assets?
@@ -471,6 +729,23 @@ assets/examples/
     ...
   bunnymark/
     bunny.png
+  platformer/
+    tiles.png
+    atlas.png
+    atlas.json
+  physics_puzzle/
+    atlas.png
+    atlas.json
+  tower_defense/
+    tiles.png
+    atlas.png
+    atlas.json
+  roguelike/
+    atlas.png
+    atlas.json
+  stealth/
+    atlas.png
+    atlas.json
 ```
 
 ### Image workflow
@@ -604,6 +879,11 @@ the karl2d fake path only where it matters.
 | RTS | 40 units path and update under 4 ms |
 | Colony sim | 8 colonists and jobs under 2 ms |
 | 4X | One turn under 16 ms on a 20x20 map |
+| Platformer | Chunk load under 1 ms, fixed step under 2 ms |
+| Physics puzzle | Fixed step under 2 ms |
+| Tower defense | 50 enemies path and update under 4 ms |
+| Roguelike | One turn under 8 ms on a 40x30 floor |
+| Stealth | Two guards and vision under 4 ms |
 
 ## Docs
 
@@ -626,6 +906,12 @@ Examples provide evidence, not speculation.
 - RTS can justify 12.1 and 12.2.
 - Factory can justify 11.x.
 - Colony sim and 4X can justify 15.x and 16.x.
+- Platformer can justify a `World_Map` unload callback and async loading (11.1).
+- Physics puzzle can justify a soft-rigid joint and rigid body removal.
+- Tower defense can justify the group path query, `ui_minimap` (12.1), and
+  per-frame draw totals.
+- Roguelike can justify save migration and state replay (13.6).
+- Stealth can justify audio occlusion and a Web shader test.
 
 Until a slice hits a wall, keep the engine unchanged.
 
@@ -644,8 +930,47 @@ Until a slice hits a wall, keep the engine unchanged.
 | 8 | Colony sim | One day runs without deadlock | Done |
 | 9 | 4X | Ten turns run and save | Done |
 | 10 | Review | Keep, promote, or park each example |
+| 11 | Wave 4a: shell and launcher updates | Fade, crossfade, toast, and launcher tabs pass the gate | Done |
+| 12 | Wave 4a: platformer | Chunk edits persist and the scenario passes | Done |
+| 13 | Wave 4a: physics puzzle | Crate reaches the goal and reset works | Done |
+| 14 | Wave 4a: tower defense | 50 enemies path through a maze | Done |
+| 15 | Wave 4a review | RTS and bunnymark adopt the new APIs | Done |
+| 16 | Wave 4b: roguelike | FOV and version 1 migration pass | Done |
+| 17 | Wave 4b: stealth | Shader and vision pass | Done |
+| 18 | Wave 4b review | Coverage table is complete | Done |
 
 Each sub-item is one commit with its test and its backlog update.
+
+## Feature coverage
+
+This table maps each major engine area to the example that exercises it. Every
+area names at least one example, so a reviewer can open one scene and see the
+API work.
+
+| Area | Example | What it shows |
+|---|---|---|
+| Scenes and fixed step | Shell; Factory; Stealth | Scene callbacks, the shell loop, a fixed tick, and a fixed step |
+| Input | Shell; Platformer | Action map, rebinding, input layers, touch, and gamepad |
+| UI | Launcher; Colony sim; 4X; Tower defense; Roguelike | Tabs, panels, listboxes, modals, and `ui_minimap` |
+| Assets and atlases | Launcher; Bullet heaven; Platformer; Bunnymark; Trials | Texture load, atlas pack, animation entries, and fallbacks |
+| Audio | Shell; Bullet heaven; Stealth | Buses, music switching, sound effects, and spatial pan |
+| Tile maps and renderers | Platformer; Tower defense; Roguelike; Stealth | Chunked `World_Map`, dual-grid, plain, and animated renderers |
+| Rigid physics | Trials; Physics puzzle | Contacts, joints, springs, and rigid bodies |
+| Soft physics | Physics puzzle | Rope, shape matching, sleep, and soft-rigid coupling |
+| Collision and raycast | Roguelike; Stealth | `ray_world_map` for field of view and guard vision |
+| Spatial hash and object pools | Bullet heaven; Tower defense | Pooled enemies and nearby-target queries |
+| Pathfinding and flow fields | Roguelike; RTS; Tower defense | A* per agent and one shared group flow field |
+| Animation and easing | Platformer | Sprite animation state machine. Easing has no example yet. |
+| Particles | Bullet heaven; Platformer | `Particle_Pool` hits and deaths, dust and landing puffs |
+| Shaders and post-process | Stealth | Render texture, custom fragment shader, and a post-process pass |
+| Saves and migration | Factory; Colony sim; 4X; Roguelike | Versioned saves and version 1 to 2 migrations |
+| Web | Examples app | Embedded asset pack and desktop parity. The web build fails on a pre-existing `core:os` import, so this row is not confirmed. |
+| Debug overlay | Shell (every scene) | Stats, events, input, and inspector tabs |
+
+Easing is the only area with no example. Nothing calls `animation_ease` or a
+tween helper yet. Add a small eased motion to a later slice before claiming
+coverage. The Web row stays unconfirmed until the pre-existing web build failure
+is fixed and the Stealth WebGL shader runs in a browser.
 
 ## Risks
 
@@ -659,6 +984,10 @@ Each sub-item is one commit with its test and its backlog update.
 | Examples force engine work too early | Log the wall. Do not start a roadmap phase on a guess. |
 | Parallel agents conflict | One owner per file set. Shell first. |
 | Benchmarks are misread | Print hardware and settings. Do not gate on exact numbers. |
+| Feature coverage becomes a checklist that forces weak examples | Each example keeps one loop and one test. Coverage is a result, not the goal. |
+| Existing examples drift from new APIs | Update only the examples that duplicate the new API, in the same wave. |
+| Five new examples dilute the asset pack | Share the palette, UI, SFX, and music style. Keep tiles per example. |
+| Chunk persistence adds engine work before the example is playable | Add `on_chunk_unload` in the platformer milestone. Keep the test in the same commit. |
 
 ## Open decisions
 
@@ -670,3 +999,9 @@ Each sub-item is one commit with its test and its backlog update.
   share palette, UI, SFX, and music; keep game art per example.
 - Should we add Pillow and numpy to the toolchain? Recommendation: add only if
   ImageMagick and Python stdlib become too slow or awkward.
+- Should existing examples adopt new APIs in the same wave? Recommendation: yes,
+  but only where they duplicate the new API. The RTS minimap and flow field and
+  the bunnymark draw totals are the first candidates.
+- Should the platformer store chunk edits in the game or in the engine?
+  Recommendation: keep the edit store in the game. Add `on_chunk_unload` so the
+  game can save edits and despawn entities before a chunk is recycled.

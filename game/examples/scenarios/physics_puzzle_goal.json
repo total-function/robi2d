@@ -1,0 +1,11 @@
+{
+  "scene": "Physics_Puzzle",
+  "seed": 1,
+  "frames": 700,
+  "steps": [
+    { "frame": 0, "held": ["D"] },
+    { "frame": 45, "held": [] },
+    { "frame": 285, "pressed": ["Space"] }
+  ],
+  "expect": { "final": { "finished": true } }
+}

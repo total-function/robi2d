@@ -125,10 +125,13 @@ screenshot: build
 
 # Capture every example and one contact sheet. Needs a visible window.
 SHOT_SCENES := Launcher:30 Bullet_Heaven:700 Auto_Chess:120 Trials:240 \
-	Bunnymark:120 Factory:120 Rts:60 Colony:30 Four_X:30
+	Bunnymark:120 Factory:120 Rts:60 Colony:30 Four_X:30 \
+	Platformer:700 Physics_Puzzle:300 Tower_Defense:600 Roguelike:120 \
+	Stealth:300
 
 shots: build
 	@mkdir -p shots/examples
+	@rm -f shots/examples/*.png
 	@for entry in $(SHOT_SCENES); do \
 		name="$${entry%%:*}"; frame="$${entry##*:}"; \
 		echo "shots: $$name"; \
@@ -171,7 +174,7 @@ build-play: odin
 		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
-PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack colony_day four_x_ten_turns
+PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack colony_day four_x_ten_turns platformer_cross_chunk physics_puzzle_goal tower_defense_wave roguelike_floor stealth_exit
 
 play: build-play
 	@mkdir -p shots/traces

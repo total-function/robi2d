@@ -114,7 +114,7 @@ example_shell_pause_draw :: proc(ctx: ^engine.UI_Context, data: ^Example_Data) {
 		if .SUBMIT in engine.ui_button(ctx, "Launcher") {
 			example_play_sfx(data, data.assets.click, 0.5)
 			data.paused = false
-			engine.scene_manager_switch_scene_delayed(&data.scene_manager, .Launcher)
+			example_shell_transition_start(data, .Launcher)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Quit") {
@@ -203,8 +203,10 @@ example_shell_settings_body :: proc(
 	if .SUBMIT in engine.ui_button(ctx, "Save Settings") {
 		if engine.save_error_ok(example_settings_save(data)) {
 			example_shell_message = "Settings saved."
+			engine.ui_toast(ctx, "Settings saved.", .CHECK, 150)
 		} else {
 			example_shell_message = "Could not save settings."
+			engine.ui_toast(ctx, "Settings save failed.", .CLOSE, 180)
 		}
 	}
 

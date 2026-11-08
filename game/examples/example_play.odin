@@ -288,6 +288,52 @@ example_play_observe :: proc(data: ^Example_Data, frame: int) -> Example_Trace {
 	case .Bunnymark:
 		scene_state := &scene.scene_data.(Bunnymark_Scene_Data)
 		trace.Count = len(scene_state.world.bunnies)
+	case .Platformer:
+		scene_state := &scene.scene_data.(Platformer_Scene_Data)
+		world := &scene_state.world
+		trace.Finished = world.finished
+		trace.X = world.player.position.x
+		trace.Y = world.player.position.y
+		trace.Score = world.coins
+		trace.Count = world.checkpoints
+		trace.Time = world.elapsed
+	case .Physics_Puzzle:
+		scene_state := &scene.scene_data.(Physics_Puzzle_Scene_Data)
+		world := &scene_state.world
+		crate := physics_puzzle_world_crate_position(world)
+		trace.Finished = world.won
+		trace.Score = world.attempts
+		trace.Count = world.released ? 1 : 0
+		trace.Time = world.elapsed
+		trace.X = crate.x
+		trace.Y = crate.y
+	case .Tower_Defense:
+		scene_state := &scene.scene_data.(Tower_Defense_Scene_Data)
+		world := &scene_state.world
+		trace.Score = world.waves_cleared
+		trace.Finished = world.finished
+		trace.Health = f32(world.lives)
+		trace.Time = world.elapsed
+		trace.Count = int(engine.object_pool_len(world.enemies))
+	case .Roguelike:
+		scene_state := &scene.scene_data.(Roguelike_Scene_Data)
+		world := &scene_state.world
+		trace.Finished = world.state != .Playing
+		trace.Score = world.state == .Won ? 1 : 0
+		trace.Health = f32(world.player.hp)
+		trace.Count = roguelike_world_alive_monsters(world)
+		trace.Time = f32(world.turn)
+		trace.X = f32(world.player.position.x)
+		trace.Y = f32(world.player.position.y)
+	case .Stealth:
+		scene_state := &scene.scene_data.(Stealth_Scene_Data)
+		world := &scene_state.world
+		trace.Finished = world.state != .Playing
+		trace.Score = world.state == .Won ? 1 : 0
+		trace.Count = world.vision_rays
+		trace.Time = world.elapsed
+		trace.X = world.player_position.x
+		trace.Y = world.player_position.y
 	}
 	return trace
 }

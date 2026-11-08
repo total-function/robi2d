@@ -3,27 +3,39 @@ package game
 import "../../engine"
 import "base:runtime"
 
-// Launcher_Scene_Data is the launcher scene state. The launcher keeps its state
-// in the shell, so this is empty.
-Launcher_Scene_Data :: struct {}
+// LAUNCHER_GROUP_COUNT is the number of genre tabs on the launcher.
+LAUNCHER_GROUP_COUNT :: 5
 
+// Launcher_Scene_Data is the launcher scene state.
+Launcher_Scene_Data :: struct {
+	// active_group is the selected genre tab index.
+	active_group: int,
+}
+
+// launcher_scene_init resets the selected genre tab on every switch in.
 launcher_scene_init :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
 	allocator: runtime.Allocator,
-) {}
+) {
+	launcher := &scene_data.(Launcher_Scene_Data)
+	launcher.active_group = 0
+}
 
+// launcher_scene_update does nothing. The launcher reads its buttons in draw.
 launcher_scene_update :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
 ) {}
 
+// launcher_scene_draw draws one genre tab with its example buttons.
 launcher_scene_draw :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
 ) {
+	launcher := &scene_data.(Launcher_Scene_Data)
 	ctx := &engine_state.ui.ctx
 
 	launcher_rect := engine.ui_anchor_rect(
@@ -50,16 +62,12 @@ launcher_scene_draw :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_separator(ctx)
 
-		engine.ui_layout_grid(ctx, 4, 116, 6)
-		for id in Example_Id {
-			if id == .Launcher {
-				continue
-			}
-			if .SUBMIT in engine.ui_button(ctx, _launcher_label(id)) {
-				example_play_sfx(game_data, game_data.assets.click, 0.5)
-				engine.scene_manager_switch_scene_delayed(&game_data.scene_manager, id)
-			}
-		}
+		launcher.active_group = clamp(launcher.active_group, 0, LAUNCHER_GROUP_COUNT - 1)
+		engine.ui_tab_bar(ctx, _launcher_group_tabs[:], &launcher.active_group)
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, _launcher_group_tabs[launcher.active_group])
+		_launcher_draw_group(ctx, game_data, launcher.active_group)
 
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_separator(ctx)
@@ -76,8 +84,10 @@ launcher_scene_draw :: proc(
 	}
 }
 
+// launcher_scene_destroy releases nothing.
 launcher_scene_destroy :: proc(scene_data: ^Example_Scene_Data, game_data: ^Example_Data) {}
 
+// launcher_scene_create returns the launcher scene.
 launcher_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) {
 	return {
 		scene_data = Launcher_Scene_Data{},
@@ -86,6 +96,48 @@ launcher_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data
 		scene_draw = launcher_scene_draw,
 		scene_destroy = launcher_scene_destroy,
 	}
+}
+
+// _launcher_draw_group lays out one genre as pairs of buttons, so the list never
+// becomes one long column.
+@(private)
+_launcher_draw_group :: proc(ctx: ^engine.UI_Context, game_data: ^Example_Data, group: int) {
+	ids := _launcher_group_ids[group]
+	for index := 0; index < len(ids); index += 2 {
+		engine.ui_layout_row(ctx, {244, 244}, 38)
+		for offset in 0 ..< 2 {
+			child := index + offset
+			if child >= len(ids) {
+				engine.ui_dummy(ctx, 244, 38)
+				continue
+			}
+			id := ids[child]
+			if .SUBMIT in engine.ui_button(ctx, _launcher_label(id)) {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
+				example_shell_transition_start(game_data, id)
+			}
+		}
+	}
+}
+
+// _launcher_group_tabs names the genre tabs in display order.
+@(private)
+_launcher_group_tabs := [LAUNCHER_GROUP_COUNT]string {
+	"Action",
+	"Strategy",
+	"Sim",
+	"Physics",
+	"Roguelikes",
+}
+
+// _launcher_group_ids maps each genre tab to its examples.
+@(private)
+_launcher_group_ids := [LAUNCHER_GROUP_COUNT][]Example_Id {
+	[]Example_Id{.Bullet_Heaven, .Platformer, .Stealth, .Bunnymark},
+	[]Example_Id{.Auto_Chess, .Rts, .Tower_Defense, .Four_X},
+	[]Example_Id{.Factory, .Colony},
+	[]Example_Id{.Trials, .Physics_Puzzle},
+	[]Example_Id{.Roguelike},
 }
 
 @(private)
@@ -109,6 +161,16 @@ _launcher_label :: proc(id: Example_Id) -> string {
 		return "4X"
 	case .Bunnymark:
 		return "Bunnymark"
+	case .Platformer:
+		return "Platformer"
+	case .Physics_Puzzle:
+		return "Physics puzzle"
+	case .Tower_Defense:
+		return "Tower defense"
+	case .Roguelike:
+		return "Roguelike"
+	case .Stealth:
+		return "Stealth"
 	}
 	return "Example"
 }

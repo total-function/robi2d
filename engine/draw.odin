@@ -25,9 +25,10 @@ _draw_options_tint :: proc(options: Draw_Options) -> Color {
 	return COLOR_WHITE
 }
 
-// Draw_State describes the draw calls and vertices waiting in the current batch.
+// Draw_State holds a draw call and vertex count. `draw_get_state` reports the
+// queued batch, and `draw_get_frame_state` reports the whole frame.
 Draw_State :: struct {
-	// draw_count is the number of queued draw calls.
+	// draw_count is the number of draw calls.
 	draw_count:   int,
 	// vertex_count is the number of vertices in those draw calls.
 	vertex_count: int,
@@ -38,6 +39,20 @@ Draw_State :: struct {
 draw_get_state :: proc() -> Draw_State {
 	state := k2.get_batch_state()
 	return Draw_State{draw_count = state.draw_count, vertex_count = state.vertex_count}
+}
+
+// draw_get_frame_state returns every draw call and vertex drawn since the last
+// `screen_clear`, including the batch that has not flushed yet. Use it for a
+// per-frame total. `screen_clear` starts a new frame and resets the values.
+draw_get_frame_state :: proc() -> Draw_State {
+	state := k2.get_frame_batch_state()
+	return Draw_State{draw_count = state.draw_count, vertex_count = state.vertex_count}
+}
+
+// draw_frame_reset starts a new draw total without clearing the screen. The
+// queued batch is left alone, so a later `draw_get_frame_state` counts it.
+draw_frame_reset :: proc() {
+	k2.reset_frame_batch_state()
 }
 
 // draw_flush forces the current karl2d draw batch out to the render backend.

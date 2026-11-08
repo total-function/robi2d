@@ -61,8 +61,22 @@ tiles with a dark overlay. Enemy units and cities draw only when visible.
 ## Save format
 
 `four_x_world_save` writes `Four_X_World` in the engine JSON envelope at version
-`1`. The file holds the terrain, explored and visible fog, cities, units, and turn
-number. A load into a temp world replaces the current world only on success.
+`2`. The file holds the terrain, explored and visible fog, cities, units, turn
+number, and last event. A load into a temp world replaces the current world only
+on success.
+
+`last_event` is a `Four_X_Event` that records the last notable turn event. It
+starts at `.None` and changes to `.Turn_Ended` when a turn ends. The HUD shows
+the value.
+
+`four_x_world_migrate` upgrades a loaded world to the current version. A version
+1 save has no `last_event` field, so it loads with the zero value, `.None`. The
+turn, terrain, fog, cities, and units keep their saved values.
+
+`four_x_v1_save_migrates_to_v2_with_default_event` builds a version 1 envelope
+in code, decodes it at version 2, runs the migration, and checks the default
+event and the preserved world state. `four_x_v2_save_round_trips_last_event`
+checks that the new field survives a save and load.
 
 `four_x_save_round_trip_restores_turn_map_and_fog` plays five turns, encodes the
 world, decodes it, and compares every value.
@@ -79,6 +93,10 @@ world, decodes it, and compares every value.
 - `four_x_fog_follows_units_and_cities` moves a scout and checks visible and
   explored tiles.
 - `four_x_save_round_trip_restores_turn_map_and_fog` checks the saved world.
+- `four_x_v1_save_migrates_to_v2_with_default_event` checks the version 1
+  migration and the new field default.
+- `four_x_v2_save_round_trips_last_event` checks the new field survives a save
+  and load.
 - `four_x_turn_cost_is_under_budget` runs 200 turns against the 16 ms budget.
 - `make play SCENARIO=four_x_ten_turns` presses `Space` ten times headless and
   checks the final turn.
@@ -89,6 +107,7 @@ world, decodes it, and compares every value.
 |---|---|
 | `four_x_turns.odin` | Map, units, cities, path, combat, AI, fog, turn loop, save |
 | `four_x_scene.odin` | Map drawing, fog draw, selection, panel, save controls |
+| `four_x_test.odin` | Save version 1 migration and version 2 round-trip tests |
 
 ## Pressure report
 

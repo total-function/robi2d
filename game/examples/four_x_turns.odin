@@ -15,7 +15,7 @@ FOUR_X_CITY_VISION :: 3
 FOUR_X_CITY_HP :: 12
 FOUR_X_CITY_POP_MAX :: 5
 FOUR_X_GROWTH_FOOD :: 3
-FOUR_X_SAVE_VERSION :: 1
+FOUR_X_SAVE_VERSION :: 2
 FOUR_X_SAVE_FILE :: "four_x.json"
 
 // Four_X_Team owns cities and units.
@@ -36,6 +36,13 @@ Four_X_Terrain :: enum {
 Four_X_Unit_Kind :: enum {
 	Warrior,
 	Scout,
+}
+
+// Four_X_Event records the last notable turn event. The zero value means no
+// event has happened yet.
+Four_X_Event :: enum {
+	None,
+	Turn_Ended,
 }
 
 // Four_X_Unit is one army piece on the map.
@@ -72,6 +79,9 @@ Four_X_World :: struct {
 	units:      [FOUR_X_MAX_UNITS]Four_X_Unit,
 	unit_count: int,
 	turn:       int,
+	// last_event is the last notable turn event. Version 1 saves have no such
+	// field, so they load with .None.
+	last_event: Four_X_Event,
 }
 
 // Four_X_Target is the result of an AI target search.
@@ -762,6 +772,7 @@ four_x_end_turn :: proc(world: ^Four_X_World) {
 	four_x_run_ai(world)
 	four_x_grow_cities(world)
 	world.turn += 1
+	world.last_event = .Turn_Ended
 	for index in 0 ..< world.unit_count {
 		unit := &world.units[index]
 		if unit.hp > 0 {
@@ -770,6 +781,14 @@ four_x_end_turn :: proc(world: ^Four_X_World) {
 		}
 	}
 	four_x_update_fog(world)
+}
+
+// four_x_world_migrate upgrades a world loaded from an older save version.
+// Version 1 has no last_event field, so it keeps the zero value, .None.
+four_x_world_migrate :: proc(world: ^Four_X_World, saved_version: u32) {
+	if saved_version < 2 {
+		world.last_event = .None
+	}
 }
 
 // four_x_world_save writes the world under the app save root.
@@ -791,6 +810,7 @@ four_x_world_load :: proc(world: ^Four_X_World) -> (saved_version: u32, err: eng
 	loaded: Four_X_World
 	saved_version, err = engine.save_read_file(path, &loaded, FOUR_X_SAVE_VERSION)
 	if engine.save_error_ok(err) {
+		four_x_world_migrate(&loaded, saved_version)
 		world^ = loaded
 	}
 	return saved_version, err

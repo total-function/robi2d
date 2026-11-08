@@ -9,7 +9,10 @@ import "core:math/rand"
 BH_MAX_ENEMIES :: 1024
 BH_MAX_PROJECTILES :: 512
 BH_MAX_GEMS :: 1024
-BH_MAX_PARTICLES :: 2048
+// BH_MAX_PARTICLES is the engine particle pool capacity for the whole scene.
+BH_MAX_PARTICLES :: 1024
+// BH_MAX_EFFECT_EVENTS bounds the hit and death queue the scene drains.
+BH_MAX_EFFECT_EVENTS :: 64
 BH_TARGET_ENEMIES :: 1000
 BH_INITIAL_ENEMIES :: 1000
 BH_ENEMY_SPAWN_RATE :: 30
@@ -72,14 +75,16 @@ BH_Gem :: struct {
 	value:    int,
 }
 
-// BH_Particle is a short-lived death effect. It is example-owned, so the slice
-// does not need a texture atlas.
-BH_Particle :: struct {
+// BH_Effect_Kind is the cue the scene turns into one particle burst.
+BH_Effect_Kind :: enum {
+	Hit,
+	Death,
+}
+
+// BH_Effect_Event is one hit or death at a world position.
+BH_Effect_Event :: struct {
+	kind:     BH_Effect_Kind,
 	position: engine.Vec2,
-	velocity: engine.Vec2,
-	age:      f32,
-	lifetime: f32,
-	color:    engine.Color,
 }
 
 // Bullet_Heaven_World holds the whole slice state. It reads no input and draws
@@ -91,7 +96,10 @@ Bullet_Heaven_World :: struct {
 	hash:          engine.Spatial_Hash(engine.Object_Handle),
 	scratch:       [dynamic]engine.Object_Handle,
 	query_scratch: [dynamic]engine.Object_Handle,
-	particles:     [dynamic]BH_Particle,
+	// effects is a ring buffer of hit and death cues for the scene.
+	effects:       [BH_MAX_EFFECT_EVENTS]BH_Effect_Event,
+	effect_head:   int,
+	effect_count:  int,
 	rng:           rand.Default_Random_State,
 	alloc:         runtime.Allocator,
 	player_pos:    engine.Vec2,
@@ -122,7 +130,6 @@ bh_world_init :: proc(world: ^Bullet_Heaven_World, allocator: runtime.Allocator,
 	engine.spatial_hash_init(&world.hash, 48, BH_MAX_ENEMIES, allocator)
 	world.scratch = make([dynamic]engine.Object_Handle, 0, 64, allocator)
 	world.query_scratch = make([dynamic]engine.Object_Handle, 0, 64, allocator)
-	world.particles = make([dynamic]BH_Particle, 0, BH_MAX_PARTICLES, allocator)
 	bh_world_reset(world)
 }
 
@@ -134,7 +141,6 @@ bh_world_destroy :: proc(world: ^Bullet_Heaven_World) {
 	engine.spatial_hash_destroy(&world.hash)
 	delete(world.scratch)
 	delete(world.query_scratch)
-	delete(world.particles)
 	world^ = {}
 }
 
@@ -143,7 +149,8 @@ bh_world_reset :: proc(world: ^Bullet_Heaven_World) {
 	engine.object_pool_clear(&world.enemies)
 	engine.object_pool_clear(&world.projectiles)
 	engine.object_pool_clear(&world.gems)
-	clear(&world.particles)
+	world.effect_head = 0
+	world.effect_count = 0
 	engine.spatial_hash_clear(&world.hash)
 	world.player_pos = {0, 0}
 	world.player_hp = BH_PLAYER_MAX_HP
@@ -239,12 +246,13 @@ bh_world_damage_enemy :: proc(
 	}
 	world.hits += 1
 	enemy.hp -= amount
+	bh_world_record_effect(world, .Hit, enemy.position)
 	if enemy.hp > 0 {
 		return false
 	}
 	world.kills += 1
+	bh_world_record_effect(world, .Death, enemy.position)
 	bh_world_spawn_gem(world, enemy.position)
-	bh_world_spawn_particles(world, enemy.position)
 	_, _ = engine.object_pool_remove(&world.enemies, handle)
 	return true
 }
@@ -260,24 +268,32 @@ bh_world_spawn_gem :: proc(world: ^Bullet_Heaven_World, position: engine.Vec2) {
 	)
 }
 
-// bh_world_spawn_particles adds a few death particles.
-bh_world_spawn_particles :: proc(world: ^Bullet_Heaven_World, position: engine.Vec2) {
-	for _ in 0 ..< 4 {
-		if len(world.particles) >= BH_MAX_PARTICLES {
-			return
-		}
-		angle := example_rand_float(&world.rng, 0, 2 * math.PI)
-		speed := example_rand_float(&world.rng, 40, 180)
-		append(
-			&world.particles,
-			BH_Particle {
-				position = position,
-				velocity = {math.cos(angle) * speed, math.sin(angle) * speed},
-				lifetime = example_rand_float(&world.rng, 0.25, 0.5),
-				color = engine.COLOR_ORANGE,
-			},
-		)
+// bh_world_take_effect pops the oldest hit or death event. It returns false when
+// the queue is empty.
+bh_world_take_effect :: proc(world: ^Bullet_Heaven_World) -> (BH_Effect_Event, bool) {
+	if world.effect_count == 0 {
+		return {}, false
 	}
+	effect := world.effects[world.effect_head]
+	world.effect_head = (world.effect_head + 1) % BH_MAX_EFFECT_EVENTS
+	world.effect_count -= 1
+	return effect, true
+}
+
+// bh_world_record_effect appends one event. Extra events are dropped when the
+// queue is full, so a heavy frame cannot grow it.
+@(private)
+bh_world_record_effect :: proc(
+	world: ^Bullet_Heaven_World,
+	kind: BH_Effect_Kind,
+	position: engine.Vec2,
+) {
+	if world.effect_count >= BH_MAX_EFFECT_EVENTS {
+		return
+	}
+	index := (world.effect_head + world.effect_count) % BH_MAX_EFFECT_EVENTS
+	world.effects[index] = {kind, position}
+	world.effect_count += 1
 }
 
 // bh_world_choose_upgrade applies one upgrade and resumes play.
@@ -316,7 +332,6 @@ bh_world_update :: proc(world: ^Bullet_Heaven_World, delta_time: f32) {
 	bh_world_autofire(world, dt)
 	bh_world_move_projectiles(world, dt)
 	bh_world_move_gems(world, dt)
-	bh_world_update_particles(world, dt)
 
 	if world.elapsed >= BH_RUN_SECONDS {
 		world.state = .Won
@@ -518,19 +533,4 @@ bh_world_move_gems :: proc(world: ^Bullet_Heaven_World, delta_time: f32) {
 // bh_world_xp_next returns the XP needed for the next level.
 bh_world_xp_next :: proc(level: int) -> int {
 	return 8 + level * 6
-}
-
-@(private)
-bh_world_update_particles :: proc(world: ^Bullet_Heaven_World, delta_time: f32) {
-	for index := len(world.particles) - 1; index >= 0; index -= 1 {
-		particle := &world.particles[index]
-		particle.age += delta_time
-		if particle.age >= particle.lifetime {
-			world.particles[index] = world.particles[len(world.particles) - 1]
-			pop(&world.particles)
-			continue
-		}
-		particle.position += particle.velocity * delta_time
-		particle.velocity *= 0.94
-	}
 }

@@ -139,6 +139,125 @@ ui_draw_control_text_draws_the_text_shadow_first :: proc(t: ^testing.T) {
 	testing.expect(t, shadow_found, "expected one text command in the shadow color")
 }
 
+//==============================================================================
+// MINIMAP
+//==============================================================================
+
+@(private)
+_ui_minimap_test_make :: proc(width, height: int) -> Minimap {
+	return Minimap{width = width, height = height, pixels = make([]Color, width * height)}
+}
+
+// _ui_minimap_test_image_count scans the raw command bytes. The normal
+// command iterator follows window jumps, so it skips commands inside a window.
+@(private)
+_ui_minimap_test_image_count :: proc(ctx: ^UI_Context) -> int {
+	count := 0
+	offset := 0
+	for offset < int(ctx.command_list.idx) {
+		command := (^UI_Command)(&ctx.command_list.items[offset])
+		if _, ok := command.variant.(^UI_Command_Image); ok {
+			count += 1
+		}
+		offset += int(command.command_size)
+	}
+	return count
+}
+
+@(test)
+ui_minimap_frame_and_viewport_follow_the_pixel_scale :: proc(t: ^testing.T) {
+	// Given a 10x10 minimap at 10 UI pixels per tile
+	ui := _ui_widget_test_begin(400, 400)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.screen_size = UI_Vec2{400, 400}
+	minimap := _ui_minimap_test_make(10, 10)
+	defer delete(minimap.pixels)
+	options := UI_Minimap_Options {
+		pixel_scale = 10,
+		tile_size   = 40,
+		anchor      = .Bottom_Right,
+		margin      = 10,
+	}
+
+	// When the frame and viewport are measured
+	frame := _ui_minimap_frame_rect(ctx, minimap, options)
+	viewport := _ui_minimap_viewport_rect(ctx, frame, minimap, options)
+
+	// Then the frame holds the padded map and the viewport sits inside it
+	expected_size := i32(100 + ctx.style.padding * 2)
+	testing.expect_value(t, frame.w, expected_size)
+	testing.expect_value(t, frame.h, expected_size)
+	testing.expect_value(t, frame.x, 400 - expected_size - 10)
+	testing.expect_value(t, frame.y, 400 - expected_size - 10)
+	testing.expect_value(t, viewport.x, frame.x + ctx.style.padding)
+	testing.expect_value(t, viewport.y, frame.y + ctx.style.padding)
+	testing.expect_value(t, viewport.w, i32(100))
+	testing.expect_value(t, viewport.h, i32(100))
+}
+
+@(test)
+ui_minimap_maps_a_click_to_world_and_ignores_a_click_outside :: proc(t: ^testing.T) {
+	// Given a scaled minimap with a non-zero tile origin
+	ui := _ui_widget_test_begin(400, 400)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.screen_size = UI_Vec2{400, 400}
+	minimap := _ui_minimap_test_make(10, 10)
+	defer delete(minimap.pixels)
+	minimap.origin = {2, 3}
+	options := UI_Minimap_Options {
+		id          = "test minimap",
+		pixel_scale = 10,
+		tile_size   = 40,
+		anchor      = .Top_Left,
+		margin      = 10,
+	}
+	frame := _ui_minimap_frame_rect(ctx, minimap, options)
+	viewport := _ui_minimap_viewport_rect(ctx, frame, minimap, options)
+	images_before := _ui_minimap_test_image_count(ctx)
+
+	// When the pointer presses the center of the viewport
+	_ui_test_press(ctx, {viewport.x + viewport.w / 2, viewport.y + viewport.h / 2})
+	world, clicked := ui_minimap(ctx, &minimap, {0, 0, 400, 400}, options)
+
+	// Then the widget drew the texture and mapped the click to world space
+	testing.expect(t, clicked, "a press inside the map must click")
+	testing.expectf(t, abs(world.x - 280) < 0.01, "world x: %v", world.x)
+	testing.expectf(t, abs(world.y - 320) < 0.01, "world y: %v", world.y)
+	testing.expectf(
+		t,
+		_ui_minimap_test_image_count(ctx) > images_before,
+		"the widget must draw the minimap texture",
+	)
+
+	// When the pointer presses the frame padding outside the map
+	_ui_test_clear_mouse(ctx)
+	_ui_test_press(ctx, {frame.x + 1, frame.y + 1})
+	_, clicked = ui_minimap(ctx, &minimap, {0, 0, 400, 400}, options)
+
+	// Then the widget does not report a click
+	testing.expect(t, !clicked, "a press outside the map must not click")
+}
+
+@(test)
+ui_minimap_ignores_a_zero_minimap :: proc(t: ^testing.T) {
+	// Given a UI and no minimap texture
+	ui := _ui_widget_test_begin(400, 400)
+	defer _ui_widget_test_end(ui)
+	ctx := &ui.ctx
+	ctx.screen_size = UI_Vec2{400, 400}
+	minimap := Minimap{}
+	_ui_test_press(ctx, {50, 50})
+
+	// When the widget is drawn
+	_, clicked := ui_minimap(ctx, &minimap, {0, 0, 400, 400})
+
+	// Then it draws nothing and reports no click
+	testing.expect(t, !clicked)
+	testing.expect_value(t, _ui_minimap_test_image_count(ctx), 0)
+}
+
 @(test)
 ui_button_when_enabled_takes_focus_and_submits :: proc(t: ^testing.T) {
 	// Given a button under the mouse and a fresh left press

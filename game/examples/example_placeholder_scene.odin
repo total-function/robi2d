@@ -38,6 +38,8 @@ placeholder_scene_draw :: proc(
 		wave_number = 2
 	case .Three:
 		wave_number = 3
+	case .Four_A, .Four_B:
+		wave_number = 4
 	}
 
 	rect := engine.ui_anchor_rect(
@@ -54,7 +56,7 @@ placeholder_scene_draw :: proc(
 		engine.ui_label(ctx, "The scene is registered so the shell gate can reach it.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
-			engine.scene_manager_switch_scene_delayed(&game_data.scene_manager, .Launcher)
+			example_shell_transition_start(game_data, .Launcher)
 		}
 	}
 }

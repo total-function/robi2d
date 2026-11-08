@@ -1076,6 +1076,60 @@ four_x_turn_cost_is_under_budget :: proc(t: ^testing.T) {
 }
 
 @(test)
+examples_wave_four_ids_use_the_planned_waves :: proc(t: ^testing.T) {
+	// Given the five wave 4 example ids
+	wave_four_a := [3]Example_Id{.Platformer, .Physics_Puzzle, .Tower_Defense}
+	wave_four_b := [2]Example_Id{.Roguelike, .Stealth}
+
+	// Then each id reports the wave from the plan
+	for id in wave_four_a {
+		testing.expect_value(t, example_wave(id), Example_Wave.Four_A)
+	}
+	for id in wave_four_b {
+		testing.expect_value(t, example_wave(id), Example_Wave.Four_B)
+	}
+}
+
+@(test)
+examples_wave_four_scenes_register_full_callbacks :: proc(t: ^testing.T) {
+	// Given each wave 4 id
+	for id in ([5]Example_Id{.Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth}) {
+		scene := example_scene_create(id)
+
+		// Then the scene has every callback and its own data variant
+		testing.expectf(t, scene.scene_init != nil, "%v scene_init", id)
+		testing.expectf(t, scene.scene_update != nil, "%v scene_update", id)
+		testing.expectf(t, scene.scene_fixed_update != nil, "%v scene_fixed_update", id)
+		testing.expectf(t, scene.scene_draw != nil, "%v scene_draw", id)
+		testing.expectf(t, scene.scene_destroy != nil, "%v scene_destroy", id)
+
+		matches := false
+		#partial switch &variant in scene.scene_data {
+		case Platformer_Scene_Data:
+			matches = id == .Platformer
+		case Physics_Puzzle_Scene_Data:
+			matches = id == .Physics_Puzzle
+		case Tower_Defense_Scene_Data:
+			matches = id == .Tower_Defense
+		case Roguelike_Scene_Data:
+			matches = id == .Roguelike
+		case Stealth_Scene_Data:
+			matches = id == .Stealth
+		}
+		testing.expectf(t, matches, "%v uses its own scene data", id)
+	}
+}
+
+@(test)
+examples_wave_four_scenes_use_the_launcher_music :: proc(t: ^testing.T) {
+	// Given each wave 4 id
+	for id in ([5]Example_Id{.Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth}) {
+		// Then it falls back to the launcher loop until its own track lands
+		testing.expect_value(t, example_music_path(id), EXAMPLE_LAUNCHER_MUSIC)
+	}
+}
+
+@(test)
 example_music_bytes_are_unique_per_scene :: proc(t: ^testing.T) {
 	// Given the launcher, colony, and 4X tracks in the embedded pack
 	launcher, launcher_found := example_asset_bytes(EXAMPLE_LAUNCHER_MUSIC)

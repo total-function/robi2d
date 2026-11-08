@@ -10,7 +10,7 @@ KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
 
 ## Local changes
 
-Seven local changes are needed on top of `beta-4`.
+Eight local changes are needed on top of `beta-4`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -56,6 +56,12 @@ Seven local changes are needed on top of `beta-4`.
   and vertex counts. It adds no batch size control: `VERTEX_BUFFER_MAX` still
   sizes the CPU buffer and every backend GPU buffer. The engine wraps it in
   `draw_get_state`, and a flush resets both counts.
+- `karl2d.odin` adds `get_frame_batch_state` and `reset_frame_batch_state`. A
+  frame total must include batches that already flushed, not just the queued
+  one. `draw_current_batch` adds each submitted batch to the frame totals, and
+  `clear` resets them for the next frame. The engine wraps them in
+  `draw_get_frame_state` and `draw_frame_reset`. `draw_get_state` still reports
+  only the queued batch.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script fails when a patch does not apply, so a

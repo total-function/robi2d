@@ -3,23 +3,35 @@ package game
 import "../../engine"
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 
-// Bullet_Heaven_Scene_Data owns the slice world, the atlas, and sound counters.
+// Particle burst sizes. Hits stay short and deaths send a larger ring.
+BH_HIT_PARTICLES :: 3
+BH_DEATH_PARTICLES :: 12
+BH_HIT_PARTICLE_SEED :: 41
+BH_DEATH_PARTICLE_SEED :: 42
+
+// Bullet_Heaven_Scene_Data owns the slice world, the atlas, particles, and sound
+// counters.
 Bullet_Heaven_Scene_Data :: struct {
-	world:         Bullet_Heaven_World,
-	print_accum:   f32,
-	atlas:         engine.Texture_Atlas,
-	has_atlas:     bool,
-	player_tile:   engine.Texture_Atlas_Tile,
-	enemy_tile:    engine.Texture_Atlas_Tile,
-	shot_tile:     engine.Texture_Atlas_Tile,
-	gem_tile:      engine.Texture_Atlas_Tile,
-	particle_tile: engine.Texture_Atlas_Tile,
-	has_tiles:     bool,
-	last_hits:     int,
-	last_kills:    int,
-	last_pickups:  int,
-	sfx_timer:     f32,
+	world:             Bullet_Heaven_World,
+	print_accum:       f32,
+	atlas:             engine.Texture_Atlas,
+	has_atlas:         bool,
+	player_tile:       engine.Texture_Atlas_Tile,
+	enemy_tile:        engine.Texture_Atlas_Tile,
+	shot_tile:         engine.Texture_Atlas_Tile,
+	gem_tile:          engine.Texture_Atlas_Tile,
+	particle_tile:     engine.Texture_Atlas_Tile,
+	has_tiles:         bool,
+	has_particle_tile: bool,
+	particle_pool:     engine.Particle_Pool,
+	hit_emitter:       engine.Particle_Emitter,
+	death_emitter:     engine.Particle_Emitter,
+	last_hits:         int,
+	last_kills:        int,
+	last_pickups:      int,
+	sfx_timer:         f32,
 }
 
 bullet_heaven_scene_init :: proc(
@@ -45,8 +57,10 @@ bullet_heaven_scene_init :: proc(
 		scene.shot_tile = shot
 		scene.gem_tile = gem
 		scene.particle_tile = particle
-		scene.has_tiles = player_ok && enemy_ok && shot_ok && gem_ok && particle_ok
+		scene.has_tiles = player_ok && enemy_ok && shot_ok && gem_ok
+		scene.has_particle_tile = particle_ok
 	}
+	bh_scene_particles_init(scene, allocator)
 }
 
 bullet_heaven_scene_update :: proc(
@@ -88,6 +102,8 @@ bullet_heaven_scene_update :: proc(
 
 	bh_world_move_player(world, direction, engine_state.time.delta)
 	bh_world_update(world, engine_state.time.delta)
+	bh_scene_particles_emit(scene)
+	engine.particle_pool_update(&scene.particle_pool, engine_state.time.delta)
 
 	// One effect per frame at most, so a heavy swarm cannot flood the mixer.
 	scene.sfx_timer = max(scene.sfx_timer - engine_state.time.delta, 0)
@@ -109,7 +125,7 @@ bullet_heaven_scene_update :: proc(
 
 	game_data.debug_stats.entities = int(engine.object_pool_len(world.enemies))
 	game_data.debug_stats.projectiles = int(engine.object_pool_len(world.projectiles))
-	game_data.debug_stats.particles = len(world.particles)
+	game_data.debug_stats.particles = engine.particle_pool_len(&scene.particle_pool)
 }
 
 bullet_heaven_scene_draw :: proc(
@@ -156,18 +172,10 @@ bullet_heaven_scene_draw :: proc(
 		}
 	}
 
-	for particle in world.particles {
-		life := 1 - particle.age / particle.lifetime
-		if scene.has_tiles {
-			size := 10 * life
-			engine.texture_draw_fit(
-				scene.atlas.texture,
-				scene.particle_tile.source,
-				engine.rect_from_center_size(particle.position, {size, size}),
-			)
-		} else {
-			engine.shapes_draw_circle(particle.position, max(4 * life, 0.5), particle.color, 6)
-		}
+	if scene.has_particle_tile {
+		engine.particle_pool_draw(&scene.particle_pool, scene.atlas)
+	} else {
+		bh_scene_particles_draw_shapes(scene)
 	}
 
 	for handle in bh_scene_enemy_handles(world) {
@@ -227,10 +235,11 @@ bullet_heaven_scene_draw :: proc(
 		scene.print_accum -= 1
 		state := engine.draw_get_state()
 		engine.logger_infof(
-			"bullet_heaven: enemies=%d projectiles=%d gems=%d frame=%.2fms draw_calls=%d vertices=%d",
+			"bullet_heaven: enemies=%d projectiles=%d gems=%d particles=%d frame=%.2fms draw_calls=%d vertices=%d",
 			engine.object_pool_len(world.enemies),
 			engine.object_pool_len(world.projectiles),
 			engine.object_pool_len(world.gems),
+			engine.particle_pool_len(&scene.particle_pool),
 			engine.engine_get_frame_time() * 1000,
 			state.draw_count,
 			state.vertex_count,
@@ -243,7 +252,99 @@ bullet_heaven_scene_destroy :: proc(scene_data: ^Example_Scene_Data, game_data: 
 	if scene.has_atlas {
 		engine.texture_atlas_destroy(&scene.atlas)
 	}
+	bh_scene_particles_destroy(scene)
 	bh_world_destroy(&scene.world)
+}
+
+// bh_scene_particles_init allocates the particle pool and configures the hit and
+// death bursts. Call bh_scene_particles_destroy when the scene ends.
+@(private)
+bh_scene_particles_init :: proc(scene: ^Bullet_Heaven_Scene_Data, allocator: runtime.Allocator) {
+	engine.particle_pool_init(&scene.particle_pool, BH_MAX_PARTICLES, allocator)
+	engine.particle_emitter_init(
+		&scene.hit_emitter,
+		engine.Particle_Emitter_Config {
+			lifetime_min = 0.16,
+			lifetime_max = 0.3,
+			speed_min = 50,
+			speed_max = 150,
+			spread = 2 * math.PI,
+			start_color = engine.COLOR_YELLOW,
+			end_color = engine.COLOR_ORANGE,
+			start_size = {5, 5},
+			end_size = {1, 1},
+			spin_min = -5,
+			spin_max = 5,
+			tile = scene.particle_tile,
+		},
+		BH_HIT_PARTICLE_SEED,
+	)
+	engine.particle_emitter_init(
+		&scene.death_emitter,
+		engine.Particle_Emitter_Config {
+			lifetime_min = 0.3,
+			lifetime_max = 0.6,
+			speed_min = 60,
+			speed_max = 240,
+			spread = 2 * math.PI,
+			start_color = engine.COLOR_ORANGE,
+			end_color = engine.COLOR_RED,
+			start_size = {9, 9},
+			end_size = {1, 1},
+			spin_min = -6,
+			spin_max = 6,
+			tile = scene.particle_tile,
+		},
+		BH_DEATH_PARTICLE_SEED,
+	)
+}
+
+// bh_scene_particles_destroy frees the particle pool.
+@(private)
+bh_scene_particles_destroy :: proc(scene: ^Bullet_Heaven_Scene_Data) {
+	engine.particle_pool_destroy(&scene.particle_pool)
+}
+
+// bh_scene_particles_emit drains the world hit and death queue into bursts. It
+// stops early when the pool is full.
+@(private)
+bh_scene_particles_emit :: proc(scene: ^Bullet_Heaven_Scene_Data) {
+	for {
+		effect, found := bh_world_take_effect(&scene.world)
+		if !found {
+			return
+		}
+		switch effect.kind {
+		case .Hit:
+			scene.hit_emitter.position = effect.position
+			engine.particle_emitter_burst(
+				&scene.hit_emitter,
+				&scene.particle_pool,
+				BH_HIT_PARTICLES,
+			)
+		case .Death:
+			scene.death_emitter.position = effect.position
+			engine.particle_emitter_burst(
+				&scene.death_emitter,
+				&scene.particle_pool,
+				BH_DEATH_PARTICLES,
+			)
+		}
+	}
+}
+
+// bh_scene_particles_draw_shapes draws the pool with circles when the atlas has
+// no particle tile.
+@(private)
+bh_scene_particles_draw_shapes :: proc(scene: ^Bullet_Heaven_Scene_Data) {
+	for particle in scene.particle_pool.particles {
+		if particle.lifetime <= 0 {
+			continue
+		}
+		life := clamp(particle.age / particle.lifetime, 0, 1)
+		radius := max(particle.start_size.x * (1 - life) * 0.5, 0.5)
+		engine.shapes_draw_circle(particle.position, radius, particle.start_color, 6)
+	}
 }
 
 bullet_heaven_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) {
@@ -392,6 +493,7 @@ bullet_heaven_hud_draw :: proc(
 			if .SUBMIT in engine.ui_button(ctx, "Restart") {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_reset(world)
+				engine.particle_pool_clear(&scene.particle_pool)
 				scene.last_hits = 0
 				scene.last_kills = 0
 				scene.last_pickups = 0

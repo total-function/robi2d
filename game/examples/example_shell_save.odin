@@ -53,6 +53,7 @@ example_settings_load :: proc(data: ^Example_Data, engine_state: ^engine.Engine_
 	if !engine.save_error_ok(path_error) {
 		message_buf: [256]u8
 		engine.logger_warnf("settings: %s", engine.save_error_format(path_error, message_buf[:]))
+		engine.ui_toast(&engine_state.ui.ctx, "Settings path is unavailable.", .CLOSE, 180)
 		example_settings_apply(data, engine_state)
 		return false
 	}
@@ -63,6 +64,7 @@ example_settings_load :: proc(data: ^Example_Data, engine_state: ^engine.Engine_
 		if err.kind != .Not_Found {
 			message_buf: [256]u8
 			engine.logger_warnf("settings: %s", engine.save_error_format(err, message_buf[:]))
+			engine.ui_toast(&engine_state.ui.ctx, "Settings load failed.", .CLOSE, 180)
 		}
 		example_settings_apply(data, engine_state)
 		return false
@@ -83,5 +85,6 @@ example_settings_load :: proc(data: ^Example_Data, engine_state: ^engine.Engine_
 	data.settings.bindings = nil
 	data.show_debug = settings.show_debug
 	example_settings_apply(data, engine_state)
+	engine.ui_toast(&engine_state.ui.ctx, "Settings loaded.", .CHECK, 150)
 	return true
 }

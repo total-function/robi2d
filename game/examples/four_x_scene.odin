@@ -406,6 +406,11 @@ four_x_scene_hud_draw :: proc(
 				four_x_explored_count(world),
 			),
 		)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.tprintf("Last event %v   Save version %d", world.last_event, FOUR_X_SAVE_VERSION),
+		)
 
 		engine.ui_begin_groupbox(ctx, "Cities")
 		for index in 0 ..< world.city_count {

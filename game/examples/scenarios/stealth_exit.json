@@ -1,0 +1,13 @@
+{
+  "scene": "Stealth",
+  "seed": 5,
+  "frames": 700,
+  "steps": [
+    { "frame": 0, "held": ["S"] },
+    { "frame": 100, "held": ["D"] },
+    { "frame": 455, "held": [] },
+    { "frame": 470, "held": ["W"] },
+    { "frame": 600, "held": [] }
+  ],
+  "expect": { "final": { "finished": true } }
+}

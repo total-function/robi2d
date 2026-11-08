@@ -1,0 +1,728 @@
+package game
+
+import "../../engine"
+import "base:runtime"
+import "core:fmt"
+import "core:time"
+
+// Tower defense presentation constants.
+TD_HUD_WIDTH :: 340
+TD_HUD_HEIGHT :: 640
+TD_CAMERA_PAN_SPEED :: 540
+TD_MINIMAP_SCALE :: 5
+TD_MINIMAP_REFRESH_SECONDS :: 0.1
+// TD_MINIMAP_RESERVED is the bottom-right screen area that belongs to the
+// minimap. A grid click there must not build.
+TD_MINIMAP_RESERVED :: 150
+TD_MAX_SPEED :: 4
+
+// Board colors.
+TD_GROUND_COLOR :: engine.Color{38, 70, 48, 255}
+TD_GROUND_ALT_COLOR :: engine.Color{42, 76, 52, 255}
+TD_GRID_COLOR :: engine.Color{32, 58, 40, 255}
+TD_WALL_COLOR :: engine.Color{110, 90, 70, 255}
+TD_WALL_EDGE_COLOR :: engine.Color{136, 112, 88, 255}
+TD_ENTRANCE_DRAW_COLOR :: engine.Color{70, 200, 110, 255}
+TD_EXIT_DRAW_COLOR :: engine.Color{240, 210, 80, 255}
+TD_RAPID_DRAW_COLOR :: engine.Color{90, 170, 255, 255}
+TD_SLOW_DRAW_COLOR :: engine.Color{190, 120, 250, 255}
+TD_SPLASH_DRAW_COLOR :: engine.Color{250, 160, 70, 255}
+TD_RUNNER_DRAW_COLOR :: engine.Color{220, 80, 70, 255}
+TD_BRUTE_DRAW_COLOR :: engine.Color{150, 45, 50, 255}
+
+// Tower_Defense_Scene_Data owns the world, the minimap, and the presentation
+// state. The fixed update runs the world at the selected speed.
+Tower_Defense_Scene_Data :: struct {
+	world:              Td_World,
+	minimap:            engine.Minimap,
+	has_minimap:        bool,
+	minimap_timer:      f32,
+	camera_initialized: bool,
+	speed:              int,
+	message:            string,
+	message_buf:        [128]u8,
+	log_timer:          f32,
+	step_ms:            f64,
+	step_count:         int,
+}
+
+// tower_defense_scene_init builds the grid, the minimap, and the starting
+// message.
+tower_defense_scene_init :: proc(
+	scene_data: ^Example_Scene_Data,
+	game_data: ^Example_Data,
+	allocator: runtime.Allocator,
+) {
+	scene := &scene_data.(Tower_Defense_Scene_Data)
+	scene^ = {}
+	td_world_init(&scene.world, allocator)
+	scene.speed = 1
+	scene.message = "Build walls and towers. Press Space to start wave 1."
+
+	minimap, minimap_error := engine.minimap_init(TD_GRID_SIZE, TD_GRID_SIZE, allocator)
+	if engine.asset_error_ok(minimap_error) {
+		scene.minimap = minimap
+		scene.has_minimap = true
+		td_world_fill_minimap(&scene.world, &scene.minimap)
+		engine.minimap_upload(&scene.minimap)
+	} else {
+		message_buf: [256]u8
+		engine.logger_warnf(
+			"tower defense: minimap %s",
+			engine.asset_error_format(minimap_error, message_buf[:]),
+		)
+	}
+}
+
+// tower_defense_scene_update reads the build controls, the speed control, and
+// the wave control.
+tower_defense_scene_update :: proc(
+	scene_data: ^Example_Scene_Data,
+	game_data: ^Example_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	scene := &scene_data.(Tower_Defense_Scene_Data)
+	world := &scene.world
+	camera := &engine_state.camera
+	camera.mode = .Static
+	if !scene.camera_initialized {
+		screen := engine.screen_get_size()
+		fit := min(screen.x, screen.y) / f32(TD_WORLD_SIZE)
+		camera.target = {f32(TD_WORLD_SIZE) / 2, f32(TD_WORLD_SIZE) / 2}
+		camera.zoom = clamp(fit * 0.95, 0.45, 1.0)
+		scene.camera_initialized = true
+	}
+	td_scene_pan_camera(engine_state)
+
+	input := &engine_state.input_manager
+	if engine.keyboard_key_went_down(input, .Gameplay, .N1) {
+		world.selected = .Wall
+		scene.message = "Build wall selected."
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .N2) {
+		world.selected = .Rapid
+		scene.message = "Rapid tower selected."
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .N3) {
+		world.selected = .Slow
+		scene.message = "Slow tower selected."
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .N4) {
+		world.selected = .Splash
+		scene.message = "Splash tower selected."
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .N5) {
+		world.selected = .Erase
+		scene.message = "Erase selected."
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .Minus) {
+		scene.speed = max(scene.speed - 1, 1)
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .Equal) {
+		scene.speed = min(scene.speed + 1, TD_MAX_SPEED)
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .B) {
+		td_world_build_demo(world)
+		scene.message = "Demo maze built. Press Space to start a wave."
+		example_play_sfx(game_data, game_data.assets.click, 0.5)
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+		td_world_reset(world)
+		scene.message = "Grid reset."
+		example_play_sfx(game_data, game_data.assets.click, 0.5)
+	}
+	if engine.keyboard_key_went_down(input, .Gameplay, .Space) {
+		if td_world_next_wave(world) {
+			td_scene_messagef(scene, "Wave %d started.", world.wave)
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+		}
+	}
+
+	mouse := engine.mouse_get_position()
+	over_ui := td_scene_point_in_hud(mouse) || td_scene_point_in_minimap(mouse)
+	if !over_ui {
+		world_position := engine.mouse_get_world_position(camera)
+		tile := td_world_tile_at(world, world_position)
+		if engine.mouse_button_went_down(input, .Gameplay, .Left) {
+			result := td_world_build(world, tile, world.selected)
+			td_scene_messagef(scene, "%s", td_build_result_text(result))
+			switch result {
+			case .Ok:
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
+			case .No_Gold, .Blocks_Path:
+				example_play_sfx(game_data, game_data.assets.hit, 0.5)
+			case .Out_Of_Bounds, .Locked_Tile, .Occupied, .Empty:
+			}
+		}
+		if engine.mouse_button_went_down(input, .Gameplay, .Right) {
+			result := td_world_build(world, tile, .Erase)
+			td_scene_messagef(scene, "%s", td_build_result_text(result))
+			if result == .Ok {
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
+			}
+		}
+	}
+
+	scene.minimap_timer += engine_state.time.delta
+	if scene.minimap_timer >= TD_MINIMAP_REFRESH_SECONDS {
+		scene.minimap_timer = 0
+		if scene.has_minimap && scene.minimap.texture.handle != engine.TEXTURE_NONE {
+			td_world_fill_minimap(world, &scene.minimap)
+			engine.minimap_upload(&scene.minimap)
+		}
+	}
+
+	game_data.debug_stats.entities =
+		int(engine.object_pool_len(world.enemies)) + int(engine.object_pool_len(world.projectiles))
+	game_data.debug_stats.projectiles = int(engine.object_pool_len(world.projectiles))
+	game_data.debug_stats.sprites = td_world_tower_count(world)
+
+	scene.log_timer += engine_state.time.delta
+	if scene.log_timer >= 1 {
+		scene.log_timer -= 1
+		average_ms: f64
+		if scene.step_count > 0 {
+			average_ms = scene.step_ms / f64(scene.step_count)
+		}
+		draw_state := engine.draw_get_frame_state()
+		engine.logger_infof(
+			"tower defense: wave=%d cleared=%d enemies=%d lives=%d gold=%d towers=%d field_builds=%d step=%.4f ms draws=%d vertices=%d",
+			world.wave,
+			world.waves_cleared,
+			engine.object_pool_len(world.enemies),
+			world.lives,
+			world.gold,
+			td_world_tower_count(world),
+			world.field_builds,
+			average_ms,
+			draw_state.draw_count,
+			draw_state.vertex_count,
+		)
+		scene.step_ms = 0
+		scene.step_count = 0
+	}
+}
+
+// tower_defense_scene_fixed_update runs the world speed_multiple times at the
+// fixed step. The shell pause skips this callback.
+tower_defense_scene_fixed_update :: proc(
+	scene_data: ^Example_Scene_Data,
+	game_data: ^Example_Data,
+	engine_state: ^engine.Engine_State,
+	fixed_delta_time: f32,
+) {
+	scene := &scene_data.(Tower_Defense_Scene_Data)
+	steps := clamp(scene.speed, 1, TD_MAX_SPEED)
+	start := time.tick_now()
+	for _ in 0 ..< steps {
+		td_world_step(&scene.world, fixed_delta_time)
+	}
+	elapsed := time.tick_diff(start, time.tick_now())
+	scene.step_ms += time.duration_seconds(elapsed) * 1000
+	scene.step_count += steps
+}
+
+// tower_defense_scene_draw draws the maze, the towers, the enemies, the
+// minimap, and the HUD.
+tower_defense_scene_draw :: proc(
+	scene_data: ^Example_Scene_Data,
+	game_data: ^Example_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	scene := &scene_data.(Tower_Defense_Scene_Data)
+	ctx := &engine_state.ui.ctx
+
+	engine.camera_begin(engine_state.camera)
+	td_scene_draw_board(scene)
+	td_scene_draw_hover(scene, engine_state)
+	td_scene_draw_actors(scene)
+	engine.camera_end()
+
+	td_scene_draw_minimap(scene, engine_state)
+	td_scene_draw_hud(ctx, scene, game_data, engine_state)
+	td_scene_draw_result(ctx, scene, game_data)
+}
+
+// tower_defense_scene_destroy frees the world and the minimap.
+tower_defense_scene_destroy :: proc(scene_data: ^Example_Scene_Data, game_data: ^Example_Data) {
+	scene := &scene_data.(Tower_Defense_Scene_Data)
+	if scene.has_minimap {
+		engine.minimap_destroy(&scene.minimap)
+	}
+	td_world_destroy(&scene.world)
+}
+
+// tower_defense_scene_create returns the tower defense scene.
+tower_defense_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) {
+	return {
+		scene_data = Tower_Defense_Scene_Data{},
+		scene_init = tower_defense_scene_init,
+		scene_update = tower_defense_scene_update,
+		scene_fixed_update = tower_defense_scene_fixed_update,
+		scene_draw = tower_defense_scene_draw,
+		scene_destroy = tower_defense_scene_destroy,
+	}
+}
+
+// td_scene_messagef copies a formatted message into the scene buffer.
+@(private)
+td_scene_messagef :: proc(scene: ^Tower_Defense_Scene_Data, format: string, args: ..any) {
+	message := fmt.bprintf(scene.message_buf[:], format, ..args)
+	scene.message = message
+}
+
+// td_scene_pan_camera moves the camera with WASD or the arrow keys.
+@(private)
+td_scene_pan_camera :: proc(engine_state: ^engine.Engine_State) {
+	input := &engine_state.input_manager
+	pan: engine.Vec2
+	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
+		pan.y -= 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .S) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Down) {
+		pan.y += 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
+		pan.x -= 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
+		pan.x += 1
+	}
+	camera := &engine_state.camera
+	camera.target += pan * TD_CAMERA_PAN_SPEED * engine_state.time.delta
+	camera.target.x = clamp(camera.target.x, 0, f32(TD_WORLD_SIZE))
+	camera.target.y = clamp(camera.target.y, 0, f32(TD_WORLD_SIZE))
+}
+
+// td_scene_camera_view returns the world rectangle the camera sees.
+@(private)
+td_scene_camera_view :: proc(engine_state: ^engine.Engine_State) -> engine.Rect {
+	physical := engine.screen_get_physical_size()
+	top_left := engine.camera_screen_to_world(engine_state.camera, {0, 0})
+	bottom_right := engine.camera_screen_to_world(engine_state.camera, physical)
+	minimum := engine.Vec2{min(top_left.x, bottom_right.x), min(top_left.y, bottom_right.y)}
+	maximum := engine.Vec2{max(top_left.x, bottom_right.x), max(top_left.y, bottom_right.y)}
+	return {minimum.x, minimum.y, maximum.x - minimum.x, maximum.y - minimum.y}
+}
+
+// td_scene_tile_rect returns the world rect of one tile.
+@(private)
+td_scene_tile_rect :: proc(tile: engine.Tile_Position) -> engine.Rect {
+	return {f32(tile.x * TD_TILE_SIZE), f32(tile.y * TD_TILE_SIZE), TD_TILE_SIZE, TD_TILE_SIZE}
+}
+
+// td_scene_tower_color returns the draw color of one tower type.
+@(private)
+td_scene_tower_color :: proc(kind: Td_Tower_Kind) -> engine.Color {
+	switch kind {
+	case .Rapid:
+		return TD_RAPID_DRAW_COLOR
+	case .Slow:
+		return TD_SLOW_DRAW_COLOR
+	case .Splash:
+		return TD_SPLASH_DRAW_COLOR
+	case .None:
+		return engine.COLOR_WHITE
+	}
+	return engine.COLOR_WHITE
+}
+
+// td_scene_draw_board draws the ground, the grid, the walls, the towers, and the
+// entrance and exit markers.
+@(private)
+td_scene_draw_board :: proc(scene: ^Tower_Defense_Scene_Data) {
+	world := &scene.world
+	engine.shapes_draw_rectangle({0, 0, f32(TD_WORLD_SIZE), f32(TD_WORLD_SIZE)}, TD_GROUND_COLOR)
+	for y in 0 ..< TD_GRID_SIZE {
+		for x in 0 ..< TD_GRID_SIZE {
+			if (x + y) % 2 == 0 {
+				continue
+			}
+			engine.shapes_draw_rectangle(td_scene_tile_rect({x, y}), TD_GROUND_ALT_COLOR)
+		}
+	}
+
+	for index in 0 ..= TD_GRID_SIZE {
+		position := f32(index * TD_TILE_SIZE)
+		engine.shapes_draw_line({position, 0}, {position, f32(TD_WORLD_SIZE)}, 1, TD_GRID_COLOR)
+		engine.shapes_draw_line({0, position}, {f32(TD_WORLD_SIZE), position}, 1, TD_GRID_COLOR)
+	}
+
+	for y in 0 ..< TD_GRID_SIZE {
+		for x in 0 ..< TD_GRID_SIZE {
+			tile, found := engine.world_map_get(&world.tile_map, {x, y})
+			if !found || tile == .Ground {
+				continue
+			}
+			rect := td_scene_tile_rect({x, y})
+			engine.shapes_draw_rectangle(rect, TD_WALL_COLOR)
+			engine.shapes_draw_rectangle_outline(rect, 1, TD_WALL_EDGE_COLOR)
+			tower := world.towers[y][x]
+			if tower.kind != .None {
+				td_scene_draw_tower(rect, tower)
+			}
+		}
+	}
+
+	entrance := td_scene_tile_rect(TD_ENTRANCE)
+	exit := td_scene_tile_rect(TD_EXIT)
+	engine.shapes_draw_rectangle(entrance, TD_ENTRANCE_DRAW_COLOR)
+	engine.shapes_draw_rectangle_outline(entrance, 2, engine.COLOR_LIGHT_GREEN)
+	engine.shapes_draw_rectangle(exit, TD_EXIT_DRAW_COLOR)
+	engine.shapes_draw_rectangle_outline(exit, 2, engine.COLOR_LIGHT_YELLOW)
+}
+
+// td_scene_draw_tower draws one tower on its cell.
+@(private)
+td_scene_draw_tower :: proc(rect: engine.Rect, tower: Td_Tower) {
+	center := engine.rect_middle_point(rect)
+	color := td_scene_tower_color(tower.kind)
+	switch tower.kind {
+	case .Rapid:
+		engine.shapes_draw_circle(center, 14, color, 12)
+		engine.shapes_draw_circle(center, 5, engine.COLOR_WHITE, 8)
+	case .Slow:
+		engine.shapes_draw_rectangle({rect.x + 14, rect.y + 18, rect.w - 28, rect.h - 36}, color)
+		engine.shapes_draw_rectangle_outline(
+			{rect.x + 14, rect.y + 18, rect.w - 28, rect.h - 36},
+			2,
+			engine.COLOR_WHITE,
+		)
+	case .Splash:
+		engine.shapes_draw_circle(center, 16, color, 10)
+		engine.shapes_draw_circle_outline(center, 10, 2, engine.COLOR_WHITE, 10)
+	case .None:
+	}
+	tip := center + engine.vec_from_angle(tower.angle) * 24
+	engine.shapes_draw_line(center, tip, 3, engine.COLOR_WHITE)
+}
+
+// td_scene_draw_hover draws the build cursor and the tower range preview.
+@(private)
+td_scene_draw_hover :: proc(scene: ^Tower_Defense_Scene_Data, engine_state: ^engine.Engine_State) {
+	world := &scene.world
+	mouse := engine.mouse_get_position()
+	if td_scene_point_in_hud(mouse) || td_scene_point_in_minimap(mouse) {
+		return
+	}
+	position := engine.mouse_get_world_position(&engine_state.camera)
+	tile := td_world_tile_at(world, position)
+	if !td_world_tile_in_bounds(tile) {
+		return
+	}
+	rect := td_scene_tile_rect(tile)
+	color := engine.COLOR_LIGHT_GREEN
+	if tile == TD_ENTRANCE || tile == TD_EXIT {
+		color = engine.COLOR_RED
+	} else if world.selected == .Erase {
+		color = engine.COLOR_ORANGE
+	} else if world.gold < td_build_cost(world.selected) {
+		color = engine.COLOR_RED
+	}
+	engine.shapes_draw_rectangle_outline(rect, 2, color)
+
+	if world.selected != .Wall && world.selected != .Erase {
+		stats := td_tower_stats(_td_mode_tower_kind(world.selected))
+		engine.shapes_draw_circle_outline(
+			engine.rect_middle_point(rect),
+			stats.range,
+			1,
+			engine.Color{color.r, color.g, color.b, 90},
+			48,
+		)
+	}
+}
+
+// td_scene_draw_actors draws the enemies and the projectiles.
+@(private)
+td_scene_draw_actors :: proc(scene: ^Tower_Defense_Scene_Data) {
+	world := &scene.world
+
+	iterator := engine.object_pool_iterator_make(&world.enemies)
+	for {
+		enemy, _, ok := engine.object_pool_iterate(&iterator)
+		if !ok {
+			break
+		}
+		radius: f32 = enemy.kind == .Brute ? 13 : 9
+		color := enemy.kind == .Brute ? TD_BRUTE_DRAW_COLOR : TD_RUNNER_DRAW_COLOR
+		engine.shapes_draw_circle(enemy.position, radius, color, 12)
+		engine.shapes_draw_circle_outline(enemy.position, radius, 2, engine.COLOR_BLACK, 12)
+		hp_width := radius * 2
+		hp_fraction := clamp(enemy.hp / enemy.max_hp, 0, 1)
+		engine.shapes_draw_rectangle(
+			{
+				enemy.position.x - hp_width / 2,
+				enemy.position.y - radius - 8,
+				hp_width * hp_fraction,
+				3,
+			},
+			engine.COLOR_GREEN,
+		)
+	}
+
+	projectile_iterator := engine.object_pool_iterator_make(&world.projectiles)
+	for {
+		projectile, _, ok := engine.object_pool_iterate(&projectile_iterator)
+		if !ok {
+			break
+		}
+		radius: f32 = projectile.splash > 0 ? 6 : 4
+		engine.shapes_draw_circle(
+			projectile.position,
+			radius,
+			td_scene_tower_color(projectile.kind),
+			8,
+		)
+	}
+}
+
+// td_scene_draw_minimap draws the shared minimap widget and pans to a click.
+@(private)
+td_scene_draw_minimap :: proc(
+	scene: ^Tower_Defense_Scene_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	if !scene.has_minimap || scene.minimap.texture.handle == engine.TEXTURE_NONE {
+		return
+	}
+	view := td_scene_camera_view(engine_state)
+	world_position, clicked := engine.ui_minimap(
+		&engine_state.ui.ctx,
+		&scene.minimap,
+		view,
+		{
+			id = "tower_defense_minimap",
+			pixel_scale = TD_MINIMAP_SCALE,
+			tile_size = TD_TILE_SIZE,
+			anchor = .Bottom_Right,
+			margin = EXAMPLE_PANEL_MARGIN,
+		},
+	)
+	if clicked {
+		engine_state.camera.target = {
+			clamp(world_position.x, 0, f32(TD_WORLD_SIZE)),
+			clamp(world_position.y, 0, f32(TD_WORLD_SIZE)),
+		}
+	}
+}
+
+// td_scene_hud_rect returns the HUD panel rect.
+@(private)
+td_scene_hud_rect :: proc() -> engine.UI_Rect {
+	return engine.ui_anchor_rect(
+		engine.ui_screen_size(),
+		{TD_HUD_WIDTH, TD_HUD_HEIGHT},
+		.Top_Left,
+		EXAMPLE_PANEL_MARGIN,
+	)
+}
+
+// td_scene_point_in_hud reports whether a logical point is over the HUD.
+@(private)
+td_scene_point_in_hud :: proc(point: engine.Vec2) -> bool {
+	rect := td_scene_hud_rect()
+	return(
+		point.x >= f32(rect.x) &&
+		point.x < f32(rect.x + rect.w) &&
+		point.y >= f32(rect.y) &&
+		point.y < f32(rect.y + rect.h) \
+	)
+}
+
+// td_scene_point_in_minimap reserves the bottom-right corner for the minimap.
+@(private)
+td_scene_point_in_minimap :: proc(point: engine.Vec2) -> bool {
+	screen := engine.screen_get_size()
+	return point.x >= screen.x - TD_MINIMAP_RESERVED && point.y >= screen.y - TD_MINIMAP_RESERVED
+}
+
+// td_scene_draw_hud draws the economy, the build controls, the speed control,
+// the wave control, and the save buttons.
+@(private)
+td_scene_draw_hud :: proc(
+	ctx: ^engine.UI_Context,
+	scene: ^Tower_Defense_Scene_Data,
+	game_data: ^Example_Data,
+	engine_state: ^engine.Engine_State,
+) {
+	world := &scene.world
+	rect := td_scene_hud_rect()
+	if engine.ui_hud_window(ctx, "Tower defense", rect, {.RESPONSIVE}) {
+		buf: [128]u8
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.bprintf(
+				buf[:],
+				"Gold %d   Lives %d   Wave %d/%d",
+				world.gold,
+				world.lives,
+				world.wave,
+				TD_MAX_WAVES,
+			),
+		)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.bprintf(
+				buf[:],
+				"Enemies %d   Cleared %d   Speed %dx",
+				engine.object_pool_len(world.enemies),
+				world.waves_cleared,
+				scene.speed,
+			),
+		)
+
+		engine.ui_begin_groupbox(ctx, "Build")
+		td_scene_build_button(ctx, scene, .Wall, "1  Wall          6g")
+		td_scene_build_button(ctx, scene, .Rapid, "2  Rapid        45g")
+		td_scene_build_button(ctx, scene, .Slow, "3  Slow         75g")
+		td_scene_build_button(ctx, scene, .Splash, "4  Splash       95g")
+		td_scene_build_button(ctx, scene, .Erase, "5  Erase")
+		engine.ui_end_groupbox(ctx)
+
+		engine.ui_layout_row(ctx, {-1, -1, -1})
+		if .SUBMIT in engine.ui_button(ctx, "1x") {
+			scene.speed = 1
+		}
+		if .SUBMIT in engine.ui_button(ctx, "2x") {
+			scene.speed = 2
+		}
+		if .SUBMIT in engine.ui_button(ctx, "4x") {
+			scene.speed = 4
+		}
+
+		engine.ui_layout_row(ctx, {-1})
+		wave_label := world.wave_active ? "Wave running" : "Start next wave (Space)"
+		if .SUBMIT in engine.ui_button(ctx, wave_label) {
+			if td_world_next_wave(world) {
+				td_scene_messagef(scene, "Wave %d started.", world.wave)
+				example_play_sfx(game_data, game_data.assets.click, 0.5)
+			}
+		}
+
+		engine.ui_layout_row(ctx, {-1, -1})
+		if .SUBMIT in engine.ui_button(ctx, "Build demo") {
+			td_world_build_demo(world)
+			td_scene_messagef(scene, "Demo maze built.")
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+		}
+		if .SUBMIT in engine.ui_button(ctx, "Reset") {
+			td_world_reset(world)
+			td_scene_messagef(scene, "Grid reset.")
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+		}
+
+		engine.ui_layout_row(ctx, {-1, -1})
+		if .SUBMIT in engine.ui_button(ctx, "Save") {
+			if engine.save_error_ok(td_world_save(world)) {
+				td_scene_messagef(scene, "Maze, towers, and wave saved.")
+			} else {
+				td_scene_messagef(scene, "Could not save.")
+			}
+		}
+		if .SUBMIT in engine.ui_button(ctx, "Load") {
+			_, load_error := td_world_load(world)
+			if engine.save_error_ok(load_error) {
+				td_scene_messagef(scene, "Maze, towers, and wave loaded.")
+			} else if load_error.kind == .Not_Found {
+				td_scene_messagef(scene, "No saved maze yet.")
+			} else {
+				td_scene_messagef(scene, "Could not load.")
+			}
+		}
+
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, scene.message)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Left click builds. Right click erases.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "WASD pans. - and = change speed.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "P or Escape pauses the shell.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.bprintf(
+				buf[:],
+				"Field builds %d   Camera %.0f,%.0f",
+				world.field_builds,
+				engine_state.camera.target.x,
+				engine_state.camera.target.y,
+			),
+		)
+
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+			example_shell_transition_start(game_data, .Launcher)
+		}
+	}
+}
+
+// td_scene_build_button selects one build mode. The selected mode gets a marker.
+@(private)
+td_scene_build_button :: proc(
+	ctx: ^engine.UI_Context,
+	scene: ^Tower_Defense_Scene_Data,
+	mode: Td_Build_Mode,
+	label: string,
+) {
+	engine.ui_layout_row(ctx, {-1})
+	text: [96]u8
+	shown := label
+	if scene.world.selected == mode {
+		shown = fmt.bprintf(text[:], "> %s", label)
+	}
+	if .SUBMIT in engine.ui_button(ctx, shown) {
+		scene.world.selected = mode
+	}
+}
+
+// td_scene_draw_result draws the victory or game over panel.
+@(private)
+td_scene_draw_result :: proc(
+	ctx: ^engine.UI_Context,
+	scene: ^Tower_Defense_Scene_Data,
+	game_data: ^Example_Data,
+) {
+	world := &scene.world
+	if !world.game_over && !world.finished {
+		return
+	}
+	rect := engine.ui_anchor_rect(
+		engine.ui_screen_size(),
+		{360, 150},
+		.Middle_Center,
+		EXAMPLE_PANEL_MARGIN,
+	)
+	if engine.ui_hud_window(ctx, "Tower defense result", rect, {.RESPONSIVE}) {
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			world.game_over ? "Game over. The entrance fell." : "Victory. Every wave cleared.",
+		)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			fmt.bprintf(
+				scene.message_buf[:],
+				"Waves cleared %d   Kills %d   Lives %d",
+				world.waves_cleared,
+				world.kills,
+				world.lives,
+			),
+		)
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Play again") {
+			td_world_reset(world)
+			td_scene_messagef(scene, "Grid reset.")
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+		}
+	}
+}

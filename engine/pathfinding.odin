@@ -18,6 +18,154 @@ Path_Options :: struct {
 	allocator:      runtime.Allocator,
 }
 
+// Path_Flow_Field is one breadth-first field that points every walkable tile at
+// the nearest goal tile. A group query builds one field and every member reads
+// it, so the group shares one search instead of running one search per member.
+//
+// The direction and distance slices are allocated once by
+// `pathfinding_flow_field_build`. A direction query allocates nothing.
+Path_Flow_Field :: struct {
+	// origin is the tile at index 0, 0.
+	origin:    Tile_Position,
+	// width and height are the field size in tiles.
+	width:     int,
+	height:    int,
+	// direction is the next tile toward a goal for a reachable tile, the tile
+	// itself for a goal, and the zero position for an unreachable tile.
+	direction: []Tile_Position,
+	// distance is the step count to the nearest goal, or -1 when unreachable.
+	distance:  []int,
+	// allocator owns the direction and distance slices.
+	allocator: runtime.Allocator,
+}
+
+// pathfinding_flow_field_build runs one four-way breadth-first search backward
+// from the goal tiles and fills a field over bounds. It returns a zero field
+// when bounds is empty or an allocation fails. The caller owns the field and
+// frees it with `pathfinding_flow_field_destroy`.
+pathfinding_flow_field_build :: proc(
+	world_map: ^World_Map($Tile),
+	goals: []Tile_Position,
+	bounds: Path_Bounds,
+	is_walkable: proc(world_map: ^World_Map(Tile), position: Tile_Position) -> bool,
+	allocator := context.allocator,
+) -> Path_Flow_Field {
+	width := bounds.max.x - bounds.min.x + 1
+	height := bounds.max.y - bounds.min.y + 1
+	if width <= 0 || height <= 0 {
+		return {}
+	}
+	alloc := allocator
+	if alloc.procedure == nil {
+		alloc = context.allocator
+	}
+
+	node_count := width * height
+	field := Path_Flow_Field {
+		origin    = bounds.min,
+		width     = width,
+		height    = height,
+		direction = make([]Tile_Position, node_count, alloc),
+		distance  = make([]int, node_count, alloc),
+		allocator = alloc,
+	}
+	queue := make([]Tile_Position, node_count, alloc)
+	if field.direction == nil || field.distance == nil || queue == nil {
+		delete(queue, alloc)
+		pathfinding_flow_field_destroy(&field)
+		return {}
+	}
+	defer delete(queue, alloc)
+
+	for &distance in field.distance {
+		distance = -1
+	}
+
+	head := 0
+	tail := 0
+	for goal in goals {
+		if !_pathfinding_in_bounds(goal, bounds) {
+			continue
+		}
+		index := _pathfinding_flow_field_index(field, goal)
+		if field.distance[index] >= 0 {
+			continue
+		}
+		if !is_walkable(world_map, goal) {
+			continue
+		}
+		field.distance[index] = 0
+		field.direction[index] = goal
+		queue[tail] = goal
+		tail += 1
+	}
+
+	offsets := [4]Tile_Position{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	for head < tail {
+		current := queue[head]
+		head += 1
+		current_index := _pathfinding_flow_field_index(field, current)
+		for offset in offsets {
+			neighbor := Tile_Position{current.x + offset.x, current.y + offset.y}
+			if !_pathfinding_in_bounds(neighbor, bounds) {
+				continue
+			}
+			neighbor_index := _pathfinding_flow_field_index(field, neighbor)
+			if field.distance[neighbor_index] >= 0 {
+				continue
+			}
+			if !is_walkable(world_map, neighbor) {
+				continue
+			}
+			field.distance[neighbor_index] = field.distance[current_index] + 1
+			field.direction[neighbor_index] = current
+			queue[tail] = neighbor
+			tail += 1
+		}
+	}
+	return field
+}
+
+// pathfinding_flow_field_direction returns the next tile toward a goal. It
+// returns false for a tile outside the field or an unreachable tile. A goal
+// tile returns itself.
+pathfinding_flow_field_direction :: proc(
+	field: Path_Flow_Field,
+	position: Tile_Position,
+) -> (
+	direction: Tile_Position,
+	found: bool,
+) {
+	index, inside := _pathfinding_flow_field_index_safe(field, position)
+	if !inside || field.distance[index] < 0 {
+		return {}, false
+	}
+	return field.direction[index], true
+}
+
+// pathfinding_flow_field_distance returns the step count to the nearest goal.
+// It returns false for a tile outside the field or an unreachable tile.
+pathfinding_flow_field_distance :: proc(
+	field: Path_Flow_Field,
+	position: Tile_Position,
+) -> (
+	distance: int,
+	found: bool,
+) {
+	index, inside := _pathfinding_flow_field_index_safe(field, position)
+	if !inside || field.distance[index] < 0 {
+		return 0, false
+	}
+	return field.distance[index], true
+}
+
+// pathfinding_flow_field_destroy frees the field slices. A zero field is safe.
+pathfinding_flow_field_destroy :: proc(field: ^Path_Flow_Field) {
+	delete(field.direction, field.allocator)
+	delete(field.distance, field.allocator)
+	field^ = {}
+}
+
 // pathfinding_find_path runs A* over tiles in bounds. It returns a tile path
 // from start to goal, or nil and false. The caller owns path and frees it with
 // options.allocator. is_walkable decides each tile.
@@ -201,6 +349,32 @@ _pathfinding_index :: proc(position: Tile_Position, bounds: Path_Bounds, width: 
 @(private)
 _pathfinding_tile :: proc(index: int, bounds: Path_Bounds, width: int) -> Tile_Position {
 	return {bounds.min.x + index % width, bounds.min.y + index / width}
+}
+
+@(private)
+_pathfinding_flow_field_index :: proc(field: Path_Flow_Field, position: Tile_Position) -> int {
+	return (position.y - field.origin.y) * field.width + (position.x - field.origin.x)
+}
+
+@(private)
+_pathfinding_flow_field_index_safe :: proc(
+	field: Path_Flow_Field,
+	position: Tile_Position,
+) -> (
+	index: int,
+	inside: bool,
+) {
+	x := position.x - field.origin.x
+	y := position.y - field.origin.y
+	if field.width <= 0 ||
+	   field.height <= 0 ||
+	   x < 0 ||
+	   x >= field.width ||
+	   y < 0 ||
+	   y >= field.height {
+		return 0, false
+	}
+	return y * field.width + x, true
 }
 
 @(private)

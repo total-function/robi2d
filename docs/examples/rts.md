@@ -2,13 +2,14 @@
 
 A 40x30 tile field with 20 units per side. Drag a box to select, right click to
 move or attack, and send one enemy wave. A minimap shows both teams and the
-camera rectangle.
+camera rectangle. Click the minimap to center the camera.
 
 ## Controls
 
 - Left drag selects blue units. A plain left click selects the nearest unit.
 - Right click on open ground moves the selected group. Right click on a red unit
   orders an attack.
+- Left click on the minimap centers the camera on the clicked world position.
 - `W`, `A`, `S`, `D` or the arrow keys pan the camera.
 - `Send wave now` starts the enemy attack early. The wave also starts on its own
   after 12 s.
@@ -32,14 +33,16 @@ camera rectangle.
 ## Pathfinding
 
 `rts_world_path_to_tile` wraps `engine.pathfinding_find_path` for one start and
-one goal. `rts_path_goes_around_the_wall` uses it and checks every path tile is
-walkable.
+one goal. The RTS keeps it for the single-path query.
 
-A group order does not run one A* search per unit. The world builds one
-breadth-first flow field from the formation goals, then each unit copies its
-route from the field. The field is 40x30 tiles and fits in a plain array. This
-keeps a 40-unit order under the 4 ms budget. A unit that auto-acquires a target
-inside the aggro radius closes the distance directly, with no search.
+A group order does not run one A* search per unit. `rts_world_command_move`,
+`rts_world_command_attack`, and `rts_world_send_wave` call
+`pathfinding_flow_field_build` once for the group. The field is one
+`engine.Path_Flow_Field` over the 40x30 map. Each unit copies its route with
+`pathfinding_flow_field_direction`. The world stores the field and rebuilds it
+only when a group order changes, then frees it with
+`pathfinding_flow_field_destroy` on reset or shutdown. A unit that auto-acquires
+a target inside the aggro radius closes the distance directly, with no search.
 
 Each unit keeps a lane offset from the flow route. The offset creates five
 parallel lanes, so a group spreads out instead of tracing one exact line. The
@@ -47,17 +50,22 @@ offset falls back to the path tile when it would cross a wall.
 
 ## Minimap
 
-The scene owns an `engine.Minimap` at one pixel per tile. `minimap_build` paints
-the terrain, then the world adds blue and red unit markers and a white camera
-rectangle. The texture draws in the bottom-right corner.
+The scene draws the minimap with the shared `engine.ui_minimap` widget.
+`rts_world_fill_minimap` paints terrain and unit markers into an `engine.Minimap`
+with `minimap_build` and `minimap_set_marker`. The scene passes the camera world
+rect, so the widget frames the map and outlines the camera. A click on the map
+moves the camera target to the clicked world position. The texture refreshes ten
+times a second.
 
-`rts_minimap_shows_units_and_camera` uses a plain pixel buffer, so it runs
-without a GPU. It checks for both team colors, the camera color, and the pixel at
-one player unit.
+`rts_minimap_markers_and_camera_rect` uses a plain pixel buffer, so it runs
+without a GPU. It checks both team colors, the exact camera tiles, and the pixel
+at one player unit.
 
 ## Tests
 
 - `rts_path_goes_around_the_wall` checks the path is walkable and uses a gap.
+- `rts_group_order_builds_one_flow_field` checks one field build per group order,
+  every route follows the field through a gap, and no step rebuilds it.
 - `rts_commands_assign_paths_and_targets` selects the group, issues a move, and
   issues an attack.
 - `rts_units_auto_acquire_and_attack` checks that a nearby target is engaged and
@@ -66,7 +74,9 @@ one player unit.
   and checks that no pair ends up stacked.
 - `rts_units_follow_parallel_lanes` checks that two units on one path take
   different lanes.
-- `rts_minimap_shows_units_and_camera` checks markers and the camera rectangle.
+- `rts_minimap_markers_and_camera_rect` checks markers and the camera rectangle.
+- `rts_flow_field_build_cost_is_under_budget` checks one field rebuild against
+  the 4 ms budget.
 - `rts_forty_units_update_under_budget` checks one group order and 120 fixed
   steps against the 4 ms budget.
 - `make play SCENARIO=rts_attack` runs the scene headless and checks that the
@@ -76,18 +86,22 @@ one player unit.
 
 | File | Role |
 |---|---|
-| `rts_units.odin` | Map, units, selection, flow field, pathfinding, combat, minimap fill |
-| `rts_scene.odin` | Camera, drag box, commands, drawing, panel, minimap texture |
+| `rts_units.odin` | Map, units, selection, engine group flow field, single path query, combat, minimap fill |
+| `rts_scene.odin` | Camera, drag box, commands, drawing, panel, shared minimap widget |
+| `rts_test.odin` | Group field, minimap, and budget tests |
 
 ## Pressure report
 
-- The world is a fixed 40-unit array. A group command builds one flow field and
-  copies routes into fixed unit arrays. Only the standalone path query allocates.
-  Combat units that acquire a nearby target close the distance directly.
-- On the dev machine, a 40-unit command (one player order plus the enemy wave)
-  took about 1.2 ms in the debug test runner and about 0.2 ms in a release test.
-  One fixed update with separation took about 0.3 ms debug and about 0.01 ms
-  release. The budget is 4 ms.
+- The world is a fixed 40-unit array. A group command rebuilds one flow field and
+  copies routes into fixed unit arrays. Only the field build and the standalone
+  path query allocate. Combat units that acquire a nearby target close the
+  distance directly.
+- On the dev machine, one flow field build over 1,200 tiles took about 0.54 ms in
+  the debug test runner and about 0.07 ms in a release test.
+- A 40-unit command (one player order plus the enemy wave) took about 1.30 ms in
+  the debug test runner and about 0.15 ms in a release test. One fixed update with
+  separation took about 0.22 ms debug and about 0.01 ms release. The budget is
+  4 ms.
 - Separation checks every living pair in four relaxation passes. At 40 units that
   is 3,120 pair tests per fixed step, which is cheap at this size.
 - The map draws with 1,200 tile rectangles. The minimap refreshes ten times a
@@ -95,13 +109,3 @@ one player unit.
 - Selection and target search scan 40 units. A spatial query is not needed at
   this size. A larger battle would want one.
 - The scene has its own `rts/music.ogg` loop.
-
-## Wall
-
-The engine has no multi-start or flow-field path query. `pathfinding_find_path`
-searches from one start, so a naive 40-unit order ran 40 A* searches and took
-8.8 ms in a release test. The slice keeps the engine API for one path and builds
-a game-side flow field for groups. See `docs/plans/backlog.md`.
-
-The engine also has no shared `ui_minimap` widget. The scene draws the texture
-and camera rectangle itself. The open backlog item still stands.

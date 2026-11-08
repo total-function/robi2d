@@ -1,0 +1,12 @@
+{
+  "scene": "Tower_Defense",
+  "seed": 1,
+  "frames": 1500,
+  "steps": [
+    { "frame": 0, "pressed": ["B"] },
+    { "frame": 2, "pressed": ["Equal"] },
+    { "frame": 4, "pressed": ["Equal"] },
+    { "frame": 6, "pressed": ["Space"] }
+  ],
+  "expect": { "final": { "score": 3 } }
+}

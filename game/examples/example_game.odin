@@ -16,6 +16,11 @@ Example_Id :: enum {
 	Colony,
 	Four_X,
 	Bunnymark,
+	Platformer,
+	Physics_Puzzle,
+	Tower_Defense,
+	Roguelike,
+	Stealth,
 }
 
 // Example_Action names every rebindable shell action.
@@ -29,6 +34,8 @@ Example_Wave :: enum {
 	One,
 	Two,
 	Three,
+	Four_A,
+	Four_B,
 }
 
 // example_wave returns the wave that owns an example.
@@ -40,6 +47,10 @@ example_wave :: proc(id: Example_Id) -> Example_Wave {
 		return .Two
 	case .Colony, .Four_X:
 		return .Three
+	case .Platformer, .Physics_Puzzle, .Tower_Defense:
+		return .Four_A
+	case .Roguelike, .Stealth:
+		return .Four_B
 	}
 	return .One
 }
@@ -56,6 +67,11 @@ Example_Scene_Data :: union {
 	Colony_Scene_Data,
 	Four_X_Scene_Data,
 	Bunnymark_Scene_Data,
+	Platformer_Scene_Data,
+	Physics_Puzzle_Scene_Data,
+	Tower_Defense_Scene_Data,
+	Roguelike_Scene_Data,
+	Stealth_Scene_Data,
 	Placeholder_Scene_Data,
 }
 
@@ -71,22 +87,30 @@ Debug_Stats :: struct {
 // Example_Data is the shared state that outlives every scene. The scene manager
 // passes it to every callback, and the engine never reads it.
 Example_Data :: struct {
-	scene_manager:  engine.Scene_Manager(Example_Id, Example_Scene_Data, Example_Data),
-	action_map:     engine.Input_Action_Map(Example_Action),
-	music_bus:      engine.Audio_Bus,
-	sfx_bus:        engine.Audio_Bus,
-	settings:       Example_Settings,
-	assets:         Example_Shared_Assets,
-	debug_stats:    Debug_Stats,
-	paused:         bool,
-	show_settings:  bool,
-	show_debug:     bool,
-	quit_requested: bool,
+	scene_manager:           engine.Scene_Manager(Example_Id, Example_Scene_Data, Example_Data),
+	action_map:              engine.Input_Action_Map(Example_Action),
+	music_bus:               engine.Audio_Bus,
+	sfx_bus:                 engine.Audio_Bus,
+	settings:                Example_Settings,
+	assets:                  Example_Shared_Assets,
+	debug_stats:             Debug_Stats,
+	// scene_fade covers the frame during a scene switch.
+	scene_fade:              engine.Fade,
+	// scene_transition_phase is the current stage of the fade.
+	scene_transition_phase:  Example_Scene_Transition_Phase,
+	// scene_transition_target is the scene to switch to at full black.
+	scene_transition_target: Example_Id,
+	// scene_transition_queued is the next scene, requested while a fade runs.
+	scene_transition_queued: Maybe(Example_Id),
+	paused:                  bool,
+	show_settings:           bool,
+	show_debug:              bool,
+	quit_requested:          bool,
 }
 
-// example_scene_create returns the scene for one example id. The launcher and
-// the wave one and wave two examples have their own scenes. Later waves return
-// a placeholder until their scene file lands.
+// example_scene_create returns the scene for one example id. Every current id
+// has its own scene. An id added before its scene file lands returns a
+// placeholder.
 example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data, Example_Data) {
 	switch id {
 	case .Launcher:
@@ -107,6 +131,16 @@ example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data,
 		return four_x_scene_create()
 	case .Bunnymark:
 		return bunnymark_scene_create()
+	case .Platformer:
+		return platformer_scene_create()
+	case .Physics_Puzzle:
+		return physics_puzzle_scene_create()
+	case .Tower_Defense:
+		return tower_defense_scene_create()
+	case .Roguelike:
+		return roguelike_scene_create()
+	case .Stealth:
+		return stealth_scene_create()
 	}
 	return placeholder_scene_create(id)
 }
