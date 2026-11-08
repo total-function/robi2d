@@ -1,0 +1,11 @@
+{
+  "scene": "Colony",
+  "seed": 1,
+  "frames": 4200,
+  "steps": [],
+  "expect": {
+    "reached": { "score": 2 },
+    "min": { "count": 8 },
+    "final": { "score": 2, "count": 8, "finished": true }
+  }
+}

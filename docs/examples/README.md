@@ -75,8 +75,7 @@ Run it with `make play SCENARIO=trials_finish`, or run every scenario with
 
 ## Shell
 
-- **Launcher**: one button per example. Wave 3 examples open a placeholder that
-  says which wave will replace it.
+- **Launcher**: one button per example. Every example id opens its own scene.
 - **Pause**: `P` or `Escape` on a game scene. The pause panel has Resume,
   Settings, Launcher, and Quit. A paused frame skips scene update and fixed
   update.
@@ -138,4 +137,6 @@ Every scene falls back to shapes or no audio when the pack is missing. See
 - [Trials physics](trials.md)
 - [Factory](factory.md)
 - [RTS](rts.md)
+- [Colony sim](colony_sim.md)
+- [4X](four_x.md)
 - [Bunnymark](bunnymark.md)

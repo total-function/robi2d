@@ -687,6 +687,297 @@ rts_forty_units_update_under_budget :: proc(t: ^testing.T) {
 }
 
 @(test)
+colony_runs_one_day_without_starvation :: proc(t: ^testing.T) {
+	// Given a fresh colony
+	world: Colony_World
+	colony_world_init(&world)
+
+	// When one full day runs at the fixed step
+	frame := 0
+	for world.day < 2 && frame < (COLONY_DAY_SECONDS + 5) * 60 {
+		colony_world_step(&world, 1.0 / 60.0)
+		frame += 1
+	}
+
+	// Then every colonist lives, nobody starves, and every job has finished
+	testing.expectf(t, world.elapsed >= COLONY_DAY_SECONDS, "day time: %.1f", world.elapsed)
+	testing.expectf(t, world.day >= 2, "day count: %d", world.day)
+	testing.expect_value(t, colony_alive_count(&world), COLONY_COLONIST_COUNT)
+	testing.expect_value(t, world.starving, 0)
+	testing.expectf(t, world.completed_haul > 0, "haul jobs: %d", world.completed_haul)
+	testing.expectf(t, world.completed_build > 0, "build jobs: %d", world.completed_build)
+	testing.expectf(t, world.completed_farm > 0, "farm jobs: %d", world.completed_farm)
+	testing.expectf(t, world.completed_rest > 0, "rest jobs: %d", world.completed_rest)
+	testing.expectf(t, world.build_complete, "the hut must be finished")
+}
+
+@(test)
+colony_needs_fall_and_rise_with_the_day :: proc(t: ^testing.T) {
+	// Given a fresh colony at the start of the day
+	world: Colony_World
+	colony_world_init(&world)
+	start_rest := colony_average_need(&world, .Rest)
+
+	// When the day runs to the middle of the work period
+	for _ in 0 ..< 30 * 60 {
+		colony_world_step(&world, 1.0 / 60.0)
+	}
+	middle_rest := colony_average_need(&world, .Rest)
+
+	// Then rest has fallen, and night work raises it again
+	testing.expectf(
+		t,
+		middle_rest < start_rest,
+		"rest fell: %.2f -> %.2f",
+		start_rest,
+		middle_rest,
+	)
+	for _ in 0 ..< 25 * 60 {
+		colony_world_step(&world, 1.0 / 60.0)
+	}
+	night_rest := colony_average_need(&world, .Rest)
+	testing.expectf(
+		t,
+		night_rest > middle_rest,
+		"rest rose at night: %.2f -> %.2f",
+		middle_rest,
+		night_rest,
+	)
+}
+
+@(test)
+colony_save_round_trip_restores_state :: proc(t: ^testing.T) {
+	// Given a colony with jobs, needs, stores, and a finished hut
+	world: Colony_World
+	colony_world_init(&world)
+	for _ in 0 ..< 40 * 60 {
+		colony_world_step(&world, 1.0 / 60.0)
+	}
+
+	// When the world is encoded and decoded
+	bytes, encode_error := engine.save_encode(world, COLONY_SAVE_VERSION)
+	testing.expect(t, engine.save_error_ok(encode_error), "the colony must encode")
+	defer delete(bytes)
+
+	loaded: Colony_World
+	version, decode_error := engine.save_decode(bytes, &loaded, COLONY_SAVE_VERSION)
+
+	// Then the map, stores, jobs, and needs are restored
+	testing.expect(t, engine.save_error_ok(decode_error), "the colony must decode")
+	testing.expect_value(t, version, u32(COLONY_SAVE_VERSION))
+	testing.expect_value(t, loaded.tiles, world.tiles)
+	testing.expect_value(t, loaded.day, world.day)
+	testing.expect_value(t, loaded.food, world.food)
+	testing.expect_value(t, loaded.wood, world.wood)
+	testing.expect_value(t, loaded.build_progress, world.build_progress)
+	testing.expect_value(t, loaded.build_complete, world.build_complete)
+	testing.expect_value(t, loaded.completed_haul, world.completed_haul)
+	testing.expect_value(t, loaded.completed_build, world.completed_build)
+	testing.expect_value(t, loaded.completed_farm, world.completed_farm)
+	testing.expect_value(t, loaded.completed_rest, world.completed_rest)
+	for index in 0 ..< COLONY_COLONIST_COUNT {
+		testing.expect_value(t, loaded.colonists[index].job, world.colonists[index].job)
+		testing.expect_value(t, loaded.colonists[index].target, world.colonists[index].target)
+		testing.expect_value(t, loaded.colonists[index].alive, world.colonists[index].alive)
+		testing.expectf(
+			t,
+			abs(loaded.colonists[index].food - world.colonists[index].food) < 0.001,
+			"colonist %d food",
+			index,
+		)
+		testing.expectf(
+			t,
+			abs(loaded.colonists[index].rest - world.colonists[index].rest) < 0.001,
+			"colonist %d rest",
+			index,
+		)
+		testing.expectf(
+			t,
+			abs(loaded.colonists[index].mood - world.colonists[index].mood) < 0.001,
+			"colonist %d mood",
+			index,
+		)
+	}
+}
+
+@(test)
+colony_step_cost_is_under_budget :: proc(t: ^testing.T) {
+	// Given a fresh colony
+	world: Colony_World
+	colony_world_init(&world)
+	steps := 10000
+
+	// When 10,000 fixed steps run
+	start := time.tick_now()
+	for _ in 0 ..< steps {
+		colony_world_step(&world, 1.0 / 60.0)
+	}
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	average_ms := elapsed * 1000 / f64(steps)
+
+	// Then the average step stays under the 2 ms colony budget
+	fmt.printfln("colony step: %.4f ms", average_ms)
+	testing.expectf(t, average_ms < 2.0, "colony step: %.4f ms", average_ms)
+}
+
+@(test)
+four_x_ten_turns_run_without_errors :: proc(t: ^testing.T) {
+	// Given two identical worlds
+	first: Four_X_World
+	second: Four_X_World
+	four_x_world_init(&first)
+	four_x_world_init(&second)
+
+	// When both play ten turns
+	for _ in 0 ..< 10 {
+		four_x_end_turn(&first)
+		four_x_end_turn(&second)
+	}
+
+	// Then the turn advanced, the result is deterministic, and the state is valid
+	testing.expect_value(t, first.turn, 11)
+	testing.expect_value(t, first, second)
+	testing.expect_value(t, first.city_count, 3)
+	testing.expectf(t, four_x_explored_count(&first) > 0, "the player must have seen tiles")
+	testing.expectf(
+		t,
+		four_x_city_count(&first, .Player) + four_x_city_count(&first, .AI) == 3,
+		"all cities must have an owner",
+	)
+	for index in 0 ..< first.city_count {
+		city := first.cities[index]
+		testing.expectf(t, city.population >= 1, "city %d population", index)
+		testing.expectf(t, city.hp > 0, "city %d hp", index)
+	}
+	for index in 0 ..< first.unit_count {
+		unit := first.units[index]
+		if unit.hp <= 0 {
+			continue
+		}
+		testing.expectf(t, four_x_tile_in_bounds(unit.position), "unit %d position", index)
+		testing.expectf(
+			t,
+			four_x_terrain_passable(&first, unit.position),
+			"unit %d stands on water",
+			index,
+		)
+	}
+}
+
+@(test)
+four_x_turn_resolves_movement_combat_and_growth :: proc(t: ^testing.T) {
+	// Given a player warrior, an adjacent enemy warrior, and a city
+	world: Four_X_World
+	four_x_world_init(&world)
+	player := &world.units[0]
+	enemy := &world.units[2]
+	player.position = {5, 5}
+	player.moves = 2
+	enemy.position = {7, 5}
+	initial_population := world.cities[0].population
+
+	// When the player moves one tile and attacks
+	testing.expect(t, four_x_player_move(&world, 0, {6, 5}), "the move must succeed")
+	testing.expect_value(t, player.position, engine.Tile_Position{6, 5})
+	testing.expect_value(t, player.moves, 1)
+	enemy.position = {7, 5}
+	testing.expect(t, four_x_attack_unit(&world, 0, 2), "the attack must succeed")
+	testing.expect_value(t, enemy.hp, enemy.max_hp - 4)
+
+	// When a turn ends twice
+	four_x_end_turn(&world)
+	four_x_end_turn(&world)
+
+	// Then the city has grown
+	testing.expectf(
+		t,
+		world.cities[0].population > initial_population,
+		"city growth: %d -> %d",
+		initial_population,
+		world.cities[0].population,
+	)
+}
+
+@(test)
+four_x_fog_follows_units_and_cities :: proc(t: ^testing.T) {
+	// Given a fresh world with fog from the starting units and cities
+	world: Four_X_World
+	four_x_world_init(&world)
+	initial_explored := four_x_explored_count(&world)
+	constant_tile := engine.Tile_Position{18, 18}
+	testing.expect(t, !world.explored[constant_tile.y][constant_tile.x])
+
+	// When the scout moves to the far corner and fog updates
+	world.units[1].position = constant_tile
+	four_x_update_fog(&world)
+
+	// Then the new area is visible and explored
+	testing.expect(
+		t,
+		world.visible[constant_tile.y][constant_tile.x],
+		"the scout must see its tile",
+	)
+	testing.expect(t, world.explored[constant_tile.y][constant_tile.x], "the tile stays explored")
+	testing.expectf(
+		t,
+		four_x_explored_count(&world) > initial_explored,
+		"explored tiles: %d -> %d",
+		initial_explored,
+		four_x_explored_count(&world),
+	)
+}
+
+@(test)
+four_x_save_round_trip_restores_turn_map_and_fog :: proc(t: ^testing.T) {
+	// Given a world after five turns with explored fog
+	world: Four_X_World
+	four_x_world_init(&world)
+	for _ in 0 ..< 5 {
+		four_x_end_turn(&world)
+	}
+
+	// When the world is encoded and decoded
+	bytes, encode_error := engine.save_encode(world, FOUR_X_SAVE_VERSION)
+	testing.expect(t, engine.save_error_ok(encode_error), "the world must encode")
+	defer delete(bytes)
+
+	loaded: Four_X_World
+	version, decode_error := engine.save_decode(bytes, &loaded, FOUR_X_SAVE_VERSION)
+
+	// Then the turn, map, cities, units, and fog are restored
+	testing.expect(t, engine.save_error_ok(decode_error), "the world must decode")
+	testing.expect_value(t, version, u32(FOUR_X_SAVE_VERSION))
+	testing.expect_value(t, loaded.turn, world.turn)
+	testing.expect_value(t, loaded.terrain, world.terrain)
+	testing.expect_value(t, loaded.explored, world.explored)
+	testing.expect_value(t, loaded.visible, world.visible)
+	testing.expect_value(t, loaded.cities, world.cities)
+	testing.expect_value(t, loaded.units, world.units)
+	testing.expect_value(t, loaded.city_count, world.city_count)
+	testing.expect_value(t, loaded.unit_count, world.unit_count)
+}
+
+@(test)
+four_x_turn_cost_is_under_budget :: proc(t: ^testing.T) {
+	// Given a fresh world
+	world: Four_X_World
+	four_x_world_init(&world)
+	turns := 200
+
+	// When 200 turns run
+	start := time.tick_now()
+	for _ in 0 ..< turns {
+		four_x_end_turn(&world)
+	}
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	average_ms := elapsed * 1000 / f64(turns)
+
+	// Then the average turn stays under the 16 ms 4X budget
+	fmt.printfln("four_x turn: %.4f ms", average_ms)
+	testing.expectf(t, average_ms < 16.0, "four_x turn: %.4f ms", average_ms)
+}
+
+@(test)
 example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 	paths := []string {
 		EXAMPLE_SHARED_ATLAS_IMAGE,

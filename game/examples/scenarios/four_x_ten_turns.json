@@ -1,0 +1,20 @@
+{
+  "scene": "Four_X",
+  "seed": 1,
+  "frames": 400,
+  "steps": [
+    { "frame": 20, "pressed": ["Space"] },
+    { "frame": 50, "pressed": ["Space"] },
+    { "frame": 80, "pressed": ["Space"] },
+    { "frame": 110, "pressed": ["Space"] },
+    { "frame": 140, "pressed": ["Space"] },
+    { "frame": 170, "pressed": ["Space"] },
+    { "frame": 200, "pressed": ["Space"] },
+    { "frame": 230, "pressed": ["Space"] },
+    { "frame": 260, "pressed": ["Space"] },
+    { "frame": 290, "pressed": ["Space"] }
+  ],
+  "expect": {
+    "final": { "score": 11, "finished": true }
+  }
+}

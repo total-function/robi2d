@@ -142,8 +142,8 @@ Do not put example rules in the shell.
 | Bunnymark | 1 | 1000 to 20000 sprites, live controls, printed metrics | Sprite batching, object pool, draw state | Done |
 | Factory | 2 | 16x16 grid, miner, belt, assembler, chest | Fixed tick, grid logic, save format, UI | Done |
 | RTS | 2 | 20 units, box select, move and attack, one wave, minimap | Selection, pathfinding, spatial queries, minimap | Done |
-| Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Planned |
-| 4X | 3 | 20x20 map, 3 cities, 2 units, turn loop, fog, one AI | World map, turns, fog, large UI, save | Planned |
+| Colony sim | 3 | 8 colonists, 3 needs, 4 jobs, day cycle, one raid | Agents, job queues, time, save, UI panels | Done |
+| 4X | 3 | 20x20 map, 3 cities, 2 units, turn loop, fog, one AI | World map, turns, fog, large UI, save | Done |
 
 ## Wave 1
 
@@ -366,6 +366,33 @@ Done when:
 - A headless test plays ten turns without errors.
 
 Not yet: diplomacy, research tree, multiple victory types, large worlds.
+
+### Wave 3 results
+
+Colony sim and 4X are in `game/examples`. The gate passes: `make check`,
+`make test`, `make fmt`, `make SDL3=1 check GAME=examples`,
+`make test-game GAME=examples`, `make headless GAME=examples`, and
+`make check-play`.
+
+- The colony runs eight colonists, three needs, four jobs, a 60 s day, and one
+  raid that steals food near nightfall. The colony saves to
+  `.saves/examples/colony.json` at version 1.
+- One colony fixed step took about 0.001 ms in the debug test runner. The scene
+  log reported about 0.001 to 0.002 ms in a headless run. The budget is 2 ms.
+- `colony_runs_one_day_without_starvation` runs one day, checks that all eight
+  colonists live, and checks that every job type finished.
+- The 4X slice has a 20x20 map, three cities, warriors and scouts, a turn loop, a
+  simple greedy AI, and fog from unit and city vision.
+- One 4X turn took about 0.01 ms in the debug test runner over 200 turns. The
+  budget is 16 ms.
+- The 4X world saves to `.saves/examples/four_x.json` at version 1. A test
+  encodes and decodes the turn, terrain, fog, cities, and units.
+- `four_x_ten_turns_run_without_errors` plays ten turns twice and compares the
+  results.
+
+Both scenes have a docs page, a music loop, a headless scenario, and tests. The
+wave added no engine work. The walls stay in the RTS group path query and the
+open draw-total item.
 
 ## Asset plan
 
@@ -610,8 +637,8 @@ Until a slice hits a wall, keep the engine unchanged.
 | 5 | Shared asset pack and workflow report | Assets load, validate, and screenshot | Done |
 | 6 | Factory | Fixed tick and save pass | Done |
 | 7 | RTS | Selection, pathfinding, and minimap pass | Done |
-| 8 | Colony sim | One day runs without deadlock |
-| 9 | 4X | Ten turns run and save |
+| 8 | Colony sim | One day runs without deadlock | Done |
+| 9 | 4X | Ten turns run and save | Done |
 | 10 | Review | Keep, promote, or park each example |
 
 Each sub-item is one commit with its test and its backlog update.

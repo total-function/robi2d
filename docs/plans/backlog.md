@@ -301,6 +301,11 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - [x] **Factory**: A 16x16 grid with a miner, belts, an assembler, one recipe, a fixed tick, and a versioned grid save. A test runs the same ticks twice and compares every cell. See `docs/examples/factory.md`.
 - [x] **RTS**: 20 units per side, box select, move and attack orders, unit separation, parallel movement lanes, one enemy wave, a single-start engine path query, a game-side group flow field, and a minimap with units and the camera rectangle. See `docs/examples/rts.md`.
 
+### Wave 3
+
+- [x] **Colony sim**: Eight colonists, three needs, four jobs, a 60 s day cycle, and one raid. A fixed-array world saves to `.saves/examples/colony.json` at version 1. A test runs one day without starvation or deadlock, and one step stays under the 2 ms budget. See `docs/examples/colony_sim.md`.
+- [x] **4X**: A 20x20 map, three cities, warriors and scouts, a turn loop, fog from unit and city vision, and a simple greedy AI. The world saves to `.saves/examples/four_x.json` at version 1. A test plays ten turns twice, compares the results, and checks the 16 ms turn budget. See `docs/examples/four_x.md`.
+
 ### Asset pack (milestone 5)
 
 - [x] **Shared palette**: One 16-color palette drives every pixel. `assets/examples/shared/palette.json` is generated from the same constants that draw the sprites.

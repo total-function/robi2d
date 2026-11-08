@@ -171,7 +171,7 @@ build-play: odin
 		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
-PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack
+PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack colony_day four_x_ten_turns
 
 play: build-play
 	@mkdir -p shots/traces

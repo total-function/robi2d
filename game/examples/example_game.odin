@@ -53,6 +53,8 @@ Example_Scene_Data :: union {
 	Trials_Scene_Data,
 	Factory_Scene_Data,
 	Rts_Scene_Data,
+	Colony_Scene_Data,
+	Four_X_Scene_Data,
 	Bunnymark_Scene_Data,
 	Placeholder_Scene_Data,
 }
@@ -99,10 +101,12 @@ example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data,
 		return factory_scene_create()
 	case .Rts:
 		return rts_scene_create()
+	case .Colony:
+		return colony_scene_create()
+	case .Four_X:
+		return four_x_scene_create()
 	case .Bunnymark:
 		return bunnymark_scene_create()
-	case .Colony, .Four_X:
-		return placeholder_scene_create(id)
 	}
 	return placeholder_scene_create(id)
 }

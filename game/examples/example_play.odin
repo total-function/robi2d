@@ -271,10 +271,23 @@ example_play_observe :: proc(data: ^Example_Data, frame: int) -> Example_Trace {
 		trace.Count = rts_world_alive_count(&scene_state.world, .Enemy)
 		trace.Time = scene_state.world.elapsed
 		trace.Finished = scene_state.world.wave_sent
+	case .Colony:
+		scene_state := &scene.scene_data.(Colony_Scene_Data)
+		world := &scene_state.world
+		trace.Score = world.day
+		trace.Count = colony_alive_count(world)
+		trace.Time = world.day_time
+		trace.Finished = world.day >= 2
+	case .Four_X:
+		scene_state := &scene.scene_data.(Four_X_Scene_Data)
+		world := &scene_state.world
+		trace.Score = world.turn
+		trace.Count = four_x_alive_unit_count(world, .Player)
+		trace.Time = f32(world.turn)
+		trace.Finished = world.turn >= 11
 	case .Bunnymark:
 		scene_state := &scene.scene_data.(Bunnymark_Scene_Data)
 		trace.Count = len(scene_state.world.bunnies)
-	case .Colony, .Four_X:
 	}
 	return trace
 }
