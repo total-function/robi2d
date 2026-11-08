@@ -160,6 +160,7 @@ four_x_tile_distance :: proc(a, b: engine.Tile_Position) -> int {
 }
 
 // four_x_unit_stats fills the hp, move, and vision values for a unit kind.
+// Player units get a bonus so one player unit can beat one AI unit.
 @(private)
 four_x_unit_stats :: proc(unit: ^Four_X_Unit) {
 	switch unit.kind {
@@ -175,6 +176,22 @@ four_x_unit_stats :: proc(unit: ^Four_X_Unit) {
 		unit.moves = 3
 		unit.max_moves = 3
 		unit.vision = 4
+	}
+
+	if unit.team != .Player {
+		return
+	}
+	switch unit.kind {
+	case .Warrior:
+		unit.hp += 4
+		unit.max_hp += 4
+		unit.vision += 1
+	case .Scout:
+		unit.hp += 3
+		unit.max_hp += 3
+		unit.moves += 1
+		unit.max_moves += 1
+		unit.vision += 1
 	}
 }
 
@@ -242,16 +259,21 @@ four_x_city_count :: proc(world: ^Four_X_World, team: Four_X_Team) -> int {
 	return count
 }
 
-// four_x_unit_damage returns the attack value of a unit kind.
+// four_x_unit_damage returns the attack value of a unit kind for one team.
+// Player units hit one point harder than AI units.
 @(private)
-four_x_unit_damage :: proc(kind: Four_X_Unit_Kind) -> int {
+four_x_unit_damage :: proc(kind: Four_X_Unit_Kind, team: Four_X_Team) -> int {
+	damage := 0
 	switch kind {
 	case .Warrior:
-		return 4
+		damage = 4
 	case .Scout:
-		return 2
+		damage = 2
 	}
-	return 0
+	if team == .Player {
+		damage += 1
+	}
+	return damage
 }
 
 // four_x_find_path fills path with a tile route from start to goal. It returns
@@ -379,7 +401,7 @@ four_x_attack_unit :: proc(world: ^Four_X_World, attacker_index, target_index: i
 	if attacker.attacked || four_x_tile_distance(attacker.position, target.position) > 1 {
 		return false
 	}
-	target.hp = max(target.hp - four_x_unit_damage(attacker.kind), 0)
+	target.hp = max(target.hp - four_x_unit_damage(attacker.kind, attacker.team), 0)
 	attacker.attacked = true
 	return true
 }
@@ -401,7 +423,7 @@ four_x_attack_city :: proc(world: ^Four_X_World, attacker_index, city_index: int
 	if attacker.attacked || four_x_tile_distance(attacker.position, city.position) > 1 {
 		return false
 	}
-	city.hp = max(city.hp - four_x_unit_damage(attacker.kind), 0)
+	city.hp = max(city.hp - four_x_unit_damage(attacker.kind, attacker.team), 0)
 	attacker.attacked = true
 	if city.hp <= 0 {
 		city.team = attacker.team

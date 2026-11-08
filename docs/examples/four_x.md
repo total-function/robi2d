@@ -22,10 +22,19 @@ one simple AI. A turn resolves movement, combat, and city growth.
   hill tiles are passable.
 - Three cities start the game: two player cities and one AI city. Each city has
   12 hp and 2 population.
-- A warrior has 10 hp, 2 moves, 4 attack, and 2 vision.
-- A scout has 6 hp, 3 moves, 2 attack, and 4 vision.
-- Two player units start by the western cities. Two AI units start near the lake
-  and advance toward the player.
+| Unit | Owner | HP | Moves | Attack | Vision |
+|---|---|---|---|---|---|
+| Warrior | Player | 14 | 2 | 5 | 3 |
+| Scout | Player | 9 | 4 | 3 | 5 |
+| Warrior | AI | 10 | 2 | 4 | 2 |
+| Scout | AI | 6 | 3 | 2 | 4 |
+
+Your units are stronger than the AI units on purpose. They have more hit
+points, one more attack, and better vision. The player scout also has one extra
+move.
+
+Two player units start by the western cities. Two AI units start near the lake
+and advance toward the player.
 - Fog starts around the player units and cities. A tile stays explored after it
   leaves vision, so the map shows remembered ground in dim light.
 
@@ -66,6 +75,7 @@ world, decodes it, and compares every value.
   city growth.
 - `four_x_player_attacks_from_range` checks that a unit walks into range before
   it attacks a unit or a city.
+- `four_x_player_units_are_stronger` checks the player stat bonus.
 - `four_x_fog_follows_units_and_cities` moves a scout and checks visible and
   explored tiles.
 - `four_x_save_round_trip_restores_turn_map_and_fog` checks the saved world.

@@ -919,7 +919,7 @@ four_x_turn_resolves_movement_combat_and_growth :: proc(t: ^testing.T) {
 	testing.expect_value(t, player.moves, 1)
 	enemy.position = {7, 5}
 	testing.expect(t, four_x_attack_unit(&world, 0, 2), "the attack must succeed")
-	testing.expect_value(t, enemy.hp, enemy.max_hp - 4)
+	testing.expect_value(t, enemy.hp, enemy.max_hp - four_x_unit_damage(.Warrior, .Player))
 
 	// When a turn ends twice
 	four_x_end_turn(&world)
@@ -952,7 +952,7 @@ four_x_player_attacks_from_range :: proc(t: ^testing.T) {
 	// Then the unit walked next to the target before it attacked
 	testing.expect_value(t, player.position, engine.Tile_Position{6, 5})
 	testing.expect_value(t, player.moves, 1)
-	testing.expect_value(t, enemy.hp, enemy.max_hp - 4)
+	testing.expect_value(t, enemy.hp, enemy.max_hp - four_x_unit_damage(.Warrior, .Player))
 	testing.expect(t, player.attacked, "the attack is spent")
 
 	// When the player attacks an enemy city two tiles away
@@ -962,7 +962,37 @@ four_x_player_attacks_from_range :: proc(t: ^testing.T) {
 	player.moves = 4
 	testing.expect(t, four_x_player_attack_city(&world, 0, 2), "the city attack must reach")
 	testing.expect_value(t, player.position, engine.Tile_Position{15, 10})
-	testing.expect_value(t, world.cities[2].hp, world.cities[2].max_hp - 4)
+	testing.expect_value(
+		t,
+		world.cities[2].hp,
+		world.cities[2].max_hp - four_x_unit_damage(.Warrior, .Player),
+	)
+}
+
+@(test)
+four_x_player_units_are_stronger :: proc(t: ^testing.T) {
+	// Given a fresh world with one unit of each kind on each team
+	world: Four_X_World
+	four_x_world_init(&world)
+	player_warrior := world.units[0]
+	player_scout := world.units[1]
+	ai_warrior := world.units[2]
+	ai_scout := world.units[3]
+
+	// Then player units have more hp, damage, and scouting reach
+	testing.expect(t, player_warrior.max_hp > ai_warrior.max_hp, "warrior hp")
+	testing.expect(t, player_scout.max_hp > ai_scout.max_hp, "scout hp")
+	testing.expect(
+		t,
+		four_x_unit_damage(.Warrior, .Player) > four_x_unit_damage(.Warrior, .AI),
+		"warrior damage",
+	)
+	testing.expect(
+		t,
+		four_x_unit_damage(.Scout, .Player) > four_x_unit_damage(.Scout, .AI),
+		"scout damage",
+	)
+	testing.expect(t, player_scout.max_moves > ai_scout.max_moves, "scout moves")
 }
 
 @(test)
