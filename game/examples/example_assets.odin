@@ -310,21 +310,3 @@ example_draw_shared_background_rect :: proc(data: ^Example_Data, destination: en
 		destination,
 	)
 }
-
-// example_draw_shared_background covers the screen without stretching the art.
-example_draw_shared_background :: proc(data: ^Example_Data) {
-	if !data.assets.has_background {
-		return
-	}
-	screen := engine.screen_get_size()
-	texture_rect := engine.texture_get_rect(data.assets.background)
-	if texture_rect.w <= 0 || texture_rect.h <= 0 {
-		return
-	}
-	scale := max(screen.x / texture_rect.w, screen.y / texture_rect.h)
-	size := engine.Vec2{texture_rect.w * scale, texture_rect.h * scale}
-	example_draw_shared_background_rect(
-		data,
-		{(screen.x - size.x) / 2, (screen.y - size.y) / 2, size.x, size.y},
-	)
-}

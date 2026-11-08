@@ -26,8 +26,6 @@ launcher_scene_draw :: proc(
 ) {
 	ctx := &engine_state.ui.ctx
 
-	example_draw_shared_background(game_data)
-
 	launcher_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
 		{560, 400},

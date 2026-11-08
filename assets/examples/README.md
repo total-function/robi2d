@@ -138,7 +138,7 @@ All pack art and audio is original.
 
 ## Controls that load the pack
 
-- Launcher: arena background, logo icon, click sound, launcher loop.
+- Launcher: logo icon, click sound, launcher loop.
 - Bullet heaven: sprite atlas, shared background, pickup, hit, explosion, and
   click sounds, own loop.
 - Auto chess: own loop.
