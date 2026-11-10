@@ -1,0 +1,428 @@
+package assetlib
+
+import "core:encoding/json"
+import "core:fmt"
+import "core:os"
+import "core:slice"
+import "core:strings"
+import "core:testing"
+
+@(private)
+_Asset_Preview_Test_Sprites :: struct {
+	width:  int,
+	height: int,
+}
+
+@(private)
+_Asset_Preview_Test_Cell :: struct {
+	rect:        [4]int,
+	source:      string,
+	source_rect: [4]int,
+}
+
+@(private)
+_Asset_Preview_Test_Document :: struct {
+	sprites: _Asset_Preview_Test_Sprites,
+	cells:   map[string]_Asset_Preview_Test_Cell,
+}
+
+@(test)
+asset_preview_draws_atlas_tiles_and_standalone_images :: proc(t: ^testing.T) {
+	// Given a built pack with one atlas and one standalone image
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+		return
+	}
+
+	// Then both preview files exist
+	sprites_path := _asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)
+	preview_path := _asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)
+	testing.expect(t, os.is_file(sprites_path), "sprites.png is missing")
+	testing.expect(t, os.is_file(preview_path), "preview.json is missing")
+
+	// And the descriptor lists both atlas tiles and the image
+	document: _Asset_Preview_Test_Document
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, preview_path),
+			&document,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"preview.json is not valid JSON",
+	) {
+		return
+	}
+	testing.expect_value(t, len(document.cells), 3)
+	testing.expect_value(t, document.sprites.width, 224)
+	testing.expect_value(t, document.sprites.height, 112)
+
+	alpha_cell, alpha_found := document.cells["alpha"]
+	if testing.expect(t, alpha_found, "the alpha tile is not in the preview") {
+		testing.expect_value(t, alpha_cell.source, "shared/atlas.png")
+		testing.expect_value(t, alpha_cell.source_rect, [4]int{1, 1, 16, 16})
+		testing.expect_value(t, alpha_cell.rect, [4]int{8, 8, 64, 64})
+	}
+	zulu_cell, zulu_found := document.cells["zulu"]
+	if testing.expect(t, zulu_found, "the zulu tile is not in the preview") {
+		testing.expect_value(t, zulu_cell.source, "shared/atlas.png")
+		testing.expect_value(t, zulu_cell.source_rect, [4]int{18, 1, 8, 8})
+		testing.expect_value(t, zulu_cell.rect, [4]int{80, 8, 64, 64})
+	}
+	image_cell, image_found := document.cells["shared/ui.png"]
+	if testing.expect(t, image_found, "the standalone image is not in the preview") {
+		testing.expect_value(t, image_cell.source, "shared/ui.png")
+		testing.expect_value(t, image_cell.source_rect, [4]int{0, 0, 8, 8})
+		testing.expect_value(t, image_cell.rect, [4]int{152, 8, 64, 64})
+	}
+	_, atlas_cell_found := document.cells["shared/atlas.png"]
+	testing.expect(t, !atlas_cell_found, "the atlas image was drawn as a standalone cell")
+
+	// And the PNG has the size recorded in the descriptor
+	width, height, size_ok := _asset_check_png_dimensions(sprites_path, context.temp_allocator)
+	if testing.expect(t, size_ok, "cannot read the preview image size") {
+		testing.expect_value(t, width, document.sprites.width)
+		testing.expect_value(t, height, document.sprites.height)
+	}
+}
+
+@(test)
+asset_preview_is_deterministic :: proc(t: ^testing.T) {
+	// Given one built pack and two preview directories
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_repeat")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	first_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_first_*")
+	if first_dir == "" {
+		return
+	}
+	defer os.remove_all(first_dir)
+	second_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_second_*")
+	if second_dir == "" {
+		return
+	}
+	defer os.remove_all(second_dir)
+
+	// When the preview is written twice
+	output_dirs := []string{first_dir, second_dir}
+	for out_dir in output_dirs {
+		report, err := asset_preview(pack_dir, out_dir)
+		report_destroy(&report)
+		if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+			return
+		}
+	}
+
+	// Then both files have identical bytes
+	files := []string{ASSET_PREVIEW_SPRITES_FILE, ASSET_PREVIEW_JSON_FILE}
+	for relative in files {
+		first := _asset_build_test_bytes(t, _asset_build_test_join(t, first_dir, relative))
+		second := _asset_build_test_bytes(t, _asset_build_test_join(t, second_dir, relative))
+		testing.expectf(t, slice.equal(first, second), "%s differs between previews", relative)
+	}
+}
+
+@(test)
+asset_preview_rebuilds_into_an_existing_directory :: proc(t: ^testing.T) {
+	// Given a built pack and an existing preview directory
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_rebuild")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_rebuild_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is built twice into the same directory
+	for _ in 0 ..< 2 {
+		report, err := asset_preview(pack_dir, out_dir)
+		report_destroy(&report)
+		if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+			return
+		}
+	}
+
+	// Then both preview files are present
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"sprites.png is missing after the rebuild",
+	)
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)),
+		"preview.json is missing after the rebuild",
+	)
+}
+
+@(test)
+asset_preview_writes_an_empty_pack :: proc(t: ^testing.T) {
+	// Given a manifest with no assets
+	pack_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_preview_empty_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	manifest := `{"version": 2, "root": ".", "palette": "", "assets": []}`
+	if !_asset_pack_test_write(t, pack_dir, "manifest.json", manifest) {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_empty_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+		return
+	}
+
+	// Then the empty sheet and descriptor are written
+	preview_path := _asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)
+	document: _Asset_Preview_Test_Document
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, preview_path),
+			&document,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"preview.json is not valid JSON",
+	) {
+		return
+	}
+	testing.expect_value(t, len(document.cells), 0)
+	testing.expect_value(t, document.sprites.width, 1)
+	testing.expect_value(t, document.sprites.height, 1)
+}
+
+@(test)
+asset_preview_rejects_paths_outside_the_pack :: proc(t: ^testing.T) {
+	// Given a pack that lists one PNG and one JSON file above its root
+	root := _asset_pack_test_temp_directory(t, "robi2d_assetlib_preview_escape_*")
+	if root == "" {
+		return
+	}
+	defer os.remove_all(root)
+	pack_dir := _asset_build_test_join(t, root, "pack")
+	if !testing.expect(t, os.make_directory(pack_dir) == nil, "cannot create the pack directory") {
+		return
+	}
+	manifest := `{"version": 2, "root": ".", "palette": "", "assets": [
+		{"path": "../outside.png", "type": "png"},
+		{"path": "../outside.json", "type": "json"}
+	]}`
+	if !_asset_pack_test_write(t, pack_dir, "manifest.json", manifest) {
+		return
+	}
+	if !testing.expect(
+		t,
+		os.write_entire_file(_asset_build_test_join(t, root, "outside.png"), "not a png") == nil,
+		"cannot write outside.png",
+	) {
+		return
+	}
+	if !testing.expect(
+		t,
+		os.write_entire_file(_asset_build_test_join(t, root, "outside.json"), `{"tiles": []}`) ==
+		nil,
+		"cannot write outside.json",
+	) {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_escape_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is built
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then both escaping paths are reported and neither file is read
+	testing.expect_value(t, err, Asset_Preview_Error.None)
+	escape_errors := 0
+	for diagnostic in report.diagnostics {
+		if strings.contains(diagnostic.message, "must be relative and stay inside the pack root") {
+			escape_errors += 1
+		}
+	}
+	testing.expect_value(t, escape_errors, 2)
+}
+
+@(test)
+asset_preview_reports_a_missing_atlas_image :: proc(t: ^testing.T) {
+	// Given a built pack whose atlas image is removed
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_no_image")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	image_path := _asset_build_test_join(t, pack_dir, "shared/atlas.png")
+	if !testing.expect(t, os.remove(image_path) == nil, "cannot remove the atlas image") {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_no_image_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is built
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then the missing image is fatal and reported
+	testing.expect_value(t, err, Asset_Preview_Error.Missing_Atlas_Image)
+	testing.expect(t, report_has_errors(&report), "the preview report has no error")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"a preview image was written after a missing atlas image",
+	)
+}
+
+@(test)
+asset_preview_lays_out_many_cells :: proc(t: ^testing.T) {
+	// Given a pack with ten atlas parts
+	source_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_preview_many_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_asset_pack_test_write(t, source_dir, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	parts: [dynamic]string
+	defer delete(parts)
+	for index in 0 ..< 10 {
+		part := fmt.tprintf(
+			`{{"name": "part_%d", "size": [8, 8], "pivot": [4, 4], "shapes": [{{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:ink"}}]}}`,
+			index,
+		)
+		append(&parts, part)
+	}
+	parts_text, join_err := strings.join(parts[:], ", ", context.temp_allocator)
+	if !testing.expect(t, join_err == nil, "cannot join the parts") {
+		return
+	}
+	sheet := fmt.tprintf(`{{"version": 1, "name": "many", "parts": [%s]}}`, parts_text)
+	if !_asset_pack_test_write(t, source_dir, "shared/many.vec.json", sheet) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack("palette.json", `["shared/many.vec.json"]`),
+	) {
+		return
+	}
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_many_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = pack_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_many_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+		return
+	}
+
+	// Then the cells wrap into two rows of eight columns
+	preview_path := _asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)
+	document: _Asset_Preview_Test_Document
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, preview_path),
+			&document,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"preview.json is not valid JSON",
+	) {
+		return
+	}
+	testing.expect_value(t, len(document.cells), 10)
+	testing.expect_value(t, document.sprites.width, 584)
+	testing.expect_value(t, document.sprites.height, 184)
+}
+
+@(test)
+asset_preview_reports_a_missing_atlas_descriptor :: proc(t: ^testing.T) {
+	// Given a built pack whose atlas descriptor is removed
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_missing")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	descriptor_path := _asset_build_test_join(t, pack_dir, "shared/atlas.json")
+	if !testing.expect(t, os.remove(descriptor_path) == nil, "cannot remove the descriptor") {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_missing_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is built
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then the missing descriptor is fatal and reported
+	testing.expect_value(t, err, Asset_Preview_Error.Missing_Atlas_Descriptor)
+	testing.expect(t, report_has_errors(&report), "the preview report has no error")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"a preview image was written after a missing descriptor",
+	)
+}

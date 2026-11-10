@@ -46,12 +46,14 @@ _asset_pack_test_write :: proc(t: ^testing.T, directory, relative, text: string)
 	}
 	parent := _asset_pack_test_parent(full_path)
 	if parent != "" {
-		if make_err := os.make_directory_all(parent); make_err != nil {
+		if make_err := os.make_directory_all(parent); make_err != nil && !os.is_directory(parent) {
+			testing.expectf(t, false, "cannot create the directory for %s", relative)
 			return false
 		}
 	}
 	if write_err := os.write_entire_file(full_path, _asset_pack_test_bytes(text));
 	   write_err != nil {
+		testing.expectf(t, false, "cannot write %s", relative)
 		return false
 	}
 	return true
@@ -734,7 +736,7 @@ asset_pack_load_rejects_bad_atlas_settings :: proc(t: ^testing.T) {
 	// Given atlas settings outside the valid range
 	cases := []string {
 		`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 0, "max_height": 256, "padding": 2}`,
-		`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 99_999, "padding": 2}`,
+		`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 99999, "padding": 2}`,
 		`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 256, "padding": -1}`,
 		`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 64, "max_height": 64, "padding": 32}`,
 		`{"image": "../atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 256, "padding": 2}`,

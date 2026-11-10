@@ -703,6 +703,74 @@ manifest_check_directory_reports_a_duplicate_path :: proc(t: ^testing.T) {
 	}
 }
 
+@(test)
+manifest_check_directory_ignores_only_pack_root_paths :: proc(t: ^testing.T) {
+	// Given a root report.json and an unlisted nested file of the same name
+	directory := _manifest_test_temp_directory(t, "robi2d_assetlib_manifest_ignored_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	if !testing.expect(
+		t,
+		os.write_entire_file(_manifest_test_join(t, directory, "report.json"), "{}") == nil,
+		"cannot write the root report",
+	) {
+		return
+	}
+	nested := _manifest_test_join(t, directory, "nested/report.json")
+	if !testing.expect(
+		t,
+		_asset_build_ensure_dir(_manifest_test_parent(nested)),
+		"cannot create the nested directory",
+	) {
+		return
+	}
+	if !testing.expect(
+		t,
+		os.write_entire_file(nested, "{}") == nil,
+		"cannot write the nested report",
+	) {
+		return
+	}
+	manifest, parse_err := manifest_parse(
+		_manifest_test_bytes(`{"version":1,"root":".","palette":"","assets":[]}`),
+	)
+	if !testing.expect_value(t, parse_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+
+	// When the directory is checked with report.json ignored
+	report := manifest_check_directory(&manifest, directory, []string{"report.json"})
+	defer report_destroy(&report)
+
+	// Then only the nested file is reported
+	testing.expect_value(t, report_error_count(&report), 1)
+	if testing.expect(t, len(report.diagnostics) == 1, "expected one diagnostic") {
+		testing.expect_value(t, report.diagnostics[0].file, "nested/report.json")
+	}
+}
+
+@(private)
+_manifest_test_join :: proc(t: ^testing.T, directory, relative: string) -> string {
+	joined, join_err := os.join_path({directory, relative}, context.temp_allocator)
+	if !testing.expectf(t, join_err == nil, "cannot build the path for %s", relative) {
+		return ""
+	}
+	return joined
+}
+
+@(private)
+_manifest_test_parent :: proc(path: string) -> string {
+	for index := len(path) - 1; index >= 0; index -= 1 {
+		if path[index] == '/' {
+			return path[:index]
+		}
+	}
+	return ""
+}
+
 @(private)
 _manifest_test_temp_directory :: proc(t: ^testing.T, pattern: string) -> string {
 	directory, directory_err := os.make_directory_temp("", pattern, context.temp_allocator)

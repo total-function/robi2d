@@ -1,0 +1,1317 @@
+package assetlib
+
+import "base:runtime"
+import "core:encoding/json"
+import "core:fmt"
+import "core:os"
+import "core:slice"
+import "core:strings"
+
+// ASSET_BUILD_SCHEMA_VERSION is the manifest version asset_build writes.
+//
+// Version 2 adds a sha256 field to every asset and an optional top-level atlas
+// object. The version 1 fields keep their meaning. asset_check accepts both 1
+// and 2.
+ASSET_BUILD_SCHEMA_VERSION :: 2
+
+// ASSET_BUILD_MANIFEST_FILE is the manifest name inside an output pack.
+ASSET_BUILD_MANIFEST_FILE :: "manifest.json"
+
+// ASSET_BUILD_REPORT_FILE is the build and check report name.
+//
+// The manifest does not list it, and asset_check ignores it.
+ASSET_BUILD_REPORT_FILE :: "report.json"
+
+// ASSET_BUILD_PALETTE_FILE is the default palette name in an output pack.
+//
+// asset_build copies the source palette to its base name, which is usually this
+// name, when Asset_Build_Options.copy_palette is true.
+ASSET_BUILD_PALETTE_FILE :: "palette.json"
+
+// Asset_Build_Options controls one pack build.
+//
+// out_dir is the output pack directory. copy_palette copies the source palette
+// into out_dir so the pack is self-contained. preview reads it from the manifest
+// palette path.
+Asset_Build_Options :: struct {
+	out_dir:      string,
+	copy_palette: bool,
+}
+
+// Asset_Build_Error names a recoverable pack build failure.
+Asset_Build_Error :: enum {
+	None,
+	Invalid_Options,
+	Invalid_Pack,
+	Read_Failed,
+	Render_Failed,
+	Atlas_Failed,
+	Write_Failed,
+	Duplicate_Output,
+	Allocation_Failed,
+}
+
+// asset_build_error_string returns a short message for a build error.
+asset_build_error_string :: proc(err: Asset_Build_Error) -> string {
+	switch err {
+	case .None:
+		return "none"
+	case .Invalid_Options:
+		return "build options are invalid"
+	case .Invalid_Pack:
+		return "the loaded pack is not usable for a build"
+	case .Read_Failed:
+		return "a source file could not be read"
+	case .Render_Failed:
+		return "a part could not be rendered"
+	case .Atlas_Failed:
+		return "the atlas could not be packed or composed"
+	case .Write_Failed:
+		return "an output file could not be written"
+	case .Duplicate_Output:
+		return "an output path is used more than once or is reserved"
+	case .Allocation_Failed:
+		return "allocation failed"
+	}
+	return "unknown build error"
+}
+
+@(private)
+_Asset_Build_Asset :: struct {
+	path:       string,
+	kind:       string,
+	sha256:     string,
+	width:      int,
+	height:     int,
+	alpha:      bool,
+	max_colors: int,
+	has_size:   bool,
+}
+
+@(private)
+_Asset_Build_Atlas_Part :: struct {
+	name:  string,
+	pivot: Vec2,
+	scale: int,
+	image: RGBA_Image,
+}
+
+@(private)
+_Asset_Build_Context :: struct {
+	report:    ^Report,
+	assets:    ^[dynamic]_Asset_Build_Asset,
+	allocator: runtime.Allocator,
+	err:       Asset_Build_Error,
+}
+
+@(private)
+_Asset_Build_Tile :: struct {
+	name:   string,
+	source: [4]int,
+	origin: [2]f64,
+}
+
+@(private)
+_Asset_Build_Descriptor :: struct {
+	tiles:      []_Asset_Build_Tile,
+	animations: []json.Value,
+}
+
+// asset_build renders a source pack into a checked-in output pack.
+//
+// Each sheet with output has one part. That part is rendered at the sheet style
+// and scale and written to out_dir / output. Every other sheet contributes its
+// parts to one atlas. The atlas image and descriptor are written at the paths
+// from pack.json, and the descriptor tiles are sorted by name.
+//
+// The output manifest has version 2, a sha256 for every asset, and the atlas
+// object when the pack has an atlas. root is the output path relative to the
+// current working directory when that path stays inside it, and "." otherwise.
+// root therefore depends on the working directory. Run the tool from the repo
+// root until an option supplies an explicit repo root. When options.copy_palette
+// is true, the source palette is copied next to the manifest and listed as an
+// asset. The build also writes report.json, which the manifest does not list.
+//
+// The call builds into a staging directory and swaps it into place only after
+// every file, including the manifest, is written. A render, atlas, or write
+// error therefore leaves the old output pack unchanged. A successful rebuild
+// replaces the whole pack, so files the new pack no longer lists are removed.
+// out_dir must not be "." or the repo root. The caller owns report and frees it
+// with report_destroy.
+asset_build :: proc(
+	pack: ^Asset_Pack_Source,
+	options: Asset_Build_Options,
+	allocator := context.allocator,
+) -> (
+	report: Report,
+	err: Asset_Build_Error,
+) {
+	report = report_init(allocator)
+	if pack == nil {
+		report_add_error(&report, "", "pack", "asset build needs a loaded pack")
+		return report, .Invalid_Options
+	}
+	if options.out_dir == "" {
+		report_add_error(&report, "", "out_dir", "asset build needs an output directory")
+		return report, .Invalid_Options
+	}
+	if !_asset_build_output_allowed(options.out_dir) {
+		report_add_error(
+			&report,
+			options.out_dir,
+			"out_dir",
+			"the output directory must not be the working directory, the repo root, or an existing file",
+		)
+		return report, .Invalid_Options
+	}
+
+	staging_dir := _asset_build_create_staging(options.out_dir, &report)
+	if staging_dir == "" {
+		return report, .Write_Failed
+	}
+	committed := false
+	defer if !committed {
+		_ = os.remove_all(staging_dir)
+	}
+
+	assets, assets_err := make([dynamic]_Asset_Build_Asset, allocator)
+	if assets_err != nil {
+		report_add_error(&report, "", "assets", "allocation failed")
+		return report, .Allocation_Failed
+	}
+	defer delete(assets)
+	context_state := _Asset_Build_Context {
+		report    = &report,
+		assets    = &assets,
+		allocator = allocator,
+	}
+
+	palette_out, paths_ok := _asset_build_check_paths(pack, options, &context_state)
+	if !paths_ok {
+		err = context_state.err
+		return report, err
+	}
+
+	if options.copy_palette {
+		if !_asset_build_copy_palette(pack, staging_dir, palette_out, &context_state) {
+			err = context_state.err
+			return report, err
+		}
+	}
+
+	owned_images, owned_images_err := make([dynamic]RGBA_Image, allocator)
+	if owned_images_err != nil {
+		report_add_error(&report, "", "images", "allocation failed")
+		return report, .Allocation_Failed
+	}
+	defer {
+		for &image in owned_images {
+			png_write_image_destroy(&image, allocator)
+		}
+		delete(owned_images)
+	}
+	atlas_parts, atlas_parts_err := make([dynamic]_Asset_Build_Atlas_Part, allocator)
+	if atlas_parts_err != nil {
+		report_add_error(&report, "", "atlas", "allocation failed")
+		return report, .Allocation_Failed
+	}
+	defer delete(atlas_parts)
+
+	for sheet, sheet_index in pack.sheets {
+		sheet_file := ""
+		if sheet_index < len(pack.sheet_paths) {
+			sheet_file = pack.sheet_paths[sheet_index]
+		}
+		render_options := Vector_Render_Options {
+			mode    = sheet.style.mode,
+			scale   = sheet.style.scale,
+			palette = &pack.palette,
+			report  = &report,
+		}
+		if sheet.output != "" {
+			if len(sheet.parts) != 1 {
+				_asset_build_fail(
+					&context_state,
+					.Invalid_Pack,
+					sheet_file,
+					"parts",
+					"an output sheet must have exactly one part",
+				)
+				err = context_state.err
+				return report, err
+			}
+			image, render_err := vector_part_render(sheet.parts[0], render_options, allocator)
+			if render_err != .None {
+				_asset_build_fail(
+					&context_state,
+					.Render_Failed,
+					sheet_file,
+					"parts[0]",
+					fmt.tprintf(
+						"part %q could not be rendered: %s",
+						sheet.parts[0].name,
+						vector_error_string(render_err),
+					),
+				)
+				err = context_state.err
+				return report, err
+			}
+			_, append_err := append(&owned_images, image)
+			if append_err != nil {
+				png_write_image_destroy(&image, allocator)
+				_asset_build_fail(
+					&context_state,
+					.Allocation_Failed,
+					sheet_file,
+					"",
+					"allocation failed",
+				)
+				err = context_state.err
+				return report, err
+			}
+			full_path := _asset_build_join(staging_dir, sheet.output)
+			if full_path == "" {
+				_asset_build_fail(
+					&context_state,
+					.Write_Failed,
+					sheet.output,
+					"path",
+					"cannot build the output path",
+				)
+				err = context_state.err
+				return report, err
+			}
+			if !_asset_build_ensure_parent(full_path) {
+				_asset_build_fail(
+					&context_state,
+					.Write_Failed,
+					sheet.output,
+					"path",
+					"cannot create the output directory",
+				)
+				err = context_state.err
+				return report, err
+			}
+			ok, write_err := png_write_file(full_path, image, allocator)
+			if !ok {
+				_asset_build_fail(
+					&context_state,
+					.Write_Failed,
+					sheet.output,
+					"path",
+					png_write_error_string(write_err),
+				)
+				err = context_state.err
+				return report, err
+			}
+			if !_asset_build_add_png(&context_state, sheet.output, full_path, image) {
+				err = context_state.err
+				return report, err
+			}
+			continue
+		}
+
+		for part in sheet.parts {
+			image, render_err := vector_part_render(part, render_options, allocator)
+			if render_err != .None {
+				_asset_build_fail(
+					&context_state,
+					.Render_Failed,
+					sheet_file,
+					"parts",
+					fmt.tprintf(
+						"part %q could not be rendered: %s",
+						part.name,
+						vector_error_string(render_err),
+					),
+				)
+				err = context_state.err
+				return report, err
+			}
+			_, append_err := append(&owned_images, image)
+			if append_err != nil {
+				png_write_image_destroy(&image, allocator)
+				_asset_build_fail(
+					&context_state,
+					.Allocation_Failed,
+					sheet_file,
+					"parts",
+					"allocation failed",
+				)
+				err = context_state.err
+				return report, err
+			}
+			_, part_err := append(
+				&atlas_parts,
+				_Asset_Build_Atlas_Part {
+					name = part.name,
+					pivot = part.pivot,
+					scale = sheet.style.scale,
+					image = image,
+				},
+			)
+			if part_err != nil {
+				_asset_build_fail(
+					&context_state,
+					.Allocation_Failed,
+					sheet_file,
+					"parts",
+					"allocation failed",
+				)
+				err = context_state.err
+				return report, err
+			}
+		}
+	}
+
+	has_atlas := len(atlas_parts) > 0
+	if has_atlas {
+		if !_asset_build_write_atlas(
+			pack,
+			staging_dir,
+			atlas_parts[:],
+			&context_state,
+			allocator,
+		) {
+			err = context_state.err
+			return report, err
+		}
+	}
+
+	if !_asset_build_write_report(&report, staging_dir, allocator) {
+		_asset_build_fail(
+			&context_state,
+			.Write_Failed,
+			ASSET_BUILD_REPORT_FILE,
+			"path",
+			"cannot write the build report",
+		)
+		err = context_state.err
+		return report, err
+	}
+	root := _asset_build_root(options.out_dir)
+	ok, manifest_err := _asset_build_write_manifest(
+		staging_dir,
+		root,
+		palette_out,
+		pack.atlas,
+		has_atlas,
+		assets[:],
+		allocator,
+	)
+	if !ok {
+		_asset_build_fail(
+			&context_state,
+			manifest_err,
+			ASSET_BUILD_MANIFEST_FILE,
+			"path",
+			"cannot write the manifest",
+		)
+		err = context_state.err
+		return report, err
+	}
+
+	if !_asset_build_swap(staging_dir, options.out_dir, &report) {
+		return report, .Write_Failed
+	}
+	committed = true
+
+	err = .None
+	return report, err
+}
+
+@(private)
+_asset_build_check_paths :: proc(
+	pack: ^Asset_Pack_Source,
+	options: Asset_Build_Options,
+	context_state: ^_Asset_Build_Context,
+) -> (
+	palette_out: string,
+	ok: bool,
+) {
+	uses_atlas := false
+	for sheet in pack.sheets {
+		if sheet.output == "" {
+			uses_atlas = true
+			break
+		}
+	}
+	palette_out = pack.palette_path
+	if options.copy_palette {
+		palette_out = _asset_build_base_name(pack.palette_path)
+	}
+
+	if options.copy_palette {
+		if palette_out == ASSET_BUILD_MANIFEST_FILE || palette_out == ASSET_BUILD_REPORT_FILE {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				palette_out,
+				"palette",
+				"the copied palette path collides with a build file",
+			)
+			return "", false
+		}
+	}
+	if uses_atlas {
+		if pack.atlas.image == ASSET_BUILD_MANIFEST_FILE ||
+		   pack.atlas.image == ASSET_BUILD_REPORT_FILE ||
+		   pack.atlas.image == palette_out {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				pack.atlas.image,
+				"atlas.image",
+				"the atlas image path collides with a build file",
+			)
+			return "", false
+		}
+		if pack.atlas.descriptor == ASSET_BUILD_MANIFEST_FILE ||
+		   pack.atlas.descriptor == ASSET_BUILD_REPORT_FILE ||
+		   pack.atlas.descriptor == palette_out {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				pack.atlas.descriptor,
+				"atlas.descriptor",
+				"the atlas descriptor path collides with a build file",
+			)
+			return "", false
+		}
+		if pack.atlas.image == pack.atlas.descriptor {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				pack.atlas.image,
+				"atlas",
+				"the atlas image and descriptor share one path",
+			)
+			return "", false
+		}
+	}
+	for sheet, index in pack.sheets {
+		if sheet.output == "" {
+			continue
+		}
+		field := fmt.tprintf("sheets[%d].output", index)
+		if sheet.output == ASSET_BUILD_MANIFEST_FILE ||
+		   sheet.output == ASSET_BUILD_REPORT_FILE ||
+		   (options.copy_palette && sheet.output == palette_out) {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				sheet.output,
+				field,
+				"sheet output collides with a build file",
+			)
+			return "", false
+		}
+	}
+	return palette_out, true
+}
+
+@(private)
+_asset_build_copy_palette :: proc(
+	pack: ^Asset_Pack_Source,
+	out_dir, palette_out: string,
+	context_state: ^_Asset_Build_Context,
+) -> bool {
+	source_path := _asset_build_join(pack.source_dir, pack.palette_path)
+	if source_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Read_Failed,
+			pack.palette_path,
+			"palette",
+			"cannot build the source palette path",
+		)
+		return false
+	}
+	data, read_err := os.read_entire_file(source_path, context.temp_allocator)
+	if read_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Read_Failed,
+			pack.palette_path,
+			"palette",
+			"cannot read the source palette",
+		)
+		return false
+	}
+	defer delete(data, context.temp_allocator)
+	target_path := _asset_build_join(out_dir, palette_out)
+	if target_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			palette_out,
+			"path",
+			"cannot build the palette path",
+		)
+		return false
+	}
+	if !_asset_build_ensure_parent(target_path) {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			palette_out,
+			"path",
+			"cannot create the palette directory",
+		)
+		return false
+	}
+	if write_err := os.write_entire_file(target_path, data); write_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			palette_out,
+			"path",
+			"cannot write the copied palette",
+		)
+		return false
+	}
+	return _asset_build_add_file(context_state, palette_out, "json", target_path)
+}
+
+@(private)
+_asset_build_write_atlas :: proc(
+	pack: ^Asset_Pack_Source,
+	out_dir: string,
+	parts: []_Asset_Build_Atlas_Part,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	entries, entries_err := make([]Atlas_Entry, len(parts), context.temp_allocator)
+	if entries_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, "", "atlas", "allocation failed")
+		return false
+	}
+	for part, index in parts {
+		entries[index] = Atlas_Entry {
+			name   = part.name,
+			width  = part.image.width,
+			height = part.image.height,
+		}
+	}
+
+	packed, pack_err := atlas_build_pack(
+		entries,
+		pack.atlas.max_width,
+		pack.atlas.max_height,
+		pack.atlas.padding,
+		allocator,
+	)
+	if pack_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Atlas_Failed,
+			"",
+			"atlas",
+			fmt.tprintf("atlas pack failed: %s", atlas_build_error_string(pack_err)),
+		)
+		return false
+	}
+	defer delete(packed.placements, allocator)
+
+	images, images_err := make([]RGBA_Image, len(parts), context.temp_allocator)
+	if images_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, "", "atlas", "allocation failed")
+		return false
+	}
+	names, names_err := make([]string, len(parts), context.temp_allocator)
+	if names_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, "", "atlas", "allocation failed")
+		return false
+	}
+	for part, index in parts {
+		images[index] = part.image
+		names[index] = part.name
+	}
+	atlas_image, compose_err := atlas_build_compose(images, names, packed, allocator)
+	if compose_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Atlas_Failed,
+			"",
+			"atlas",
+			fmt.tprintf("atlas compose failed: %s", atlas_build_error_string(compose_err)),
+		)
+		return false
+	}
+	defer png_write_image_destroy(&atlas_image, allocator)
+
+	image_path := _asset_build_join(out_dir, pack.atlas.image)
+	if image_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			pack.atlas.image,
+			"path",
+			"cannot build the atlas image path",
+		)
+		return false
+	}
+	if !_asset_build_ensure_parent(image_path) {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			pack.atlas.image,
+			"path",
+			"cannot create the atlas directory",
+		)
+		return false
+	}
+	ok, write_err := png_write_file(image_path, atlas_image, allocator)
+	if !ok {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			pack.atlas.image,
+			"path",
+			png_write_error_string(write_err),
+		)
+		return false
+	}
+	if !_asset_build_add_png(context_state, pack.atlas.image, image_path, atlas_image) {
+		return false
+	}
+
+	descriptor_path := _asset_build_join(out_dir, pack.atlas.descriptor)
+	if descriptor_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			pack.atlas.descriptor,
+			"path",
+			"cannot build the atlas descriptor path",
+		)
+		return false
+	}
+	if !_asset_build_ensure_parent(descriptor_path) {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			pack.atlas.descriptor,
+			"path",
+			"cannot create the descriptor directory",
+		)
+		return false
+	}
+	if !_asset_build_write_descriptor(
+		descriptor_path,
+		pack.atlas.descriptor,
+		parts,
+		packed,
+		context_state,
+		allocator,
+	) {
+		return false
+	}
+	return _asset_build_add_file(context_state, pack.atlas.descriptor, "json", descriptor_path)
+}
+
+@(private)
+_asset_build_write_descriptor :: proc(
+	full_path, relative_path: string,
+	parts: []_Asset_Build_Atlas_Part,
+	packed: Atlas_Pack_Result,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	by_name, by_name_err := make(map[string]int, len(parts), context.temp_allocator)
+	if by_name_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Allocation_Failed,
+			relative_path,
+			"tiles",
+			"allocation failed",
+		)
+		return false
+	}
+	defer delete(by_name)
+	for part, index in parts {
+		by_name[part.name] = index
+	}
+
+	tiles, tiles_err := make([]_Asset_Build_Tile, len(packed.placements), allocator)
+	if tiles_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Allocation_Failed,
+			relative_path,
+			"tiles",
+			"allocation failed",
+		)
+		return false
+	}
+	defer delete(tiles, allocator)
+	for placement, index in packed.placements {
+		part_index, found := by_name[placement.name]
+		if !found {
+			_asset_build_fail(
+				context_state,
+				.Atlas_Failed,
+				relative_path,
+				"tiles",
+				fmt.tprintf("placement %q has no part", placement.name),
+			)
+			return false
+		}
+		part := parts[part_index]
+		scale := f64(part.scale)
+		tiles[index] = _Asset_Build_Tile {
+			name   = placement.name,
+			source = {placement.x, placement.y, placement.width, placement.height},
+			origin = {part.pivot.x * scale, part.pivot.y * scale},
+		}
+	}
+	slice.stable_sort_by(tiles, proc(left, right: _Asset_Build_Tile) -> bool {
+		return left.name < right.name
+	})
+
+	animations, animations_err := make([]json.Value, 0, context.temp_allocator)
+	if animations_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Allocation_Failed,
+			relative_path,
+			"animations",
+			"allocation failed",
+		)
+		return false
+	}
+	descriptor := _Asset_Build_Descriptor {
+		tiles      = tiles,
+		animations = animations,
+	}
+	data, marshal_ok := _asset_build_marshal(descriptor, allocator)
+	if !marshal_ok {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			relative_path,
+			"",
+			"cannot build the descriptor JSON",
+		)
+		return false
+	}
+	defer delete(data, allocator)
+	if write_err := os.write_entire_file(full_path, data); write_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			relative_path,
+			"path",
+			"cannot write the descriptor",
+		)
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_add_png :: proc(
+	context_state: ^_Asset_Build_Context,
+	path, full_path: string,
+	image: RGBA_Image,
+) -> bool {
+	alpha, colors, stats_ok := _asset_build_image_stats(image)
+	if !stats_ok {
+		_asset_build_fail(
+			context_state,
+			.Allocation_Failed,
+			path,
+			"",
+			"cannot count the image colors",
+		)
+		return false
+	}
+	digest, hash_err := manifest_sha256_file(full_path, context.temp_allocator)
+	if hash_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			path,
+			"sha256",
+			"cannot hash the output image",
+		)
+		return false
+	}
+	_, append_err := append(
+		context_state.assets,
+		_Asset_Build_Asset {
+			path = path,
+			kind = "png",
+			sha256 = digest,
+			width = image.width,
+			height = image.height,
+			alpha = alpha,
+			max_colors = colors,
+			has_size = true,
+		},
+	)
+	if append_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, path, "", "allocation failed")
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_add_file :: proc(
+	context_state: ^_Asset_Build_Context,
+	path, kind, full_path: string,
+) -> bool {
+	digest, hash_err := manifest_sha256_file(full_path, context.temp_allocator)
+	if hash_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			path,
+			"sha256",
+			"cannot hash the output file",
+		)
+		return false
+	}
+	_, append_err := append(
+		context_state.assets,
+		_Asset_Build_Asset{path = path, kind = kind, sha256 = digest},
+	)
+	if append_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, path, "", "allocation failed")
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_image_stats :: proc(image: RGBA_Image) -> (alpha: bool, colors: int, ok: bool) {
+	if image.width <= 0 || image.height <= 0 {
+		return false, 0, false
+	}
+	if len(image.pixels) != image.width * image.height * 4 {
+		return false, 0, false
+	}
+	seen, seen_err := make(map[RGBA_Pixel]bool, 16, context.temp_allocator)
+	if seen_err != nil {
+		return false, 0, false
+	}
+	defer delete(seen)
+	for index := 0; index + 3 < len(image.pixels); index += 4 {
+		pixel := RGBA_Pixel {
+			image.pixels[index + 0],
+			image.pixels[index + 1],
+			image.pixels[index + 2],
+			image.pixels[index + 3],
+		}
+		if pixel[3] != 255 {
+			alpha = true
+		}
+		if pixel[3] != 0 {
+			seen[pixel] = true
+		}
+	}
+	return alpha, len(seen), true
+}
+
+@(private)
+_asset_build_write_report :: proc(
+	report: ^Report,
+	out_dir: string,
+	allocator: runtime.Allocator,
+) -> bool {
+	data, json_err := report_to_json(report, allocator)
+	if json_err != .None {
+		return false
+	}
+	defer delete(data, allocator)
+	full_path := _asset_build_join(out_dir, ASSET_BUILD_REPORT_FILE)
+	if full_path == "" {
+		return false
+	}
+	if write_err := os.write_entire_file(full_path, data); write_err != nil {
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_write_manifest :: proc(
+	out_dir, root, palette_path: string,
+	atlas: Atlas_Config,
+	has_atlas: bool,
+	assets: []_Asset_Build_Asset,
+	allocator: runtime.Allocator,
+) -> (
+	ok: bool,
+	err: Asset_Build_Error,
+) {
+	document, document_err := make(map[string]json.Value, 5, allocator)
+	if document_err != nil {
+		return false, .Allocation_Failed
+	}
+	defer delete(document)
+	atlas_document: map[string]json.Value
+	defer if atlas_document != nil {
+		delete(atlas_document)
+	}
+
+	order, order_err := make([]^_Asset_Build_Asset, len(assets), context.temp_allocator)
+	if order_err != nil {
+		return false, .Allocation_Failed
+	}
+	defer delete(order, context.temp_allocator)
+	for index in 0 ..< len(assets) {
+		order[index] = &assets[index]
+	}
+	slice.stable_sort_by(order, proc(left, right: ^_Asset_Build_Asset) -> bool {
+		return left.path < right.path
+	})
+
+	asset_values, asset_values_err := make([dynamic]json.Value, 0, len(assets), allocator)
+	if asset_values_err != nil {
+		return false, .Allocation_Failed
+	}
+	defer delete(asset_values)
+	objects, objects_err := make([]map[string]json.Value, len(order), context.temp_allocator)
+	if objects_err != nil {
+		return false, .Allocation_Failed
+	}
+	defer {
+		for object in objects {
+			if object != nil {
+				delete(object)
+			}
+		}
+		delete(objects, context.temp_allocator)
+	}
+	for asset, index in order {
+		object, object_err := make(map[string]json.Value, 8, allocator)
+		if object_err != nil {
+			return false, .Allocation_Failed
+		}
+		object["path"] = json.String(asset.path)
+		object["type"] = json.String(asset.kind)
+		object["sha256"] = json.String(asset.sha256)
+		if asset.has_size {
+			object["width"] = json.Integer(asset.width)
+			object["height"] = json.Integer(asset.height)
+			object["alpha"] = json.Boolean(asset.alpha)
+			object["max_colors"] = json.Integer(asset.max_colors)
+		}
+		// A map can move its data while it grows, so store the final header
+		// after every insert. Cleanup then frees the map that json.Object uses.
+		objects[index] = object
+		if _, append_err := append(&asset_values, json.Object(object)); append_err != nil {
+			return false, .Allocation_Failed
+		}
+	}
+
+	document["version"] = json.Integer(ASSET_BUILD_SCHEMA_VERSION)
+	document["root"] = json.String(root)
+	document["palette"] = json.String(palette_path)
+	document["assets"] = json.Array(asset_values)
+	if has_atlas {
+		created_atlas, atlas_err := make(map[string]json.Value, 5, allocator)
+		if atlas_err != nil {
+			return false, .Allocation_Failed
+		}
+		atlas_document = created_atlas
+		atlas_document["image"] = json.String(atlas.image)
+		atlas_document["descriptor"] = json.String(atlas.descriptor)
+		atlas_document["max_width"] = json.Integer(atlas.max_width)
+		atlas_document["max_height"] = json.Integer(atlas.max_height)
+		atlas_document["padding"] = json.Integer(atlas.padding)
+		document["atlas"] = json.Object(atlas_document)
+	}
+
+	data, marshal_ok := _asset_build_marshal(document, allocator)
+	if !marshal_ok {
+		return false, .Write_Failed
+	}
+	defer delete(data, allocator)
+
+	manifest_path := _asset_build_join(out_dir, ASSET_BUILD_MANIFEST_FILE)
+	if manifest_path == "" {
+		return false, .Write_Failed
+	}
+	temporary_path := fmt.aprintf("%s.tmp", manifest_path, allocator = context.temp_allocator)
+	if os.is_file(temporary_path) {
+		_ = os.remove(temporary_path)
+	}
+	if write_err := os.write_entire_file(temporary_path, data); write_err != nil {
+		return false, .Write_Failed
+	}
+	if rename_err := os.rename(temporary_path, manifest_path); rename_err != nil {
+		_ = os.remove(temporary_path)
+		return false, .Write_Failed
+	}
+	return true, .None
+}
+
+@(private)
+_asset_build_marshal :: proc(
+	document: $T,
+	allocator: runtime.Allocator,
+) -> (
+	data: []byte,
+	ok: bool,
+) {
+	options := json.Marshal_Options {
+		spec             = .JSON,
+		pretty           = true,
+		use_spaces       = true,
+		spaces           = 2,
+		sort_maps_by_key = true,
+	}
+	encoded, marshal_err := json.marshal(document, options, allocator)
+	if marshal_err != nil {
+		return nil, false
+	}
+	with_newline, newline_err := make([]u8, len(encoded) + 1, allocator)
+	if newline_err != nil {
+		delete(encoded, allocator)
+		return nil, false
+	}
+	copy(with_newline, encoded)
+	with_newline[len(encoded)] = '\n'
+	delete(encoded, allocator)
+	return with_newline, true
+}
+
+@(private)
+_asset_build_root :: proc(out_dir: string) -> string {
+	working_directory, working_err := os.get_working_directory(context.temp_allocator)
+	if working_err != nil {
+		return "."
+	}
+	absolute, absolute_ok := _asset_build_absolute(out_dir)
+	if !absolute_ok {
+		return "."
+	}
+	relative, relative_err := os.get_relative_path(
+		working_directory,
+		absolute,
+		context.temp_allocator,
+	)
+	if relative_err != nil || relative == "" {
+		return "."
+	}
+	normalized, _ := strings.replace_all(relative, "\\", "/", context.temp_allocator)
+	if normalized == ".." || strings.has_prefix(normalized, "../") {
+		return "."
+	}
+	if os.is_absolute_path(normalized) {
+		return "."
+	}
+	return normalized
+}
+
+@(private)
+_asset_build_absolute :: proc(path: string) -> (absolute: string, ok: bool) {
+	working_directory, working_err := os.get_working_directory(context.temp_allocator)
+	if working_err != nil {
+		return "", false
+	}
+	return _asset_build_absolute_from(path, working_directory)
+}
+
+@(private)
+_asset_build_absolute_from :: proc(
+	path, working_directory: string,
+) -> (
+	absolute: string,
+	ok: bool,
+) {
+	if path == "" {
+		return "", false
+	}
+	complete := path
+	if !os.is_absolute_path(path) {
+		if working_directory == "" {
+			return "", false
+		}
+		joined, join_err := os.join_path({working_directory, path}, context.temp_allocator)
+		if join_err != nil {
+			return "", false
+		}
+		complete = joined
+	}
+	cleaned, clean_err := os.clean_path(complete, context.temp_allocator)
+	if clean_err != nil {
+		return "", false
+	}
+	return cleaned, true
+}
+
+@(private)
+_asset_build_join :: proc(directory, relative: string) -> string {
+	joined, join_err := os.join_path({directory, relative}, context.temp_allocator)
+	if join_err != nil {
+		return ""
+	}
+	return joined
+}
+
+@(private)
+_asset_build_base_name :: proc(path: string) -> string {
+	for index := len(path) - 1; index >= 0; index -= 1 {
+		if path[index] == '/' {
+			return path[index + 1:]
+		}
+	}
+	return path
+}
+
+@(private)
+_asset_build_parent :: proc(path: string) -> string {
+	trimmed := path
+	for len(trimmed) > 1 && trimmed[len(trimmed) - 1] == '/' {
+		trimmed = trimmed[:len(trimmed) - 1]
+	}
+	for index := len(trimmed) - 1; index >= 0; index -= 1 {
+		if trimmed[index] != '/' {
+			continue
+		}
+		if index == 0 {
+			return "/"
+		}
+		return trimmed[:index]
+	}
+	return ""
+}
+
+@(private)
+_asset_build_ensure_dir :: proc(path: string) -> bool {
+	if make_err := os.make_directory_all(path); make_err != nil && !os.is_directory(path) {
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_ensure_parent :: proc(path: string) -> bool {
+	parent := _asset_build_parent(path)
+	if parent == "" {
+		return true
+	}
+	return _asset_build_ensure_dir(parent)
+}
+
+@(private)
+_asset_build_create_staging :: proc(out_dir: string, report: ^Report) -> string {
+	parent := _asset_build_parent(out_dir)
+	if parent == "" {
+		parent = "."
+	}
+	if !_asset_build_ensure_dir(parent) {
+		report_add_error(report, out_dir, "out_dir", "cannot create the output directory")
+		return ""
+	}
+	staging, staging_err := os.make_directory_temp(
+		parent,
+		".asset_build_staging_*",
+		context.temp_allocator,
+	)
+	if staging_err != nil {
+		report_add_error(report, out_dir, "out_dir", "cannot create the staging directory")
+		return ""
+	}
+	return staging
+}
+
+@(private)
+_asset_build_output_allowed :: proc(out_dir: string) -> bool {
+	working_directory, working_err := os.get_working_directory(context.temp_allocator)
+	if working_err != nil {
+		return out_dir != "." && !(os.exists(out_dir) && !os.is_directory(out_dir))
+	}
+	return _asset_build_output_allowed_from(out_dir, working_directory)
+}
+
+@(private)
+_asset_build_output_allowed_from :: proc(out_dir, working_directory: string) -> bool {
+	if out_dir == "." {
+		return false
+	}
+	if os.exists(out_dir) && !os.is_directory(out_dir) {
+		return false
+	}
+	absolute, absolute_ok := _asset_build_absolute_from(out_dir, working_directory)
+	if !absolute_ok {
+		return true
+	}
+	if absolute == working_directory {
+		return false
+	}
+	repo_root := _asset_build_repo_root_from(working_directory)
+	if repo_root != "" && absolute == repo_root {
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_build_repo_root :: proc() -> string {
+	directory, directory_err := os.get_working_directory(context.temp_allocator)
+	if directory_err != nil {
+		return ""
+	}
+	return _asset_build_repo_root_from(directory)
+}
+
+@(private)
+_asset_build_repo_root_from :: proc(directory: string) -> string {
+	current := directory
+	for current != "" {
+		if os.exists(_asset_build_join(current, ".git")) {
+			return current
+		}
+		parent := _asset_build_parent(current)
+		if parent == "" || parent == current {
+			return ""
+		}
+		current = parent
+	}
+	return ""
+}
+
+@(private)
+_asset_build_swap :: proc(staging_dir, out_dir: string, report: ^Report) -> bool {
+	if !os.exists(out_dir) {
+		if rename_err := os.rename(staging_dir, out_dir); rename_err != nil {
+			report_add_error(report, out_dir, "out_dir", "cannot move the new pack into place")
+			return false
+		}
+		return true
+	}
+	if !os.is_directory(out_dir) {
+		report_add_error(report, out_dir, "out_dir", "the output path is not a directory")
+		return false
+	}
+	backup := fmt.aprintf("%s.old", staging_dir, allocator = context.temp_allocator)
+	if rename_err := os.rename(out_dir, backup); rename_err != nil {
+		report_add_error(report, out_dir, "out_dir", "cannot move the old pack aside")
+		return false
+	}
+	if rename_err := os.rename(staging_dir, out_dir); rename_err != nil {
+		_ = os.rename(backup, out_dir)
+		report_add_error(report, out_dir, "out_dir", "cannot move the new pack into place")
+		return false
+	}
+	_ = os.remove_all(backup)
+	return true
+}
+
+@(private)
+_asset_build_fail :: proc(
+	context_state: ^_Asset_Build_Context,
+	kind: Asset_Build_Error,
+	file, field, message: string,
+) {
+	if context_state.err == .None {
+		context_state.err = kind
+	}
+	report_add_error(context_state.report, file, field, message)
+}

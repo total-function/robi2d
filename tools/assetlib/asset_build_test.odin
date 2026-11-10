@@ -1,0 +1,1369 @@
+package assetlib
+
+import "core:encoding/json"
+import "core:fmt"
+import "core:mem"
+import "core:os"
+import "core:slice"
+import "core:strings"
+import "core:testing"
+
+@(private)
+_ASSET_BUILD_TEST_ATLAS_SHEET :: `{
+	"version": 1,
+	"name": "shared_atlas",
+	"parts": [
+		{
+			"name": "zulu",
+			"size": [8, 8],
+			"pivot": [4, 4],
+			"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:red"}]
+		},
+		{
+			"name": "alpha",
+			"size": [16, 16],
+			"pivot": [8, 8],
+			"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 16, "h": 16, "fill": "palette:ink"}]
+		}
+	]
+}`
+
+@(private)
+_ASSET_BUILD_TEST_IMAGE_SHEET :: `{
+	"version": 1,
+	"name": "shared_ui",
+	"output": "shared/ui.png",
+	"parts": [
+		{
+			"name": "logo",
+			"size": [8, 8],
+			"pivot": [4, 4],
+			"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:white"}]
+		}
+	]
+}`
+
+@(private)
+_ASSET_BUILD_TEST_RENDER_FAIL_SHEET :: `{
+	"version": 1,
+	"name": "shared_fail",
+	"style": {"scale": 2},
+	"parts": [
+		{
+			"name": "huge",
+			"size": [4096, 4096],
+			"pivot": [0, 0],
+			"shapes": []
+		}
+	]
+}`
+
+@(private)
+_ASSET_BUILD_TEST_NEGATIVE_PIVOT_SHEET :: `{
+	"version": 1,
+	"name": "shared_negative",
+	"parts": [
+		{
+			"name": "offset",
+			"size": [8, 8],
+			"pivot": [-4, -5],
+			"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:red"}]
+		}
+	]
+}`
+
+@(private)
+_ASSET_BUILD_TEST_SCALED_PIVOT_SHEET :: `{
+	"version": 1,
+	"name": "shared_scaled",
+	"style": {"scale": 2},
+	"parts": [
+		{
+			"name": "scaled",
+			"size": [8, 8],
+			"pivot": [3, 5],
+			"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:red"}]
+		}
+	]
+}`
+
+@(private)
+_Asset_Build_Test_Tile :: struct {
+	name:   string,
+	source: [4]int,
+	origin: [2]f64,
+}
+
+@(private)
+_Asset_Build_Test_Descriptor :: struct {
+	tiles:      []_Asset_Build_Test_Tile,
+	animations: []json.Value,
+}
+
+@(test)
+asset_build_writes_images_atlas_manifest_and_palette :: proc(t: ^testing.T) {
+	// Given a source pack with one atlas sheet and one image sheet
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_mixed_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built with the palette copied
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+	testing.expect_value(t, report_error_count(&report), 0)
+
+	// Then every output file is written
+	files := []string {
+		"manifest.json",
+		"report.json",
+		"palette.json",
+		"shared/atlas.png",
+		"shared/atlas.json",
+		"shared/ui.png",
+	}
+	for relative in files {
+		full_path := _asset_build_test_join(t, out_dir, relative)
+		testing.expectf(t, os.is_file(full_path), "%s is missing", relative)
+	}
+
+	// And the copied palette matches the source bytes
+	source_palette := _asset_build_test_join(t, source_dir, "palette.json")
+	output_palette := _asset_build_test_join(t, out_dir, "palette.json")
+	testing.expect(
+		t,
+		slice.equal(
+			_asset_build_test_bytes(t, source_palette),
+			_asset_build_test_bytes(t, output_palette),
+		),
+		"the palette copy differs from the source",
+	)
+
+	// And the manifest lists the version 2 fields in path order
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	manifest, manifest_err := manifest_load(manifest_path)
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.version, ASSET_BUILD_SCHEMA_VERSION)
+	testing.expect_value(t, manifest.root, ".")
+	testing.expect_value(t, manifest.palette, "palette.json")
+	testing.expect_value(t, len(manifest.assets), 4)
+	for asset, index in manifest.assets {
+		testing.expectf(t, asset.sha256 != "", "%s has no sha256", asset.path)
+		if index > 0 {
+			testing.expectf(
+				t,
+				manifest.assets[index - 1].path < asset.path,
+				"assets are not sorted by path",
+			)
+		}
+	}
+
+	// And the image sheet reports its rendered size and colors
+	ui_asset, ui_found := _manifest_test_asset(&manifest, "shared/ui.png")
+	if testing.expect(t, ui_found, "shared/ui.png is missing from the manifest") {
+		testing.expect_value(t, _asset_build_test_asset_int(t, ui_asset, "width"), 8)
+		testing.expect_value(t, _asset_build_test_asset_int(t, ui_asset, "height"), 8)
+		testing.expect_value(t, _asset_build_test_asset_int(t, ui_asset, "max_colors"), 1)
+		// path, type, sha256, width, height, alpha, max_colors
+		testing.expect_value(t, len(ui_asset.fields), 4)
+		testing.expect_value(
+			t,
+			_asset_build_test_asset_field_count(t, manifest_path, "shared/ui.png"),
+			7,
+		)
+	}
+	atlas_asset, atlas_found := _manifest_test_asset(&manifest, "shared/atlas.png")
+	if testing.expect(t, atlas_found, "shared/atlas.png is missing from the manifest") {
+		testing.expect_value(t, _asset_build_test_asset_int(t, atlas_asset, "width"), 27)
+		testing.expect_value(t, _asset_build_test_asset_int(t, atlas_asset, "height"), 18)
+	}
+
+	// And the atlas descriptor is sorted by name with scaled origins
+	descriptor_path := _asset_build_test_join(t, out_dir, "shared/atlas.json")
+	descriptor: _Asset_Build_Test_Descriptor
+	descriptor_data := _asset_build_test_bytes(t, descriptor_path)
+	if !testing.expect(
+		t,
+		json.unmarshal(descriptor_data, &descriptor, allocator = context.temp_allocator) == nil,
+		"the atlas descriptor is not valid JSON",
+	) {
+		return
+	}
+	testing.expect_value(t, len(descriptor.tiles), 2)
+	testing.expect_value(t, len(descriptor.animations), 0)
+	testing.expect_value(t, descriptor.tiles[0].name, "alpha")
+	testing.expect_value(t, descriptor.tiles[0].source, [4]int{1, 1, 16, 16})
+	testing.expect_value(t, descriptor.tiles[0].origin, [2]f64{8, 8})
+	testing.expect_value(t, descriptor.tiles[1].name, "zulu")
+	testing.expect_value(t, descriptor.tiles[1].source, [4]int{18, 1, 8, 8})
+	testing.expect_value(t, descriptor.tiles[1].origin, [2]f64{4, 4})
+}
+
+@(test)
+asset_build_is_deterministic :: proc(t: ^testing.T) {
+	// Given one source pack and two output directories
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_repeat_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	first_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_first_*")
+	if first_dir == "" {
+		return
+	}
+	defer os.remove_all(first_dir)
+	second_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_second_*")
+	if second_dir == "" {
+		return
+	}
+	defer os.remove_all(second_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built twice
+	output_dirs := []string{first_dir, second_dir}
+	for out_dir in output_dirs {
+		report, err := asset_build(
+			&pack,
+			Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		)
+		report_destroy(&report)
+		if !testing.expect_value(t, err, Asset_Build_Error.None) {
+			return
+		}
+	}
+
+	// Then every output file has identical bytes
+	files := []string {
+		"manifest.json",
+		"report.json",
+		"palette.json",
+		"shared/atlas.png",
+		"shared/atlas.json",
+		"shared/ui.png",
+	}
+	for relative in files {
+		first := _asset_build_test_bytes(t, _asset_build_test_join(t, first_dir, relative))
+		second := _asset_build_test_bytes(t, _asset_build_test_join(t, second_dir, relative))
+		testing.expectf(t, slice.equal(first, second), "%s differs between builds", relative)
+	}
+}
+
+@(test)
+asset_build_with_only_image_sheets_skips_the_atlas :: proc(t: ^testing.T) {
+	// Given a pack with only an output sheet
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_images_*",
+		false,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_images_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the image is written and no atlas file appears
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "shared/ui.png")))
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "shared/atlas.png")),
+		"an atlas image was written for a pack without atlas sheets",
+	)
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "shared/atlas.json")),
+		"an atlas descriptor was written for a pack without atlas sheets",
+	)
+
+	// And the manifest has no atlas object
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	fields: map[string]json.Value
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, manifest_path),
+			&fields,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the manifest is not valid JSON",
+	) {
+		return
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	_, has_atlas := fields["atlas"]
+	testing.expect(t, !has_atlas, "the manifest lists an atlas that was not written")
+}
+
+@(test)
+asset_build_with_only_atlas_sheets_writes_the_atlas :: proc(t: ^testing.T) {
+	// Given a pack with only an atlas sheet
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_atlas_*",
+		true,
+		false,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_atlas_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = false})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the atlas image and descriptor are written
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "shared/atlas.png")))
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "shared/atlas.json")))
+
+	// And the manifest has the atlas object and no copied palette
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	fields: map[string]json.Value
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, manifest_path),
+			&fields,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the manifest is not valid JSON",
+	) {
+		return
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	atlas_value, has_atlas := fields["atlas"]
+	if !testing.expect(t, has_atlas, "the manifest has no atlas object") {
+		return
+	}
+	atlas_object, atlas_ok := atlas_value.(json.Object)
+	if !testing.expect(t, atlas_ok, "the manifest atlas field is not an object") {
+		return
+	}
+	image_value, image_found := atlas_object["image"]
+	if testing.expect(t, image_found, "the manifest atlas has no image") {
+		image_path, image_ok := image_value.(json.String)
+		testing.expect(t, image_ok, "the atlas image path is not a string")
+		if image_ok {
+			testing.expect_value(t, string(image_path), "shared/atlas.png")
+		}
+	}
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "palette.json")),
+		"the palette was copied when copy_palette was false",
+	)
+}
+
+@(test)
+asset_build_reports_atlas_failure_without_a_manifest :: proc(t: ^testing.T) {
+	// Given a pack whose part is larger than the atlas limit
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_overflow_*",
+		true,
+		false,
+		16,
+		16,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_overflow_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = false})
+	defer report_destroy(&report)
+
+	// Then the build reports the atlas failure and leaves no manifest
+	testing.expect_value(t, err, Asset_Build_Error.Atlas_Failed)
+	testing.expect(t, report_has_errors(&report), "the build report has no error")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"a manifest was written after a failed build",
+	)
+}
+
+@(test)
+asset_build_rebuilds_in_place :: proc(t: ^testing.T) {
+	// Given one source pack and one output directory
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_in_place_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_in_place_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built twice into the same directory
+	for _ in 0 ..< 2 {
+		report, err := asset_build(
+			&pack,
+			Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		)
+		report_destroy(&report)
+		if !testing.expect_value(t, err, Asset_Build_Error.None) {
+			return
+		}
+	}
+
+	// Then the pack is complete in place
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")))
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "shared/atlas.png")))
+	testing.expect(t, os.is_file(_asset_build_test_join(t, out_dir, "shared/ui.png")))
+}
+
+@(test)
+asset_build_rebuild_removes_stale_files :: proc(t: ^testing.T) {
+	// Given a built pack with two sheets
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_stale_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_stale_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	first_pack, first_report, first_err := asset_pack_load(source_dir)
+	defer report_destroy(&first_report)
+	if !testing.expect_value(t, first_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&first_pack)
+	first_build_report, first_build_err := asset_build(
+		&first_pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&first_build_report)
+	if !testing.expect_value(t, first_build_err, Asset_Build_Error.None) {
+		return
+	}
+	stale_path := _asset_build_test_join(t, out_dir, "stale.txt")
+	if !testing.expect(
+		t,
+		os.write_entire_file(stale_path, "old") == nil,
+		"cannot write stale.txt",
+	) {
+		return
+	}
+
+	// When the image sheet is removed and the pack is rebuilt
+	if !testing.expect(
+		t,
+		os.remove(_asset_build_test_join(t, source_dir, "shared/ui.vec.json")) == nil,
+		"cannot remove the image sheet",
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack(
+			"palette.json",
+			`["shared/atlas.vec.json"]`,
+			`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 256, "padding": 1}`,
+		),
+	) {
+		return
+	}
+	second_pack, second_report, second_err := asset_pack_load(source_dir)
+	defer report_destroy(&second_report)
+	if !testing.expect_value(t, second_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&second_pack)
+	second_build_report, second_build_err := asset_build(
+		&second_pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&second_build_report)
+	if !testing.expect_value(t, second_build_err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the removed output and the stale file are gone
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "shared/ui.png")),
+		"the removed sheet output survived the rebuild",
+	)
+	testing.expect(t, !os.is_file(stale_path), "the stale file survived the rebuild")
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	_, ui_found := _manifest_test_asset(&manifest, "shared/ui.png")
+	testing.expect(t, !ui_found, "the manifest still lists the removed sheet")
+}
+
+@(test)
+asset_build_failure_keeps_the_old_manifest :: proc(t: ^testing.T) {
+	// Given a built pack
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_keep_old_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_keep_old_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	before := _asset_build_test_bytes(t, manifest_path)
+
+	// When a later build fails after rendering one sheet
+	failing_source := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_render_fail_*",
+		false,
+		true,
+		256,
+		256,
+		1,
+	)
+	if failing_source == "" {
+		return
+	}
+	defer os.remove_all(failing_source)
+	if !_asset_pack_test_write(
+		t,
+		failing_source,
+		"shared/fail.vec.json",
+		_ASSET_BUILD_TEST_RENDER_FAIL_SHEET,
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		failing_source,
+		"pack.json",
+		_asset_pack_test_pack(
+			"palette.json",
+			`["shared/ui.vec.json", "shared/fail.vec.json"]`,
+			`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 256, "padding": 1}`,
+		),
+	) {
+		return
+	}
+	failing_pack, failing_report, failing_err := asset_pack_load(failing_source)
+	defer report_destroy(&failing_report)
+	if !testing.expect_value(t, failing_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&failing_pack)
+	failing_build_report, failing_build_err := asset_build(
+		&failing_pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	defer report_destroy(&failing_build_report)
+
+	// Then the failure is reported and the old manifest is unchanged
+	testing.expect_value(t, failing_build_err, Asset_Build_Error.Render_Failed)
+	after := _asset_build_test_bytes(t, manifest_path)
+	testing.expect(t, slice.equal(before, after), "the old manifest changed after a failed build")
+}
+
+@(test)
+asset_build_write_failure_keeps_the_old_manifest :: proc(t: ^testing.T) {
+	// Given a built pack
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_write_fail_*",
+		true,
+		false,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_write_fail_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = false},
+	)
+	report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	before := _asset_build_test_bytes(t, manifest_path)
+
+	// When a later build cannot create the descriptor directory
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack(
+			"palette.json",
+			`["shared/atlas.vec.json"]`,
+			`{"image": "shared/atlas.png", "descriptor": "shared/atlas.png/inner.json", "max_width": 256, "max_height": 256, "padding": 1}`,
+		),
+	) {
+		return
+	}
+	failing_pack, failing_report, failing_err := asset_pack_load(source_dir)
+	defer report_destroy(&failing_report)
+	if !testing.expect_value(t, failing_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&failing_pack)
+	failing_build_report, failing_build_err := asset_build(
+		&failing_pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = false},
+	)
+	defer report_destroy(&failing_build_report)
+
+	// Then the write failure is reported and the old manifest is unchanged
+	testing.expect_value(t, failing_build_err, Asset_Build_Error.Write_Failed)
+	after := _asset_build_test_bytes(t, manifest_path)
+	testing.expect(t, slice.equal(before, after), "the old manifest changed after a failed build")
+}
+
+@(test)
+asset_build_writes_negative_pivot_origins :: proc(t: ^testing.T) {
+	// Given a pack whose part pivot is outside the part
+	source_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_build_pivot_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_asset_pack_test_write(t, source_dir, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"shared/atlas.vec.json",
+		_ASSET_BUILD_TEST_NEGATIVE_PIVOT_SHEET,
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack("palette.json", `["shared/atlas.vec.json"]`),
+	) {
+		return
+	}
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_pivot_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the pack is built and checked
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	check_report, check_err := asset_check(out_dir)
+	defer report_destroy(&check_report)
+
+	// Then the negative origin is written and accepted
+	testing.expect_value(t, check_err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&check_report), 0)
+	descriptor_path := _asset_build_test_join(t, out_dir, "shared/atlas.json")
+	descriptor: _Asset_Build_Test_Descriptor
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, descriptor_path),
+			&descriptor,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the atlas descriptor is not valid JSON",
+	) {
+		return
+	}
+	if !testing.expect_value(t, len(descriptor.tiles), 1) {
+		return
+	}
+	testing.expect_value(t, descriptor.tiles[0].origin, [2]f64{-4, -5})
+}
+
+@(test)
+asset_build_scales_an_atlas_origin :: proc(t: ^testing.T) {
+	// Given a pack whose part pivot is [3, 5] and whose style scale is 2
+	source_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_build_scaled_pivot_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_asset_pack_test_write(t, source_dir, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"shared/scaled.vec.json",
+		_ASSET_BUILD_TEST_SCALED_PIVOT_SHEET,
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack("palette.json", `["shared/scaled.vec.json"]`),
+	) {
+		return
+	}
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_scaled_pivot_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the pack is built
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the descriptor origin is the pivot multiplied by the scale
+	descriptor_path := _asset_build_test_join(t, out_dir, "shared/atlas.json")
+	descriptor: _Asset_Build_Test_Descriptor
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, descriptor_path),
+			&descriptor,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the atlas descriptor is not valid JSON",
+	) {
+		return
+	}
+	if !testing.expect_value(t, len(descriptor.tiles), 1) {
+		return
+	}
+	testing.expect_value(t, descriptor.tiles[0].origin, [2]f64{6, 10})
+}
+
+@(test)
+asset_build_copies_a_nested_palette :: proc(t: ^testing.T) {
+	// Given a pack whose palette lives in a subdirectory
+	source_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_build_palette_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_asset_pack_test_write(t, source_dir, "shared/palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge", "shared/ui.png"),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack("shared/palette.json", `["shared/ui.vec.json"]`),
+	) {
+		return
+	}
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_palette_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the pack is built with the palette copied
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the palette is copied to its base name and hashed
+	source_palette := _asset_build_test_join(t, source_dir, "shared/palette.json")
+	output_palette := _asset_build_test_join(t, out_dir, "palette.json")
+	testing.expect(
+		t,
+		slice.equal(
+			_asset_build_test_bytes(t, source_palette),
+			_asset_build_test_bytes(t, output_palette),
+		),
+		"the nested palette copy differs from the source",
+	)
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.palette, "palette.json")
+	palette_asset, palette_found := _manifest_test_asset(&manifest, "palette.json")
+	if !testing.expect(t, palette_found, "the copied palette is not listed") {
+		return
+	}
+	digest, digest_err := manifest_sha256_file(output_palette, context.temp_allocator)
+	if !testing.expect_value(t, digest_err, Manifest_Error.None) {
+		return
+	}
+	testing.expect_value(t, palette_asset.sha256, digest)
+}
+
+@(test)
+asset_build_root_uses_the_working_directory :: proc(t: ^testing.T) {
+	// Given the current working directory
+	working_directory, working_err := os.get_working_directory(context.temp_allocator)
+	if !testing.expect(t, working_err == nil, "cannot read the working directory") {
+		return
+	}
+
+	// When a relative, nested, external, or dot path is resolved
+	relative_root := _asset_build_root("relative/pack")
+	nested_path := _asset_build_test_join(t, working_directory, "relative/pack")
+	nested_root := _asset_build_root(nested_path)
+	external_root := _asset_build_root("/")
+	dot_root := _asset_build_root(".")
+
+	// Then the result is relative to the working directory
+	testing.expect_value(t, relative_root, "relative/pack")
+	testing.expect_value(t, nested_root, "relative/pack")
+	testing.expect_value(t, external_root, ".")
+	testing.expect_value(t, dot_root, ".")
+}
+
+@(test)
+asset_build_rejects_the_working_and_repo_root :: proc(t: ^testing.T) {
+	// Given a valid pack
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_root_*",
+		false,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+	repo_root := _asset_build_repo_root()
+
+	// When the output is the working directory
+	dot_report, dot_err := asset_build(&pack, Asset_Build_Options{out_dir = "."})
+	defer report_destroy(&dot_report)
+	testing.expect_value(t, dot_err, Asset_Build_Error.Invalid_Options)
+	testing.expect(
+		t,
+		report_has_errors(&dot_report),
+		"the rejected working directory is not reported",
+	)
+
+	// And when it is the repo root
+	if repo_root != "" {
+		root_report, root_err := asset_build(&pack, Asset_Build_Options{out_dir = repo_root})
+		defer report_destroy(&root_report)
+		testing.expect_value(t, root_err, Asset_Build_Error.Invalid_Options)
+	}
+}
+
+@(test)
+asset_build_repo_root_accepts_a_git_file :: proc(t: ^testing.T) {
+	// Given a worktree root whose .git entry is a file and a nested directory
+	repo_root := _asset_build_test_temp(t, "robi2d_assetlib_build_worktree_*")
+	if repo_root == "" {
+		return
+	}
+	defer os.remove_all(repo_root)
+	if !_asset_pack_test_write(t, repo_root, ".git", "gitdir: /tmp/robi2d-worktree") {
+		return
+	}
+	nested := _asset_build_test_join(t, repo_root, "game/nested")
+	if !testing.expect(t, _asset_build_ensure_dir(nested), "cannot create the nested directory") {
+		return
+	}
+
+	// When the repo root is found from the nested directory
+	found := _asset_build_repo_root_from(nested)
+
+	// Then the .git file marks the root
+	testing.expect_value(t, found, repo_root)
+}
+
+@(test)
+asset_build_rejects_the_repo_root_from_a_subdirectory :: proc(t: ^testing.T) {
+	// Given a worktree root and a nested working directory
+	repo_root := _asset_build_test_temp(t, "robi2d_assetlib_build_subdir_*")
+	if repo_root == "" {
+		return
+	}
+	defer os.remove_all(repo_root)
+	if !_asset_pack_test_write(t, repo_root, ".git", "gitdir: /tmp/robi2d-worktree") {
+		return
+	}
+	nested := _asset_build_test_join(t, repo_root, "game/nested")
+	if !testing.expect(t, _asset_build_ensure_dir(nested), "cannot create the nested directory") {
+		return
+	}
+	outside := _asset_build_test_join(t, repo_root, "build")
+
+	// When the output is the repo root from the nested directory
+	allowed := _asset_build_output_allowed_from(repo_root, nested)
+
+	// Then the repo root is rejected and a nested output is allowed
+	testing.expect(t, !allowed, "the repo root is accepted from a subdirectory")
+	testing.expect(
+		t,
+		_asset_build_output_allowed_from(outside, nested),
+		"a nested output is rejected",
+	)
+}
+
+@(test)
+asset_build_rejects_reserved_output_names :: proc(t: ^testing.T) {
+	// Given a source pack whose image sheet writes to a reserved name
+	reserved := []string{"manifest.json", "report.json"}
+	for name, index in reserved {
+		source_dir := _asset_build_test_directory(
+			t,
+			fmt.tprintf("robi2d_assetlib_build_reserved_%d_*", index),
+			false,
+			true,
+			256,
+			256,
+			1,
+		)
+		if source_dir == "" {
+			return
+		}
+		defer os.remove_all(source_dir)
+		sheet := fmt.tprintf(
+			`{{"version": 1, "name": "shared_ui", "output": %q, "parts": [{{"name": "logo", "size": [8, 8], "pivot": [4, 4], "shapes": [{{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:white"}}]}}]}}`,
+			name,
+		)
+		if !_asset_pack_test_write(t, source_dir, "shared/ui.vec.json", sheet) {
+			return
+		}
+		pack, load_report, load_err := asset_pack_load(source_dir)
+		defer report_destroy(&load_report)
+		if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+			return
+		}
+		defer asset_pack_destroy(&pack)
+		out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_reserved_out_*")
+		if out_dir == "" {
+			return
+		}
+		defer os.remove_all(out_dir)
+
+		// When the sheet output is built
+		build_report, build_err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir})
+		defer report_destroy(&build_report)
+
+		// Then the reserved output is rejected
+		testing.expectf(
+			t,
+			build_err == Asset_Build_Error.Duplicate_Output,
+			"%s was not rejected",
+			name,
+		)
+		testing.expectf(
+			t,
+			report_has_errors(&build_report),
+			"%s was rejected without a report error",
+			name,
+		)
+	}
+}
+
+@(test)
+asset_build_frees_all_memory :: proc(t: ^testing.T) {
+	// Given a pack loaded with a tracking allocator
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_allocator_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_allocator_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+	pack, load_report, load_err := asset_pack_load(source_dir, allocator)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+
+	// When the pack is built and the results are freed
+	report, err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		allocator,
+	)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		report_destroy(&report)
+		asset_pack_destroy(&pack)
+		return
+	}
+	report_destroy(&report)
+	asset_pack_destroy(&pack)
+
+	// Then every tracked byte was freed
+	testing.expect_value(t, len(tracker.allocation_map), 0)
+}
+
+@(private)
+_asset_build_test_directory :: proc(
+	t: ^testing.T,
+	pattern: string,
+	with_atlas, with_image: bool,
+	max_width, max_height, padding: int,
+) -> string {
+	directory := _asset_pack_test_temp_directory(t, pattern)
+	if directory == "" {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return ""
+	}
+	sheet_paths: [dynamic]string
+	defer delete(sheet_paths)
+	if with_atlas {
+		if !_asset_pack_test_write(
+			t,
+			directory,
+			"shared/atlas.vec.json",
+			_ASSET_BUILD_TEST_ATLAS_SHEET,
+		) {
+			return ""
+		}
+		append(&sheet_paths, `"shared/atlas.vec.json"`)
+	}
+	if with_image {
+		if !_asset_pack_test_write(
+			t,
+			directory,
+			"shared/ui.vec.json",
+			_ASSET_BUILD_TEST_IMAGE_SHEET,
+		) {
+			return ""
+		}
+		append(&sheet_paths, `"shared/ui.vec.json"`)
+	}
+	sheets_text, join_err := strings.join(sheet_paths[:], ", ", context.temp_allocator)
+	if !testing.expect(t, join_err == nil, "cannot join the sheet paths") {
+		return ""
+	}
+	atlas_text := fmt.tprintf(
+		`{{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": %d, "max_height": %d, "padding": %d}}`,
+		max_width,
+		max_height,
+		padding,
+	)
+	pack_text := _asset_pack_test_pack(
+		"palette.json",
+		fmt.tprintf("[%s]", sheets_text),
+		atlas_text,
+	)
+	if !_asset_pack_test_write(t, directory, "pack.json", pack_text) {
+		return ""
+	}
+	return directory
+}
+
+@(private)
+_asset_build_test_temp :: proc(t: ^testing.T, pattern: string) -> string {
+	directory, directory_err := os.make_directory_temp("", pattern, context.temp_allocator)
+	if !testing.expect(t, directory_err == nil, "cannot create the temp directory") {
+		return ""
+	}
+	return directory
+}
+
+@(private)
+_asset_build_test_join :: proc(t: ^testing.T, directory, relative: string) -> string {
+	joined, join_err := os.join_path({directory, relative}, context.temp_allocator)
+	if !testing.expectf(t, join_err == nil, "cannot build the path for %s", relative) {
+		return ""
+	}
+	return joined
+}
+
+@(private)
+_asset_build_test_bytes :: proc(t: ^testing.T, path: string) -> []byte {
+	data, read_err := os.read_entire_file(path, context.temp_allocator)
+	if !testing.expectf(t, read_err == nil, "cannot read %s", path) {
+		return nil
+	}
+	return data
+}
+
+@(private)
+_asset_build_test_asset_field_count :: proc(
+	t: ^testing.T,
+	manifest_path, asset_path: string,
+) -> int {
+	fields: map[string]json.Value
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, manifest_path),
+			&fields,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the manifest is not valid JSON",
+	) {
+		return 0
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	assets_value, assets_found := fields["assets"]
+	assets, assets_ok := assets_value.(json.Array)
+	if !testing.expect(t, assets_found && assets_ok, "the manifest has no assets array") {
+		return 0
+	}
+	for element in assets {
+		record, record_ok := element.(json.Object)
+		if !record_ok {
+			continue
+		}
+		path_value, path_found := record["path"]
+		path, path_ok := _asset_pack_json_string(path_value)
+		if path_found && path_ok && path == asset_path {
+			return len(record)
+		}
+	}
+	testing.expectf(t, false, "%s is not in the manifest", asset_path)
+	return 0
+}
+
+@(private)
+_asset_build_test_asset_int :: proc(t: ^testing.T, asset: ^Manifest_Asset, name: string) -> int {
+	value, found := asset.fields[name]
+	if !testing.expectf(t, found, "%s has no %s field", asset.path, name) {
+		return 0
+	}
+	switch variant in value {
+	case json.Integer:
+		return int(variant)
+	case json.Float:
+		return int(variant)
+	case json.Null, json.Boolean, json.String, json.Array, json.Object:
+		return 0
+	}
+	return 0
+}

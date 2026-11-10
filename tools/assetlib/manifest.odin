@@ -459,7 +459,7 @@ manifest_sha256_file :: proc(
 // directory may be relative or absolute. Every listed asset must exist. Every
 // regular file under directory must be listed. An asset with a sha256 field
 // must match the file content. Pass the manifest file name and any other
-// unlisted file name in ignored.
+// unlisted pack-root-relative path in ignored.
 manifest_check_directory :: proc(
 	manifest: ^Manifest,
 	directory: string,
@@ -544,9 +544,6 @@ manifest_check_directory :: proc(
 		if info.type == .Directory {
 			continue
 		}
-		if _manifest_name_ignored(info.name, ignored) {
-			continue
-		}
 		relative, relative_err := os.get_relative_path(
 			absolute_directory,
 			info.fullpath,
@@ -557,6 +554,9 @@ manifest_check_directory :: proc(
 			continue
 		}
 		relative, _ = strings.replace_all(relative, "\\", "/", context.temp_allocator)
+		if _manifest_path_ignored(relative, ignored) {
+			continue
+		}
 		if !listed[relative] {
 			report_add_error(
 				&report,
@@ -633,9 +633,9 @@ _manifest_is_null_root :: proc(data: []byte) -> bool {
 }
 
 @(private)
-_manifest_name_ignored :: proc(name: string, ignored: []string) -> bool {
+_manifest_path_ignored :: proc(path: string, ignored: []string) -> bool {
 	for entry in ignored {
-		if name == entry {
+		if path == entry {
 			return true
 		}
 	}
