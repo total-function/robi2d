@@ -286,7 +286,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
 - **Visual harness**: `make shots` captures every example and builds a contact sheet. `make shots-ui` captures the debug, settings, and paused panels. Images stay in `shots/`.
 - **Scripted play and trace**: `make play SCENARIO=<name>` runs a JSON scenario with no window and checks a JSONL trace. `make check-play` runs every scenario. The format is in `docs/examples/README.md`.
-- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, and the game tests.
+- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, the game tests, and `make check-vector`.
 - **Review CLI**: `--example` is strict, `--list-examples` prints every scene name, and screenshot failures name the cause. The flags are in `docs/examples/README.md`.
 
 ---

@@ -1,0 +1,457 @@
+// assetc builds, checks, and previews vector asset packs.
+//
+// Usage:
+//
+//	assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]
+//	assetc check --pack <pack_dir>
+//	assetc preview --pack <pack_dir> --out <preview_dir>
+//	assetc --help
+//	assetc <command> --help
+//
+// The command reads a source pack that holds pack.json, a palette, and one or
+// more .vec.json sheets. It writes a built pack that holds manifest.json,
+// report.json, the atlas, and the standalone images.
+//
+// Exit codes: 0 on success, 1 on a build, check, or preview failure, and 2 on a
+// usage error.
+//
+// The tool is one file, so its helper procedures use the assetc prefix instead
+// of the main.odin file prefix.
+package main
+
+import "core:fmt"
+import "core:os"
+import "core:strings"
+
+import assetlib "../assetlib"
+
+// EXIT_OK is the status for a successful command.
+EXIT_OK :: 0
+
+// EXIT_FAIL is the status for a build, check, or preview failure.
+EXIT_FAIL :: 1
+
+// EXIT_USAGE is the status for a bad command line.
+EXIT_USAGE :: 2
+
+// _Assetc_Arguments is one parsed command line.
+//
+// command is empty when the user asked for the top-level help. copy_palette
+// defaults to true, so a build copies the palette unless the flag turns it off.
+@(private = "file")
+_Assetc_Arguments :: struct {
+	command:      string,
+	help:         bool,
+	source:       string,
+	out:          string,
+	pack:         string,
+	copy_palette: bool,
+}
+
+main :: proc() {
+	os.exit(assetc_run(os.args[1:]))
+}
+
+// assetc_run parses the command line and runs one command.
+assetc_run :: proc(arguments: []string) -> int {
+	parsed, parsed_ok := _assetc_parse(arguments)
+	if !parsed_ok {
+		_assetc_print_usage(os.stderr)
+		return EXIT_USAGE
+	}
+	if parsed.help {
+		if parsed.command == "" {
+			_assetc_print_usage(os.stdout)
+			return EXIT_OK
+		}
+		_assetc_print_command_usage(os.stdout, parsed.command)
+		return EXIT_OK
+	}
+
+	switch parsed.command {
+	case "build":
+		return _assetc_run_build(parsed.source, parsed.out, parsed.copy_palette)
+	case "check":
+		return _assetc_run_check(parsed.pack)
+	case "preview":
+		return _assetc_run_preview(parsed.pack, parsed.out)
+	}
+	return EXIT_USAGE
+}
+
+@(private = "file")
+_assetc_parse :: proc(arguments: []string) -> (parsed: _Assetc_Arguments, ok: bool) {
+	parsed.copy_palette = true
+	if len(arguments) == 0 {
+		fmt.eprintln("assetc: a command is required")
+		return parsed, false
+	}
+
+	first := arguments[0]
+	if first == "--help" || first == "-h" {
+		parsed.help = true
+		return parsed, true
+	}
+	if first != "build" && first != "check" && first != "preview" {
+		fmt.eprintf("assetc: unknown command %q\n", first)
+		return parsed, false
+	}
+	parsed.command = first
+
+	index := 1
+	for index < len(arguments) {
+		argument := arguments[index]
+		switch {
+		case argument == "--help" || argument == "-h":
+			parsed.help = true
+			return parsed, true
+		case argument == "--no-palette-copy":
+			if parsed.command != "build" {
+				fmt.eprintln("assetc: --no-palette-copy is only valid for build")
+				return parsed, false
+			}
+			parsed.copy_palette = false
+			index += 1
+		case argument == "--source" || strings.has_prefix(argument, "--source="):
+			value, next_index, value_ok := _assetc_option_value(arguments, index, "--source")
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.source = value
+			index = next_index + 1
+		case argument == "--out" || strings.has_prefix(argument, "--out="):
+			value, next_index, value_ok := _assetc_option_value(arguments, index, "--out")
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.out = value
+			index = next_index + 1
+		case argument == "--pack" || strings.has_prefix(argument, "--pack="):
+			value, next_index, value_ok := _assetc_option_value(arguments, index, "--pack")
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.pack = value
+			index = next_index + 1
+		case:
+			fmt.eprintf("assetc: unknown argument %q\n", argument)
+			return parsed, false
+		}
+	}
+
+	switch parsed.command {
+	case "build":
+		if parsed.source == "" {
+			fmt.eprintln("assetc: build needs --source")
+			return parsed, false
+		}
+		if parsed.out == "" {
+			fmt.eprintln("assetc: build needs --out")
+			return parsed, false
+		}
+		if parsed.pack != "" {
+			fmt.eprintln("assetc: build does not take --pack")
+			return parsed, false
+		}
+	case "check":
+		if parsed.pack == "" {
+			fmt.eprintln("assetc: check needs --pack")
+			return parsed, false
+		}
+		if parsed.source != "" || parsed.out != "" {
+			fmt.eprintln("assetc: check takes only --pack")
+			return parsed, false
+		}
+	case "preview":
+		if parsed.pack == "" {
+			fmt.eprintln("assetc: preview needs --pack")
+			return parsed, false
+		}
+		if parsed.out == "" {
+			fmt.eprintln("assetc: preview needs --out")
+			return parsed, false
+		}
+		if parsed.source != "" {
+			fmt.eprintln("assetc: preview does not take --source")
+			return parsed, false
+		}
+	}
+	return parsed, true
+}
+
+@(private = "file")
+_assetc_option_value :: proc(
+	arguments: []string,
+	index: int,
+	name: string,
+) -> (
+	value: string,
+	next_index: int,
+	ok: bool,
+) {
+	argument := arguments[index]
+	if argument != name {
+		value = argument[len(name) + 1:]
+		next_index = index
+	} else {
+		if index + 1 >= len(arguments) {
+			fmt.eprintf("assetc: %s needs a value\n", name)
+			return "", index, false
+		}
+		value = arguments[index + 1]
+		next_index = index + 1
+	}
+	if value == "" {
+		fmt.eprintf("assetc: %s needs a value\n", name)
+		return "", next_index, false
+	}
+	return value, next_index, true
+}
+
+@(private = "file")
+_assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool) -> int {
+	pack, load_report, load_err := assetlib.asset_pack_load(source_dir)
+	defer assetlib.asset_pack_destroy(&pack)
+	defer assetlib.report_destroy(&load_report)
+
+	_assetc_print_report(&load_report, os.stdout)
+	if load_err != .None {
+		if !assetlib.report_has_errors(&load_report) {
+			fmt.eprintf("assetc: build failed: %s\n", assetlib.asset_pack_error_string(load_err))
+		}
+		return EXIT_FAIL
+	}
+
+	options := assetlib.Asset_Build_Options {
+		out_dir      = out_dir,
+		copy_palette = copy_palette,
+	}
+	build_report, build_err := assetlib.asset_build(&pack, options)
+	defer assetlib.report_destroy(&build_report)
+
+	_assetc_print_report(&build_report, os.stdout)
+	if build_err != .None {
+		if !assetlib.report_has_errors(&build_report) {
+			fmt.eprintf("assetc: build failed: %s\n", assetlib.asset_build_error_string(build_err))
+		}
+		return EXIT_FAIL
+	}
+	if assetlib.report_has_errors(&build_report) {
+		return EXIT_FAIL
+	}
+
+	_assetc_print_build_summary(&pack, source_dir, out_dir, copy_palette)
+	warnings := assetlib.report_warning_count(&build_report)
+	if warnings > 0 {
+		fmt.printf("  warnings: %d\n", warnings)
+	}
+	return EXIT_OK
+}
+
+@(private = "file")
+_assetc_print_build_summary :: proc(
+	pack: ^assetlib.Asset_Pack_Source,
+	source_dir, out_dir: string,
+	copy_palette: bool,
+) {
+	atlas_sheets := 0
+	image_sheets := 0
+	atlas_parts := 0
+	for sheet in pack.sheets {
+		if sheet.output == "" {
+			atlas_sheets += 1
+			atlas_parts += len(sheet.parts)
+		} else {
+			image_sheets += 1
+		}
+	}
+
+	fmt.println("assetc: build ok")
+	fmt.printf("  source: %s\n", source_dir)
+	fmt.printf("  pack:   %s\n", out_dir)
+	fmt.printf("  sheets: %d atlas, %d image\n", atlas_sheets, image_sheets)
+	fmt.printf("  atlas parts: %d\n", atlas_parts)
+	palette_state := "not copied"
+	if copy_palette {
+		palette_state = "copied"
+	}
+	fmt.printf("  palette: %s\n", palette_state)
+}
+
+@(private = "file")
+_assetc_run_check :: proc(pack_dir: string) -> int {
+	report, err := assetlib.asset_check(pack_dir)
+	defer assetlib.report_destroy(&report)
+
+	_assetc_print_report(&report, os.stdout)
+	if err != .None {
+		if !assetlib.report_has_errors(&report) {
+			fmt.eprintf("assetc: check failed: %s\n", assetlib.asset_check_error_string(err))
+		}
+		return EXIT_FAIL
+	}
+	if assetlib.report_has_errors(&report) {
+		return EXIT_FAIL
+	}
+
+	warnings := assetlib.report_warning_count(&report)
+	if warnings > 0 {
+		fmt.printf("assetc: check ok: %s (%d warnings)\n", pack_dir, warnings)
+	} else {
+		fmt.printf("assetc: check ok: %s\n", pack_dir)
+	}
+	return EXIT_OK
+}
+
+@(private = "file")
+_assetc_run_preview :: proc(pack_dir, out_dir: string) -> int {
+	report, err := assetlib.asset_preview(pack_dir, out_dir)
+	defer assetlib.report_destroy(&report)
+
+	_assetc_print_report(&report, os.stdout)
+	if err != .None {
+		if !assetlib.report_has_errors(&report) {
+			fmt.eprintf("assetc: preview failed: %s\n", assetlib.asset_preview_error_string(err))
+		}
+		return EXIT_FAIL
+	}
+	if assetlib.report_has_errors(&report) {
+		return EXIT_FAIL
+	}
+
+	sprites_path, sprites_err := os.join_path(
+		{out_dir, assetlib.ASSET_PREVIEW_SPRITES_FILE},
+		context.temp_allocator,
+	)
+	index_path, index_err := os.join_path(
+		{out_dir, assetlib.ASSET_PREVIEW_JSON_FILE},
+		context.temp_allocator,
+	)
+	if sprites_err != nil || index_err != nil {
+		fmt.eprintln("assetc: preview wrote the files but the paths could not be built")
+		return EXIT_FAIL
+	}
+	fmt.println("assetc: preview ok")
+	fmt.printf("  sprites: %s\n", sprites_path)
+	fmt.printf("  index:   %s\n", index_path)
+	return EXIT_OK
+}
+
+// _assetc_print_report prints every diagnostic in source order.
+//
+// A warning goes to output. An error goes to stderr.
+@(private = "file")
+_assetc_print_report :: proc(report: ^assetlib.Report, output: ^os.File) {
+	for &diagnostic in report.diagnostics {
+		_assetc_print_diagnostic(&diagnostic, output)
+	}
+}
+
+// _assetc_print_diagnostic prints one diagnostic as:
+//
+//	<severity>: <file>: <field>: <message>
+//
+// An empty file or field is left out, together with its separator. A warning
+// goes to output and an error goes to stderr.
+@(private = "file")
+_assetc_print_diagnostic :: proc(diagnostic: ^assetlib.Report_Diagnostic, output: ^os.File) {
+	severity := "error"
+	file := os.stderr
+	if diagnostic.severity == .Warning {
+		severity = "warning"
+		file = output
+	}
+
+	fmt.fprintf(file, "%s: ", severity)
+	if diagnostic.file != "" {
+		fmt.fprint(file, diagnostic.file)
+		if diagnostic.field != "" {
+			fmt.fprint(file, ": ")
+		}
+	}
+	if diagnostic.field != "" {
+		fmt.fprint(file, diagnostic.field)
+	}
+	if diagnostic.file != "" || diagnostic.field != "" {
+		fmt.fprint(file, ": ")
+	}
+	fmt.fprint(file, diagnostic.message)
+	if diagnostic.expected.present {
+		fmt.fprintf(file, " (expected: %s)", diagnostic.expected.text)
+	}
+	if diagnostic.actual.present {
+		fmt.fprintf(file, " (actual: %s)", diagnostic.actual.text)
+	}
+	fmt.fprintln(file)
+}
+
+@(private = "file")
+_assetc_print_usage :: proc(file: ^os.File) {
+	fmt.fprintln(file, "assetc builds, checks, and previews vector asset packs")
+	fmt.fprintln(file)
+	fmt.fprintln(file, "usage:")
+	fmt.fprintln(file, "  assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]")
+	fmt.fprintln(file, "  assetc check --pack <pack_dir>")
+	fmt.fprintln(file, "  assetc preview --pack <pack_dir> --out <preview_dir>")
+	fmt.fprintln(file, "  assetc --help")
+	fmt.fprintln(file, "  assetc <command> --help")
+	fmt.fprintln(file)
+	fmt.fprintln(file, "commands:")
+	fmt.fprintln(file, "  build    Read a source pack and write a built pack")
+	fmt.fprintln(file, "  check    Verify a built pack against its manifest")
+	fmt.fprintln(file, "  preview  Write a contact sheet and a preview index")
+	fmt.fprintln(file)
+	fmt.fprintln(file, "options:")
+	fmt.fprintln(file, "  --source <dir>     Source pack directory that holds pack.json")
+	fmt.fprintln(file, "  --out <dir>        Build output directory or preview directory")
+	fmt.fprintln(file, "  --pack <dir>       Built pack directory that holds manifest.json")
+	fmt.fprintln(file, "  --no-palette-copy  Do not copy the palette into the built pack")
+	fmt.fprintln(file, "  -h, --help         Show help")
+	fmt.fprintln(file)
+	fmt.fprintln(file, "exit codes:")
+	fmt.fprintln(file, "  0  success")
+	fmt.fprintln(file, "  1  build, check, or preview failed")
+	fmt.fprintln(file, "  2  usage error")
+}
+
+@(private = "file")
+_assetc_print_command_usage :: proc(file: ^os.File, command: string) {
+	switch command {
+	case "build":
+		fmt.fprintln(
+			file,
+			"usage: assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]",
+		)
+		fmt.fprintln(file)
+		fmt.fprintln(
+			file,
+			"Read <source_dir>/pack.json, the palette, and every sheet it lists. Write a",
+		)
+		fmt.fprintln(
+			file,
+			"pack to <pack_dir> with manifest.json, report.json, the atlas, and images.",
+		)
+		fmt.fprintln(
+			file,
+			"The build replaces <pack_dir> only after every file is written. The palette",
+		)
+		fmt.fprintln(file, "is copied unless --no-palette-copy is given.")
+	case "check":
+		fmt.fprintln(file, "usage: assetc check --pack <pack_dir>")
+		fmt.fprintln(file)
+		fmt.fprintln(
+			file,
+			"Verify <pack_dir> against manifest.json. Every listed file must exist and",
+		)
+		fmt.fprintln(
+			file,
+			"match its hash. A PNG or JSON asset must be valid. Warnings are printed",
+		)
+		fmt.fprintln(file, "and do not fail the check.")
+	case "preview":
+		fmt.fprintln(file, "usage: assetc preview --pack <pack_dir> --out <preview_dir>")
+		fmt.fprintln(file)
+		fmt.fprintln(file, "Write <preview_dir>/sprites.png, a contact sheet, and")
+		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, for a built pack.")
+	}
+}

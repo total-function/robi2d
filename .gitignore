@@ -5,3 +5,4 @@ build
 input_bindings.txt
 .saves
 shots
+assets/vector/report.json

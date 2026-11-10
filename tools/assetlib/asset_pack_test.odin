@@ -3,6 +3,7 @@ package assetlib
 import "core:fmt"
 import "core:mem"
 import "core:os"
+import "core:strings"
 import "core:testing"
 
 @(private)
@@ -786,6 +787,93 @@ asset_pack_load_rejects_bad_atlas_settings :: proc(t: ^testing.T) {
 			err,
 		)
 		testing.expect(t, report_error_count(&report) > 0, "the atlas error was not reported")
+		report_destroy(&report)
+	}
+}
+
+@(test)
+asset_pack_rejects_unknown_fields :: proc(t: ^testing.T) {
+	// Given a valid pack with one extra key at the pack or atlas level
+	cases := []struct {
+		name:  string,
+		pack:  string,
+		field: string,
+	} {
+		{
+			"pack",
+			`{
+				"version": 1,
+				"name": "examples",
+				"palette": "palette.json",
+				"atlas": {
+					"image": "shared/atlas.png",
+					"descriptor": "shared/atlas.json",
+					"max_width": 256,
+					"max_height": 256,
+					"padding": 2
+				},
+				"sheets": ["shared/ui.vec.json"],
+				"options": 1
+			}`,
+			"options",
+		},
+		{
+			"atlas",
+			_asset_pack_test_pack(
+				"palette.json",
+				`["shared/ui.vec.json"]`,
+				`{"image": "shared/atlas.png", "descriptor": "shared/atlas.json", "max_width": 256, "max_height": 256, "padding": 2, "extra": 1}`,
+			),
+			"atlas.extra",
+		},
+	}
+
+	// When each pack is loaded
+	for test_case in cases {
+		directory := _asset_pack_test_temp_directory(
+			t,
+			fmt.tprintf("robi2d_assetlib_pack_unknown_%s_*", test_case.name),
+		)
+		if directory == "" {
+			return
+		}
+		if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+			os.remove_all(directory)
+			return
+		}
+		if !_asset_pack_test_write(
+			t,
+			directory,
+			"shared/ui.vec.json",
+			_asset_pack_test_sheet("shared_ui", "badge"),
+		) {
+			os.remove_all(directory)
+			return
+		}
+		if !_asset_pack_test_write(t, directory, "pack.json", test_case.pack) {
+			os.remove_all(directory)
+			return
+		}
+
+		_, report, err := asset_pack_load(directory)
+		os.remove_all(directory)
+
+		// Then the unknown field is rejected with its full path
+		testing.expectf(
+			t,
+			err == Asset_Pack_Error.Invalid_Field,
+			"%s gave %v",
+			test_case.name,
+			err,
+		)
+		if testing.expect(t, len(report.diagnostics) > 0, "the unknown field was not reported") {
+			testing.expect_value(t, report.diagnostics[0].field, test_case.field)
+			testing.expect(
+				t,
+				strings.contains(report.diagnostics[0].message, "unknown field"),
+				"the diagnostic does not name an unknown field",
+			)
+		}
 		report_destroy(&report)
 	}
 }

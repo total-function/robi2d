@@ -114,8 +114,8 @@ make check-play
 make SDL3=1 check GAME=examples
 ```
 
-`make gate` covers check, formatting, engine tests, and game tests. Add the
-asset checks when the pack or generator changes:
+`make gate` covers check, formatting, engine tests, game tests, and
+`make check-vector`. Add the asset checks when the pack or generator changes:
 
 ```sh
 make check-assets

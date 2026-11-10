@@ -3,6 +3,9 @@
 Two rules keep asset loading predictable. Every load reports why it failed, and
 the optional cache owns a resource until the last caller releases it.
 
+The vector pipeline builds sprite packs from `.vec.json` sources. See
+`docs/guides/vector_assets.md`.
+
 ## Load errors
 
 Loaders return `(value, err: Asset_Error)`. On failure the value is the zero

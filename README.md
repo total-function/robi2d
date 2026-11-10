@@ -109,10 +109,10 @@ make gate
 make fmt
 ```
 
-`make gate` runs the check, the formatting check, the unit and integration
-tests, and the game tests. `make fmt` rewrites the source and must leave no
-diff. `make check-fmt` reports a file that needs formatting without writing it.
-CI is not used; the gate runs locally.
+`make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
+and `make check-vector`. `make fmt` rewrites the source and must leave no diff.
+`make check-fmt` reports a file that needs formatting without writing it. CI is
+not used; the gate runs locally.
 
 | Command | What it does |
 |---|---|
@@ -126,6 +126,8 @@ CI is not used; the gate runs locally.
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
+| `make vector-assets` | Builds `assets/vector` from `.vec.json` sources, then checks it |
+| `make check-vector` | Checks the generated `assets/vector` pack |
 | `make build` | Builds the game to `bin/$(GAME)` |
 | `make clean` | Removes `bin/` |
 

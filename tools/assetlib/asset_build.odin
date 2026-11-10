@@ -130,14 +130,16 @@ _Asset_Build_Descriptor :: struct {
 // root therefore depends on the working directory. Run the tool from the repo
 // root until an option supplies an explicit repo root. When options.copy_palette
 // is true, the source palette is copied next to the manifest and listed as an
-// asset. The build also writes report.json, which the manifest does not list.
+// asset. When it is false, the manifest has no palette field and the pack is
+// not self-contained. The build also writes report.json, which the manifest
+// does not list.
 //
 // The call builds into a staging directory and swaps it into place only after
 // every file, including the manifest, is written. A render, atlas, or write
 // error therefore leaves the old output pack unchanged. A successful rebuild
 // replaces the whole pack, so files the new pack no longer lists are removed.
-// out_dir must not be "." or the repo root. The caller owns report and frees it
-// with report_destroy.
+// out_dir must not be ".", the repo root, the source pack directory, or a
+// parent of it. The caller owns report and frees it with report_destroy.
 asset_build :: proc(
 	pack: ^Asset_Pack_Source,
 	options: Asset_Build_Options,
@@ -161,6 +163,17 @@ asset_build :: proc(
 			options.out_dir,
 			"out_dir",
 			"the output directory must not be the working directory, the repo root, or an existing file",
+		)
+		return report, .Invalid_Options
+	}
+	if _asset_build_output_covers_source(options.out_dir, pack.source_dir) {
+		report_add_error(
+			&report,
+			options.out_dir,
+			"out_dir",
+			"the output directory must not be the source pack or one of its parents",
+			report_value("an output directory outside the source pack"),
+			report_value(options.out_dir),
 		)
 		return report, .Invalid_Options
 	}
@@ -390,10 +403,14 @@ asset_build :: proc(
 		return report, err
 	}
 	root := _asset_build_root(options.out_dir)
+	manifest_palette := palette_out
+	if !options.copy_palette {
+		manifest_palette = ""
+	}
 	ok, manifest_err := _asset_build_write_manifest(
 		staging_dir,
 		root,
-		palette_out,
+		manifest_palette,
 		pack.atlas,
 		has_atlas,
 		assets[:],
@@ -1010,7 +1027,9 @@ _asset_build_write_manifest :: proc(
 
 	document["version"] = json.Integer(ASSET_BUILD_SCHEMA_VERSION)
 	document["root"] = json.String(root)
-	document["palette"] = json.String(palette_path)
+	if palette_path != "" {
+		document["palette"] = json.String(palette_path)
+	}
 	document["assets"] = json.Array(asset_values)
 	if has_atlas {
 		created_atlas, atlas_err := make(map[string]json.Value, 5, allocator)
@@ -1219,6 +1238,30 @@ _asset_build_create_staging :: proc(out_dir: string, report: ^Report) -> string 
 		return ""
 	}
 	return staging
+}
+
+@(private)
+_asset_build_output_covers_source :: proc(out_dir, source_dir: string) -> bool {
+	out_absolute, out_ok := _asset_build_absolute(out_dir)
+	source_absolute, source_ok := _asset_build_absolute(source_dir)
+	if !out_ok || !source_ok {
+		return false
+	}
+	return _asset_build_path_contains(out_absolute, source_absolute)
+}
+
+@(private)
+_asset_build_path_contains :: proc(parent, child: string) -> bool {
+	if parent == child {
+		return true
+	}
+	if !strings.has_prefix(child, parent) || len(child) <= len(parent) {
+		return false
+	}
+	if parent == "/" {
+		return true
+	}
+	return child[len(parent)] == os.Path_Separator
 }
 
 @(private)

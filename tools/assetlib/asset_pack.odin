@@ -5,6 +5,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strings"
 
 // ASSET_PACK_MAX_ATLAS_SIZE is the largest atlas width or height a pack may ask
@@ -200,7 +201,59 @@ _asset_pack_loader_error :: proc(
 
 @(private)
 _asset_pack_loader_field :: proc(prefix, member: string) -> string {
+	if prefix == "" {
+		return member
+	}
 	return strings.concatenate({prefix, ".", member}, context.temp_allocator)
+}
+
+@(private)
+_asset_pack_check_fields :: proc(
+	loader: ^_Asset_Pack_Loader,
+	record: json.Object,
+	pack_path, field: string,
+	allowed: []string,
+) -> bool {
+	keys, keys_err := make([]string, len(record), context.temp_allocator)
+	if keys_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			field,
+			"allocation failed",
+		)
+	}
+	defer delete(keys, context.temp_allocator)
+	index := 0
+	for key in record {
+		keys[index] = key
+		index += 1
+	}
+	slice.stable_sort_by(keys, proc(left, right: string) -> bool {
+		return left < right
+	})
+	for key in keys {
+		known := false
+		for name in allowed {
+			if key == name {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Field,
+				pack_path,
+				_asset_pack_loader_field(field, key),
+				fmt.tprintf("unknown field %q", key),
+				report_value("a documented field"),
+				report_value(key),
+			)
+		}
+	}
+	return true
 }
 
 @(private)
@@ -240,6 +293,16 @@ _asset_pack_parse :: proc(
 			"",
 			"pack document is not valid JSON",
 		)
+		err = loader.err
+		return {}, err
+	}
+	if !_asset_pack_check_fields(
+		&loader,
+		json.Object(fields),
+		pack_path,
+		"",
+		[]string{"version", "name", "palette", "atlas", "sheets"},
+	) {
 		err = loader.err
 		return {}, err
 	}
@@ -488,6 +551,15 @@ _asset_pack_parse_atlas :: proc(
 			"atlas",
 			"atlas must be an object",
 		)
+		return {}, false
+	}
+	if !_asset_pack_check_fields(
+		loader,
+		record,
+		pack_path,
+		"atlas",
+		[]string{"image", "descriptor", "max_width", "max_height", "padding"},
+	) {
 		return {}, false
 	}
 

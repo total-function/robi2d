@@ -41,8 +41,10 @@ reports. The package has its own `@(test)` procs. Run them with:
 make test-tools
 ```
 
-`make check` vets the tool package with the same flags as the other tools.
-`make test` runs `make test-tools`, so `make gate` covers the package too.
+`tools/assetc/` holds the CLI, and its tests cover usage errors and the build,
+check, and preview exit codes. `make check` vets both packages with the same
+flags as the other tools. `make test` runs `make test-tools`, so `make gate`
+covers both packages too.
 
 ## Game tests
 
@@ -137,8 +139,9 @@ make gate
 make fmt
 ```
 
-`make gate` runs `make check`, `make check-fmt`, `make test`, and
-`make test-game`. `make check` vets the game, integration tests, API index,
+`make gate` runs `make check`, `make check-fmt`, `make test`,
+`make test-game`, and `make check-vector`. `make check` vets the game,
+integration tests, API index,
 template, and tool programs. `make test` runs the engine unit tests, the
 integration tests, and the `tools/assetlib` tests. `make check-fmt` reports a
 file that needs formatting. `make fmt` rewrites the source and must leave no

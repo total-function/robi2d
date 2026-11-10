@@ -30,9 +30,10 @@ Manifest_Asset :: struct {
 // assets/examples/manifest.json.
 //
 // Every field is optional when parsing. A missing field keeps its zero value,
-// so a missing assets field is an empty asset list. A field that is present must
-// have the declared type: version is a JSON number, root and palette are
-// strings, and assets is an array. A JSON null is not a missing field.
+// so a missing assets field is an empty asset list and a missing palette leaves
+// an empty path. A field that is present must have the declared type: version
+// is a JSON number, root and palette are strings, and assets is an array. A JSON
+// null is not a missing field.
 Manifest :: struct {
 	version: int,
 	root:    string,

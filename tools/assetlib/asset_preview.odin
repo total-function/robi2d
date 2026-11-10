@@ -115,7 +115,8 @@ _Asset_Preview_Document :: struct {
 // Each atlas tile becomes one cell. A cell has a checkerboard background and,
 // for atlas tiles, a cross at the tile origin. A standalone PNG becomes one
 // cell. Images are scaled to fit with nearest-neighbor sampling. When the
-// manifest palette exists, a palette strip is added below the grid.
+// manifest names a palette, a palette strip is added below the grid. A pack
+// built with no copied palette has no field, so it gets no strip and no warning.
 //
 // The call writes sprites.png and preview.json under out_dir. preview.json maps
 // each cell name to its cell rect, source path, and source rect. It contains no

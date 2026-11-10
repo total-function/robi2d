@@ -5,6 +5,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strings"
 
 // VECTOR_SCHEMA_VERSION is the version a .vec.json document must declare.
@@ -450,7 +451,54 @@ _vector_field_index :: proc(prefix: string, index: int) -> string {
 
 @(private)
 _vector_field_member :: proc(prefix, member: string) -> string {
+	if prefix == "" {
+		return member
+	}
 	return fmt.aprintf("%s.%s", prefix, member, allocator = context.temp_allocator)
+}
+
+@(private)
+_vector_check_fields :: proc(
+	parser: ^_Vector_Parser,
+	record: json.Object,
+	field: string,
+	allowed: []string,
+) -> bool {
+	keys, keys_err := make([]string, len(record), context.temp_allocator)
+	if keys_err != nil {
+		_vector_parser_error(parser, .Allocation_Failed, field, "allocation failed")
+		return false
+	}
+	defer delete(keys, context.temp_allocator)
+	index := 0
+	for key in record {
+		keys[index] = key
+		index += 1
+	}
+	slice.stable_sort_by(keys, proc(left, right: string) -> bool {
+		return left < right
+	})
+	for key in keys {
+		known := false
+		for name in allowed {
+			if key == name {
+				known = true
+				break
+			}
+		}
+		if !known {
+			_vector_parser_error(
+				parser,
+				.Invalid_Field,
+				_vector_field_member(field, key),
+				fmt.tprintf("unknown field %q", key),
+				report_value("a documented field"),
+				report_value(key),
+			)
+			return false
+		}
+	}
+	return true
 }
 
 @(private)
@@ -485,6 +533,15 @@ _vector_parse_json_into :: proc(
 	defer json.destroy_value(json.Object(fields), allocator)
 	if unmarshal_err != nil {
 		_vector_parser_error(&parser, .Invalid_JSON, "", "vector document is not valid JSON")
+		err = parser.err
+		return {}, err
+	}
+	if !_vector_check_fields(
+		&parser,
+		json.Object(fields),
+		"",
+		[]string{"version", "name", "output", "style", "parts"},
+	) {
 		err = parser.err
 		return {}, err
 	}
@@ -657,6 +714,9 @@ _vector_parse_style :: proc(
 		_vector_parser_error(parser, .Invalid_Field, field, "style must be an object")
 		return {}, false
 	}
+	if !_vector_check_fields(parser, record, field, []string{"mode", "scale"}) {
+		return {}, false
+	}
 	style = vector_style_default()
 	if mode_value, mode_found := record["mode"]; mode_found {
 		mode_text, mode_ok := _vector_json_string(mode_value)
@@ -720,6 +780,9 @@ _vector_parse_part :: proc(
 	record, record_ok := value.(json.Object)
 	if !record_ok {
 		_vector_parser_error(parser, .Invalid_Field, field, "part must be an object")
+		return {}, false
+	}
+	if !_vector_check_fields(parser, record, field, []string{"name", "size", "pivot", "shapes"}) {
 		return {}, false
 	}
 
@@ -873,6 +936,33 @@ _vector_parse_shape :: proc(
 	record, record_ok := value.(json.Object)
 	if !record_ok {
 		_vector_parser_error(parser, .Invalid_Field, field, "shape must be an object")
+		return {}, false
+	}
+	if !_vector_check_fields(
+		parser,
+		record,
+		field,
+		[]string {
+			"type",
+			"d",
+			"x",
+			"y",
+			"w",
+			"h",
+			"cx",
+			"cy",
+			"r",
+			"rx",
+			"ry",
+			"points",
+			"shapes",
+			"fill",
+			"stroke",
+			"opacity",
+			"winding",
+			"transform",
+		},
+	) {
 		return {}, false
 	}
 
@@ -1270,6 +1360,14 @@ _vector_parse_fill :: proc(
 		)
 		return {}, false
 	}
+	if !_vector_check_fields(
+		parser,
+		record,
+		field,
+		[]string{"type", "color", "color2", "from", "to", "radius"},
+	) {
+		return {}, false
+	}
 	type_value, type_found := record["type"]
 	if !type_found {
 		_vector_parser_error(
@@ -1462,6 +1560,9 @@ _vector_parse_stroke :: proc(
 		_vector_parser_error(parser, .Invalid_Field, field, "stroke must be an object")
 		return {}, false
 	}
+	if !_vector_check_fields(parser, record, field, []string{"color", "width", "cap", "join"}) {
+		return {}, false
+	}
 	stroke.width = 1
 	stroke.cap = .Butt
 	stroke.join = .Miter
@@ -1591,6 +1692,9 @@ _vector_parse_transform :: proc(
 	record, record_ok := value.(json.Object)
 	if !record_ok {
 		_vector_parser_error(parser, .Invalid_Field, field, "transform must be an object")
+		return {}, false
+	}
+	if !_vector_check_fields(parser, record, field, []string{"translate", "rotate", "scale"}) {
 		return {}, false
 	}
 	transform = vector_transform_identity()

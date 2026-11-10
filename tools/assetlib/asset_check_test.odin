@@ -720,6 +720,46 @@ asset_check_accepts_a_negative_tile_origin :: proc(t: ^testing.T) {
 	testing.expect_value(t, report_error_count(&report), 0)
 }
 
+@(test)
+asset_check_validates_a_present_manifest_palette :: proc(t: ^testing.T) {
+	// Given a built pack whose manifest palette names a missing, unlisted file
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_palette")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	if !_asset_check_test_set_manifest_string(t, pack_dir, "palette", "missing.json") {
+		return
+	}
+
+	// When it is checked
+	report, err := asset_check(pack_dir)
+
+	// Then the unlisted palette is reported
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "not listed in the manifest"),
+		"the unlisted palette is not reported",
+	)
+	report_destroy(&report)
+
+	// And when the manifest palette leaves the pack root
+	if !_asset_check_test_set_manifest_string(t, pack_dir, "palette", "../palette.json") {
+		return
+	}
+	escape_report, escape_err := asset_check(pack_dir)
+	defer report_destroy(&escape_report)
+
+	// Then the unsafe palette path is reported
+	testing.expect_value(t, escape_err, Asset_Check_Error.None)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&escape_report, "must be relative"),
+		"the unsafe palette path is not reported",
+	)
+}
+
 @(private)
 _asset_check_test_built_pack :: proc(t: ^testing.T, pattern: string) -> string {
 	source_dir := _asset_build_test_directory(
@@ -906,6 +946,20 @@ _asset_check_test_set_manifest_int :: proc(
 	}
 	defer json.destroy_value(json.Object(fields), context.temp_allocator)
 	fields[field] = json.Integer(value)
+	return _asset_check_test_write_manifest_fields(t, pack_dir, fields)
+}
+
+@(private)
+_asset_check_test_set_manifest_string :: proc(
+	t: ^testing.T,
+	pack_dir, field, value: string,
+) -> bool {
+	fields, fields_ok := _asset_check_test_manifest_fields(t, pack_dir)
+	if !fields_ok {
+		return false
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	fields[field] = json.String(value)
 	return _asset_check_test_write_manifest_fields(t, pack_dir, fields)
 }
 

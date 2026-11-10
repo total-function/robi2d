@@ -13,7 +13,8 @@ make gate
 make fmt
 ```
 
-`make gate` runs the check, the formatting check, the tests, and the game tests.
+`make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
+and `make check-vector`.
 `make fmt` rewrites the source and must leave no diff. On a machine with SDL3, also run
 `make SDL3=1 check` and `make SDL3=1 test`. Run `make doctor` when a tool is
 missing.
@@ -134,6 +135,7 @@ struct.
   audio playback. Each recipe points at a compiled source.
 - `docs/guides/architecture.md` covers the frame order, runtime and platform
   hooks, the module graph, and the arena rules.
+- `docs/guides/vector_assets.md` covers the vector asset pack pipeline.
 - `docs/guides/coding.md` covers naming, visibility, pointers, allocation,
   errors, units, style, formatting, and tests.
 - `docs/guides/testing.md` covers engine, game, and headless tests.

@@ -83,9 +83,10 @@ _Asset_Check_Atlas :: struct {
 // max_colors of 0 means no limit. A version 2 alpha flag means some pixel is
 // non-opaque, and the check compares it with the PNG. A version 1 alpha flag
 // means the PNG has an alpha channel, so the check does not compare its value.
-// manifest.json, report.json, and README.md are not listed in the manifest. The
-// caller owns report and frees it with report_destroy. Pack problems are report
-// errors; err is .None when the check ran.
+// manifest.json, report.json, and README.md are not listed in the manifest. When
+// the manifest has a palette field, the palette must be pack-relative, listed,
+// and present. The caller owns report and frees it with report_destroy. Pack
+// problems are report errors; err is .None when the check ran.
 asset_check :: proc(
 	pack_dir: string,
 	allocator := context.allocator,
@@ -146,6 +147,8 @@ asset_check :: proc(
 		)
 		return report, .Unsupported_Version
 	}
+
+	_asset_check_validate_palette(&manifest, pack_dir, &report)
 
 	atlas := _asset_check_read_atlas(data, ASSET_CHECK_MANIFEST_FILE, &report)
 	if report.allocation_failed {
@@ -349,6 +352,49 @@ _asset_check_safe_manifest :: proc(
 	}
 	safe.assets = assets[:count]
 	return safe, true
+}
+
+@(private)
+_asset_check_validate_palette :: proc(manifest: ^Manifest, pack_dir: string, report: ^Report) {
+	if manifest.palette == "" {
+		return
+	}
+	if !vector_path_is_pack_relative(manifest.palette) {
+		report_add_error(
+			report,
+			manifest.palette,
+			"palette",
+			"the manifest palette must be relative and stay inside the pack root",
+			report_value("a relative path"),
+			report_value(manifest.palette),
+		)
+		return
+	}
+	if !_asset_check_manifest_has_path(manifest, manifest.palette) {
+		report_add_error(
+			report,
+			manifest.palette,
+			"palette",
+			"the manifest palette is not listed in the manifest",
+			report_value("a listed asset"),
+			report_value("missing"),
+		)
+	}
+	full_path, join_err := os.join_path({pack_dir, manifest.palette}, context.temp_allocator)
+	if join_err != nil {
+		report_add_error(report, manifest.palette, "palette", "cannot build the palette path")
+		return
+	}
+	if !os.is_file(full_path) {
+		report_add_error(
+			report,
+			manifest.palette,
+			"palette",
+			"the manifest palette is missing",
+			report_value("present"),
+			report_value("missing"),
+		)
+	}
 }
 
 @(private)

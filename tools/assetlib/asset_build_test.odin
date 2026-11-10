@@ -418,6 +418,8 @@ asset_build_with_only_atlas_sheets_writes_the_atlas :: proc(t: ^testing.T) {
 		return
 	}
 	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	_, has_palette := fields["palette"]
+	testing.expect(t, !has_palette, "the manifest names a palette that was not copied")
 	atlas_value, has_atlas := fields["atlas"]
 	if !testing.expect(t, has_atlas, "the manifest has no atlas object") {
 		return
@@ -439,6 +441,84 @@ asset_build_with_only_atlas_sheets_writes_the_atlas :: proc(t: ^testing.T) {
 		!os.is_file(_asset_build_test_join(t, out_dir, "palette.json")),
 		"the palette was copied when copy_palette was false",
 	)
+}
+
+@(test)
+asset_build_without_palette_copy_passes_check_and_preview :: proc(t: ^testing.T) {
+	// Given a source pack with an atlas sheet and an image sheet
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_no_palette_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_no_palette_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	preview_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_no_palette_preview_*")
+	if preview_dir == "" {
+		return
+	}
+	defer os.remove_all(preview_dir)
+
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built without copying the palette
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = false},
+	)
+	defer report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the manifest has no palette field
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	fields: map[string]json.Value
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, manifest_path),
+			&fields,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"the manifest is not valid JSON",
+	) {
+		return
+	}
+	_, has_palette := fields["palette"]
+	json.destroy_value(json.Object(fields), context.temp_allocator)
+	testing.expect(t, !has_palette, "the manifest names a palette that was not copied")
+
+	// And the check accepts the pack
+	check_report, check_err := asset_check(out_dir)
+	defer report_destroy(&check_report)
+	testing.expect_value(t, check_err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&check_report), 0)
+
+	// And the preview warns about nothing
+	preview_report, preview_err := asset_preview(out_dir, preview_dir)
+	defer report_destroy(&preview_report)
+	testing.expect_value(t, preview_err, Asset_Preview_Error.None)
+	testing.expect_value(t, report_error_count(&preview_report), 0)
+	testing.expect_value(t, report_warning_count(&preview_report), 0)
 }
 
 @(test)
@@ -1065,6 +1145,77 @@ asset_build_rejects_the_working_and_repo_root :: proc(t: ^testing.T) {
 		defer report_destroy(&root_report)
 		testing.expect_value(t, root_err, Asset_Build_Error.Invalid_Options)
 	}
+}
+
+@(test)
+asset_build_rejects_the_source_directory_and_its_parents :: proc(t: ^testing.T) {
+	// Given a pack at <root>/assets/src/examples
+	root := _asset_build_test_temp(t, "robi2d_assetlib_build_source_cover_*")
+	if root == "" {
+		return
+	}
+	defer os.remove_all(root)
+	source_dir := _asset_build_test_join(t, root, "assets/src/examples")
+	if !testing.expect(
+		t,
+		_asset_build_ensure_dir(source_dir),
+		"cannot create the source directory",
+	) {
+		return
+	}
+	if !_asset_pack_test_write(t, source_dir, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge"),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"pack.json",
+		_asset_pack_test_pack("palette.json", `["shared/ui.vec.json"]`),
+	) {
+		return
+	}
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	defer report_destroy(&load_report)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		return
+	}
+	defer asset_pack_destroy(&pack)
+
+	// When the output is the source directory or one of its parents
+	cases := []string{source_dir, _asset_build_test_join(t, root, "assets")}
+	for out_dir in cases {
+		report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir})
+
+		// Then the output is rejected
+		testing.expectf(
+			t,
+			err == Asset_Build_Error.Invalid_Options,
+			"out_dir %s gave %v",
+			out_dir,
+			err,
+		)
+		testing.expect(
+			t,
+			report_has_errors(&report),
+			"the rejected output directory is not reported",
+		)
+		report_destroy(&report)
+	}
+
+	// And the source pack is untouched
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, source_dir, "pack.json")),
+		"the source pack was changed",
+	)
 }
 
 @(test)

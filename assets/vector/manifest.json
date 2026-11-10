@@ -1,0 +1,42 @@
+{
+  "assets": [
+    {
+      "path": "palette.json",
+      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
+      "type": "json"
+    },
+    {
+      "path": "shared/atlas.json",
+      "sha256": "30b6466b4d75499f0e41765b5f0d88f919bac68d9cdaa7ee1ddeba08c484d3bd",
+      "type": "json"
+    },
+    {
+      "alpha": true,
+      "height": 52,
+      "max_colors": 14,
+      "path": "shared/atlas.png",
+      "sha256": "59269967fd576c166aef6d2e4b6c4cd0258c8c63c59df4b665dfb8ee88b069f4",
+      "type": "png",
+      "width": 196
+    },
+    {
+      "alpha": false,
+      "height": 720,
+      "max_colors": 6,
+      "path": "shared/menu_background.png",
+      "sha256": "eb4e55e998a7bdee0a46305b8040f50e0f7c1de05513ec191166eb99c80cf6c5",
+      "type": "png",
+      "width": 1280
+    }
+  ],
+  "atlas": {
+    "descriptor": "shared/atlas.json",
+    "image": "shared/atlas.png",
+    "max_height": 1024,
+    "max_width": 1024,
+    "padding": 2
+  },
+  "palette": "palette.json",
+  "root": "assets/vector",
+  "version": 2
+}

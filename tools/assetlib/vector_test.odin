@@ -1165,3 +1165,61 @@ vector_part_render_scales_geometry :: proc(t: ^testing.T) {
 	testing.expect_value(t, image.height, 4)
 	testing.expect_value(t, _vector_test_color(t, &image, 3, 3)[3], u8(255))
 }
+
+@(test)
+vector_parse_rejects_unknown_fields :: proc(t: ^testing.T) {
+	// Given a valid sheet with one extra key at each object level
+	cases := []struct {
+		name:   string,
+		source: string,
+		field:  string,
+	} {
+		{
+			"sheet",
+			`{"version":1,"name":"test","extra":1,"parts":[{"name":"p","size":[16,16],"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"fill":"palette:ink"}]}]}`,
+			"extra",
+		},
+		{
+			"part",
+			`{"version":1,"name":"test","parts":[{"name":"p","size":[16,16],"extra":1,"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"fill":"palette:ink"}]}]}`,
+			"parts[0].extra",
+		},
+		{
+			"shape",
+			`{"version":1,"name":"test","parts":[{"name":"p","size":[16,16],"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"fil":1}]}]}`,
+			"parts[0].shapes[0].fil",
+		},
+		{
+			"fill",
+			`{"version":1,"name":"test","parts":[{"name":"p","size":[16,16],"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"fill":{"type":"linear","color":"palette:ink","color2":"palette:red","from":[0,0],"to":[8,8],"extra":1}}]}]}`,
+			"parts[0].shapes[0].fill.extra",
+		},
+		{
+			"stroke",
+			`{"version":1,"name":"test","parts":[{"name":"p","size":[16,16],"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"stroke":{"color":"palette:ink","extra":1}}]}]}`,
+			"parts[0].shapes[0].stroke.extra",
+		},
+		{
+			"transform",
+			`{"version":1,"name":"test","parts":[{"name":"p","size":[16,16],"shapes":[{"type":"rect","x":0,"y":0,"w":8,"h":8,"fill":"palette:ink","transform":{"translate":[0,0],"extra":1}}]}]}`,
+			"parts[0].shapes[0].transform.extra",
+		},
+	}
+
+	// When each sheet is parsed
+	for test_case in cases {
+		_, report, err := _vector_test_parse(t, test_case.source)
+
+		// Then the unknown field is rejected with its full path
+		testing.expectf(t, err == Vector_Error.Invalid_Field, "%s gave %v", test_case.name, err)
+		if testing.expect(t, len(report.diagnostics) > 0, "the unknown field was not reported") {
+			testing.expect_value(t, report.diagnostics[0].field, test_case.field)
+			testing.expect(
+				t,
+				strings.contains(report.diagnostics[0].message, "unknown field"),
+				"the diagnostic does not name an unknown field",
+			)
+		}
+		report_destroy(&report)
+	}
+}

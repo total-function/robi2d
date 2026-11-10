@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc vector-assets check-vector preview-vector
 
 all: run
 
@@ -215,6 +215,27 @@ ASSET_GENERATE := tools/assets/generate_assets.py
 ASSET_VALIDATE := tools/assets/validate_assets.py
 PREVIEW_DIR ?= shots/assets
 
+# The vector pipeline builds an output pack from .vec.json sources with assetc.
+# The generated pack is assets/vector/ until the migration milestone.
+ASSETC_TOOL := bin/assetc
+VECTOR_SOURCE := assets/src/examples
+VECTOR_PACK := assets/vector
+VECTOR_PREVIEW_DIR ?= $(PREVIEW_DIR)/vector
+
+build-assetc: odin
+	mkdir -p bin
+	$(ODIN) build tools/assetc -out:$(ASSETC_TOOL)
+
+vector-assets: build-assetc
+	./$(ASSETC_TOOL) build --source $(VECTOR_SOURCE) --out $(VECTOR_PACK)
+	./$(ASSETC_TOOL) check --pack $(VECTOR_PACK)
+
+check-vector: build-assetc
+	./$(ASSETC_TOOL) check --pack $(VECTOR_PACK)
+
+preview-vector: build-assetc
+	./$(ASSETC_TOOL) preview --pack $(VECTOR_PACK) --out $(VECTOR_PREVIEW_DIR)
+
 assets:
 	python3 $(ASSET_GENERATE)
 	python3 $(ASSET_VALIDATE)
@@ -323,6 +344,10 @@ check-tools: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/assetc \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 test: test-unit test-integration test-tools
 ifeq ($(SDL3),1)
@@ -349,6 +374,7 @@ test-integration: odin
 test-tools: odin
 	mkdir -p bin
 	$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
+	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
 	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
 
 # Runs @(test) procs in game/$(GAME). The game package may have a main proc;
@@ -384,7 +410,7 @@ check-fmt: ols
 	exit $$status
 
 # The fast local gate. Run it before you commit.
-gate: check check-fmt test test-game
+gate: check check-fmt test test-game check-vector
 
 clean:
 	rm -rf bin/

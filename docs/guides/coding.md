@@ -63,6 +63,9 @@ Reason: Odin has no file-scoped namespace inside a package. The prefix gives you
 one, so `world_map_get` and `asset_cache_release` can coexist in `package engine`
 without reading as a family.
 
+A `main` package's helpers may use the program-name prefix when `main.odin` has
+no natural subject. For example, `tools/assetc/main.odin` uses `assetc_run`.
+
 Use the noun that reads best when the file name is plural or a compound.
 `engine/particles.odin` uses `particle_pool_*` and `particle_emitter_*`, because
 `particles_pool_*` reads worse and the file is the only particle module.
