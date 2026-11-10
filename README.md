@@ -27,7 +27,7 @@ Optional tools:
 
 - `pkg-config` and SDL3 for the desktop wrapper
 - `wasm-ld` from LLVM lld for the web build
-- `python3` for the asset tools and the trace checker
+- `python3` for the asset tools
 - `ffmpeg` for the asset pack
 - ImageMagick and `ffprobe` for asset validation
 - `patch` for the vendor sync script

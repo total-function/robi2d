@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play check check-tests check-tools check-api-index check-template check-fmt test test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview
 
 all: run
 
@@ -175,21 +175,26 @@ build-play: odin
 
 SCENARIO ?= trials_finish
 PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack colony_day four_x_ten_turns platformer_cross_chunk physics_puzzle_goal tower_defense_wave roguelike_floor stealth_exit
+CHECK_TRACE_TOOL := bin/check_trace
 
-play: build-play
+build-check-trace: odin
+	mkdir -p bin
+	$(ODIN) build tools/check_trace -out:$(CHECK_TRACE_TOOL)
+
+play: build-play build-check-trace
 	@mkdir -p shots/traces
 	./$(PLAY_BIN) --scenario game/examples/scenarios/$(SCENARIO).json \
 		--trace shots/traces/$(SCENARIO).jsonl
-	python3 tools/check_trace.py shots/traces/$(SCENARIO).jsonl \
+	./$(CHECK_TRACE_TOOL) shots/traces/$(SCENARIO).jsonl \
 		game/examples/scenarios/$(SCENARIO).json
 
-check-play: build-play
+check-play: build-play build-check-trace
 	@mkdir -p shots/traces
 	@for scenario in $(PLAY_SCENARIOS); do \
 		echo "play: $$scenario"; \
 		./$(PLAY_BIN) --scenario game/examples/scenarios/$$scenario.json \
 			--trace shots/traces/$$scenario.jsonl || exit 1; \
-		python3 tools/check_trace.py shots/traces/$$scenario.jsonl \
+		./$(CHECK_TRACE_TOOL) shots/traces/$$scenario.jsonl \
 			game/examples/scenarios/$$scenario.json || exit 1; \
 	done
 
@@ -310,8 +315,16 @@ check-tools: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/check_trace \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/assetlib -no-entry-point \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-test: test-unit test-integration
+test: test-unit test-integration test-tools
 ifeq ($(SDL3),1)
 test: check test-sdl3
 endif
@@ -330,6 +343,13 @@ test-unit: odin
 test-integration: odin
 	mkdir -p bin
 	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
+
+# The standalone tool packages have tests. Keep them in the gate with the
+# engine unit tests.
+test-tools: odin
+	mkdir -p bin
+	$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
+	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
 
 # Runs @(test) procs in game/$(GAME). The game package may have a main proc;
 # the Odin test runner supplies its own entry point.

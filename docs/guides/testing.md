@@ -31,6 +31,19 @@ device. The platform backend cannot be faked this way.
 Run both with `make test`. Run one suite with `make test-unit` or
 `make test-integration`.
 
+## Tool package tests
+
+`tools/assetlib/` holds the deterministic asset helpers. It parses and marshals
+manifests, writes PNG and WAV files, builds preview images, and formats check
+reports. The package has its own `@(test)` procs. Run them with:
+
+```sh
+make test-tools
+```
+
+`make check` vets the tool package with the same flags as the other tools.
+`make test` runs `make test-tools`, so `make gate` covers the package too.
+
 ## Game tests
 
 Put `@(test)` procs in your game package. `odin test` works even when the game
@@ -125,9 +138,11 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`, and
-`make test-game`. `make check` vets the game, integration tests, API index, and
-template. `make check-fmt` reports a file that needs formatting. `make fmt`
-rewrites the source and must leave no diff.
+`make test-game`. `make check` vets the game, integration tests, API index,
+template, and tool programs. `make test` runs the engine unit tests, the
+integration tests, and the `tools/assetlib` tests. `make check-fmt` reports a
+file that needs formatting. `make fmt` rewrites the source and must leave no
+diff.
 
 ## Leaks
 
