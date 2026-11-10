@@ -1,0 +1,1130 @@
+package assetlib
+
+import "base:runtime"
+import "core:encoding/json"
+import "core:fmt"
+import "core:math"
+import "core:os"
+import "core:strings"
+
+// ASSET_PACK_MAX_ATLAS_SIZE is the largest atlas width or height a pack may ask
+// for.
+ASSET_PACK_MAX_ATLAS_SIZE :: 16384
+
+// ASSET_PACK_SCHEMA_VERSION is the version pack.json must declare.
+ASSET_PACK_SCHEMA_VERSION :: 1
+
+// ASSET_PACK_FILE is the pack manifest name inside a pack root.
+ASSET_PACK_FILE :: "pack.json"
+
+// Atlas_Config is the atlas settings from pack.json.
+//
+// image and descriptor are pack-relative output paths. max_width and
+// max_height bound the atlas image. padding is the gap in pixels between packed
+// parts.
+Atlas_Config :: struct {
+	image:      string,
+	descriptor: string,
+	max_width:  int,
+	max_height: int,
+	padding:    int,
+}
+
+// Asset_Pack_Source is a loaded source pack.
+//
+// palette_path is the path written in pack.json. palette holds the parsed
+// colors. atlas holds the atlas settings. sheet_paths keeps the sheet paths in
+// load order, and sheets holds the parsed documents in the same order.
+// source_dir is the directory pack.json was read from. allocator owns every
+// string, slice, sheet, and the palette; free the pack with
+// asset_pack_destroy.
+Asset_Pack_Source :: struct {
+	version:      int,
+	name:         string,
+	palette_path: string,
+	palette:      Palette,
+	atlas:        Atlas_Config,
+	sheet_paths:  []string,
+	sheets:       []Vector_Sheet,
+	source_dir:   string,
+	allocator:    runtime.Allocator,
+}
+
+// Asset_Pack_Error names a recoverable pack load failure.
+Asset_Pack_Error :: enum {
+	None,
+	Read_Failed,
+	Invalid_JSON,
+	Missing_Field,
+	Invalid_Field,
+	Unsupported_Version,
+	Palette_Failed,
+	Vector_Failed,
+	Duplicate_Sheet,
+	Duplicate_Part,
+	Duplicate_Output,
+	Path_Outside_Root,
+	Invalid_Atlas,
+	Invalid_Output,
+	Allocation_Failed,
+}
+
+// asset_pack_error_string returns a short message for a pack error.
+asset_pack_error_string :: proc(err: Asset_Pack_Error) -> string {
+	switch err {
+	case .None:
+		return "none"
+	case .Read_Failed:
+		return "pack file read failed"
+	case .Invalid_JSON:
+		return "pack file is not valid JSON"
+	case .Missing_Field:
+		return "pack field is missing"
+	case .Invalid_Field:
+		return "pack field has the wrong type or value"
+	case .Unsupported_Version:
+		return "unsupported pack schema version"
+	case .Palette_Failed:
+		return "pack palette could not be loaded"
+	case .Vector_Failed:
+		return "pack sheet could not be loaded"
+	case .Duplicate_Sheet:
+		return "sheet name appears more than once"
+	case .Duplicate_Part:
+		return "part name appears in more than one atlas sheet"
+	case .Duplicate_Output:
+		return "output path is used by more than one sheet"
+	case .Path_Outside_Root:
+		return "a pack path is absolute or leaves the pack root"
+	case .Invalid_Atlas:
+		return "atlas settings are invalid"
+	case .Invalid_Output:
+		return "a sheet output is unusable or collides with an input"
+	case .Allocation_Failed:
+		return "allocation failed"
+	}
+	return "unknown pack error"
+}
+
+// asset_pack_load reads and validates a source pack.
+//
+// source_dir holds pack.json, the palette file, and every sheet. Every relative
+// path is resolved against source_dir. The call checks that sheet names are
+// unique, that part names are unique across atlas sheets, that output paths stay
+// inside the pack root, and that the atlas settings are usable. It does not
+// build an atlas or write a file.
+//
+// An output sheet must have exactly one part. An output path must not repeat
+// across sheets, and it must not equal pack.json, the palette path, the atlas
+// image, the atlas descriptor, or any sheet source path. A repeated output is
+// .Duplicate_Output. Any other bad output is .Invalid_Output.
+//
+// The report receives every error and warning found. The caller owns the report
+// and frees it with report_destroy. Free a successful pack with
+// asset_pack_destroy, using the same allocator.
+asset_pack_load :: proc(
+	source_dir: string,
+	allocator := context.allocator,
+) -> (
+	pack: Asset_Pack_Source,
+	report: Report,
+	err: Asset_Pack_Error,
+) {
+	report = report_init(allocator)
+	loader := _Asset_Pack_Loader {
+		source_dir = source_dir,
+		report     = &report,
+		allocator  = allocator,
+	}
+
+	pack_path, join_err := os.join_path({source_dir, ASSET_PACK_FILE}, context.temp_allocator)
+	if join_err != nil {
+		_asset_pack_loader_error(
+			&loader,
+			.Read_Failed,
+			source_dir,
+			"",
+			"cannot build the pack.json path",
+		)
+		return {}, report, loader.err
+	}
+	data, read_err := os.read_entire_file(pack_path, allocator)
+	if read_err != nil {
+		_asset_pack_loader_error(&loader, .Read_Failed, pack_path, "", "cannot read pack.json")
+		return {}, report, loader.err
+	}
+	defer delete(data, allocator)
+
+	pack, err = _asset_pack_parse(data, pack_path, source_dir, &report, allocator)
+	return pack, report, err
+}
+
+// asset_pack_destroy frees every sheet, path, atlas string, and the palette.
+//
+// It frees with the allocator stored in the pack, so no argument is needed. The
+// allocator argument is a fallback for a zero pack that asset_pack_load did not
+// produce.
+asset_pack_destroy :: proc(pack: ^Asset_Pack_Source, allocator := context.allocator) {
+	if pack == nil {
+		return
+	}
+	used := pack.allocator
+	if used.procedure == nil {
+		used = allocator
+	}
+	_asset_pack_free(pack, used)
+}
+
+@(private)
+_Asset_Pack_Loader :: struct {
+	source_dir: string,
+	report:     ^Report,
+	allocator:  runtime.Allocator,
+	err:        Asset_Pack_Error,
+}
+
+@(private)
+_asset_pack_loader_error :: proc(
+	loader: ^_Asset_Pack_Loader,
+	kind: Asset_Pack_Error,
+	file, field, message: string,
+	expected := Report_Value{},
+	actual := Report_Value{},
+) -> bool {
+	if loader.err == .None {
+		loader.err = kind
+	}
+	report_add_error(loader.report, file, field, message, expected, actual)
+	return false
+}
+
+@(private)
+_asset_pack_loader_field :: proc(prefix, member: string) -> string {
+	return strings.concatenate({prefix, ".", member}, context.temp_allocator)
+}
+
+@(private)
+_asset_pack_parse :: proc(
+	data: []byte,
+	pack_path: string,
+	source_dir: string,
+	report: ^Report,
+	allocator: runtime.Allocator,
+) -> (
+	pack: Asset_Pack_Source,
+	err: Asset_Pack_Error,
+) {
+	loader := _Asset_Pack_Loader {
+		source_dir = source_dir,
+		report     = report,
+		allocator  = allocator,
+	}
+	parsed: Asset_Pack_Source
+	defer if err != .None {
+		_asset_pack_free(&parsed, allocator)
+	}
+
+	if _asset_pack_is_null_root(data) {
+		_asset_pack_loader_error(&loader, .Invalid_JSON, pack_path, "", "pack document is null")
+		err = loader.err
+		return {}, err
+	}
+	fields: map[string]json.Value
+	unmarshal_err := json.unmarshal(data, &fields, allocator = allocator)
+	defer json.destroy_value(json.Object(fields), allocator)
+	if unmarshal_err != nil {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_JSON,
+			pack_path,
+			"",
+			"pack document is not valid JSON",
+		)
+		err = loader.err
+		return {}, err
+	}
+
+	version_value, version_found := fields["version"]
+	if !version_found {
+		_asset_pack_loader_error(
+			&loader,
+			.Missing_Field,
+			pack_path,
+			"version",
+			"pack needs version",
+		)
+		err = loader.err
+		return {}, err
+	}
+	version, version_ok := _asset_pack_json_int(version_value)
+	if !version_ok {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_Field,
+			pack_path,
+			"version",
+			"version must be an integer",
+		)
+		err = loader.err
+		return {}, err
+	}
+	if version != ASSET_PACK_SCHEMA_VERSION {
+		_asset_pack_loader_error(
+			&loader,
+			.Unsupported_Version,
+			pack_path,
+			"version",
+			"unsupported pack schema version",
+			report_value(fmt.tprintf("%d", ASSET_PACK_SCHEMA_VERSION)),
+			report_value(fmt.tprintf("%d", version)),
+		)
+		err = loader.err
+		return {}, err
+	}
+	parsed.version = version
+
+	name_value, name_found := fields["name"]
+	if !name_found {
+		_asset_pack_loader_error(&loader, .Missing_Field, pack_path, "name", "pack needs a name")
+		err = loader.err
+		return {}, err
+	}
+	name_text, name_ok := _asset_pack_json_string(name_value)
+	if !name_ok || name_text == "" {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_Field,
+			pack_path,
+			"name",
+			"pack name must be a non-empty string",
+		)
+		err = loader.err
+		return {}, err
+	}
+	parsed.name, err = _asset_pack_clone(name_text, allocator)
+	if err != .None {
+		return {}, err
+	}
+
+	parsed.source_dir, err = _asset_pack_clone(source_dir, allocator)
+	if err != .None {
+		return {}, err
+	}
+	parsed.allocator = allocator
+
+	palette_path_value, palette_found := fields["palette"]
+	if !palette_found {
+		_asset_pack_loader_error(
+			&loader,
+			.Missing_Field,
+			pack_path,
+			"palette",
+			"pack needs a palette path",
+		)
+		err = loader.err
+		return {}, err
+	}
+	palette_path_text, palette_path_ok := _asset_pack_json_string(palette_path_value)
+	if !palette_path_ok || palette_path_text == "" {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_Field,
+			pack_path,
+			"palette",
+			"palette must be a non-empty string",
+		)
+		err = loader.err
+		return {}, err
+	}
+	parsed.palette_path, err = _asset_pack_clone(palette_path_text, allocator)
+	if err != .None {
+		return {}, err
+	}
+	palette_full_path, palette_path_valid := _asset_pack_resolve(
+		&loader,
+		pack_path,
+		"palette",
+		palette_path_text,
+	)
+	if !palette_path_valid {
+		err = loader.err
+		return {}, err
+	}
+	palette_info: Palette_Error_Info
+	palette, palette_err := palette_load_file_with_info(
+		palette_full_path,
+		&palette_info,
+		allocator,
+	)
+	if palette_err != .None {
+		message := palette_error_string(palette_err)
+		if palette_info.index >= 0 {
+			message = fmt.tprintf("%s at color entry %d", message, palette_info.index)
+		}
+		_asset_pack_loader_error(&loader, .Palette_Failed, palette_full_path, "palette", message)
+		err = loader.err
+		return {}, err
+	}
+	parsed.palette = palette
+
+	atlas_value, atlas_found := fields["atlas"]
+	if !atlas_found {
+		_asset_pack_loader_error(
+			&loader,
+			.Missing_Field,
+			pack_path,
+			"atlas",
+			"pack needs atlas settings",
+		)
+		err = loader.err
+		return {}, err
+	}
+	atlas, atlas_ok := _asset_pack_parse_atlas(&loader, pack_path, atlas_value)
+	if !atlas_ok {
+		err = loader.err
+		return {}, err
+	}
+	parsed.atlas = atlas
+
+	sheets_value, sheets_found := fields["sheets"]
+	if !sheets_found {
+		_asset_pack_loader_error(
+			&loader,
+			.Missing_Field,
+			pack_path,
+			"sheets",
+			"pack needs a sheets array",
+		)
+		err = loader.err
+		return {}, err
+	}
+	sheets_array, sheets_ok := sheets_value.(json.Array)
+	if !sheets_ok {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_Field,
+			pack_path,
+			"sheets",
+			"sheets must be an array",
+		)
+		err = loader.err
+		return {}, err
+	}
+	if len(sheets_array) == 0 {
+		_asset_pack_loader_error(
+			&loader,
+			.Invalid_Field,
+			pack_path,
+			"sheets",
+			"pack needs at least one sheet",
+		)
+		err = loader.err
+		return {}, err
+	}
+
+	parsed.sheet_paths, err = _asset_pack_parse_sheet_paths(
+		&loader,
+		pack_path,
+		sheets_array,
+		allocator,
+	)
+	if err != .None {
+		return {}, err
+	}
+	parsed.sheets, err = _asset_pack_load_sheets(
+		&loader,
+		pack_path,
+		parsed.sheet_paths,
+		&parsed.palette,
+		allocator,
+	)
+	if err != .None {
+		return {}, err
+	}
+	if !_asset_pack_check_sheet_names(&loader, pack_path, parsed.sheets) {
+		err = loader.err
+		return {}, err
+	}
+	if !_asset_pack_check_part_names(&loader, pack_path, parsed.sheets) {
+		err = loader.err
+		return {}, err
+	}
+	if !_asset_pack_check_outputs(
+		&loader,
+		pack_path,
+		parsed.sheets,
+		parsed.palette_path,
+		parsed.atlas,
+		parsed.sheet_paths,
+	) {
+		err = loader.err
+		return {}, err
+	}
+
+	pack = parsed
+	return pack, .None
+}
+
+@(private)
+_asset_pack_parse_atlas :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	value: json.Value,
+) -> (
+	Atlas_Config,
+	bool,
+) {
+	result: Atlas_Config
+	ok: bool
+	defer if !ok {
+		_asset_pack_atlas_destroy(&result, loader.allocator)
+	}
+	record, record_ok := value.(json.Object)
+	if !record_ok {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas",
+			"atlas must be an object",
+		)
+		return {}, false
+	}
+
+	image_value, image_found := record["image"]
+	if !image_found {
+		_asset_pack_loader_error(
+			loader,
+			.Missing_Field,
+			pack_path,
+			"atlas.image",
+			"atlas needs an image path",
+		)
+		return {}, false
+	}
+	image_text, image_ok := _asset_pack_json_string(image_value)
+	if !image_ok || image_text == "" {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.image",
+			"atlas image must be a non-empty path string",
+			report_value("a relative path"),
+			report_value(image_text),
+		)
+		return {}, false
+	}
+	if !vector_path_is_pack_relative(image_text) {
+		_asset_pack_loader_error(
+			loader,
+			.Path_Outside_Root,
+			pack_path,
+			"atlas.image",
+			"atlas image must be relative and stay inside the pack root",
+			report_value("a relative path"),
+			report_value(image_text),
+		)
+		return {}, false
+	}
+	cloned_image, image_clone_err := _asset_pack_clone(image_text, loader.allocator)
+	if image_clone_err != .None {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"atlas.image",
+			"allocation failed",
+		)
+		return {}, false
+	}
+	result.image = cloned_image
+
+	descriptor_value, descriptor_found := record["descriptor"]
+	if !descriptor_found {
+		_asset_pack_loader_error(
+			loader,
+			.Missing_Field,
+			pack_path,
+			"atlas.descriptor",
+			"atlas needs a descriptor path",
+		)
+		return {}, false
+	}
+	descriptor_text, descriptor_ok := _asset_pack_json_string(descriptor_value)
+	if !descriptor_ok || descriptor_text == "" {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.descriptor",
+			"atlas descriptor must be a non-empty path string",
+			report_value("a relative path"),
+			report_value(descriptor_text),
+		)
+		return {}, false
+	}
+	if !vector_path_is_pack_relative(descriptor_text) {
+		_asset_pack_loader_error(
+			loader,
+			.Path_Outside_Root,
+			pack_path,
+			"atlas.descriptor",
+			"atlas descriptor must be relative and stay inside the pack root",
+			report_value("a relative path"),
+			report_value(descriptor_text),
+		)
+		return {}, false
+	}
+	cloned_descriptor, descriptor_clone_err := _asset_pack_clone(descriptor_text, loader.allocator)
+	if descriptor_clone_err != .None {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"atlas.descriptor",
+			"allocation failed",
+		)
+		return {}, false
+	}
+	result.descriptor = cloned_descriptor
+
+	max_width, max_width_ok := _asset_pack_member_int(
+		loader,
+		record,
+		pack_path,
+		"atlas",
+		"max_width",
+	)
+	if !max_width_ok {
+		return {}, false
+	}
+	if max_width < 1 || max_width > ASSET_PACK_MAX_ATLAS_SIZE {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.max_width",
+			"atlas max_width must be an integer from 1 to the atlas limit",
+			report_value(fmt.tprintf("1 to %d", ASSET_PACK_MAX_ATLAS_SIZE)),
+		)
+		return {}, false
+	}
+	result.max_width = max_width
+
+	max_height, max_height_ok := _asset_pack_member_int(
+		loader,
+		record,
+		pack_path,
+		"atlas",
+		"max_height",
+	)
+	if !max_height_ok {
+		return {}, false
+	}
+	if max_height < 1 || max_height > ASSET_PACK_MAX_ATLAS_SIZE {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.max_height",
+			"atlas max_height must be an integer from 1 to the atlas limit",
+			report_value(fmt.tprintf("1 to %d", ASSET_PACK_MAX_ATLAS_SIZE)),
+		)
+		return {}, false
+	}
+	result.max_height = max_height
+
+	padding, padding_ok := _asset_pack_member_int(loader, record, pack_path, "atlas", "padding")
+	if !padding_ok {
+		return {}, false
+	}
+	if padding < 0 {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.padding",
+			"atlas padding must be a non-negative integer",
+		)
+		return {}, false
+	}
+	result.padding = padding
+	if padding > ASSET_PACK_MAX_ATLAS_SIZE || padding * 2 >= min(max_width, max_height) {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Atlas,
+			pack_path,
+			"atlas.padding",
+			"atlas padding is too large for the atlas size",
+			report_value("less than half the shorter side"),
+		)
+		return {}, false
+	}
+
+	ok = true
+	return result, true
+}
+
+@(private)
+_asset_pack_parse_sheet_paths :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	sheets: json.Array,
+	allocator: runtime.Allocator,
+) -> (
+	paths: []string,
+	err: Asset_Pack_Error,
+) {
+	result, result_err := make([]string, len(sheets), allocator)
+	if result_err != nil {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"sheets",
+			"allocation failed",
+		)
+		return nil, loader.err
+	}
+	for element, index in sheets {
+		field := _asset_pack_index_field("sheets", index)
+		text, text_ok := _asset_pack_json_string(element)
+		if !text_ok || text == "" {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Invalid_Field,
+				pack_path,
+				field,
+				"sheet path must be a non-empty string",
+			)
+			return nil, loader.err
+		}
+		if !vector_path_is_pack_relative(text) {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Path_Outside_Root,
+				pack_path,
+				field,
+				"sheet path must be relative and stay inside the pack root",
+				report_value("a relative path"),
+				report_value(text),
+			)
+			return nil, loader.err
+		}
+		cloned, clone_err := _asset_pack_clone(text, allocator)
+		if clone_err != .None {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			return nil, clone_err
+		}
+		result[index] = cloned
+	}
+	return result, .None
+}
+
+@(private)
+_asset_pack_load_sheets :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	paths: []string,
+	palette: ^Palette,
+	allocator: runtime.Allocator,
+) -> (
+	sheets: []Vector_Sheet,
+	err: Asset_Pack_Error,
+) {
+	result, result_err := make([]Vector_Sheet, len(paths), allocator)
+	if result_err != nil {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"sheets",
+			"allocation failed",
+		)
+		return nil, loader.err
+	}
+	for path, index in paths {
+		full_path, path_valid := _asset_pack_resolve(
+			loader,
+			pack_path,
+			_asset_pack_index_field("sheets", index),
+			path,
+		)
+		if !path_valid {
+			_asset_pack_free_sheet_prefix(result[:index], allocator)
+			delete(result, allocator)
+			return nil, loader.err
+		}
+		data, read_err := os.read_entire_file(full_path, allocator)
+		if read_err != nil {
+			_asset_pack_free_sheet_prefix(result[:index], allocator)
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Read_Failed,
+				full_path,
+				_asset_pack_index_field("sheets", index),
+				"cannot read the sheet file",
+			)
+			return nil, loader.err
+		}
+		sheet, sheet_err := _vector_parse_json_into(
+			data,
+			palette,
+			full_path,
+			loader.report,
+			allocator,
+		)
+		delete(data, allocator)
+		if sheet_err != .None {
+			_asset_pack_free_sheet_prefix(result[:index], allocator)
+			delete(result, allocator)
+			if loader.err == .None {
+				loader.err = .Vector_Failed
+			}
+			return nil, loader.err
+		}
+		result[index] = sheet
+	}
+	return result, .None
+}
+
+@(private)
+_asset_pack_check_sheet_names :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	sheets: []Vector_Sheet,
+) -> bool {
+	names, names_err := make(map[string]bool, len(sheets), loader.allocator)
+	if names_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"sheets",
+			"allocation failed",
+		)
+	}
+	defer delete(names)
+	for sheet in sheets {
+		if names[sheet.name] {
+			return _asset_pack_loader_error(
+				loader,
+				.Duplicate_Sheet,
+				pack_path,
+				"sheets",
+				"sheet name appears more than once",
+				report_value("a unique sheet name"),
+				report_value(sheet.name),
+			)
+		}
+		names[sheet.name] = true
+	}
+	return true
+}
+
+@(private)
+_asset_pack_check_part_names :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	sheets: []Vector_Sheet,
+) -> bool {
+	owners, owners_err := make(map[string]string, 16, loader.allocator)
+	if owners_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"sheets",
+			"allocation failed",
+		)
+	}
+	defer delete(owners)
+	for sheet in sheets {
+		// A sheet with an output renders its own image, so its part names do
+		// not compete with the atlas.
+		if sheet.output != "" {
+			continue
+		}
+		for part in sheet.parts {
+			if other, found := owners[part.name]; found {
+				return _asset_pack_loader_error(
+					loader,
+					.Duplicate_Part,
+					pack_path,
+					"sheets",
+					fmt.tprintf("part name %q appears in more than one atlas sheet", part.name),
+					report_value("a unique part name"),
+					report_value(fmt.tprintf("%s and %s", other, sheet.name)),
+				)
+			}
+			owners[part.name] = sheet.name
+		}
+	}
+	return true
+}
+
+@(private)
+_asset_pack_check_outputs :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	sheets: []Vector_Sheet,
+	palette_path: string,
+	atlas: Atlas_Config,
+	sheet_paths: []string,
+) -> bool {
+	owners, owners_err := make(map[string]string, len(sheets), loader.allocator)
+	if owners_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"sheets",
+			"allocation failed",
+		)
+	}
+	defer delete(owners)
+	for sheet, index in sheets {
+		if sheet.output == "" {
+			continue
+		}
+		field := _asset_pack_loader_field(_asset_pack_index_field("sheets", index), "output")
+		if len(sheet.parts) != 1 {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Output,
+				pack_path,
+				field,
+				"an output sheet must have exactly one part",
+				report_value("one part"),
+				report_value(fmt.tprintf("%d parts", len(sheet.parts))),
+			)
+		}
+		if other, found := owners[sheet.output]; found {
+			return _asset_pack_loader_error(
+				loader,
+				.Duplicate_Output,
+				pack_path,
+				field,
+				"output path is used by more than one sheet",
+				report_value("a unique output path"),
+				report_value(fmt.tprintf("%s and %s", other, sheet.name)),
+			)
+		}
+		owners[sheet.output] = sheet.name
+		collision := _asset_pack_output_collision(sheet.output, palette_path, atlas, sheet_paths)
+		if collision != "" {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Output,
+				pack_path,
+				field,
+				fmt.tprintf("output path collides with %s", collision),
+				report_value("a path that is not an input"),
+				report_value(sheet.output),
+			)
+		}
+	}
+	return true
+}
+
+@(private)
+_asset_pack_output_collision :: proc(
+	output, palette_path: string,
+	atlas: Atlas_Config,
+	sheet_paths: []string,
+) -> string {
+	if output == ASSET_PACK_FILE {
+		return ASSET_PACK_FILE
+	}
+	if output == palette_path {
+		return "the palette file"
+	}
+	if output == atlas.image {
+		return "the atlas image"
+	}
+	if output == atlas.descriptor {
+		return "the atlas descriptor"
+	}
+	for path in sheet_paths {
+		if output == path {
+			return "a sheet source path"
+		}
+	}
+	return ""
+}
+
+@(private)
+_asset_pack_resolve :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path, field, relative: string,
+) -> (
+	full_path: string,
+	ok: bool,
+) {
+	if !vector_path_is_pack_relative(relative) {
+		_asset_pack_loader_error(
+			loader,
+			.Path_Outside_Root,
+			pack_path,
+			field,
+			"path must be relative and stay inside the pack root",
+			report_value("a relative path"),
+			report_value(relative),
+		)
+		return "", false
+	}
+	joined, join_err := os.join_path({loader.source_dir, relative}, context.temp_allocator)
+	if join_err != nil {
+		_asset_pack_loader_error(loader, .Read_Failed, pack_path, field, "cannot build the path")
+		return "", false
+	}
+	return joined, true
+}
+
+@(private)
+_asset_pack_member_int :: proc(
+	loader: ^_Asset_Pack_Loader,
+	record: json.Object,
+	pack_path, prefix, member: string,
+) -> (
+	value: int,
+	ok: bool,
+) {
+	member_value, member_found := record[member]
+	if !member_found {
+		_asset_pack_loader_error(
+			loader,
+			.Missing_Field,
+			pack_path,
+			_asset_pack_loader_field(prefix, member),
+			"atlas field is missing",
+		)
+		return 0, false
+	}
+	number, number_ok := _asset_pack_json_int(member_value)
+	if !number_ok {
+		_asset_pack_loader_error(
+			loader,
+			.Invalid_Field,
+			pack_path,
+			_asset_pack_loader_field(prefix, member),
+			"atlas field must be an integer",
+		)
+		return 0, false
+	}
+	return number, true
+}
+
+@(private)
+_asset_pack_json_int :: proc(value: json.Value) -> (result: int, ok: bool) {
+	switch variant in value {
+	case json.Integer:
+		if variant < i64(min(int)) || variant > i64(max(int)) {
+			return 0, false
+		}
+		return int(variant), true
+	case json.Float:
+		if !_geom_is_finite(f64(variant)) {
+			return 0, false
+		}
+		integral, fraction := math.modf(f64(variant))
+		if fraction != 0 || integral < f64(min(int)) || integral > f64(max(int)) {
+			return 0, false
+		}
+		return int(integral), true
+	case json.Null, json.Boolean, json.String, json.Array, json.Object:
+		return 0, false
+	}
+	return 0, false
+}
+
+@(private)
+_asset_pack_json_string :: proc(value: json.Value) -> (result: string, ok: bool) {
+	text, text_ok := value.(json.String)
+	if !text_ok {
+		return "", false
+	}
+	return string(text), true
+}
+
+@(private)
+_asset_pack_clone :: proc(
+	text: string,
+	allocator: runtime.Allocator,
+) -> (
+	cloned: string,
+	err: Asset_Pack_Error,
+) {
+	result, clone_err := strings.clone(text, allocator)
+	if clone_err != nil {
+		return "", .Allocation_Failed
+	}
+	return result, .None
+}
+
+@(private)
+_asset_pack_free_sheet_prefix :: proc(sheets: []Vector_Sheet, allocator: runtime.Allocator) {
+	for &sheet in sheets {
+		vector_sheet_destroy(&sheet, allocator)
+	}
+}
+
+@(private)
+_asset_pack_free :: proc(pack: ^Asset_Pack_Source, allocator: runtime.Allocator) {
+	if pack == nil {
+		return
+	}
+	_asset_pack_free_sheet_prefix(pack.sheets, allocator)
+	delete(pack.sheets, allocator)
+	for path in pack.sheet_paths {
+		delete(path, allocator)
+	}
+	delete(pack.sheet_paths, allocator)
+	_asset_pack_atlas_destroy(&pack.atlas, allocator)
+	palette_destroy(&pack.palette)
+	delete(pack.name, allocator)
+	delete(pack.palette_path, allocator)
+	delete(pack.source_dir, allocator)
+	pack^ = {}
+}
+
+@(private)
+_asset_pack_atlas_destroy :: proc(atlas: ^Atlas_Config, allocator: runtime.Allocator) {
+	if atlas == nil {
+		return
+	}
+	delete(atlas.image, allocator)
+	delete(atlas.descriptor, allocator)
+	atlas^ = {}
+}
+
+@(private)
+_asset_pack_index_field :: proc(prefix: string, index: int) -> string {
+	return fmt.aprintf("%s[%d]", prefix, index, allocator = context.temp_allocator)
+}
+
+@(private)
+_asset_pack_is_null_root :: proc(data: []byte) -> bool {
+	for byte in data {
+		switch byte {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case:
+			return byte == 'n'
+		}
+	}
+	return false
+}
