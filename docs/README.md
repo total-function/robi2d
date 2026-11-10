@@ -16,6 +16,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `reference/api_index.md` | Agent, game developer | Generated |
 | `recipes/` | Game developer | Current |
 | `plans/roadmap.md` | Maintainer | Active plan |
+| `plans/asset_pipeline.md` | Maintainer, agent | Active plan |
 | `plans/backlog.md` | Maintainer | Active backlog |
 | `archive/phase_plan.md` | Maintainer | History |
 | `archive/roadmap_phase_5_8.md` | Maintainer | History |

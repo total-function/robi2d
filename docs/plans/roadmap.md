@@ -18,6 +18,8 @@
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
+- The asset authoring plan is separate from phase 11. It lives in
+  `docs/plans/asset_pipeline.md`. M0 and M1 are complete.
 
 ## Rules
 
@@ -517,6 +519,9 @@ resets the count. The integration fake proves the call.
 
 ## Phase 11: Asset pipeline (P2)
 
+This phase covers load stalls, hot reload, and packing at runtime. The authoring
+side is a separate plan in `docs/plans/asset_pipeline.md`.
+
 **Problem:** Every load blocks the frame. There is no reload and no pack format.
 
 **Entry criterion:** a game shows a visible load stall.
@@ -918,3 +923,6 @@ iteration, and the demo has one ECS scene.
   covers the first version of most games.
 - 2026-11-07: Scene graph, prefabs, and ECS wait for `Object_Pool` to fail a real
   query. Prefabs depend on the scene graph and the save format.
+- 2026-11-10: The asset authoring pipeline uses Odin tools and text sources.
+  M0 and M1 are complete. The plan and remaining milestones are in
+  `docs/plans/asset_pipeline.md`.

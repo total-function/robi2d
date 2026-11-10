@@ -317,6 +317,9 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Asset pack (milestone 5)
 
+The new authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 and M1 are
+complete. The legacy pack and its Python tools remain until M3.
+
 - [x] **Shared palette**: One 16-color palette drives every pixel. `assets/examples/shared/palette.json` is generated from the same constants that draw the sprites.
 - [x] **Manifest and validator**: `assets/examples/manifest.json` lists every file. `tools/assets/validate_assets.py` checks both directions, PNG size/alpha/palette, WAV and OGG facts, and atlas tile bounds. It needs ImageMagick and ffprobe, so it stays out of `make check`.
 - [x] **Deterministic generator**: `make assets` rebuilds every procedural file byte-for-byte, including the OGG after the stream serial is normalized.
