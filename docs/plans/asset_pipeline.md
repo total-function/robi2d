@@ -32,7 +32,7 @@ WAV, JSON, reports, and preview images.
 | M1.2a | `6ea33f5` | Palette, vector schema, part renderer |
 | M1.2b | `a3c2285` | Atlas build, manifest v2, checker, preview |
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
-| M2 | this commit | Rig compiler, skeleton runtime, smooth-vector demo |
+| M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 
 ### What works now
 
