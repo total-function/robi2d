@@ -1,13 +1,13 @@
 # Asset pipeline plan
 
-Status: M0 and M1 are complete. M2 is next.
+Status: M0, M1, and M2 are complete. M3 is next.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.
 
-The old pack in `assets/examples/` still feeds the games. The new vector pack in
-`assets/vector/` is built and checked, but it is not wired into a game yet. The
-legacy Python pipeline stays until M3.
+The old pack in `assets/examples/` still feeds most games. The new vector pack in
+`assets/vector/` now feeds the skeleton demo. The legacy Python pipeline stays
+until M3.
 
 ## Goals
 
@@ -32,33 +32,41 @@ WAV, JSON, reports, and preview images.
 | M1.2a | `6ea33f5` | Palette, vector schema, part renderer |
 | M1.2b | `a3c2285` | Atlas build, manifest v2, checker, preview |
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
+| M2 | this commit | Rig compiler, skeleton runtime, smooth-vector demo |
 
 ### What works now
 
-- `assetc build` compiles `.vec.json` sheets into a deterministic atlas, PNGs,
-  an atlas descriptor, a palette copy, a manifest v2, and a report.
+- `assetc build` compiles `.vec.json` sheets and `.rig.json` sources into a
+  deterministic atlas, PNGs, an atlas descriptor, compiled rigs, a palette
+  copy, a manifest v2, and a report.
 - `assetc check` verifies hashes, dimensions, alpha, palette limits, atlas
-  bounds, paths, and budgets.
-- `assetc preview` writes a contact sheet and `preview.json`.
+  bounds, paths, budgets, and compiled rig structure.
+- `assetc preview` writes a contact sheet, `preview.json`, and one pose sheet
+  per compiled rig.
 - `make vector-assets`, `make check-vector`, and `make preview-vector` work.
 - `make gate` includes `make check-vector`.
 - The vector source pack is in `assets/src/examples/`.
 - The generated vector pack is in `assets/vector/`.
-- The shared atlas has 9 tiles: 8 icons at 16x16 and a badge at 48x48.
+- The shared atlas has 9 icons and a badge, plus the smooth hero parts.
 - The menu background is 1280x720 and uses only palette colors.
 - Eight of nine icons match the legacy pack pixel for pixel. The badge differs
   by 24 boundary pixels. The background differs by 0.14 percent.
+- `engine/skeleton.odin` loads a compiled rig from bytes. It plays one clip,
+  samples rotate, translate, and scale tracks, queues events, and draws slots
+  in z order.
+- `Skeleton_Demo` in `game/examples` loads the vector pack through `#load` and
+  animates the hero with bones.
 
 ### Current test counts
 
 | Suite | Tests |
 |---|---|
-| Engine unit | 775 |
-| Integration | 38 |
-| `tools/assetlib` | 242 |
-| `tools/assetc` | 4 |
+| Engine unit | 797 |
+| Integration | 41 |
+| `tools/assetlib` | 277 |
+| `tools/assetc` | 5 |
 | `tools/check_trace` | 27 |
-| Examples game | 76 |
+| Examples game | 79 |
 
 ### Key files
 
@@ -70,6 +78,8 @@ tools/assetlib/          # build library
   raster.odin            # anti-aliased scanline rasterizer
   palette.odin           # palette parse and resolve
   vector.odin            # .vec.json schema and part render
+  rig.odin               # .rig.json schema, compiler, compiled JSON
+  rig_preview.odin       # animation pose sheets
   asset_pack.odin        # pack.json loader
   atlas_build.odin       # deterministic shelf packer
   asset_build.odin       # build, manifest, staging swap
@@ -80,6 +90,10 @@ tools/assetlib/          # build library
   png_write.odin         # deterministic PNG writer
   wav_write.odin         # PCM WAV writer
 
+engine/
+  skeleton.odin          # compiled rig loader, pose, events, draw
+  skeleton_animation.odin # track sampling and interpolation
+
 tools/assetc/            # CLI
   main.odin
   main_test.odin
@@ -89,6 +103,8 @@ assets/src/examples/     # vector sources
   palette.json
   shared/atlas.vec.json
   shared/menu_background.vec.json
+  demo/hero.vec.json
+  demo/hero.rig.json
 
 assets/vector/           # generated pack, checked in
   manifest.json
@@ -96,8 +112,10 @@ assets/vector/           # generated pack, checked in
   shared/atlas.png
   shared/atlas.json
   shared/menu_background.png
+  demo/hero.rig.json
 
 docs/guides/vector_assets.md
+docs/recipes/skeleton.md
 ```
 
 ## Locked decisions
@@ -119,7 +137,7 @@ docs/guides/vector_assets.md
 
 | Milestone | Focus | Done when |
 |---|---|---|
-| M2 | Rig compiler and skeleton runtime | A smooth-vector demo animates with bones |
+| M2 (done) | Rig compiler and skeleton runtime | A smooth-vector demo animates with bones |
 | M3 | Full 2D migration and Python removal | Games use one Odin-built pack. No Python |
 | M4 | Tracker core | Music tracks render from `.song.json` |
 | M5 | SF2 instruments | Free SF2 tracks render and check |
@@ -128,6 +146,12 @@ docs/guides/vector_assets.md
 ---
 
 ## M2: Rig compiler and skeleton runtime
+
+**Status:** Complete. The rig compiler, compiled rig JSON, skeleton runtime,
+pose previews, demo scene, and recipe are in. `make gate`,
+`make test-game GAME=examples`, `make check-play`, and the asset checks pass.
+The runtime supports one active clip. Mesh deformation, IK, skins, attachment
+swapping, crossfade, and a GUI editor stay out.
 
 **Goal:** Animate vector parts with bones at runtime.
 
@@ -551,9 +575,11 @@ Run from the repository root.
 
 ## Known gaps and risks
 
-- The vector pack is not wired into a game yet.
-- The legacy Python pack is still active.
-- There is no rig or skeleton runtime yet.
+- The skeleton demo is the only game that loads the vector pack.
+- The legacy Python pack still feeds the other games.
+- The skeleton runtime has one active clip. There is no crossfade, mesh
+  deformation, IK, skin, or attachment swapping.
+- The rig parser reads compiled JSON. There is no visual rig editor.
 - The rasterizer uses `f64` geometry and fixed-point coverage. Cross-platform
   byte determinism is not proven. The repro check runs on one machine.
 - Pixel snapping can differ from the legacy Python art on shape boundaries.
@@ -570,21 +596,26 @@ Run from the repository root.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: start M2
+## Next step: start M3
 
-1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and
-   `docs/guides/vector_assets.md`.
-2. Build the tools with `make build-assetc`.
-3. Run `make gate` to confirm the starting state.
-4. Write the M2 slice plan:
-   - rig schema and parser;
-   - rig compiler and compiled JSON;
-   - engine skeleton runtime;
-   - demo scene and art;
-   - docs and previews.
-5. Run the schema/parser slice first. The engine runtime depends on its output.
-6. Review before the runtime starts.
-7. Commit M2 only when the demo animates and the gate passes.
+M3 replaces the last Python targets and moves the games to one Odin-built pack.
+
+1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`,
+   `docs/guides/vector_assets.md`, and `docs/recipes/skeleton.md`.
+2. Run `make gate` and `make check-assets` to confirm the starting state.
+3. List every 2D asset the games load from `assets/examples/`.
+4. Write the M3 slice plan:
+   - move the shared icons, badge, and background to vector sources;
+   - move the bullet heaven atlas, trials tire, and bunnymark sprite;
+   - port the temporary SFX and music synth to Odin;
+   - replace the Python Makefile targets and validator;
+   - update the games, manifest, provenance, and docs.
+5. Move one asset group at a time. Run `make check-assets` and a visual diff
+   after each group.
+6. Delete the Python generator and validator only after every game loads the
+   new pack and the headless and web builds pass.
+7. Commit M3 only when no Python file remains in the repository or a Makefile
+   target.
 
 ## Decision log
 
@@ -600,3 +631,10 @@ Run from the repository root.
 - 2026-11-10: M1 is the vector compiler. M3 migrates the games and removes
   Python.
 - 2026-11-10: M0 and M1 are complete. M2 is next.
+- 2026-11-11: M2 is complete. A compiled rig holds resolved bone indices and
+  atlas tile rects. The runtime plays one clip and queues events. The demo is
+  the first game that loads the vector pack.
+- 2026-11-11: Rig previews show five poses of the first animation. They are a
+  review aid, not a renderer for the runtime.
+- 2026-11-11: The skeleton runtime keeps one active clip. Crossfade, mesh
+  deformation, IK, skins, and attachment swapping stay out of M2.

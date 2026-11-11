@@ -1,23 +1,28 @@
 {
   "assets": [
     {
+      "path": "demo/hero.rig.json",
+      "sha256": "188249b608e0cc31aeeeaf7e9f47e0df6c476d143d18e42ca3eb2ddca36ef1ea",
+      "type": "json"
+    },
+    {
       "path": "palette.json",
       "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
       "type": "json"
     },
     {
       "path": "shared/atlas.json",
-      "sha256": "30b6466b4d75499f0e41765b5f0d88f919bac68d9cdaa7ee1ddeba08c484d3bd",
+      "sha256": "774a0b2a5817181d30731c2bb31d3b24882cb46a1f0aabc25a4ef00ca94b0143",
       "type": "json"
     },
     {
       "alpha": true,
-      "height": 52,
-      "max_colors": 14,
+      "height": 80,
+      "max_colors": 262,
       "path": "shared/atlas.png",
-      "sha256": "59269967fd576c166aef6d2e4b6c4cd0258c8c63c59df4b665dfb8ee88b069f4",
+      "sha256": "4b25ff90d9c0b7b55be00b4f6281d733e757b2539d37ad8135cd1fc0f470ae1c",
       "type": "png",
-      "width": 196
+      "width": 388
     },
     {
       "alpha": false,

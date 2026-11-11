@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "name": "hero",
+  "atlas": "shared/atlas.png",
+  "bones": [
+    {
+      "name": "root",
+      "parent": -1,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 0.0
+    },
+    {
+      "name": "chest",
+      "parent": 0,
+      "offset": [
+        0.0,
+        -18.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 18.0
+    },
+    {
+      "name": "head",
+      "parent": 1,
+      "offset": [
+        0.0,
+        -16.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 8.0
+    },
+    {
+      "name": "arm",
+      "parent": 1,
+      "offset": [
+        12.0,
+        -4.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 24.0
+    },
+    {
+      "name": "arm_back",
+      "parent": 1,
+      "offset": [
+        -14.0,
+        -4.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 24.0
+    },
+    {
+      "name": "leg_left",
+      "parent": 0,
+      "offset": [
+        -7.0,
+        -4.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 28.0
+    },
+    {
+      "name": "leg_right",
+      "parent": 0,
+      "offset": [
+        7.0,
+        -4.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "length": 28.0
+    }
+  ],
+  "slots": [
+    {
+      "part": "arm_back",
+      "bone": 4,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 0,
+      "tile": {
+        "source": [
+          130,
+          2,
+          20,
+          60
+        ],
+        "origin": [
+          10.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "part": "leg_left",
+      "bone": 5,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 1,
+      "tile": {
+        "source": [
+          60,
+          2,
+          22,
+          64
+        ],
+        "origin": [
+          11.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "part": "leg_right",
+      "bone": 6,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 1,
+      "tile": {
+        "source": [
+          84,
+          2,
+          22,
+          64
+        ],
+        "origin": [
+          11.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "part": "body",
+      "bone": 1,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 2,
+      "tile": {
+        "source": [
+          2,
+          2,
+          56,
+          76
+        ],
+        "origin": [
+          28.0,
+          40.0
+        ]
+      }
+    },
+    {
+      "part": "head",
+      "bone": 2,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 3,
+      "tile": {
+        "source": [
+          202,
+          2,
+          40,
+          40
+        ],
+        "origin": [
+          20.0,
+          36.0
+        ]
+      }
+    },
+    {
+      "part": "arm",
+      "bone": 3,
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "z": 4,
+      "tile": {
+        "source": [
+          108,
+          2,
+          20,
+          60
+        ],
+        "origin": [
+          10.0,
+          8.0
+        ]
+      }
+    }
+  ],
+  "animations": [
+    {
+      "name": "wave",
+      "duration": 1.0,
+      "loop": true,
+      "tracks": [
+        {
+          "bone": 1,
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "time": 0.5,
+              "value": 3.0
+            },
+            {
+              "time": 1.0,
+              "value": 0.0
+            }
+          ],
+          "translate": [
+            {
+              "time": 0.0,
+              "value": [
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "time": 0.5,
+              "value": [
+                0.0,
+                -2.0
+              ]
+            },
+            {
+              "time": 1.0,
+              "value": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        },
+        {
+          "bone": 2,
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "time": 0.5,
+              "value": -4.0
+            },
+            {
+              "time": 1.0,
+              "value": 0.0
+            }
+          ]
+        },
+        {
+          "bone": 3,
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "time": 0.5,
+              "value": -40.0
+            },
+            {
+              "time": 1.0,
+              "value": 0.0
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "time": 0.5,
+          "name": "swish"
+        }
+      ]
+    }
+  ]
+}

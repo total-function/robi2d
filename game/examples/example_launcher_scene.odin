@@ -133,7 +133,7 @@ _launcher_group_tabs := [LAUNCHER_GROUP_COUNT]string {
 // _launcher_group_ids maps each genre tab to its examples.
 @(private)
 _launcher_group_ids := [LAUNCHER_GROUP_COUNT][]Example_Id {
-	[]Example_Id{.Bullet_Heaven, .Platformer, .Stealth, .Bunnymark},
+	[]Example_Id{.Bullet_Heaven, .Platformer, .Stealth, .Bunnymark, .Skeleton_Demo},
 	[]Example_Id{.Auto_Chess, .Rts, .Tower_Defense, .Four_X},
 	[]Example_Id{.Factory, .Colony},
 	[]Example_Id{.Trials, .Physics_Puzzle},
@@ -171,6 +171,8 @@ _launcher_label :: proc(id: Example_Id) -> string {
 		return "Roguelike"
 	case .Stealth:
 		return "Stealth"
+	case .Skeleton_Demo:
+		return "Skeleton demo"
 	}
 	return "Example"
 }

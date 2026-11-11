@@ -624,4 +624,18 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `scoped_timer_begin :: proc(label: string) -> Scoped_Timer` | scoped_timer_begin starts a timer with a short label for the log line. |
 | `scoped_timer_end :: proc(timer: ^Scoped_Timer)` | scoped_timer_end logs the elapsed time at debug level and clears the label. |
 | `scoped_timer_seconds :: proc(timer: Scoped_Timer) -> f64` | scoped_timer_seconds returns the seconds elapsed since the timer started. |
+| `skeleton_bone_count :: proc(skeleton: ^Skeleton) -> int` | skeleton_bone_count returns how many bones the skeleton has. |
+| `skeleton_bone_world_transform :: proc( skeleton: ^Skeleton, index: int, ) -> ( position: Vec2, rotation: f32, scale: Vec2, )` | skeleton_bone_world_transform returns the current world transform of a bone. |
+| `skeleton_destroy :: proc(skeleton: ^Skeleton)` | skeleton_destroy frees every string and slice in skeleton. |
+| `skeleton_draw :: proc( skeleton: ^Skeleton, texture: Texture, position: Vec2 = {}, tint: Color = COLOR_WHITE, )` | skeleton_draw draws every slot in compiled order with texture. |
+| `skeleton_error_string :: proc(err: Skeleton_Error) -> string` | skeleton_error_string returns a short English description of err. |
+| `skeleton_is_finished :: proc(skeleton: ^Skeleton) -> bool` | skeleton_is_finished returns true after a non-loop clip reached its duration. |
+| `skeleton_is_playing :: proc(skeleton: ^Skeleton) -> bool` | skeleton_is_playing returns true while updates advance the active clip. |
+| `skeleton_load_from_bytes :: proc( data: []byte, allocator := context.allocator, ) -> ( skeleton: Skeleton, err: Skeleton_Error, )` | skeleton_load_from_bytes parses a compiled rig JSON document. |
+| `skeleton_play :: proc(skeleton: ^Skeleton, name: string) -> bool` | skeleton_play starts the named clip at time 0 and queues its time-0 events. |
+| `skeleton_poll_event :: proc(skeleton: ^Skeleton) -> (event: Skeleton_Event, found: bool)` | skeleton_poll_event returns the next queued event and marks it consumed. |
+| `skeleton_slot_count :: proc(skeleton: ^Skeleton) -> int` | skeleton_slot_count returns how many draw slots the skeleton has. |
+| `skeleton_stop :: proc(skeleton: ^Skeleton)` | skeleton_stop stops playback, rewinds the active clip to time 0, and clears queued events. |
+| `skeleton_time :: proc(skeleton: ^Skeleton) -> f32` | skeleton_time returns the active clip position in seconds. |
+| `skeleton_update :: proc(skeleton: ^Skeleton, delta_time: f32)` | skeleton_update advances the active clip by delta_time seconds and queues the events it crosses. |
 

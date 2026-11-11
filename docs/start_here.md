@@ -131,8 +131,8 @@ struct.
 - `docs/reference/api_index.md` lists every public engine proc with its signature and a
   one-line intent. Run `make api-index` after a public API change.
 - `docs/recipes/` has short recipes for scene, sprite, UI panel, input action,
-  asset load, physics body, save file, settings menu, pause menu, autosave, and
-  audio playback. Each recipe points at a compiled source.
+  asset load, physics body, save file, settings menu, pause menu, autosave,
+  audio playback, and skeleton. Each recipe points at a compiled source.
 - `docs/guides/architecture.md` covers the frame order, runtime and platform
   hooks, the module graph, and the arena rules.
 - `docs/guides/vector_assets.md` covers the vector asset pack pipeline.

@@ -1,8 +1,9 @@
 # Vector assets
 
-The vector pipeline draws sprite images from JSON shape descriptions. The source
-is text, so a diff shows what changed. The build writes a pack of PNG images, one
-atlas, a manifest, and a report.
+The vector pipeline draws sprite images from JSON shape descriptions. It also
+compiles rig sources into JSON skeletons for animated parts. The source is text,
+so a diff shows what changed. The build writes a pack of PNG images, one atlas, a
+manifest, compiled rigs, and a report.
 
 The pipeline is deterministic. The same source and the same tool give the same
 pack bytes. The manifest records a sha256 for every file, so a change is visible.
@@ -14,7 +15,7 @@ pack bytes. The manifest records a sha256 for every file, so a change is visible
 | `make build-assetc` | Builds the `bin/assetc` tool |
 | `make vector-assets` | Builds `bin/assetc`, then builds `assets/src/examples` into `assets/vector` and checks the pack |
 | `make check-vector` | Builds `assetc`, then checks `assets/vector` |
-| `make preview-vector` | Builds `assetc`, then writes a contact sheet under `shots/assets/vector` |
+| `make preview-vector` | Builds `assetc`, then writes a contact sheet and pose sheets under `shots/assets/vector` |
 
 The `make` targets build the tool. To use the CLI directly, run
 `make build-assetc` first:
@@ -40,8 +41,8 @@ working directory, so another directory changes that field.
 
 ## Source layout
 
-The source pack is a directory with `pack.json`, a palette, and one or more
-`.vec.json` sheets. The real pack is:
+The source pack is a directory with `pack.json`, a palette, one or more
+`.vec.json` sheets, and optional `.rig.json` rigs. The real pack is:
 
 ```text
 assets/src/examples/
@@ -50,19 +51,24 @@ assets/src/examples/
   shared/
     atlas.vec.json              # eight 16x16 icons and one 48x48 badge
     menu_background.vec.json    # one 1280x720 image
+  demo/
+    hero.vec.json               # six smooth hero parts
+    hero.rig.json               # hero bones, slots, and the wave animation
 ```
 
 `shared/atlas.vec.json` has no `output`, so its nine parts share the atlas.
 `shared/menu_background.vec.json` has one part and writes
 `shared/menu_background.png`. Both sheets use `pixel` mode at scale 1.
-The colors and shapes follow `assets/examples/shared`. The games keep loading
-`assets/examples/` until the migration milestone.
+`demo/hero.vec.json` uses smooth mode at scale 2.
+The colors and shapes follow `assets/examples/shared`. Most examples still load
+`assets/examples/` until the migration milestone. The skeleton demo is the first
+runtime consumer of `assets/vector/`.
 
 The menu background sheet is long because the checkerboard is one 32x32 rect per
 slate cell. The rest is a deep base, the arena circles and rings, eight slate
 spokes, four cyan spokes, four corner marks, and two borders.
 
-`pack.json` lists the palette, the atlas settings, and every sheet:
+`pack.json` lists the palette, the atlas settings, every sheet, and every rig:
 
 ```json
 {
@@ -78,10 +84,16 @@ spokes, four cyan spokes, four corner marks, and two borders.
   },
   "sheets": [
     "shared/atlas.vec.json",
-    "shared/menu_background.vec.json"
+    "shared/menu_background.vec.json",
+    "demo/hero.vec.json"
+  ],
+  "rigs": [
+    "demo/hero.rig.json"
   ]
 }
 ```
+
+The `rigs` field is optional. A missing field means the pack has no rigs.
 
 `palette.json` names the colors. A color reference is `palette:name`,
 `#RRGGBB`, or `#RRGGBBAA`:
@@ -139,6 +151,136 @@ A sheet with `output` writes one standalone image. It must hold exactly one part
 
 Every path in the source is relative to the pack root. `atlas.image` and a sheet
 `output` write under the build output directory.
+
+## Rig sources
+
+A `.rig.json` file binds art parts to bones and adds animations. The file is
+strict JSON at version 1. Unknown fields, wrong types, and non-finite numbers are
+errors. Every path is pack-relative.
+
+```json
+{
+  "version": 1,
+  "name": "hero",
+  "art": "demo/hero.vec.json",
+  "output": "demo/hero.rig.json",
+  "bones": [
+    {"name": "root"},
+    {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
+    {"name": "arm", "parent": "chest", "offset": [12, -4], "length": 24}
+  ],
+  "slots": [
+    {"part": "body", "bone": "chest", "z": 2},
+    {"part": "arm", "bone": "arm", "z": 4}
+  ],
+  "animations": {
+    "wave": {
+      "duration": 1,
+      "loop": true,
+      "tracks": {
+        "arm": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.5, "value": -40},
+            {"time": 1, "value": 0}
+          ]
+        }
+      },
+      "events": [
+        {"time": 0.5, "name": "swish"}
+      ]
+    }
+  }
+}
+```
+
+Rules:
+
+- `version`, `name`, `art`, `output`, and `bones` are required. `slots` and
+  `animations` may be omitted or empty.
+- `art` names a sheet in the same pack. That sheet must be an atlas sheet, so it
+  has no `output` and its parts get atlas tiles.
+- `output` is pack-relative and ends in `.json`. It must not collide with
+  `pack.json`, the palette, the atlas image or descriptor, a sheet source, a
+  sheet output, another rig source, or another rig output. A rig may use the
+  same pack-relative path for its own source and output, because the source and
+  the built pack are separate trees.
+- Bone defaults are `[0, 0]` offset, `0` rotation, `[1, 1]` scale, and `0`
+  length. A missing parent makes a root. Multiple roots are valid.
+- Slot defaults are `[0, 0]` offset, `0` rotation, `[1, 1]` scale, and `0` z.
+  `z` is an integer. Each part binds to one bone and appears in one slot.
+- Bone, part, animation, and track names are unique. A parent must exist and a
+  parent chain cannot cycle.
+- A key `time` is in `[0, duration]`. Duplicate key times are errors. A track
+  needs at least one key in one channel.
+- Events are sorted by time, then name. Duplicate `(time, name)` pairs are
+  errors. Event names are non-empty.
+
+The table below lists the relation between source and compiled data.
+
+| Source | Compiled |
+|---|---|
+| bone `parent` name | bone `parent` index, or `-1` for a root |
+| slot `bone` name | slot `bone` index |
+| slot `part` name | slot `tile` source rect and origin |
+| `animations` map | `animations` array sorted by name |
+| `tracks` map | `tracks` array sorted by bone index |
+| key list | key array sorted by time |
+
+## Compiled rigs
+
+`assetc build` writes each rig at its `output` path. The file is deterministic,
+pretty-printed, and ends in one newline. The manifest lists it with
+`"type": "json"`.
+
+```json
+{
+  "version": 1,
+  "name": "hero",
+  "atlas": "shared/atlas.png",
+  "bones": [
+    {"name": "root", "parent": -1, "offset": [0.0, 0.0], "rotation": 0.0,
+     "scale": [1.0, 1.0], "length": 0.0}
+  ],
+  "slots": [
+    {"part": "body", "bone": 1, "offset": [0.0, 0.0], "rotation": 0.0,
+     "scale": [1.0, 1.0], "z": 0,
+     "tile": {"source": [2, 2, 36, 48], "origin": [18.0, 24.0]}}
+  ],
+  "animations": [
+    {"name": "wave", "duration": 1.0, "loop": true,
+     "tracks": [
+       {"bone": 2,
+        "rotate": [{"time": 0.0, "value": 0.0}]}
+     ],
+     "events": [{"time": 0.5, "name": "swish"}]}
+  ]
+}
+```
+
+`tile.source` is the atlas pixel rect `[x, y, w, h]`. `tile.origin` is the part
+pivot multiplied by the sheet scale. `z` is an integer draw order. Slots are
+stored in draw order: sorted by `z`, then by source order. A track removes a
+channel when it has no keys.
+
+`atlas` names the pack atlas image. A preview uses it, and a human reader can
+see where the tiles live. The runtime does not load it.
+
+To load and animate a compiled rig in a game, see `docs/recipes/skeleton.md`.
+
+`assetc check` parses every JSON asset that has `bones` and `slots` with the
+compiled rig parser. It reports bad indices, bad tiles, unsorted keys, key times
+outside the duration, and unknown fields. Packs without rigs still pass.
+
+## Pose previews
+
+`assetc preview` writes `<rig name>_poses.png` for each compiled rig. The sheet
+holds five poses across the first animation. The rig is centered on a dark
+background, and the atlas image comes from the compiled rig `atlas` field.
+Sampling is nearest-neighbor. The sheet is deterministic. A missing atlas or a
+bad rig becomes a report error.
+
+A pack without rigs writes only `sprites.png` and `preview.json`.
 
 ## Shapes
 
@@ -248,16 +390,18 @@ change the shape.
 
 Edit these by hand:
 
-- `assets/src/examples/pack.json`, the palette, and every `.vec.json` sheet.
+- `assets/src/examples/pack.json`, the palette, every `.vec.json` sheet, and
+  every `.rig.json` rig.
 - `tools/assetc/main.odin` when the command itself must change.
 - This guide and the commands that point at it.
 
 Do not edit these by hand:
 
 - `assets/vector/`: generated output. Run `make vector-assets` instead.
-- `manifest.json`, the atlas, and the PNGs: all are build output.
-- `assets/examples/`: the legacy pack still serves the games. Leave it alone
-  until the migration milestone.
+- `manifest.json`, the atlas, the PNGs, and the compiled rigs: all are build
+  output.
+- `assets/examples/`: the legacy pack that most examples still load. Leave it
+  alone until the migration milestone.
 
 `assets/vector/report.json` is a local build log. The build writes it, the check
 ignores it, and `.gitignore` keeps it out of the repository. The manifest holds
@@ -277,16 +421,22 @@ look at the result before a commit.
 - One atlas per pack. All sheets without `output` share it.
 - One style per sheet. A part cannot set its own mode or scale.
 - The palette holds at most 32 colors, and every color must be unique.
+- One rig can bind a part to one bone. There are no skins, IK, attachment
+  swapping, or mesh deformation.
+- A rig part must come from one atlas sheet. A sheet with `output` has no atlas
+  tiles.
 
 ## Legacy pack
 
-`assets/vector/` is the built pack from `assets/src/examples`. The games still
-load `assets/examples/` until the later migration milestone. `make gate` runs
-`make check-vector`, so a missing or altered pack file fails the gate.
+`assets/vector/` is the built pack from `assets/src/examples`. Most examples
+still load `assets/examples/` until the later migration milestone. The skeleton
+demo loads `assets/vector/` today. `make gate` runs `make check-vector`, so a
+missing or altered pack file fails the gate.
 
 The build is deterministic. A second `make vector-assets` leaves the pack bytes
-unchanged. `assets/vector/manifest.json` records a sha256 for every committed
-file, and `bin/assetc check --pack assets/vector` verifies them.
+unchanged, including every compiled rig. `assets/vector/manifest.json` records a
+sha256 for every committed file, and `bin/assetc check --pack assets/vector`
+verifies them.
 
 The checked-in source is the JSON. A temporary helper outside the repository
 produced the repeated rows. Do not add a generator script for it. Edit the

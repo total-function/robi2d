@@ -35,6 +35,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `recipes/pause_menu.md`
 - `recipes/autosave.md`
 - `recipes/audio_playback.md`
+- `recipes/skeleton.md`
 
 ## Rules
 

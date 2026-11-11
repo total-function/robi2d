@@ -38,6 +38,7 @@ Asset_Preview_Error :: enum {
 	Missing_Atlas_Descriptor,
 	Missing_Atlas_Image,
 	Invalid_Descriptor,
+	Invalid_Rig,
 	Duplicate_Cell,
 	Write_Failed,
 	Allocation_Failed,
@@ -64,6 +65,8 @@ asset_preview_error_string :: proc(err: Asset_Preview_Error) -> string {
 		return "the atlas image is missing"
 	case .Invalid_Descriptor:
 		return "the atlas descriptor has an unusable tile"
+	case .Invalid_Rig:
+		return "a compiled rig is missing or unusable"
 	case .Duplicate_Cell:
 		return "two preview cells have the same name"
 	case .Write_Failed:
@@ -511,6 +514,17 @@ asset_preview :: proc(
 			"cannot write the preview descriptor",
 		)
 		return report, .Write_Failed
+	}
+
+	rig_err, rigs_ok := _rig_preview_write_rig_assets(
+		pack_dir,
+		out_dir,
+		&manifest,
+		&report,
+		allocator,
+	)
+	if !rigs_ok {
+		return report, rig_err
 	}
 
 	return report, .None

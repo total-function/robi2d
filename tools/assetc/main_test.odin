@@ -189,3 +189,113 @@ assetc_run_reports_a_missing_input :: proc(t: ^testing.T) {
 		EXIT_FAIL,
 	)
 }
+
+@(private = "file")
+_ASSETC_TEST_ATLAS_SHEET :: `{
+	"version": 1,
+	"name": "shared_atlas",
+	"parts": [{
+		"name": "badge",
+		"size": [8, 8],
+		"pivot": [4, 4],
+		"shapes": [{"type": "rect", "x": 0, "y": 0, "w": 8, "h": 8, "fill": "palette:ink"}]
+	}]
+}`
+
+@(private = "file")
+_ASSETC_TEST_RIG :: `{
+	"version": 1,
+	"name": "hero",
+	"art": "shared/atlas.vec.json",
+	"output": "shared/hero.rig.json",
+	"bones": [{"name": "root"}],
+	"slots": [{"part": "badge", "bone": "root"}],
+	"animations": {
+		"wave": {
+			"duration": 1,
+			"loop": true,
+			"tracks": {
+				"root": {
+					"rotate": [
+						{"time": 0, "value": 0},
+						{"time": 1, "value": 10}
+					]
+				}
+			}
+		}
+	}
+}`
+
+@(private = "file")
+_ASSETC_TEST_RIG_PACK :: `{
+	"version": 1,
+	"name": "test",
+	"palette": "palette.json",
+	"atlas": {
+		"image": "shared/atlas.png",
+		"descriptor": "shared/atlas.json",
+		"max_width": 256,
+		"max_height": 256,
+		"padding": 1
+	},
+	"sheets": ["shared/atlas.vec.json"],
+	"rigs": ["shared/hero.rig.json"]
+}`
+
+@(test)
+assetc_run_builds_checks_and_previews_a_rig_pack :: proc(t: ^testing.T) {
+	// Given a source pack with one atlas sheet and one rig
+	source_dir := _assetc_test_temp(t, "robi2d_assetc_rig_source_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_assetc_test_write(t, source_dir, "palette.json", _ASSETC_TEST_PALETTE) {
+		return
+	}
+	if !_assetc_test_write(t, source_dir, "shared/atlas.vec.json", _ASSETC_TEST_ATLAS_SHEET) {
+		return
+	}
+	if !_assetc_test_write(t, source_dir, "shared/hero.rig.json", _ASSETC_TEST_RIG) {
+		return
+	}
+	if !_assetc_test_write(t, source_dir, "pack.json", _ASSETC_TEST_RIG_PACK) {
+		return
+	}
+	pack_dir := _assetc_test_temp(t, "robi2d_assetc_rig_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	preview_dir := _assetc_test_temp(t, "robi2d_assetc_rig_preview_*")
+	if preview_dir == "" {
+		return
+	}
+	defer os.remove_all(preview_dir)
+
+	// When the pack is built, checked, and previewed
+	// Then every command succeeds
+	testing.expect_value(
+		t,
+		assetc_run([]string{"build", "--source", source_dir, "--out", pack_dir}),
+		EXIT_OK,
+	)
+	testing.expect_value(t, assetc_run([]string{"check", "--pack", pack_dir}), EXIT_OK)
+	testing.expect_value(
+		t,
+		assetc_run([]string{"preview", "--pack", pack_dir, "--out", preview_dir}),
+		EXIT_OK,
+	)
+
+	// And the compiled rig and pose sheet are present
+	testing.expect(
+		t,
+		os.is_file(_assetc_test_join(t, pack_dir, "shared/hero.rig.json")),
+		"the compiled rig is missing",
+	)
+	testing.expect(
+		t,
+		os.is_file(_assetc_test_join(t, preview_dir, "hero_poses.png")),
+		"the pose sheet is missing",
+	)
+}

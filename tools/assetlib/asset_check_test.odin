@@ -1100,3 +1100,81 @@ _asset_check_test_has_message :: proc(report: ^Report, text: string) -> bool {
 	}
 	return false
 }
+
+@(test)
+asset_check_rejects_an_invalid_compiled_rig :: proc(t: ^testing.T) {
+	// Given a built pack with a compiled rig
+	source_dir := _rig_test_source(t, "robi2d_assetlib_check_rig_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_rig_out_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = pack_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	asset_pack_destroy(&pack)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	rig_path := _asset_build_test_join(t, pack_dir, "demo/hero.rig.json")
+	text := string(_asset_build_test_bytes(t, rig_path))
+	broken := _rig_test_replace(text, `"parent": 1`, `"parent": 99`)
+	if !testing.expect(
+		t,
+		os.write_entire_file(rig_path, broken) == nil,
+		"cannot write the broken rig",
+	) {
+		return
+	}
+	digest, digest_err := manifest_sha256_file(rig_path, context.temp_allocator)
+	if !testing.expect_value(t, digest_err, Manifest_Error.None) {
+		return
+	}
+	if !_asset_check_test_set_asset_string(t, pack_dir, "demo/hero.rig.json", "sha256", digest) {
+		return
+	}
+
+	// When it is checked
+	report, err := asset_check(pack_dir)
+	defer report_destroy(&report)
+
+	// Then the bad bone index is reported
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect(t, report_has_errors(&report), "the invalid rig was accepted")
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "bone parent"),
+		"the invalid parent is not reported",
+	)
+}
+
+@(test)
+asset_check_accepts_a_pack_with_no_rigs :: proc(t: ^testing.T) {
+	// Given a built pack without rigs
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_no_rigs")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+
+	// When it is checked
+	report, err := asset_check(pack_dir)
+	defer report_destroy(&report)
+
+	// Then it is accepted with no errors
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&report), 0)
+}

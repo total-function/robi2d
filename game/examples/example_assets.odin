@@ -28,6 +28,8 @@ EXAMPLE_TRIALS_ATLAS_DESCRIPTOR :: "assets/examples/trials/atlas.json"
 EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE :: "assets/examples/bullet_heaven/atlas.png"
 EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR :: "assets/examples/bullet_heaven/atlas.json"
 EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/bunnymark/bunny.png"
+EXAMPLE_SKELETON_ATLAS_IMAGE :: "assets/vector/shared/atlas.png"
+EXAMPLE_SKELETON_RIG :: "assets/vector/demo/hero.rig.json"
 
 // example_asset_bytes returns the embedded bytes for one asset path.
 @(private)
@@ -79,6 +81,10 @@ example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 		return #load("../../assets/examples/bullet_heaven/atlas.json"), true
 	case EXAMPLE_BUNNYMARK_BUNNY:
 		return #load("../../assets/examples/bunnymark/bunny.png"), true
+	case EXAMPLE_SKELETON_ATLAS_IMAGE:
+		return #load("../../assets/vector/shared/atlas.png"), true
+	case EXAMPLE_SKELETON_RIG:
+		return #load("../../assets/vector/demo/hero.rig.json"), true
 	}
 	return nil, false
 }
@@ -86,25 +92,28 @@ example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 // Example_Shared_Assets holds the pack resources that outlive scene switches.
 // A flag is false when the resource is missing or the backend rejected it.
 Example_Shared_Assets :: struct {
-	atlas:          engine.Texture_Atlas,
-	has_atlas:      bool,
-	ui:             engine.Texture_Atlas,
-	has_ui:         bool,
-	background:     engine.Texture,
-	has_background: bool,
-	music:          [Example_Id]engine.Audio_Sound,
-	has_music:      [Example_Id]bool,
-	active_music:   Maybe(Example_Id),
+	atlas:              engine.Texture_Atlas,
+	has_atlas:          bool,
+	ui:                 engine.Texture_Atlas,
+	has_ui:             bool,
+	background:         engine.Texture,
+	has_background:     bool,
+	// skeleton_atlas is the smooth vector atlas for the skeleton demo.
+	skeleton_atlas:     engine.Texture,
+	has_skeleton_atlas: bool,
+	music:              [Example_Id]engine.Audio_Sound,
+	has_music:          [Example_Id]bool,
+	active_music:       Maybe(Example_Id),
 	// outgoing_music is the track that fades out after a scene switch.
-	outgoing_music: Maybe(Example_Id),
+	outgoing_music:     Maybe(Example_Id),
 	// music_fade_in raises the new track to its base volume.
-	music_fade_in:  engine.Audio_Fade,
+	music_fade_in:      engine.Audio_Fade,
 	// music_fade_out lowers the old track before it stops.
-	music_fade_out: engine.Audio_Fade,
-	click:          engine.Audio_Clip,
-	pickup:         engine.Audio_Clip,
-	hit:            engine.Audio_Clip,
-	explosion:      engine.Audio_Clip,
+	music_fade_out:     engine.Audio_Fade,
+	click:              engine.Audio_Clip,
+	pickup:             engine.Audio_Clip,
+	hit:                engine.Audio_Clip,
+	explosion:          engine.Audio_Clip,
 }
 
 // example_load_atlas reads an atlas image and descriptor from the asset pack.
@@ -144,8 +153,15 @@ example_load_atlas :: proc(
 	return atlas, true
 }
 
-// example_load_texture loads one pixel-art texture from the asset pack.
-example_load_texture :: proc(path: string) -> (texture: engine.Texture, ok: bool) {
+// example_load_texture loads one texture from the asset pack. filter selects how
+// the texture samples when scaled; the default keeps pixel art sharp.
+example_load_texture :: proc(
+	path: string,
+	filter: engine.Texture_Filter = .Point,
+) -> (
+	texture: engine.Texture,
+	ok: bool,
+) {
 	bytes, found := example_asset_bytes(path)
 	if !found {
 		return {}, false
@@ -158,7 +174,7 @@ example_load_texture :: proc(path: string) -> (texture: engine.Texture, ok: bool
 	if loaded == no_texture {
 		return {}, false
 	}
-	engine.texture_set_filter(loaded, .Point)
+	engine.texture_set_filter(loaded, filter)
 	return loaded, true
 }
 
@@ -190,6 +206,10 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 	)
 	data.assets.background, data.assets.has_background = example_load_texture(
 		EXAMPLE_SHARED_BACKGROUND,
+	)
+	data.assets.skeleton_atlas, data.assets.has_skeleton_atlas = example_load_texture(
+		EXAMPLE_SKELETON_ATLAS_IMAGE,
+		.Linear,
 	)
 
 	click := example_load_clip(EXAMPLE_SFX_CLICK)
@@ -245,7 +265,7 @@ example_music_path :: proc(id: Example_Id) -> string {
 		return EXAMPLE_COLONY_MUSIC
 	case .Four_X:
 		return EXAMPLE_FOUR_X_MUSIC
-	case .Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth:
+	case .Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth, .Skeleton_Demo:
 		return EXAMPLE_LAUNCHER_MUSIC
 	}
 	return EXAMPLE_LAUNCHER_MUSIC
@@ -395,6 +415,9 @@ example_shared_assets_destroy :: proc(data: ^Example_Data) {
 	}
 	if data.assets.has_background {
 		engine.texture_destroy(data.assets.background)
+	}
+	if data.assets.has_skeleton_atlas {
+		engine.texture_destroy(data.assets.skeleton_atlas)
 	}
 	if data.assets.has_ui {
 		engine.texture_atlas_destroy(&data.assets.ui)

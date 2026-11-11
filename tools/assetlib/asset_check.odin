@@ -622,6 +622,27 @@ _asset_check_json :: proc(
 	}
 	defer json.destroy_value(json.Object(fields), context.temp_allocator)
 
+	_, bones_found := fields["bones"]
+	_, slots_found := fields["slots"]
+	if bones_found && slots_found {
+		compiled, rig_err := _rig_compiled_parse_into(
+			data,
+			asset.path,
+			report,
+			context.temp_allocator,
+		)
+		rig_compiled_destroy(&compiled, context.temp_allocator)
+		if rig_err != .None && !report_has_errors(report) {
+			report_add_error(
+				report,
+				asset.path,
+				"",
+				fmt.tprintf("compiled rig is not valid: %s", rig_error_string(rig_err)),
+			)
+		}
+		return
+	}
+
 	tiles_value, tiles_found := fields["tiles"]
 	if !tiles_found {
 		return

@@ -1518,3 +1518,251 @@ _asset_build_test_asset_int :: proc(t: ^testing.T, asset: ^Manifest_Asset, name:
 	}
 	return 0
 }
+
+@(test)
+asset_build_writes_a_compiled_rig_with_atlas_tiles :: proc(t: ^testing.T) {
+	// Given a source pack with a rig
+	source_dir := _rig_test_source(t, "robi2d_assetlib_build_rig_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_rig_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the compiled rig names the atlas and carries resolved tiles
+	rig_path := _asset_build_test_join(t, out_dir, "demo/hero.rig.json")
+	compiled, compiled_report, compiled_err := rig_compiled_parse(
+		_asset_build_test_bytes(t, rig_path),
+		"demo/hero.rig.json",
+	)
+	defer report_destroy(&compiled_report)
+	defer rig_compiled_destroy(&compiled)
+	if !testing.expect_value(t, compiled_err, Rig_Error.None) {
+		return
+	}
+	testing.expect_value(t, compiled.atlas, "shared/atlas.png")
+	testing.expect_value(t, compiled.name, "hero")
+	testing.expect_value(t, len(compiled.slots), 2)
+	testing.expect_value(t, compiled.slots[0].part, "body")
+	testing.expect_value(t, compiled.slots[0].bone, 1)
+	testing.expect(t, compiled.slots[0].tile.source[2] > 0, "the body tile has no width")
+	testing.expect(
+		t,
+		compiled.slots[1].tile.source[0] != compiled.slots[0].tile.source[0] ||
+		compiled.slots[1].tile.source[1] != compiled.slots[0].tile.source[1],
+		"the two slots share one atlas tile",
+	)
+}
+
+@(test)
+asset_build_bad_rig_leaves_the_old_pack_unchanged :: proc(t: ^testing.T) {
+	// Given a built pack with a rig
+	source_dir := _rig_test_source(t, "robi2d_assetlib_build_rig_bad_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_rig_bad_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	first_report, first_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&first_report)
+	asset_pack_destroy(&pack)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, first_err, Asset_Build_Error.None) {
+		return
+	}
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	before := _asset_build_test_bytes(t, manifest_path)
+	before_copy := make([]u8, len(before), context.temp_allocator)
+	copy(before_copy, before)
+
+	// When the rig output is changed to a reserved build file
+	bad_rig := _rig_test_replace(
+		_RIG_TEST_VALID,
+		`"output": "demo/hero.rig.json"`,
+		`"output": "manifest.json"`,
+	)
+	if !_asset_pack_test_write(t, source_dir, "demo/hero.rig.json", bad_rig) {
+		return
+	}
+	bad_pack, bad_load_report, bad_load_err := asset_pack_load(source_dir)
+	defer report_destroy(&bad_load_report)
+	defer asset_pack_destroy(&bad_pack)
+	if !testing.expect_value(t, bad_load_err, Asset_Pack_Error.None) {
+		return
+	}
+	bad_report, bad_err := asset_build(
+		&bad_pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	defer report_destroy(&bad_report)
+
+	// Then the build fails and the old manifest is untouched
+	testing.expect_value(t, bad_err, Asset_Build_Error.Duplicate_Output)
+	testing.expect(t, report_has_errors(&bad_report), "the bad rig was not reported")
+	after := _asset_build_test_bytes(t, manifest_path)
+	testing.expect(t, slice.equal(before_copy, after), "the old pack changed after a failed build")
+}
+
+@(test)
+asset_build_frees_rig_memory :: proc(t: ^testing.T) {
+	// Given a source pack with a rig loaded with a tracking allocator
+	source_dir := _rig_test_source(t, "robi2d_assetlib_build_rig_allocator_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_rig_allocator_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+	pack, load_report, load_err := asset_pack_load(source_dir, allocator)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+
+	// When the pack is built and the results are freed
+	report, err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		allocator,
+	)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		report_destroy(&report)
+		asset_pack_destroy(&pack)
+		return
+	}
+	report_destroy(&report)
+	asset_pack_destroy(&pack)
+
+	// Then every tracked byte was freed
+	testing.expect_value(t, len(tracker.allocation_map), 0)
+}
+
+@(test)
+asset_build_rig_compile_failure_keeps_old_pack_and_no_staging :: proc(t: ^testing.T) {
+	// Given a built pack with a rig and a tracking allocator
+	source_dir := _rig_test_source(t, "robi2d_assetlib_build_rig_staging_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	root_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_rig_staging_root_*")
+	if root_dir == "" {
+		return
+	}
+	defer os.remove_all(root_dir)
+	out_dir := _asset_build_test_join(t, root_dir, "pack")
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+	pack, load_report, load_err := asset_pack_load(source_dir, allocator)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	first_report, first_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		allocator,
+	)
+	report_destroy(&first_report)
+	if !testing.expect_value(t, first_err, Asset_Build_Error.None) {
+		asset_pack_destroy(&pack, allocator)
+		report_destroy(&load_report)
+		return
+	}
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	before := _asset_build_test_bytes(t, manifest_path)
+	before_copy := make([]u8, len(before), context.temp_allocator)
+	copy(before_copy, before)
+
+	// When a loaded slot part is changed to a name that has no atlas tile
+	if !testing.expect(t, len(pack.rigs) == 1, "the pack has no rig") {
+		asset_pack_destroy(&pack, allocator)
+		report_destroy(&load_report)
+		return
+	}
+	if !testing.expect(t, len(pack.rigs[0].slots) > 1, "the rig has too few slots") {
+		asset_pack_destroy(&pack, allocator)
+		report_destroy(&load_report)
+		return
+	}
+	missing, clone_err := strings.clone("missing_part", pack.allocator)
+	if !testing.expect(t, clone_err == nil, "cannot clone the missing part name") {
+		asset_pack_destroy(&pack, allocator)
+		report_destroy(&load_report)
+		return
+	}
+	delete(pack.rigs[0].slots[1].part, pack.allocator)
+	pack.rigs[0].slots[1].part = missing
+	second_report, second_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+		allocator,
+	)
+
+	// Then the build reports a rig failure, the old pack is untouched, and no
+	// staging directory remains
+	testing.expect_value(t, second_err, Asset_Build_Error.Rig_Failed)
+	testing.expect(t, report_has_errors(&second_report), "the rig failure was not reported")
+	after := _asset_build_test_bytes(t, manifest_path)
+	testing.expect(
+		t,
+		slice.equal(before_copy, after),
+		"the old pack changed after the failed build",
+	)
+	entries, entries_err := os.read_all_directory_by_path(root_dir, context.temp_allocator)
+	if testing.expect(t, entries_err == nil, "cannot read the output parent directory") {
+		for entry in entries {
+			testing.expect(
+				t,
+				!strings.has_prefix(entry.name, ".asset_build_staging_"),
+				"a staging directory was left behind",
+			)
+		}
+	}
+
+	// And every tracked byte is freed
+	report_destroy(&second_report)
+	asset_pack_destroy(&pack, allocator)
+	report_destroy(&load_report)
+	testing.expect_value(t, len(tracker.allocation_map), 0)
+}

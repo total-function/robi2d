@@ -40,6 +40,8 @@ placeholder_scene_draw :: proc(
 		wave_number = 3
 	case .Four_A, .Four_B:
 		wave_number = 4
+	case .Five:
+		wave_number = 5
 	}
 
 	rect := engine.ui_anchor_rect(

@@ -1,0 +1,10 @@
+{
+  "scene": "Skeleton_Demo",
+  "seed": 1,
+  "frames": 120,
+  "steps": [],
+  "expect": {
+    "min": { "count": 6 },
+    "reached": { "time": 0.5 }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "name": "hero",
+  "art": "demo/hero.vec.json",
+  "output": "demo/hero.rig.json",
+  "bones": [
+    {"name": "root"},
+    {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
+    {"name": "head", "parent": "chest", "offset": [0, -16], "length": 8},
+    {"name": "arm", "parent": "chest", "offset": [12, -4], "length": 24},
+    {"name": "arm_back", "parent": "chest", "offset": [-14, -4], "length": 24},
+    {"name": "leg_left", "parent": "root", "offset": [-7, -4], "length": 28},
+    {"name": "leg_right", "parent": "root", "offset": [7, -4], "length": 28}
+  ],
+  "slots": [
+    {"part": "arm_back", "bone": "arm_back", "z": 0},
+    {"part": "leg_left", "bone": "leg_left", "z": 1},
+    {"part": "leg_right", "bone": "leg_right", "z": 1},
+    {"part": "body", "bone": "chest", "z": 2},
+    {"part": "head", "bone": "head", "z": 3},
+    {"part": "arm", "bone": "arm", "z": 4}
+  ],
+  "animations": {
+    "wave": {
+      "duration": 1,
+      "loop": true,
+      "tracks": {
+        "arm": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.5, "value": -40},
+            {"time": 1, "value": 0}
+          ]
+        },
+        "chest": {
+          "translate": [
+            {"time": 0, "value": [0, 0]},
+            {"time": 0.5, "value": [0, -2]},
+            {"time": 1, "value": [0, 0]}
+          ],
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.5, "value": 3},
+            {"time": 1, "value": 0}
+          ]
+        },
+        "head": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.5, "value": -4},
+            {"time": 1, "value": 0}
+          ]
+        }
+      },
+      "events": [
+        {"time": 0.5, "name": "swish"}
+      ]
+    }
+  }
+}

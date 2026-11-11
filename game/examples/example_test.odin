@@ -1091,6 +1091,15 @@ examples_wave_four_ids_use_the_planned_waves :: proc(t: ^testing.T) {
 }
 
 @(test)
+examples_wave_five_has_the_skeleton_demo :: proc(t: ^testing.T) {
+	// Given the skeleton demo id
+	// Then it reports the new wave, so the wave 4 ids keep their values
+	testing.expect_value(t, example_wave(.Skeleton_Demo), Example_Wave.Five)
+	// And it reuses the launcher loop until its own track lands
+	testing.expect_value(t, example_music_path(.Skeleton_Demo), EXAMPLE_LAUNCHER_MUSIC)
+}
+
+@(test)
 examples_wave_four_scenes_register_full_callbacks :: proc(t: ^testing.T) {
 	// Given each wave 4 id
 	for id in ([5]Example_Id{.Platformer, .Physics_Puzzle, .Tower_Defense, .Roguelike, .Stealth}) {
@@ -1169,6 +1178,8 @@ example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
 		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,
 		EXAMPLE_BUNNYMARK_BUNNY,
+		EXAMPLE_SKELETON_ATLAS_IMAGE,
+		EXAMPLE_SKELETON_RIG,
 	}
 
 	for path in paths {
@@ -1176,4 +1187,61 @@ example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 		testing.expectf(t, found, "asset is embedded: %s", path)
 		testing.expectf(t, len(bytes) > 0, "asset is not empty: %s", path)
 	}
+}
+
+@(test)
+skeleton_demo_rig_loads_and_plays :: proc(t: ^testing.T) {
+	// Given the compiled hero rig in the embedded pack
+	bytes, found := example_asset_bytes(EXAMPLE_SKELETON_RIG)
+	testing.expect(t, found, "the compiled rig is embedded")
+	if !found {
+		return
+	}
+
+	// When the rig loads with the tracking allocator and plays the wave clip
+	skeleton, err := engine.skeleton_load_from_bytes(bytes)
+	defer engine.skeleton_destroy(&skeleton)
+	if !testing.expectf(
+		t,
+		err == .None,
+		"rig load failed: %s",
+		engine.skeleton_error_string(err),
+	) {
+		return
+	}
+	testing.expect(t, engine.skeleton_play(&skeleton, "wave"), "the wave clip exists")
+
+	// Then it has the demo bone and slot counts, and one update advances it
+	testing.expect_value(t, engine.skeleton_bone_count(&skeleton), 7)
+	testing.expect_value(t, engine.skeleton_slot_count(&skeleton), 6)
+	engine.skeleton_update(&skeleton, 0.25)
+	testing.expectf(
+		t,
+		engine.skeleton_time(&skeleton) >= 0.25,
+		"time after one update: %.3f",
+		engine.skeleton_time(&skeleton),
+	)
+}
+
+@(test)
+skeleton_demo_scene_init_loads_the_rig :: proc(t: ^testing.T) {
+	// Given a fresh scene variant and shared game data
+	scene_data: Example_Scene_Data = Skeleton_Demo_Scene_Data{}
+	game_data: Example_Data
+
+	// When the scene initializes
+	skeleton_demo_scene_init(&scene_data, &game_data, context.allocator)
+	scene := &scene_data.(Skeleton_Demo_Scene_Data)
+	defer engine.skeleton_destroy(&scene.skeleton)
+
+	// Then the rig plays and one update advances its time
+	testing.expect_value(t, engine.skeleton_slot_count(&scene.skeleton), 6)
+	testing.expect(t, engine.skeleton_is_playing(&scene.skeleton), "the wave clip must play")
+	engine.skeleton_update(&scene.skeleton, 0.25)
+	testing.expectf(
+		t,
+		engine.skeleton_time(&scene.skeleton) >= 0.25,
+		"time after one update: %.3f",
+		engine.skeleton_time(&scene.skeleton),
+	)
 }

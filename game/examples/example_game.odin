@@ -21,6 +21,7 @@ Example_Id :: enum {
 	Tower_Defense,
 	Roguelike,
 	Stealth,
+	Skeleton_Demo,
 }
 
 // Example_Action names every rebindable shell action.
@@ -36,6 +37,7 @@ Example_Wave :: enum {
 	Three,
 	Four_A,
 	Four_B,
+	Five,
 }
 
 // example_wave returns the wave that owns an example.
@@ -51,6 +53,8 @@ example_wave :: proc(id: Example_Id) -> Example_Wave {
 		return .Four_A
 	case .Roguelike, .Stealth:
 		return .Four_B
+	case .Skeleton_Demo:
+		return .Five
 	}
 	return .One
 }
@@ -72,6 +76,7 @@ Example_Scene_Data :: union {
 	Tower_Defense_Scene_Data,
 	Roguelike_Scene_Data,
 	Stealth_Scene_Data,
+	Skeleton_Demo_Scene_Data,
 	Placeholder_Scene_Data,
 }
 
@@ -141,6 +146,8 @@ example_scene_create :: proc(id: Example_Id) -> engine.Scene(Example_Scene_Data,
 		return roguelike_scene_create()
 	case .Stealth:
 		return stealth_scene_create()
+	case .Skeleton_Demo:
+		return skeleton_demo_scene_create()
 	}
 	return placeholder_scene_create(id)
 }

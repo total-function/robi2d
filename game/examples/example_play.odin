@@ -334,6 +334,11 @@ example_play_observe :: proc(data: ^Example_Data, frame: int) -> Example_Trace {
 		trace.Time = world.elapsed
 		trace.X = world.player_position.x
 		trace.Y = world.player_position.y
+	case .Skeleton_Demo:
+		scene_state := &scene.scene_data.(Skeleton_Demo_Scene_Data)
+		trace.Time = engine.skeleton_time(&scene_state.skeleton)
+		trace.Count = engine.skeleton_slot_count(&scene_state.skeleton)
+		trace.Finished = engine.skeleton_is_finished(&scene_state.skeleton)
 	}
 	return trace
 }

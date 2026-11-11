@@ -426,3 +426,157 @@ asset_preview_reports_a_missing_atlas_descriptor :: proc(t: ^testing.T) {
 		"a preview image was written after a missing descriptor",
 	)
 }
+
+@(test)
+asset_preview_writes_a_pose_sheet_for_a_rig :: proc(t: ^testing.T) {
+	// Given a built pack with one compiled rig
+	source_dir := _rig_test_source(t, "robi2d_assetlib_preview_rig_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_rig_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = pack_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	asset_pack_destroy(&pack)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_rig_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+		return
+	}
+
+	// Then the pose sheet and the normal preview files are present
+	poses_path := _asset_build_test_join(t, out_dir, "hero_poses.png")
+	testing.expect(t, os.is_file(poses_path), "hero_poses.png is missing")
+	info, stat_err := os.stat(poses_path, context.temp_allocator)
+	if testing.expect(t, stat_err == nil, "cannot read the pose sheet") {
+		testing.expect(t, info.size > 0, "the pose sheet is empty")
+	}
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"sprites.png is missing",
+	)
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)),
+		"preview.json is missing",
+	)
+	width, height, size_ok := _asset_check_png_dimensions(poses_path, context.temp_allocator)
+	if testing.expect(t, size_ok, "cannot read the pose sheet size") {
+		testing.expect(t, width > 0 && height > 0, "the pose sheet has no pixels")
+	}
+}
+
+@(test)
+asset_preview_still_writes_sprites_for_a_pack_without_rigs :: proc(t: ^testing.T) {
+	// Given a built pack without rigs
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_no_rigs")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_no_rigs_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then the contact sheet is still written and no pose sheet appears
+	testing.expect_value(t, err, Asset_Preview_Error.None)
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"sprites.png is missing",
+	)
+	entries, read_err := os.read_all_directory_by_path(out_dir, context.temp_allocator)
+	if testing.expect(t, read_err == nil, "cannot read the preview directory") {
+		for entry in entries {
+			testing.expect(
+				t,
+				!strings.has_suffix(entry.name, "_poses.png"),
+				"a pose sheet was written for a pack without rigs",
+			)
+		}
+	}
+}
+
+@(test)
+asset_preview_rejects_an_unsafe_rig_name :: proc(t: ^testing.T) {
+	// Given a built pack whose compiled rig name tries to leave the out directory
+	source_dir := _rig_test_source(t, "robi2d_assetlib_preview_escape_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	unsafe := _rig_test_replace(_RIG_TEST_VALID, `"name": "hero"`, `"name": "../escape"`)
+	if !_asset_pack_test_write(t, source_dir, "demo/hero.rig.json", unsafe) {
+		return
+	}
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_escape_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = pack_dir, copy_palette = true},
+	)
+	report_destroy(&build_report)
+	asset_pack_destroy(&pack)
+	report_destroy(&load_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+	root_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_escape_root_*")
+	if root_dir == "" {
+		return
+	}
+	defer os.remove_all(root_dir)
+	out_dir := _asset_build_test_join(t, root_dir, "out")
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then it fails and writes no pose sheet outside the output directory
+	testing.expect_value(t, err, Asset_Preview_Error.Invalid_Rig)
+	testing.expect(t, report_has_errors(&report), "the unsafe name was not reported")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, root_dir, "escape_poses.png")),
+		"a pose sheet escaped the output directory",
+	)
+}

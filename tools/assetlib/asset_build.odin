@@ -46,6 +46,7 @@ Asset_Build_Error :: enum {
 	Read_Failed,
 	Render_Failed,
 	Atlas_Failed,
+	Rig_Failed,
 	Write_Failed,
 	Duplicate_Output,
 	Allocation_Failed,
@@ -66,6 +67,8 @@ asset_build_error_string :: proc(err: Asset_Build_Error) -> string {
 		return "a part could not be rendered"
 	case .Atlas_Failed:
 		return "the atlas could not be packed or composed"
+	case .Rig_Failed:
+		return "a rig could not be compiled"
 	case .Write_Failed:
 		return "an output file could not be written"
 	case .Duplicate_Output:
@@ -100,6 +103,7 @@ _Asset_Build_Atlas_Part :: struct {
 _Asset_Build_Context :: struct {
 	report:    ^Report,
 	assets:    ^[dynamic]_Asset_Build_Asset,
+	rig_tiles: ^[dynamic]Rig_Atlas_Tile,
 	allocator: runtime.Allocator,
 	err:       Asset_Build_Error,
 }
@@ -193,9 +197,16 @@ asset_build :: proc(
 		return report, .Allocation_Failed
 	}
 	defer delete(assets)
+	rig_tiles, rig_tiles_err := make([dynamic]Rig_Atlas_Tile, allocator)
+	if rig_tiles_err != nil {
+		report_add_error(&report, "", "rigs", "allocation failed")
+		return report, .Allocation_Failed
+	}
+	defer delete(rig_tiles)
 	context_state := _Asset_Build_Context {
 		report    = &report,
 		assets    = &assets,
+		rig_tiles = &rig_tiles,
 		allocator = allocator,
 	}
 
@@ -378,6 +389,17 @@ asset_build :: proc(
 	}
 
 	has_atlas := len(atlas_parts) > 0
+	if len(pack.rigs) > 0 && !has_atlas {
+		_asset_build_fail(
+			&context_state,
+			.Invalid_Pack,
+			"rigs",
+			"",
+			"a pack with rigs needs at least one atlas sheet",
+		)
+		err = context_state.err
+		return report, err
+	}
 	if has_atlas {
 		if !_asset_build_write_atlas(
 			pack,
@@ -386,6 +408,12 @@ asset_build :: proc(
 			&context_state,
 			allocator,
 		) {
+			err = context_state.err
+			return report, err
+		}
+	}
+	if len(pack.rigs) > 0 {
+		if !_asset_build_write_rigs(pack, staging_dir, &context_state, allocator) {
 			err = context_state.err
 			return report, err
 		}
@@ -520,6 +548,21 @@ _asset_build_check_paths :: proc(
 				sheet.output,
 				field,
 				"sheet output collides with a build file",
+			)
+			return "", false
+		}
+	}
+	for rig, index in pack.rigs {
+		field := fmt.tprintf("rigs[%d].output", index)
+		if rig.output == ASSET_BUILD_MANIFEST_FILE ||
+		   rig.output == ASSET_BUILD_REPORT_FILE ||
+		   (options.copy_palette && rig.output == palette_out) {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				rig.output,
+				field,
+				"rig output collides with a build file",
 			)
 			return "", false
 		}
@@ -786,6 +829,24 @@ _asset_build_write_descriptor :: proc(
 	slice.stable_sort_by(tiles, proc(left, right: _Asset_Build_Tile) -> bool {
 		return left.name < right.name
 	})
+	if context_state.rig_tiles != nil {
+		for tile in tiles {
+			_, append_err := append(
+				context_state.rig_tiles,
+				Rig_Atlas_Tile{part = tile.name, source = tile.source, origin = tile.origin},
+			)
+			if append_err != nil {
+				_asset_build_fail(
+					context_state,
+					.Allocation_Failed,
+					relative_path,
+					"rigs",
+					"allocation failed",
+				)
+				return false
+			}
+		}
+	}
 
 	animations, animations_err := make([]json.Value, 0, context.temp_allocator)
 	if animations_err != nil {
@@ -930,6 +991,90 @@ _asset_build_image_stats :: proc(image: RGBA_Image) -> (alpha: bool, colors: int
 		}
 	}
 	return alpha, len(seen), true
+}
+
+@(private)
+_asset_build_write_rigs :: proc(
+	pack: ^Asset_Pack_Source,
+	out_dir: string,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	tiles: []Rig_Atlas_Tile
+	if context_state.rig_tiles != nil {
+		tiles = context_state.rig_tiles^[:]
+	}
+	for &rig, index in pack.rigs {
+		rig_file := ""
+		if index < len(pack.rig_paths) {
+			rig_file = pack.rig_paths[index]
+		}
+		compiled, compile_err := rig_compile(
+			&rig,
+			pack.atlas.image,
+			tiles,
+			rig_file,
+			context_state.report,
+			allocator,
+		)
+		if compile_err != .None {
+			if context_state.err == .None {
+				context_state.err = .Rig_Failed
+			}
+			return false
+		}
+		data, json_err := rig_compiled_to_json(&compiled, allocator)
+		rig_compiled_destroy(&compiled, allocator)
+		if json_err != .None {
+			_asset_build_fail(
+				context_state,
+				.Rig_Failed,
+				rig_file,
+				"",
+				fmt.tprintf("compiled rig JSON failed: %s", rig_error_string(json_err)),
+			)
+			return false
+		}
+		full_path := _asset_build_join(out_dir, rig.output)
+		if full_path == "" {
+			delete(data, allocator)
+			_asset_build_fail(
+				context_state,
+				.Write_Failed,
+				rig.output,
+				"path",
+				"cannot build the compiled rig path",
+			)
+			return false
+		}
+		if !_asset_build_ensure_parent(full_path) {
+			delete(data, allocator)
+			_asset_build_fail(
+				context_state,
+				.Write_Failed,
+				rig.output,
+				"path",
+				"cannot create the compiled rig directory",
+			)
+			return false
+		}
+		if write_err := os.write_entire_file(full_path, data); write_err != nil {
+			delete(data, allocator)
+			_asset_build_fail(
+				context_state,
+				.Write_Failed,
+				rig.output,
+				"path",
+				"cannot write the compiled rig",
+			)
+			return false
+		}
+		delete(data, allocator)
+		if !_asset_build_add_file(context_state, rig.output, "json", full_path) {
+			return false
+		}
+	}
+	return true
 }
 
 @(private)

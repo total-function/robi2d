@@ -37,7 +37,7 @@ Atlas_Config :: struct {
 // colors. atlas holds the atlas settings. sheet_paths keeps the sheet paths in
 // load order, and sheets holds the parsed documents in the same order.
 // source_dir is the directory pack.json was read from. allocator owns every
-// string, slice, sheet, and the palette; free the pack with
+// string, slice, sheet, rig, and the palette; free the pack with
 // asset_pack_destroy.
 Asset_Pack_Source :: struct {
 	version:      int,
@@ -47,6 +47,10 @@ Asset_Pack_Source :: struct {
 	atlas:        Atlas_Config,
 	sheet_paths:  []string,
 	sheets:       []Vector_Sheet,
+	// rig_paths holds the rig source paths from pack.json, in load order.
+	rig_paths:    []string,
+	// rigs holds the parsed rig sources in the same order as rig_paths.
+	rigs:         []Rig_Source,
 	source_dir:   string,
 	allocator:    runtime.Allocator,
 }
@@ -64,9 +68,11 @@ Asset_Pack_Error :: enum {
 	Duplicate_Sheet,
 	Duplicate_Part,
 	Duplicate_Output,
+	Duplicate_Rig,
 	Path_Outside_Root,
 	Invalid_Atlas,
 	Invalid_Output,
+	Invalid_Rig,
 	Allocation_Failed,
 }
 
@@ -95,12 +101,16 @@ asset_pack_error_string :: proc(err: Asset_Pack_Error) -> string {
 		return "part name appears in more than one atlas sheet"
 	case .Duplicate_Output:
 		return "output path is used by more than one sheet"
+	case .Duplicate_Rig:
+		return "rig name or output appears more than once"
 	case .Path_Outside_Root:
 		return "a pack path is absolute or leaves the pack root"
 	case .Invalid_Atlas:
 		return "atlas settings are invalid"
 	case .Invalid_Output:
 		return "a sheet output is unusable or collides with an input"
+	case .Invalid_Rig:
+		return "a rig could not be loaded or is unusable"
 	case .Allocation_Failed:
 		return "allocation failed"
 	}
@@ -109,16 +119,21 @@ asset_pack_error_string :: proc(err: Asset_Pack_Error) -> string {
 
 // asset_pack_load reads and validates a source pack.
 //
-// source_dir holds pack.json, the palette file, and every sheet. Every relative
-// path is resolved against source_dir. The call checks that sheet names are
-// unique, that part names are unique across atlas sheets, that output paths stay
-// inside the pack root, and that the atlas settings are usable. It does not
-// build an atlas or write a file.
+// source_dir holds pack.json, the palette file, every sheet, and optional rig
+// files. Every relative path is resolved against source_dir. The call checks
+// that sheet names are unique, that part names are unique across atlas sheets,
+// that output paths stay inside the pack root, and that the atlas settings are
+// usable. It also loads every rig, checks that rig names and outputs are unique,
+// and checks that each rig art path names an atlas sheet. Each slot part must
+// exist in that sheet. A rig output must not collide with another input or
+// output. A pack with rigs needs an atlas sheet. The call does not build an
+// atlas or write a file.
 //
 // An output sheet must have exactly one part. An output path must not repeat
 // across sheets, and it must not equal pack.json, the palette path, the atlas
 // image, the atlas descriptor, or any sheet source path. A repeated output is
-// .Duplicate_Output. Any other bad output is .Invalid_Output.
+// .Duplicate_Output. Any other bad output is .Invalid_Output. A repeated rig
+// name or output is .Duplicate_Rig. Any other bad rig is .Invalid_Rig.
 //
 // The report receives every error and warning found. The caller owns the report
 // and frees it with report_destroy. Free a successful pack with
@@ -301,7 +316,7 @@ _asset_pack_parse :: proc(
 		json.Object(fields),
 		pack_path,
 		"",
-		[]string{"version", "name", "palette", "atlas", "sheets"},
+		[]string{"version", "name", "palette", "atlas", "sheets", "rigs"},
 	) {
 		err = loader.err
 		return {}, err
@@ -524,8 +539,368 @@ _asset_pack_parse :: proc(
 		return {}, err
 	}
 
+	if rigs_value, rigs_found := fields["rigs"]; rigs_found {
+		rigs_array, rigs_ok := rigs_value.(json.Array)
+		if !rigs_ok {
+			_asset_pack_loader_error(
+				&loader,
+				.Invalid_Field,
+				pack_path,
+				"rigs",
+				"rigs must be an array",
+			)
+			err = loader.err
+			return {}, err
+		}
+		parsed.rig_paths, err = _asset_pack_parse_rig_paths(
+			&loader,
+			pack_path,
+			rigs_array,
+			allocator,
+		)
+		if err != .None {
+			return {}, err
+		}
+		parsed.rigs, err = _asset_pack_load_rigs(&loader, pack_path, parsed.rig_paths, allocator)
+		if err != .None {
+			return {}, err
+		}
+		if len(parsed.rigs) > 0 {
+			if !_asset_pack_has_atlas(parsed.sheets) {
+				_asset_pack_loader_error(
+					&loader,
+					.Invalid_Rig,
+					pack_path,
+					"rigs",
+					"a pack with rigs needs an atlas sheet",
+				)
+				err = loader.err
+				return {}, err
+			}
+			if !_asset_pack_check_rigs(
+				&loader,
+				pack_path,
+				parsed.rigs,
+				parsed.rig_paths,
+				parsed.sheets,
+				parsed.sheet_paths,
+				parsed.palette_path,
+				parsed.atlas,
+			) {
+				err = loader.err
+				return {}, err
+			}
+		}
+	}
+
 	pack = parsed
 	return pack, .None
+}
+
+@(private)
+_asset_pack_has_atlas :: proc(sheets: []Vector_Sheet) -> bool {
+	for sheet in sheets {
+		if sheet.output == "" {
+			return true
+		}
+	}
+	return false
+}
+
+@(private)
+_asset_pack_parse_rig_paths :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	rigs: json.Array,
+	allocator: runtime.Allocator,
+) -> (
+	paths: []string,
+	err: Asset_Pack_Error,
+) {
+	result, result_err := make([]string, len(rigs), allocator)
+	if result_err != nil {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"rigs",
+			"allocation failed",
+		)
+		return nil, loader.err
+	}
+	for element, index in rigs {
+		field := _asset_pack_index_field("rigs", index)
+		text, text_ok := _asset_pack_json_string(element)
+		if !text_ok || text == "" {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Invalid_Field,
+				pack_path,
+				field,
+				"rig path must be a non-empty string",
+			)
+			return nil, loader.err
+		}
+		if !vector_path_is_pack_relative(text) {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Path_Outside_Root,
+				pack_path,
+				field,
+				"rig path must be relative and stay inside the pack root",
+				report_value("a relative path"),
+				report_value(text),
+			)
+			return nil, loader.err
+		}
+		cloned, clone_err := _asset_pack_clone(text, allocator)
+		if clone_err != .None {
+			for done in result[:index] {
+				delete(done, allocator)
+			}
+			delete(result, allocator)
+			return nil, clone_err
+		}
+		result[index] = cloned
+	}
+	return result, .None
+}
+
+@(private)
+_asset_pack_load_rigs :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	paths: []string,
+	allocator: runtime.Allocator,
+) -> (
+	rigs: []Rig_Source,
+	err: Asset_Pack_Error,
+) {
+	result, result_err := make([]Rig_Source, len(paths), allocator)
+	if result_err != nil {
+		_asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"rigs",
+			"allocation failed",
+		)
+		return nil, loader.err
+	}
+	for path, index in paths {
+		full_path, path_valid := _asset_pack_resolve(
+			loader,
+			pack_path,
+			_asset_pack_index_field("rigs", index),
+			path,
+		)
+		if !path_valid {
+			_asset_pack_free_rig_prefix(result[:index], allocator)
+			delete(result, allocator)
+			return nil, loader.err
+		}
+		data, read_err := os.read_entire_file(full_path, allocator)
+		if read_err != nil {
+			_asset_pack_free_rig_prefix(result[:index], allocator)
+			delete(result, allocator)
+			_asset_pack_loader_error(
+				loader,
+				.Read_Failed,
+				full_path,
+				_asset_pack_index_field("rigs", index),
+				"cannot read the rig file",
+			)
+			return nil, loader.err
+		}
+		rig, rig_err := _rig_parse_json_into(data, full_path, loader.report, allocator)
+		delete(data, allocator)
+		if rig_err != .None {
+			_asset_pack_free_rig_prefix(result[:index], allocator)
+			delete(result, allocator)
+			if loader.err == .None {
+				loader.err = .Invalid_Rig
+			}
+			return nil, loader.err
+		}
+		result[index] = rig
+	}
+	return result, .None
+}
+
+@(private)
+_asset_pack_check_rigs :: proc(
+	loader: ^_Asset_Pack_Loader,
+	pack_path: string,
+	rigs: []Rig_Source,
+	rig_paths: []string,
+	sheets: []Vector_Sheet,
+	sheet_paths: []string,
+	palette_path: string,
+	atlas: Atlas_Config,
+) -> bool {
+	names, names_err := make(map[string]bool, len(rigs), loader.allocator)
+	if names_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"rigs",
+			"allocation failed",
+		)
+	}
+	defer delete(names)
+	outputs, outputs_err := make(map[string]bool, len(rigs), loader.allocator)
+	if outputs_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			pack_path,
+			"rigs",
+			"allocation failed",
+		)
+	}
+	defer delete(outputs)
+
+	for rig, index in rigs {
+		field := _asset_pack_index_field("rigs", index)
+		if names[rig.name] {
+			return _asset_pack_loader_error(
+				loader,
+				.Duplicate_Rig,
+				pack_path,
+				_rig_field(field, "name"),
+				"rig name appears more than once",
+				report_value("a unique rig name"),
+				report_value(rig.name),
+			)
+		}
+		names[rig.name] = true
+		if outputs[rig.output] {
+			return _asset_pack_loader_error(
+				loader,
+				.Duplicate_Rig,
+				pack_path,
+				_rig_field(field, "output"),
+				"rig output appears more than once",
+				report_value("a unique output path"),
+				report_value(rig.output),
+			)
+		}
+		outputs[rig.output] = true
+
+		collision := _asset_pack_output_collision(rig.output, palette_path, atlas, sheet_paths)
+		if collision == "" {
+			for sheet in sheets {
+				if sheet.output != "" && rig.output == sheet.output {
+					collision = "a sheet output"
+					break
+				}
+			}
+		}
+		if collision == "" {
+			for path in rig_paths {
+				// A rig source and its compiled output share one pack-relative
+				// name. The source lives in the source pack and the output lives
+				// in the built pack, so this is not a collision.
+				if path == rig_paths[index] {
+					continue
+				}
+				if rig.output == path {
+					collision = "a rig source path"
+					break
+				}
+			}
+		}
+		if collision != "" {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Rig,
+				pack_path,
+				_rig_field(field, "output"),
+				fmt.tprintf("rig output path collides with %s", collision),
+				report_value("a path that is not an input"),
+				report_value(rig.output),
+			)
+		}
+
+		art_index := -1
+		for path, sheet_index in sheet_paths {
+			if path == rig.art {
+				art_index = sheet_index
+				break
+			}
+		}
+		if art_index < 0 {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Rig,
+				pack_path,
+				_rig_field(field, "art"),
+				fmt.tprintf("art sheet %q is not in the pack", rig.art),
+				report_value("a loaded sheet path"),
+				report_value(rig.art),
+			)
+		}
+		art_sheet := sheets[art_index]
+		if art_sheet.output != "" {
+			return _asset_pack_loader_error(
+				loader,
+				.Invalid_Rig,
+				pack_path,
+				_rig_field(field, "art"),
+				fmt.tprintf(
+					"art sheet %q writes its own image, so it has no atlas tiles",
+					rig.art,
+				),
+				report_value("an atlas sheet"),
+				report_value(rig.art),
+			)
+		}
+		parts, parts_err := make(map[string]bool, len(art_sheet.parts), loader.allocator)
+		if parts_err != nil {
+			return _asset_pack_loader_error(
+				loader,
+				.Allocation_Failed,
+				pack_path,
+				field,
+				"allocation failed",
+			)
+		}
+		for part in art_sheet.parts {
+			parts[part.name] = true
+		}
+		for slot, slot_index in rig.slots {
+			if !parts[slot.part] {
+				delete(parts)
+				return _asset_pack_loader_error(
+					loader,
+					.Invalid_Rig,
+					pack_path,
+					_rig_field(_rig_field(field, _rig_index_field("slots", slot_index)), "part"),
+					fmt.tprintf("slot part %q is not in the art sheet", slot.part),
+					report_value("a part in the art sheet"),
+					report_value(slot.part),
+				)
+			}
+		}
+		delete(parts)
+	}
+	return true
+}
+
+@(private)
+_asset_pack_free_rig_prefix :: proc(rigs: []Rig_Source, allocator: runtime.Allocator) {
+	for &rig in rigs {
+		rig_source_destroy(&rig, allocator)
+	}
 }
 
 @(private)
@@ -1165,6 +1540,12 @@ _asset_pack_free :: proc(pack: ^Asset_Pack_Source, allocator: runtime.Allocator)
 		delete(path, allocator)
 	}
 	delete(pack.sheet_paths, allocator)
+	_asset_pack_free_rig_prefix(pack.rigs, allocator)
+	delete(pack.rigs, allocator)
+	for path in pack.rig_paths {
+		delete(path, allocator)
+	}
+	delete(pack.rig_paths, allocator)
 	_asset_pack_atlas_destroy(&pack.atlas, allocator)
 	palette_destroy(&pack.palette)
 	delete(pack.name, allocator)

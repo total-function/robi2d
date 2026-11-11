@@ -895,3 +895,195 @@ asset_pack_load_reports_a_missing_pack_file :: proc(t: ^testing.T) {
 	testing.expect_value(t, err, Asset_Pack_Error.Read_Failed)
 	testing.expect(t, report_error_count(&report) > 0, "the missing pack was not reported")
 }
+
+@(test)
+asset_pack_load_accepts_rigs :: proc(t: ^testing.T) {
+	// Given a source pack with one atlas sheet and one rig
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rigs_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+
+	// When it is loaded
+	pack, report, err := asset_pack_load(source_dir)
+	defer report_destroy(&report)
+	defer asset_pack_destroy(&pack)
+
+	// Then the rig is available with resolved slots
+	if !testing.expect_value(t, err, Asset_Pack_Error.None) {
+		return
+	}
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, len(pack.rig_paths), 1)
+	testing.expect_value(t, pack.rig_paths[0], "demo/hero.rig.json")
+	testing.expect_value(t, len(pack.rigs), 1)
+	testing.expect_value(t, pack.rigs[0].name, "hero")
+	testing.expect_value(t, pack.rigs[0].art, "demo/hero.vec.json")
+	testing.expect_value(t, len(pack.rigs[0].slots), 2)
+	testing.expect_value(t, pack.rigs[0].slots[0].bone, 2)
+}
+
+@(test)
+asset_pack_load_rejects_a_rig_output_collision :: proc(t: ^testing.T) {
+	// Given a rig whose output is also its art sheet source
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rig_collision_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	colliding := _rig_test_replace(
+		_RIG_TEST_VALID,
+		`"output": "demo/hero.rig.json"`,
+		`"output": "demo/hero.vec.json"`,
+	)
+	if !_asset_pack_test_write(t, source_dir, "demo/hero.rig.json", colliding) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(source_dir)
+	defer report_destroy(&report)
+
+	// Then the output collision is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Invalid_Rig)
+	testing.expect(t, report_error_count(&report) > 0, "the collision was not reported")
+}
+
+@(test)
+asset_pack_load_rejects_a_rig_with_missing_art :: proc(t: ^testing.T) {
+	// Given a rig that names an art sheet the pack does not load
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rig_art_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	missing := _rig_test_replace(
+		_RIG_TEST_VALID,
+		`"art": "demo/hero.vec.json"`,
+		`"art": "demo/missing.vec.json"`,
+	)
+	if !_asset_pack_test_write(t, source_dir, "demo/hero.rig.json", missing) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(source_dir)
+	defer report_destroy(&report)
+
+	// Then the missing art sheet is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Invalid_Rig)
+	testing.expect(t, report_error_count(&report) > 0, "the missing art was not reported")
+}
+
+@(test)
+asset_pack_load_rejects_rig_art_that_is_an_output_sheet :: proc(t: ^testing.T) {
+	// Given a rig whose art sheet writes its own image
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rig_output_art_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	if !_asset_pack_test_write(
+		t,
+		source_dir,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge", "shared/ui.png"),
+	) {
+		return
+	}
+	pack_text := `{
+		"version": 1,
+		"name": "examples",
+		"palette": "palette.json",
+		"atlas": {
+			"image": "shared/atlas.png",
+			"descriptor": "shared/atlas.json",
+			"max_width": 256,
+			"max_height": 256,
+			"padding": 2
+		},
+		"sheets": ["demo/hero.vec.json", "shared/ui.vec.json"],
+		"rigs": ["demo/hero.rig.json"]
+	}`
+	if !_asset_pack_test_write(t, source_dir, "pack.json", pack_text) {
+		return
+	}
+	output_art := _rig_test_replace(
+		_RIG_TEST_VALID,
+		`"art": "demo/hero.vec.json"`,
+		`"art": "shared/ui.vec.json"`,
+	)
+	if !_asset_pack_test_write(t, source_dir, "demo/hero.rig.json", output_art) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(source_dir)
+	defer report_destroy(&report)
+
+	// Then the output sheet is rejected as an art source
+	testing.expect_value(t, err, Asset_Pack_Error.Invalid_Rig)
+	testing.expect(t, report_error_count(&report) > 0, "the output sheet art was not reported")
+}
+
+@(test)
+asset_pack_load_rejects_duplicate_rig_names :: proc(t: ^testing.T) {
+	// Given the same rig source listed twice
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rig_duplicate_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	pack_text := `{
+		"version": 1,
+		"name": "examples",
+		"palette": "palette.json",
+		"atlas": {
+			"image": "shared/atlas.png",
+			"descriptor": "shared/atlas.json",
+			"max_width": 256,
+			"max_height": 256,
+			"padding": 2
+		},
+		"sheets": ["demo/hero.vec.json"],
+		"rigs": ["demo/hero.rig.json", "demo/hero.rig.json"]
+	}`
+	if !_asset_pack_test_write(t, source_dir, "pack.json", pack_text) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(source_dir)
+	defer report_destroy(&report)
+
+	// Then the duplicate rig is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Duplicate_Rig)
+	testing.expect(t, report_error_count(&report) > 0, "the duplicate rig was not reported")
+}
+
+@(test)
+asset_pack_load_frees_rigs :: proc(t: ^testing.T) {
+	// Given a source pack with a rig and a tracking allocator
+	source_dir := _rig_test_source(t, "robi2d_assetlib_pack_rig_allocator_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+
+	// When it is loaded and freed
+	pack, report, err := asset_pack_load(source_dir, allocator)
+	if !testing.expect_value(t, err, Asset_Pack_Error.None) {
+		report_destroy(&report)
+		return
+	}
+	asset_pack_destroy(&pack, allocator)
+	report_destroy(&report)
+
+	// Then every tracked byte was freed
+	testing.expect_value(t, len(tracker.allocation_map), 0)
+}

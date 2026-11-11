@@ -93,7 +93,7 @@ Run it with `make play SCENARIO=trials_finish`, or run every scenario with
 
 | Group | Examples |
 |---|---|
-| Action | Bullet heaven, Platformer, Stealth, Bunnymark |
+| Action | Bullet heaven, Platformer, Stealth, Bunnymark, Skeleton demo |
 | Strategy | Auto chess, RTS, Tower defense, 4X |
 | Sim | Factory, Colony sim |
 | Physics | Trials physics, Physics puzzle |
@@ -122,8 +122,8 @@ make check-assets
 make check-assets-repro
 ```
 
-The test checks that every `Example_Id` has a registered scene with a full set
-of callbacks.
+The test checks that every `Example_Id` has a registered scene with `scene_init`,
+`scene_update`, `scene_draw`, and `scene_destroy` callbacks.
 
 ## Assets
 
@@ -133,7 +133,12 @@ the launcher and the Wave 1 to Wave 3 examples, a bullet heaven atlas, a trials
 tire, and a bunnymark sprite.
 
 The Wave 4 examples reuse the launcher loop until their own tracks land. The
-shell stops the previous track when the scene changes.
+skeleton demo reuses it too. The shell stops the previous track when the scene
+changes.
+
+The skeleton demo uses the vector pack in `assets/vector/`, not
+`assets/examples/`. It loads `assets/vector/shared/atlas.png` and
+`assets/vector/demo/hero.rig.json` through `#load`.
 
 ```sh
 make assets        # regenerate the pack, then validate it
@@ -159,3 +164,4 @@ Every scene falls back to shapes or no audio when the pack is missing. See
 - [Tower defense](tower_defense.md)
 - [Roguelike](roguelike.md)
 - [Stealth](stealth.md)
+- [Skeleton demo](../recipes/skeleton.md)

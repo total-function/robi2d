@@ -8,9 +8,10 @@
 //	assetc --help
 //	assetc <command> --help
 //
-// The command reads a source pack that holds pack.json, a palette, and one or
-// more .vec.json sheets. It writes a built pack that holds manifest.json,
-// report.json, the atlas, and the standalone images.
+// The command reads a source pack that holds pack.json, a palette, one or more
+// .vec.json sheets, and optional .rig.json rigs. It writes a built pack that
+// holds manifest.json, report.json, the atlas, the standalone images, and the
+// compiled rigs.
 //
 // Exit codes: 0 on success, 1 on a build, check, or preview failure, and 2 on a
 // usage error.
@@ -271,6 +272,7 @@ _assetc_print_build_summary :: proc(
 	fmt.printf("  pack:   %s\n", out_dir)
 	fmt.printf("  sheets: %d atlas, %d image\n", atlas_sheets, image_sheets)
 	fmt.printf("  atlas parts: %d\n", atlas_parts)
+	fmt.printf("  rigs:   %d\n", len(pack.rigs))
 	palette_state := "not copied"
 	if copy_palette {
 		palette_state = "copied"
@@ -399,7 +401,7 @@ _assetc_print_usage :: proc(file: ^os.File) {
 	fmt.fprintln(file, "commands:")
 	fmt.fprintln(file, "  build    Read a source pack and write a built pack")
 	fmt.fprintln(file, "  check    Verify a built pack against its manifest")
-	fmt.fprintln(file, "  preview  Write a contact sheet and a preview index")
+	fmt.fprintln(file, "  preview  Write a contact sheet, a preview index, and pose sheets")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "options:")
 	fmt.fprintln(file, "  --source <dir>     Source pack directory that holds pack.json")
@@ -425,12 +427,13 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 		fmt.fprintln(file)
 		fmt.fprintln(
 			file,
-			"Read <source_dir>/pack.json, the palette, and every sheet it lists. Write a",
+			"Read <source_dir>/pack.json, the palette, every sheet, and every rig it",
 		)
 		fmt.fprintln(
 			file,
-			"pack to <pack_dir> with manifest.json, report.json, the atlas, and images.",
+			"lists. Write a pack to <pack_dir> with manifest.json, report.json, the",
 		)
+		fmt.fprintln(file, "atlas, images, and compiled rigs.")
 		fmt.fprintln(
 			file,
 			"The build replaces <pack_dir> only after every file is written. The palette",
@@ -451,7 +454,8 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 	case "preview":
 		fmt.fprintln(file, "usage: assetc preview --pack <pack_dir> --out <preview_dir>")
 		fmt.fprintln(file)
-		fmt.fprintln(file, "Write <preview_dir>/sprites.png, a contact sheet, and")
-		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, for a built pack.")
+		fmt.fprintln(file, "Write <preview_dir>/sprites.png, a contact sheet,")
+		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, and one")
+		fmt.fprintln(file, "<preview_dir>/<rig>_poses.png pose sheet per compiled rig.")
 	}
 }
