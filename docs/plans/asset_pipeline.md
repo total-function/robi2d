@@ -34,7 +34,7 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M1.2b | `a3c2285` | Atlas build, manifest v2, checker, preview |
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
-| M3 | pending commit | One Odin-built pack, audio source, games migrated, Python removed |
+| M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
 
 ### What works now
 
@@ -265,8 +265,8 @@ Rules:
 
 **Status:** Complete, with one recorded exception. One shared atlas holds the
 icons, badge, hero, bullet heaven sprites, and tire. The audio source is
-`audio/audio.json` with a temporary Odin synth. No Python remains. Commit
-pending.
+`audio/audio.json` with a temporary Odin synth. No Python remains. The
+milestone commit is `cdb408d`.
 
 **Known gap:** The examples web build fails at HEAD and on the M3 tree with
 `core:os is unsupported on js/wasm` from `game/examples/main.odin` and
@@ -737,3 +737,4 @@ M4 replaces the temporary M3 synth with `.song.json` tracker sources.
 - 2026-11-12: The pack is reproducible on one machine with the same Odin tool
   and the same `ffmpeg`/libvorbis version. A fixed OGG serial and CRCs do not
   make bytes identical across encoder versions.
+- 2026-11-12: M3 commit `cdb408d`. M4 is next.
