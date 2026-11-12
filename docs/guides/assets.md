@@ -135,44 +135,56 @@ from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
 
 ## Examples asset pack
 
-`assets/examples/` is a small original pack for the examples app. It follows
-the rules above and adds a manifest, a validator, and a generator.
+`assets/examples/` is a small original pack for the examples app. `bin/assetc`
+builds it from the text sources in `assets/src/examples/`. The pack has a
+manifest, a palette at its root, one shared atlas, standalone images, WAV
+effects, and OGG music loops.
 
 ```sh
-make assets             # regenerate, then validate
-make check-assets       # validate only
-make check-assets-repro # regenerate into a temp dir and diff the pack
+make assets             # build the pack, then check it
+make check-assets       # check the checked-in pack
+make check-assets-repro # build into a temp dir and diff the pack
 make preview            # write review images under shots/assets
 ```
 
-- `tools/assets/generate_assets.py` writes the palette, sprites, atlases, WAV
-  effects, and nine OGG music loops from constants. The run is deterministic
-  and uses no image generation model. `--out` writes the pack to another
-  directory.
+- `make assets` runs `assetc build` from `assets/src/examples` into a temporary
+  pack with `--root assets/examples`, runs `assetc check` on it, then replaces
+  `assets/examples`. A failed build or check leaves the old pack in place. The
+  pack is reproducible on one machine with the same Odin tool and the same
+  `ffmpeg`/libvorbis version.
 - `assets/examples/manifest.json` lists every file with its type and expected
-  size, duration, channels, and peak. The generator fills size and duration from
-  the data it just built, so a tempo change updates the manifest. Alpha flags,
-  color limits, peak ranges, and tolerances stay hand-set as expectations.
-- `tools/assets/validate_assets.py` checks the manifest in both directions,
-  image dimensions and palette size, audio format and peak, and atlas tile
-  bounds.
-- `make check-assets-repro` regenerates the pack in a temp directory and fails
-  when the committed bytes differ. It catches a pack that was not regenerated
-  after a code change.
-- `make preview` writes a sprite contact sheet with a palette strip, plus one
-  waveform and one spectrogram per track. The images go to `shots/assets/`,
-  which git ignores.
-- The validator needs ImageMagick and ffprobe, so it is not part of `make
-  check`. Run it with the examples gate.
+  size, duration, channels, and peak. The build fills size and duration from the
+  data it just built, so a tempo change updates the manifest. The build writes
+  the fixed peak range `[0.5, 0.8]` and fixed tolerances, so they are not
+  hand-set per asset. Alpha flags and color limits come from the rendered PNG.
+- `make check-assets` verifies PNG dimensions, alpha, and palette size; WAV
+  sample rate, channels, duration, and peak; OGG headers and duration; OGG
+  decoded peak with `ffmpeg` when present; atlas tile bounds; and every file
+  hash.
+- `make check-assets-repro` builds into a temp dir with
+  `--root assets/examples`, runs the check, and diffs every file except
+  `README.md` and `report.json`.
+- `make preview` writes `shots/assets/sprites.png`, `preview.json`,
+  `hero_poses.png`, and `audio/<track>.wave.png` and `.spec.png`. The images go
+  to `shots/`, which git ignores.
+- `ffmpeg` is the only external asset binary. The check prints a warning and
+  skips only the OGG peak check when `ffmpeg` is missing. The OGG bytes depend
+  on the `ffmpeg`/libvorbis version even with the fixed serial and CRCs. There
+  is no Python, ImageMagick, or `ffprobe` dependency.
+- `assets/examples/report.json` is a local build log. Git ignores it, the check
+  ignores it, and the build preserves the checked-in `README.md`.
+- The shared atlas holds the icons, badge, hero, bullet heaven sprites, and the
+  tire. `bunnymark/bunny.png` is a standalone output image.
+  `demo/hero.rig.json` is the compiled rig.
 
-The launcher, bullet heaven, auto chess, trials, bunnymark, and settings panel
-load the pack. Every scene falls back to shape drawing when the pack or GPU is
-missing. Each scene starts its own music loop; the shell stops the previous
-track.
+The launcher, bullet heaven, auto chess, trials, bunnymark, skeleton demo, and
+settings panel load the pack. Every scene falls back to shape drawing when the
+pack or GPU is missing. Each scene starts its own music loop; the shell stops
+the previous track.
 
-The pilot used one agent and one pack. It recorded one open gap: the agent
-cannot listen to audio, so validation covers format and peak only. The full
-result and metrics are in `docs/examples/asset_lessons.md`.
+The M5 pilot used one agent and one pack with the old Python tools. M3 replaced
+those tools with the Odin pipeline. The historical observations and metrics are
+in `docs/examples/asset_lessons.md`.
 
 ## Test limits
 

@@ -1,5 +1,11 @@
 # Asset workflow lessons
 
+Status: this page records the M5 Python pilot. M3 replaced the Python tools with
+the Odin `assetc` pipeline. The current commands are `make assets`,
+`make check-assets`, `make check-assets-repro`, and `make preview`. Python and
+ImageMagick are no longer dependencies. The observations below describe the
+pilot.
+
 Short record of the milestone 5 pilot in `game/examples`. The pack is small on
 purpose. The point was to test the workflow, not to make final art.
 
@@ -7,7 +13,7 @@ purpose. The point was to test the workflow, not to make final art.
 
 - **Scripts for exact pixels.** A Python stdlib canvas and PNG writer produced
   every sprite, tile, palette file, and descriptor. The first sprite sheet was
-  usable without a redraw.
+  usable without a redraw. M3 replaced this with the Odin `assetc` tools.
 - **No image generation.** The pack is fully procedural, so it has no account,
   network, or model dependency. A prompt cannot drift and a rerun is exact.
 - **ImageMagick as the inspector.** `identify` and `histogram:info` checked
@@ -51,8 +57,9 @@ purpose. The point was to test the workflow, not to make final art.
 - **No sprite slicer.** The generator writes atlas descriptors directly. A tool
   that slices an existing sheet and emits descriptors would help outside this
   pilot.
-- **Palette check depends on ImageMagick.** It works here, but it is an external
-  dependency. The validator is a separate target so `make check` stays light.
+- **Palette check needed ImageMagick in the pilot.** The Odin check reads PNG
+  pixels directly, so it no longer needs ImageMagick. It uses `ffmpeg` only for
+  the OGG peak check, which is a separate warning when `ffmpeg` is absent.
 - **OGG determinism needed a fix.** ffmpeg writes a random stream serial. The
   generator rewrites the serial and the page CRCs so the checked-in file is
   reproducible.

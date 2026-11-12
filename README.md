@@ -27,9 +27,7 @@ Optional tools:
 
 - `pkg-config` and SDL3 for the desktop wrapper
 - `wasm-ld` from LLVM lld for the web build
-- `python3` for the asset tools
-- `ffmpeg` for the asset pack
-- ImageMagick and `ffprobe` for asset validation
+- `ffmpeg` for music encoding and OGG peak checks
 - `patch` for the vendor sync script
 
 ## Features
@@ -76,15 +74,20 @@ sudo apt install lld    # Debian and Ubuntu
 brew install llvm       # macOS
 ```
 
-Then build and serve the examples:
+Then build the examples:
 
 ```sh
-make run TARGET=web
+make build TARGET=web
 ```
 
-The command serves `bin/web` at `http://localhost:8000`. The web build embeds
-the examples asset pack. Web saves use localStorage, and screenshots are
-desktop-only. See `docs/recipes/save_file.md` for the save behavior.
+The build writes `bin/web`. Serve that directory with any static file server.
+The web build embeds the examples asset pack. Web saves use localStorage, and
+screenshots are desktop-only. See `docs/recipes/save_file.md` for the save
+behavior.
+
+Known gap: the examples web build stops with `core:os is unsupported on
+js/wasm` in `game/examples/main.odin` and `example_play.odin`. Those imports
+predate the asset migration. See `docs/plans/asset_pipeline.md`.
 
 ## Documentation
 
@@ -110,7 +113,7 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
-and `make check-vector`. `make fmt` rewrites the source and must leave no diff.
+and `make check-assets`. `make fmt` rewrites the source and must leave no diff.
 `make check-fmt` reports a file that needs formatting without writing it. CI is
 not used; the gate runs locally.
 
@@ -126,8 +129,10 @@ not used; the gate runs locally.
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
-| `make vector-assets` | Builds `assets/vector` from `.vec.json` sources, then checks it |
-| `make check-vector` | Checks the generated `assets/vector` pack |
+| `make assets` | Builds and checks a temp pack, then replaces `assets/examples` |
+| `make check-assets` | Checks the generated `assets/examples` pack |
+| `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |
+| `make preview` | Writes sprite, rig pose, and audio preview images |
 | `make build` | Builds the game to `bin/$(GAME)` |
 | `make clean` | Removes `bin/` |
 

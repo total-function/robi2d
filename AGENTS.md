@@ -6,7 +6,7 @@ state lives.
 ## Before you call a task done
 
 1. Run `make gate`. It runs `make check`, `make check-fmt`, `make test`,
-   `make test-game`, and `make check-vector`.
+   `make test-game`, and `make check-assets`.
 2. Run `make test-game GAME=<game>` when you touched a game package.
 3. Run `make check-assets` and `make check-assets-repro` when you touched the
    asset pack or its generator.

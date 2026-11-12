@@ -16,6 +16,29 @@ _ASSET_PACK_TEST_PALETTE :: `{
 }`
 
 @(private)
+_ASSET_PACK_TEST_AUDIO :: `{
+	"version": 1,
+	"sample_rate": 22050,
+	"sfx": [
+		{"path": "shared/sfx/click.wav", "kind": "click"},
+		{"path": "shared/sfx/pickup.wav", "kind": "pickup"}
+	],
+	"music": [
+		{
+			"path": "shared/music/launcher.ogg",
+			"style": "ambient",
+			"bpm": 90,
+			"bars": 4,
+			"seed": 11,
+			"chords": [
+				[110.0, [220.0, 261.63, 329.63]],
+				[87.31, [174.61, 220.0, 261.63]]
+			]
+		}
+	]
+}`
+
+@(private)
 _asset_pack_test_bytes :: proc(text: string) -> []byte {
 	return transmute([]byte)text
 }
@@ -150,6 +173,77 @@ _asset_pack_test_valid_directory :: proc(t: ^testing.T, pattern: string) -> stri
 		directory,
 		"pack.json",
 		_asset_pack_test_pack("palette.json", `["shared/ui.vec.json"]`),
+	) {
+		return ""
+	}
+	return directory
+}
+
+@(private)
+_asset_pack_test_audio :: proc(version: int, sfx, music: string) -> string {
+	return fmt.tprintf(
+		`{{
+			"version": %d,
+			"sample_rate": 22050,
+			"sfx": [%s],
+			"music": [%s]
+		}}`,
+		version,
+		sfx,
+		music,
+	)
+}
+
+@(private)
+_asset_pack_test_pack_with_audio :: proc(audio_path: string) -> string {
+	return fmt.tprintf(
+		`{{
+			"version": 1,
+			"name": "examples",
+			"palette": "palette.json",
+			"atlas": {{
+				"image": "shared/atlas.png",
+				"descriptor": "shared/atlas.json",
+				"max_width": 256,
+				"max_height": 256,
+				"padding": 2
+			}},
+			"sheets": ["shared/ui.vec.json"],
+			"audio": %q
+		}}`,
+		audio_path,
+	)
+}
+
+@(private)
+_asset_pack_test_audio_directory :: proc(
+	t: ^testing.T,
+	pattern: string,
+	audio_text: string,
+) -> string {
+	directory := _asset_pack_test_temp_directory(t, pattern)
+	if directory == "" {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge"),
+	) {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "audio/audio.json", audio_text) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
 	) {
 		return ""
 	}
@@ -1082,6 +1176,347 @@ asset_pack_load_frees_rigs :: proc(t: ^testing.T) {
 		return
 	}
 	asset_pack_destroy(&pack, allocator)
+	report_destroy(&report)
+
+	// Then every tracked byte was freed
+	testing.expect_value(t, len(tracker.allocation_map), 0)
+}
+
+@(test)
+asset_pack_load_reads_the_audio_source :: proc(t: ^testing.T) {
+	// Given a source pack with two effects and one music track
+	directory := _asset_pack_test_audio_directory(
+		t,
+		"robi2d_assetlib_pack_audio_valid_*",
+		_ASSET_PACK_TEST_AUDIO,
+	)
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+
+	// When it is loaded
+	pack, report, err := asset_pack_load(directory)
+	if !testing.expect_value(t, err, Asset_Pack_Error.None) {
+		report_destroy(&report)
+		return
+	}
+	defer report_destroy(&report)
+	defer asset_pack_destroy(&pack)
+
+	// Then the parsed audio source is available
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, pack.audio_path, "audio/audio.json")
+	testing.expect_value(t, pack.audio.sample_rate, 22050)
+	testing.expect_value(t, len(pack.audio.sfx), 2)
+	testing.expect_value(t, pack.audio.sfx[0].path, "shared/sfx/click.wav")
+	testing.expect_value(t, pack.audio.sfx[0].kind, Audio_Sfx_Kind.Click)
+	testing.expect_value(t, pack.audio.sfx[1].path, "shared/sfx/pickup.wav")
+	testing.expect_value(t, pack.audio.sfx[1].kind, Audio_Sfx_Kind.Pickup)
+	testing.expect_value(t, len(pack.audio.music), 1)
+	testing.expect_value(t, pack.audio.music[0].path, "shared/music/launcher.ogg")
+	testing.expect_value(t, pack.audio.music[0].style, "ambient")
+	testing.expect_value(t, pack.audio.music[0].bpm, 90)
+	testing.expect_value(t, pack.audio.music[0].bars, 4)
+	testing.expect_value(t, pack.audio.music[0].seed, 11)
+	testing.expect_value(t, len(pack.audio.music[0].chords), 2)
+	testing.expect_value(t, pack.audio.music[0].chords[0].root, 110.0)
+	testing.expect_value(t, pack.audio.music[0].chords[0].notes, [3]f64{220.0, 261.63, 329.63})
+	testing.expect_value(t, pack.audio.music[0].chords[1].root, 87.31)
+}
+
+@(test)
+asset_pack_load_reports_a_missing_audio_source :: proc(t: ^testing.T) {
+	// Given a pack that names an audio source that is not there
+	directory := _asset_pack_test_temp_directory(t, "robi2d_assetlib_pack_audio_missing_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge"),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
+	) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the read failure is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Read_Failed)
+	testing.expect(t, report_error_count(&report) > 0, "the missing audio was not reported")
+}
+
+@(test)
+asset_pack_load_accepts_a_pack_without_audio :: proc(t: ^testing.T) {
+	// Given a pack with no audio key
+	directory := _asset_pack_test_valid_directory(t, "robi2d_assetlib_pack_no_audio_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+
+	// When it is loaded
+	pack, report, err := asset_pack_load(directory)
+	if !testing.expect_value(t, err, Asset_Pack_Error.None) {
+		report_destroy(&report)
+		return
+	}
+	defer report_destroy(&report)
+	defer asset_pack_destroy(&pack)
+
+	// Then the audio source is empty
+	testing.expect_value(t, pack.audio_path, "")
+	testing.expect_value(t, pack.audio.sample_rate, 0)
+	testing.expect_value(t, len(pack.audio.sfx), 0)
+	testing.expect_value(t, len(pack.audio.music), 0)
+}
+
+@(test)
+asset_pack_load_accepts_audio_with_no_entries :: proc(t: ^testing.T) {
+	// Given audio sources with omitted or empty entry arrays
+	sources := []string {
+		`{"version": 1, "sample_rate": 22050}`,
+		`{"version": 1, "sample_rate": 22050, "sfx": [], "music": []}`,
+	}
+
+	// When each is loaded
+	for source in sources {
+		directory := _asset_pack_test_audio_directory(
+			t,
+			"robi2d_assetlib_pack_audio_empty_*",
+			source,
+		)
+		if directory == "" {
+			return
+		}
+		pack, report, err := asset_pack_load(directory)
+		os.remove_all(directory)
+
+		// Then the pack loads with an empty audio config
+		testing.expectf(t, err == Asset_Pack_Error.None, "audio %s gave %v", source, err)
+		testing.expect_value(t, report_error_count(&report), 0)
+		testing.expect_value(t, pack.audio.sample_rate, 22050)
+		testing.expect_value(t, len(pack.audio.sfx), 0)
+		testing.expect_value(t, len(pack.audio.music), 0)
+		asset_pack_destroy(&pack)
+		report_destroy(&report)
+	}
+}
+
+@(test)
+asset_pack_load_rejects_bad_audio_sources :: proc(t: ^testing.T) {
+	// Given audio sources with bad contents
+	sfx_one := `{"path": "shared/sfx/click.wav", "kind": "click"}`
+	music_one := `{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 90, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`
+	cases := []struct {
+		name:           string,
+		audio:          string,
+		expected_error: Asset_Pack_Error,
+	} {
+		{"version", _asset_pack_test_audio(2, sfx_one, music_one), .Unsupported_Version},
+		{
+			"unknown_field",
+			`{"version": 1, "sample_rate": 22050, "sfx": [], "music": [], "extra": true}`,
+			.Audio_Failed,
+		},
+		{
+			"bad_kind",
+			_asset_pack_test_audio(1, `{"path": "shared/sfx/click.wav", "kind": "boom"}`, ""),
+			.Audio_Failed,
+		},
+		{
+			"bad_style",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "style": "jazz", "bpm": 90, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`,
+			),
+			.Audio_Failed,
+		},
+		{
+			"duplicate_path",
+			_asset_pack_test_audio(
+				1,
+				`{"path": "shared/sfx/click.wav", "kind": "click"}, {"path": "shared/sfx/click.wav", "kind": "pickup"}`,
+				"",
+			),
+			.Audio_Failed,
+		},
+		{
+			"absolute_path",
+			_asset_pack_test_audio(1, `{"path": "/shared/sfx/click.wav", "kind": "click"}`, ""),
+			.Audio_Failed,
+		},
+		{
+			"parent_path",
+			_asset_pack_test_audio(1, `{"path": "../sfx/click.wav", "kind": "click"}`, ""),
+			.Audio_Failed,
+		},
+		{
+			"wrong_extension",
+			_asset_pack_test_audio(1, `{"path": "shared/sfx/click.ogg", "kind": "click"}`, ""),
+			.Audio_Failed,
+		},
+		{
+			"bad_bpm",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 0, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`,
+			),
+			.Audio_Failed,
+		},
+		{
+			"bad_chord",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 90, "bars": 4, "seed": 11, "chords": [[0.0, [220.0, 261.63, 329.63]]]}`,
+			),
+			.Audio_Failed,
+		},
+	}
+
+	// When each pack is loaded
+	for test_case in cases {
+		directory := _asset_pack_test_audio_directory(
+			t,
+			fmt.tprintf("robi2d_assetlib_pack_audio_%s_*", test_case.name),
+			test_case.audio,
+		)
+		if directory == "" {
+			return
+		}
+
+		_, report, err := asset_pack_load(directory)
+		os.remove_all(directory)
+
+		// Then the audio source is rejected
+		testing.expectf(t, err == test_case.expected_error, "%s gave %v", test_case.name, err)
+		testing.expectf(t, report_error_count(&report) > 0, "%s was not reported", test_case.name)
+		report_destroy(&report)
+	}
+}
+
+@(test)
+asset_pack_load_rejects_an_audio_sample_rate_out_of_range :: proc(t: ^testing.T) {
+	// Given audio sources whose sample rate is outside the accepted range
+	sample_rates := []int{0, 7999, 192001}
+
+	// When each is loaded
+	for sample_rate in sample_rates {
+		source := fmt.tprintf(
+			`{"version": 1, "sample_rate": %d, "sfx": [], "music": []}`,
+			sample_rate,
+		)
+		directory := _asset_pack_test_audio_directory(
+			t,
+			fmt.tprintf("robi2d_assetlib_pack_audio_rate_%d_*", sample_rate),
+			source,
+		)
+		if directory == "" {
+			return
+		}
+		_, report, err := asset_pack_load(directory)
+		os.remove_all(directory)
+
+		// Then the source is rejected
+		testing.expectf(t, err == .Audio_Failed, "%d gave %v", sample_rate, err)
+		testing.expectf(t, report_error_count(&report) > 0, "%d was not reported", sample_rate)
+		report_destroy(&report)
+	}
+}
+
+@(test)
+asset_pack_load_rejects_an_audio_path_that_collides_with_a_sheet_output :: proc(t: ^testing.T) {
+	// Given a sheet that writes the same path as an effect
+	directory := _asset_pack_test_temp_directory(t, "robi2d_assetlib_pack_audio_collision_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge", "shared/sfx/click.wav"),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/audio.json",
+		_asset_pack_test_audio(1, `{"path": "shared/sfx/click.wav", "kind": "click"}`, ""),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
+	) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the collision is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Audio_Failed)
+	testing.expect(t, report_error_count(&report) > 0, "the collision was not reported")
+}
+
+@(test)
+asset_pack_load_frees_audio :: proc(t: ^testing.T) {
+	// Given an audio source loaded with a tracking allocator
+	directory := _asset_pack_test_audio_directory(
+		t,
+		"robi2d_assetlib_pack_audio_allocator_*",
+		_ASSET_PACK_TEST_AUDIO,
+	)
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+	pack, report, err := asset_pack_load(directory, allocator)
+	if !testing.expect_value(t, err, Asset_Pack_Error.None) {
+		report_destroy(&report)
+		return
+	}
+	testing.expect(
+		t,
+		len(tracker.allocation_map) > 0,
+		"the audio source should hold tracked memory",
+	)
+
+	// When the pack is destroyed without an allocator argument
+	asset_pack_destroy(&pack)
 	report_destroy(&report)
 
 	// Then every tracked byte was freed

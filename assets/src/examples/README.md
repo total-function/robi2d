@@ -1,45 +1,71 @@
-# Examples vector source pack
+# Examples asset source pack
 
-The source for `assets/vector`. The build renders the PNG files and writes the
-manifest from this text. Do not edit `assets/vector` by hand.
+The source for `assets/examples`. `bin/assetc` renders the PNG files, compiles
+the rig, synthesizes the audio, and writes the manifest from this text. Do not
+edit `assets/examples` by hand.
 
 ## Layout
 
 ```text
 assets/src/examples/
-  pack.json                   # palette, atlas, and sheet list
-  palette.json                # copy of assets/examples/shared/palette.json
+  pack.json                   # palette, atlas, sheets, rigs, and audio
+  palette.json                # the one color list
+  audio/
+    audio.json                # six SFX kinds and nine music tracks
   shared/
-    atlas.vec.json            # logo, play, gear, close, speaker, bug, home,
-                              # refresh, and badge
+    atlas.vec.json            # eight icons and the badge
     menu_background.vec.json  # one 1280x720 arena image
+  bullet_heaven/
+    atlas.vec.json            # player, enemy, shot, gem, and particle
+  trials/
+    atlas.vec.json            # 32x32 tire
+  bunnymark/
+    bunny.vec.json            # standalone bunny output image
+  demo/
+    hero.vec.json             # six smooth hero parts
+    hero.rig.json             # hero bones, slots, and the wave animation
 ```
 
-The atlas sheet writes `shared/atlas.png` and `shared/atlas.json`. The
-background sheet writes `shared/menu_background.png`. Both use `pixel` mode at
-scale 1. The atlas is 196x52 with padding 2.
+The built pack writes `shared/atlas.png` and `shared/atlas.json`,
+`shared/menu_background.png`, `bullet_heaven` tiles in the shared atlas,
+`trials` tile in the shared atlas, `bunnymark/bunny.png`,
+`demo/hero.rig.json`, the SFX and music files, `palette.json`,
+`manifest.json`, and `report.json`.
 
 ## Build and check
 
 ```sh
-make vector-assets   # build assets/vector, then check it
-make check-vector    # check the checked-in pack
-make preview-vector  # write shots/assets/vector/sprites.png
+make assets             # build assets/examples from this source, then check it
+make check-assets       # check the checked-in pack
+make check-assets-repro # build into a temp dir and diff the pack
+make preview            # write shots/assets previews
 ```
 
-`make gate` runs `make check-vector`.
+`make gate` runs `make check-assets`.
+
+The build is reproducible on one machine with the same `assetc` binary and the
+same `ffmpeg`/libvorbis version. The same source then writes the same bytes,
+including every OGG. The fixed OGG serial and CRCs do not make the bytes
+identical across encoder versions. The check verifies PNGs, WAVs, OGG headers
+and duration, OGG peaks with `ffmpeg` when it is present, atlas bounds, and
+every file hash. `ffmpeg` is the only external binary.
 
 ## Palette
 
-`palette.json` is the same file as `assets/examples/shared/palette.json` and
-holds the single palette. A shape uses `palette:name` or a hex color. Do not add
-a color that the legacy palette does not have.
+`palette.json` holds the single palette. A shape uses `palette:name` or a hex
+color. The build copies the file to the pack root, and every pixel must use one
+of its colors in `pixel` mode.
+
+## Audio
+
+`audio/audio.json` names the six effects and the nine music tracks. The
+temporary M3 synth lives in `tools/assetlib/audio.odin`. M4 replaces the synth
+tables with `.song.json` tracker sources. The effects are 22.05 kHz mono WAV.
+The music loops are 22.05 kHz mono OGG.
 
 ## Generated files
 
-`assets/vector/manifest.json` records a sha256 for every checked-in file. The
-build also writes `assets/vector/report.json`, which is a local log and is
-ignored by git.
-
-The games still load `assets/examples/` until the migration milestone. This pack
-is the replacement source for that later step.
+`assets/examples/manifest.json` records a sha256 for every checked-in file. The
+build also writes `assets/examples/report.json`, which is a local log and is
+ignored by git. The build preserves the checked-in `assets/examples/README.md`.
+If it is deleted, restore it from git. There is no source copy.

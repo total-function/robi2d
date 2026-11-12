@@ -18,7 +18,7 @@ One owner per file set:
 - Shell agent: `game/examples/main.odin`, `example_game.odin`,
   `example_shell_*.odin`
 - Example agent: one `*_scene.odin` and its rules files
-- Asset agent: `assets/examples/` and `tools/assets/`
+- Asset agent: `assets/src/examples/` and `assets/examples/`
 - Reviewer: runs the gate and screenshots, does not edit
 
 Rules:
@@ -658,6 +658,10 @@ audio APIs. Two walls stay open:
 
 ## Asset plan
 
+> Historical plan. This section records the M5 intent and the pilot tools. M3
+> replaced Python and ImageMagick with the Odin `assetc` pipeline. See
+> `docs/guides/vector_assets.md` for the current commands.
+
 ### Should we make assets?
 
 Yes. Use a small pack to test the asset pipeline, atlas, audio, screenshots, and
@@ -665,9 +669,9 @@ the agentic workflow. Keep the pack small. Do not block a slice on art.
 
 ### What we can make
 
-- 2D images: yes. Use Python scripts and ImageMagick for every image: pixel
-  art, sprite sheets, tiles, backgrounds, UI frames, and icons. Do not use an
-  image generation model.
+- 2D images: yes. The pilot used Python scripts and ImageMagick for every image:
+  pixel art, sprite sheets, tiles, backgrounds, UI frames, and icons. Do not use
+  an image generation model.
 - Music: yes, simple loops. Use procedural synthesis. This is not orchestral
   music.
 - Sound effects: yes. Use procedural synthesis for clicks, hits, pickups,
@@ -675,6 +679,8 @@ the agentic workflow. Keep the pack small. Do not block a slice on art.
 - Audio formats: WAV and OGG. karl2d decodes both.
 
 ### Available tools
+
+The pilot tools (historical; M3 uses Odin `assetc` and `ffmpeg` only):
 
 - `python3` for scripts, WAV synthesis, and manifest checks.
 - `ffmpeg` for OGG and audio inspection.
@@ -748,7 +754,7 @@ assets/examples/
     atlas.json
 ```
 
-### Image workflow
+### Image workflow (pilot, historical)
 
 1. Write a short asset brief: size, palette, silhouette, animation frames.
 2. Use a Python script for exact sprites, tiles, backgrounds, and UI frames.
@@ -763,7 +769,7 @@ assets/examples/
 Every asset is procedural. An image generation model is not part of the
 workflow.
 
-### Audio workflow
+### Audio workflow (pilot, historical)
 
 1. Write a short sound brief: length, pitch, feel, loop or one-shot.
 2. Synthesize a WAV with a Python stdlib script. Give every scene its own loop. Use sine, square, triangle,
@@ -774,17 +780,19 @@ workflow.
 6. Take a screenshot of the sound test panel if one exists.
 7. Commit the final audio and the script.
 
-### Manifest and validation
+### Manifest and validation (pilot, historical)
 
 - One manifest lists every asset, its type, size, and load options.
-- `tools/assets/validate_assets.py` checks:
+- The pilot `tools/assets/validate_assets.py` checked:
   - File exists.
   - PNG dimensions and alpha.
   - Palette size.
   - Audio format and duration.
   - Manifest has no missing or unused entry.
+- M3 replaced it with `bin/assetc check`, which covers the same facts plus
+  hashes, atlas bounds, and OGG peaks.
 - Add `make assets` to regenerate procedural assets.
-- Add `make check-assets` to validate checked-in assets.
+- Add `make check-assets` to check checked-in assets.
 - Add `check-assets` to `make check` only if it is fast and deterministic.
   Image generation is never part of the gate.
 
@@ -833,8 +841,9 @@ The pilot pack is in `assets/examples/` and passes `make check-assets`.
 - The launcher, bullet heaven, auto chess, trials, bunnymark, and settings panel
   load the pack. Shape and silence fallbacks keep headless runs and pack-free
   copies working.
-- `tools/assets/generate_assets.py` rebuilds every procedural file.
-  `tools/assets/validate_assets.py` checks the manifest and file facts.
+- `tools/assets/generate_assets.py` rebuilt every procedural file in the pilot.
+  `tools/assets/validate_assets.py` checked the manifest and file facts. M3
+  replaced both with `bin/assetc`.
 - `make assets` is byte-identical on a second run, including the OGG.
 - Every image is procedural; no image generation model is used.
 - Nine music loops cover the launcher and every example id. The shell switches

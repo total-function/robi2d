@@ -12,9 +12,13 @@
   "sheets": [
     "shared/atlas.vec.json",
     "shared/menu_background.vec.json",
-    "demo/hero.vec.json"
+    "demo/hero.vec.json",
+    "bullet_heaven/atlas.vec.json",
+    "trials/atlas.vec.json",
+    "bunnymark/bunny.vec.json"
   ],
   "rigs": [
     "demo/hero.rig.json"
-  ]
+  ],
+  "audio": "audio/audio.json"
 }

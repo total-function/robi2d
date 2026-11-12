@@ -11,8 +11,8 @@ BH_DEATH_PARTICLES :: 12
 BH_HIT_PARTICLE_SEED :: 41
 BH_DEATH_PARTICLE_SEED :: 42
 
-// Bullet_Heaven_Scene_Data owns the slice world, the atlas, particles, and sound
-// counters.
+// Bullet_Heaven_Scene_Data owns the slice world, the shared atlas sprites,
+// particles, and sound counters.
 Bullet_Heaven_Scene_Data :: struct {
 	world:             Bullet_Heaven_World,
 	print_accum:       f32,
@@ -42,8 +42,8 @@ bullet_heaven_scene_init :: proc(
 	scene := &scene_data.(Bullet_Heaven_Scene_Data)
 	bh_world_init(&scene.world, allocator, example_play_seed(7))
 	scene.atlas, scene.has_atlas = example_load_atlas(
-		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
-		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,
+		EXAMPLE_SHARED_ATLAS_IMAGE,
+		EXAMPLE_SHARED_ATLAS_DESCRIPTOR,
 		allocator,
 	)
 	if scene.has_atlas {

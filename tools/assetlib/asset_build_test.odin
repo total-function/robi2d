@@ -2,6 +2,7 @@ package assetlib
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:math"
 import "core:mem"
 import "core:os"
 import "core:slice"
@@ -1765,4 +1766,631 @@ asset_build_rig_compile_failure_keeps_old_pack_and_no_staging :: proc(t: ^testin
 	asset_pack_destroy(&pack, allocator)
 	report_destroy(&load_report)
 	testing.expect_value(t, len(tracker.allocation_map), 0)
+}
+
+@(test)
+asset_build_writes_a_wav_and_lists_its_record :: proc(t: ^testing.T) {
+	// Given a source pack with one effect and no music
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_wav_*",
+		`{"path": "shared/sfx/click.wav", "kind": "click"}`,
+		"",
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_wav_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built with the palette copied
+	build_report, build_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	defer report_destroy(&build_report)
+	if !testing.expect_value(t, build_err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the WAV file exists
+	wav_path := _asset_build_test_join(t, out_dir, "shared/sfx/click.wav")
+	if !testing.expect(t, os.is_file(wav_path), "the WAV file is missing") {
+		return
+	}
+
+	// And the manifest records the audio fields
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	asset, found := _manifest_test_asset(&manifest, "shared/sfx/click.wav")
+	if !testing.expect(t, found, "the WAV is not in the manifest") {
+		return
+	}
+	testing.expect_value(t, asset.kind, "wav")
+	testing.expect_value(
+		t,
+		_asset_build_test_asset_int(t, asset, "sample_rate"),
+		AUDIO_SAMPLE_RATE,
+	)
+	testing.expect_value(t, _asset_build_test_asset_int(t, asset, "channels"), 1)
+	testing.expect_value(
+		t,
+		_asset_build_test_asset_float(t, asset, "tolerance"),
+		AUDIO_TOLERANCE_WAV,
+	)
+	duration := _asset_build_test_asset_float(t, asset, "duration")
+	testing.expectf(t, math.abs(duration - 0.06) < 0.001, "the duration is %v", duration)
+	low, high, peak_ok := _asset_build_test_asset_peak(t, asset)
+	if testing.expect(t, peak_ok, "the WAV has no peak pair") {
+		testing.expect_value(t, low, AUDIO_PEAK_LOW)
+		testing.expect_value(t, high, AUDIO_PEAK_HIGH)
+	}
+
+	// And the check accepts the pack
+	check_report, check_err := asset_check(out_dir)
+	defer report_destroy(&check_report)
+	testing.expect_value(t, check_err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&check_report), 0)
+}
+
+@(test)
+asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
+	// Given a fabricated OGG file and one second of mono samples
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_ogg_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	if !_asset_pack_test_write(t, out_dir, "shared/music/fake.ogg", "fake ogg bytes") {
+		return
+	}
+	assets: [dynamic]_Asset_Build_Asset
+	defer delete(assets)
+	report := report_init()
+	defer report_destroy(&report)
+	context_state := _Asset_Build_Context {
+		report    = &report,
+		assets    = &assets,
+		allocator = context.allocator,
+	}
+
+	// When the record is added and the manifest is written
+	full_path := _asset_build_test_join(t, out_dir, "shared/music/fake.ogg")
+	added := _asset_build_add_audio(
+		&context_state,
+		"shared/music/fake.ogg",
+		"ogg",
+		full_path,
+		AUDIO_SAMPLE_RATE,
+		AUDIO_SAMPLE_RATE,
+		AUDIO_TOLERANCE_OGG,
+	)
+	if !testing.expect(t, added, "the OGG record was not added") {
+		return
+	}
+	written, write_err := _asset_build_write_manifest(
+		out_dir,
+		"assets/examples",
+		"",
+		Atlas_Config{},
+		false,
+		assets[:],
+		context.allocator,
+	)
+	if !testing.expect_value(t, write_err, Asset_Build_Error.None) {
+		return
+	}
+	if !testing.expect(t, written, "the manifest was not written") {
+		return
+	}
+
+	// Then the manifest has one OGG record with every audio field
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.root, "assets/examples")
+	asset, found := _manifest_test_asset(&manifest, "shared/music/fake.ogg")
+	if !testing.expect(t, found, "the OGG is not in the manifest") {
+		return
+	}
+	testing.expect_value(t, asset.kind, "ogg")
+	testing.expect_value(
+		t,
+		_asset_build_test_asset_int(t, asset, "sample_rate"),
+		AUDIO_SAMPLE_RATE,
+	)
+	testing.expect_value(t, _asset_build_test_asset_int(t, asset, "channels"), 1)
+	testing.expect_value(t, _asset_build_test_asset_float(t, asset, "duration"), 1.0)
+	testing.expect_value(
+		t,
+		_asset_build_test_asset_float(t, asset, "tolerance"),
+		AUDIO_TOLERANCE_OGG,
+	)
+	low, high, peak_ok := _asset_build_test_asset_peak(t, asset)
+	if testing.expect(t, peak_ok, "the OGG has no peak pair") {
+		testing.expect_value(t, low, AUDIO_PEAK_LOW)
+		testing.expect_value(t, high, AUDIO_PEAK_HIGH)
+	}
+	testing.expect_value(
+		t,
+		_asset_build_test_asset_field_count(
+			t,
+			_asset_build_test_join(t, out_dir, "manifest.json"),
+			"shared/music/fake.ogg",
+		),
+		8,
+	)
+}
+
+@(test)
+asset_build_writes_the_explicit_manifest_root :: proc(t: ^testing.T) {
+	// Given a source pack with one image sheet
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_root_override_*",
+		false,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_root_override_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the build is given a manifest root
+	report, err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true, root = "assets/examples"},
+	)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the manifest uses that root unchanged
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.root, "assets/examples")
+}
+
+@(test)
+asset_build_rejects_a_bad_manifest_root :: proc(t: ^testing.T) {
+	// Given a valid source pack and a list of bad roots
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_bad_root_*",
+		false,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_bad_root_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	bad_roots := []string{"..", "../pack", "/tmp/pack", ".", "pack/../other", "pack//other"}
+
+	// When each root is used
+	for bad_root in bad_roots {
+		report, err := asset_build(
+			&pack,
+			Asset_Build_Options{out_dir = out_dir, copy_palette = true, root = bad_root},
+		)
+
+		// Then the build rejects the root and writes nothing
+		testing.expectf(
+			t,
+			err == Asset_Build_Error.Invalid_Options,
+			"root %q gave %v",
+			bad_root,
+			err,
+		)
+		testing.expectf(t, report_has_errors(&report), "root %q was not reported", bad_root)
+		report_destroy(&report)
+	}
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"a bad root wrote a manifest",
+	)
+}
+
+@(test)
+asset_build_rejects_an_audio_output_that_matches_a_sheet_output :: proc(t: ^testing.T) {
+	// Given a loaded pack whose effect path is changed to a sheet output
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_audio_collision_*",
+		`{"path": "shared/sfx/click.wav", "kind": "click"}`,
+		"",
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_audio_collision_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	replacement, clone_err := strings.clone("shared/ui.png", pack.allocator)
+	if !testing.expect(t, clone_err == nil, "cannot clone the colliding path") {
+		return
+	}
+	delete(pack.audio.sfx[0].path, pack.allocator)
+	pack.audio.sfx[0].path = replacement
+
+	// When the pack is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+
+	// Then the collision is reported and the build stops
+	testing.expect_value(t, err, Asset_Build_Error.Duplicate_Output)
+	testing.expect(t, report_has_errors(&report), "the audio collision was not reported")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"the failed build wrote a manifest",
+	)
+}
+
+@(test)
+asset_build_rejects_a_repeated_audio_output :: proc(t: ^testing.T) {
+	// Given a loaded pack whose two effects share one path
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_audio_repeat_*",
+		`{"path": "shared/sfx/click.wav", "kind": "click"}, {"path": "shared/sfx/pickup.wav", "kind": "pickup"}`,
+		"",
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_audio_repeat_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	if !testing.expect(t, len(pack.audio.sfx) == 2, "the pack does not hold two effects") {
+		return
+	}
+	replacement, clone_err := strings.clone(pack.audio.sfx[0].path, pack.allocator)
+	if !testing.expect(t, clone_err == nil, "cannot clone the repeated path") {
+		return
+	}
+	delete(pack.audio.sfx[1].path, pack.allocator)
+	pack.audio.sfx[1].path = replacement
+
+	// When the pack is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+
+	// Then the repeated output is reported and the build stops
+	testing.expect_value(t, err, Asset_Build_Error.Duplicate_Output)
+	testing.expect(t, report_has_errors(&report), "the repeated audio output was not reported")
+}
+
+@(test)
+asset_build_audio_failure_keeps_the_old_pack :: proc(t: ^testing.T) {
+	// Given a built pack with one effect
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_audio_keep_*",
+		`{"path": "shared/sfx/click.wav", "kind": "click"}`,
+		"",
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_audio_keep_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	first_report, first_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&first_report)
+	if !testing.expect_value(t, first_err, Asset_Build_Error.None) {
+		return
+	}
+	manifest_path := _asset_build_test_join(t, out_dir, "manifest.json")
+	wav_path := _asset_build_test_join(t, out_dir, "shared/sfx/click.wav")
+	before_manifest := _asset_build_test_bytes(t, manifest_path)
+	before_wav := _asset_build_test_bytes(t, wav_path)
+	manifest_copy := make([]u8, len(before_manifest), context.temp_allocator)
+	copy(manifest_copy, before_manifest)
+	wav_copy := make([]u8, len(before_wav), context.temp_allocator)
+	copy(wav_copy, before_wav)
+
+	// When the sample rate makes the synth fail
+	pack.audio.sample_rate = 0
+	second_report, second_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	defer report_destroy(&second_report)
+
+	// Then the failure is reported and the old pack is unchanged
+	testing.expect_value(t, second_err, Asset_Build_Error.Audio_Failed)
+	testing.expect(t, report_has_errors(&second_report), "the audio failure was not reported")
+	testing.expect(
+		t,
+		slice.equal(manifest_copy, _asset_build_test_bytes(t, manifest_path)),
+		"the old manifest changed after a failed build",
+	)
+	testing.expect(
+		t,
+		slice.equal(wav_copy, _asset_build_test_bytes(t, wav_path)),
+		"the old WAV changed after a failed build",
+	)
+}
+
+@(test)
+asset_build_creates_audio_output_parents :: proc(t: ^testing.T) {
+	// Given a source pack whose effect path has nested parents
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_audio_parents_*",
+		`{"path": "shared/sfx/nested/deep/click.wav", "kind": "click"}`,
+		"",
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_audio_parents_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When the pack is built
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the nested output directory is created
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, "shared/sfx/nested/deep/click.wav")),
+		"the nested audio output is missing",
+	)
+}
+
+@(test)
+asset_build_keeps_an_existing_readme :: proc(t: ^testing.T) {
+	// Given a built pack without a README
+	source_dir := _asset_build_test_directory(
+		t,
+		"robi2d_assetlib_build_readme_*",
+		true,
+		true,
+		256,
+		256,
+		1,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_readme_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	first_report, first_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	report_destroy(&first_report)
+	if !testing.expect_value(t, first_err, Asset_Build_Error.None) {
+		return
+	}
+	readme_path := _asset_build_test_join(t, out_dir, "README.md")
+	testing.expect(t, !os.is_file(readme_path), "the build wrote a README that did not exist")
+
+	// When a README is added and the pack is rebuilt
+	readme := "# Example pack\n\nHand-written notes.\n"
+	if !testing.expect(
+		t,
+		os.write_entire_file(readme_path, readme) == nil,
+		"cannot write README.md",
+	) {
+		return
+	}
+	second_report, second_err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true},
+	)
+	defer report_destroy(&second_report)
+	if !testing.expect_value(t, second_err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the README survives with the same bytes
+	data := _asset_build_test_bytes(t, readme_path)
+	testing.expect_value(t, string(data), readme)
+
+	// And the manifest still does not list it
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	_, listed := _manifest_test_asset(&manifest, "README.md")
+	testing.expect(t, !listed, "the manifest lists README.md")
+}
+
+@(private)
+_asset_build_test_audio_source :: proc(t: ^testing.T, pattern, sfx, music: string) -> string {
+	directory := _asset_pack_test_temp_directory(t, pattern)
+	if directory == "" {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "shared/ui.vec.json", _ASSET_BUILD_TEST_IMAGE_SHEET) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/audio.json",
+		_asset_pack_test_audio(1, sfx, music),
+	) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
+	) {
+		return ""
+	}
+	return directory
+}
+
+@(private)
+_asset_build_test_number :: proc(value: json.Value) -> (number: f64, ok: bool) {
+	switch variant in value {
+	case json.Integer:
+		return f64(variant), true
+	case json.Float:
+		return f64(variant), true
+	case json.Null, json.Boolean, json.String, json.Array, json.Object:
+		return 0, false
+	}
+	return 0, false
+}
+
+@(private)
+_asset_build_test_asset_float :: proc(t: ^testing.T, asset: ^Manifest_Asset, name: string) -> f64 {
+	value, found := asset.fields[name]
+	if !testing.expectf(t, found, "%s has no %s field", asset.path, name) {
+		return 0
+	}
+	number, number_ok := _asset_build_test_number(value)
+	if !testing.expectf(t, number_ok, "%s field %s is not a number", asset.path, name) {
+		return 0
+	}
+	return number
+}
+
+@(private)
+_asset_build_test_asset_peak :: proc(
+	t: ^testing.T,
+	asset: ^Manifest_Asset,
+) -> (
+	low: f64,
+	high: f64,
+	ok: bool,
+) {
+	value, found := asset.fields["peak"]
+	if !testing.expectf(t, found, "%s has no peak field", asset.path) {
+		return 0, 0, false
+	}
+	array, array_ok := value.(json.Array)
+	if !testing.expectf(
+		t,
+		array_ok && len(array) == 2,
+		"%s peak is not a two-value array",
+		asset.path,
+	) {
+		return 0, 0, false
+	}
+	low_value, low_ok := _asset_build_test_number(array[0])
+	high_value, high_ok := _asset_build_test_number(array[1])
+	if !testing.expectf(t, low_ok && high_ok, "%s peak holds a non-number", asset.path) {
+		return 0, 0, false
+	}
+	return low_value, high_value, true
 }

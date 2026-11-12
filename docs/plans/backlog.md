@@ -32,6 +32,8 @@
 
 - [x] **Browser storage**: Web saves use localStorage under a `robi2d:` key. The value is a base64-encoded JSON envelope, and both the examples and game_test persist settings in the browser.
 - [ ] **Browser screenshots**: Screenshots return false because the engine has no backbuffer readback on js/wasm. Add a canvas readback if screenshots are needed.
+- [ ] **Examples web build**: The examples web build fails with `core:os is unsupported on js/wasm` from `game/examples/main.odin` and `game/examples/example_play.odin`. Split the file and process imports out of those files so the examples build for js/wasm. Headless works today, and M3 does not change this code.
+- [ ] **Web build**: `make build TARGET=web` does not build today. The examples and `game_test` both stop on `core:os is unsupported on js/wasm`. Once the imports are split out, it compiles and links when LLVM lld provides `wasm-ld`. File IO uses js stubs, test files carry `#+build !js`, and the Makefile replaces `bin/web` on every rebuild. Settings do not persist and screenshots are disabled on web.
 
 #### ECS / game object system
 
@@ -130,7 +132,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Per-frame draw totals**: `draw_get_frame_state` returns every draw call and vertex since the last `screen_clear`, including the batch that has not flushed. `draw_frame_reset` starts a new total without clearing the screen, and the queued batch still counts. Vendor patch 0008 adds `get_frame_batch_state` and `reset_frame_batch_state`: `draw_current_batch` adds each submitted batch and `clear` resets the totals. `draw_get_state` still reports only the queued batch. See `docs/vendor/karl2d_changes.md`.
 - **World_Map chunk unload callback**: `World_Map.on_chunk_unload` and `chunk_unload_data` run before a dropped chunk is cleared and recycled. The platformer saves its per-chunk edits there and reapplies them in `on_chunk_load`. A test drops and reloads a chunk, then checks the edit set.
 - **Soft-to-rigid joint**: `physics_joint_add_soft_rigid` pins one soft particle at a local anchor on a rigid body, and `physics_joint_remove_soft_rigid` releases it. The solver wakes both sides when one moves. The physics puzzle hangs its crate from the rope with it.
-- **Web-ready games**: The examples and game_test build for web. The examples asset pack is embedded with `#load`, game arguments are empty on web, and screenshots create their own output directory on desktop.
+- **Web-ready games**: The web build still fails on pre-existing `core:os` imports in `game_test` and the examples app; see the open item under Web build above. Game arguments are empty on web, and screenshots create their own output directory on desktop.
 - **Headless mode**: A null karl2d platform plus the nil render and audio backends run the frame loop with no window, GPU, or audio device. `make headless` builds it and stops after `HEADLESS_FRAMES`.
 - **Camera and screen size**: `Camera` holds its move, rotation, and zoom speeds, default zoom, zoom limits, follow speed, and visibility padding. Wheel zoom works in Interactive and Follow modes, and the default zoom range is 0.25 to 4. `screen_set_size` resizes the drawing area, and `camera_update` handles window resize and scale changes.
 - **Arenas**: Frame, scene, and gameplay arenas live on `Engine_State` (`engine/arena.odin`, `engine/engine_state.odin`). `context.temp_allocator` is freed every frame: do **not** allocate multi-frame data from it (toast text lives about 180 frames and would become a use-after-free). The scene arena resets on scene switch, so data that must outlive a reset uses the heap. The texture atlas uses the heap because it is process-lifetime data. Arena reset still invalidates an existing map.
@@ -150,7 +152,6 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Resource loading** returns `(value, err: Asset_Error)` from every loader, and `engine/asset_cache.odin` provides an optional reference-counted cache with load-option hashing. See `docs/guides/assets.md`.
 - **Engine lifecycle**: `Engine_State` holds engine services only, and game data is passed to scene callbacks as a typed pointer. `engine_shutdown` is safe on a zero value, and `Window` owns its copied title. Asserts name their invariant across `engine/` and `engine_sdl3/`, except the two generic stack-depth checks in `_ui_push` and `_ui_pop`.
 - **Runtime**: `engine_runtime.run` owns the desktop loop, the SIGINT handler, and the debug tracking allocator. A desktop wrapper lives in `game/<game>/desktop/`, and `SDL3=1` builds it into `bin/<game>_desktop`. `engine_start` initializes the arenas, window, camera, and UI in one call.
-- **Web build**: `make build TARGET=web` compiles and links once LLVM lld provides `wasm-ld`. File IO uses js stubs, test files carry `#+build !js`, and the Makefile replaces `bin/web` on every rebuild. Settings do not persist and screenshots are disabled on web.
 - **Follow animation stability**: `animation_update` and `animation_color_update` clamp the Follow step to 1. A long frame can no longer overshoot the end value, which used to make the web camera zoom diverge.
 - **Atlas packer**: `engine/atlas.odin` provides `atlas_pack`, a deterministic shelf packer. It sorts entries by height, places each in the first row with room, and returns placements in input order. `atlas_pack_destroy` frees the result.
 
@@ -286,7 +287,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
 - **Visual harness**: `make shots` captures every example and builds a contact sheet. `make shots-ui` captures the debug, settings, and paused panels. Images stay in `shots/`.
 - **Scripted play and trace**: `make play SCENARIO=<name>` runs a JSON scenario with no window and checks a JSONL trace. `make check-play` runs every scenario. The format is in `docs/examples/README.md`.
-- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, the game tests, and `make check-vector`.
+- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, the game tests, and `make check-assets`.
 - **Review CLI**: `--example` is strict, `--list-examples` prints every scene name, and screenshot failures name the cause. The flags are in `docs/examples/README.md`.
 
 ---
@@ -317,18 +318,39 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Asset pack (milestone 5)
 
-The new authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 and M1 are
-complete. The legacy pack and its Python tools remain until M3.
+The authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 through M3 are
+complete, so the Odin `assetc` pipeline builds the one pack and no Python
+remains.
 
-- [x] **Shared palette**: One 16-color palette drives every pixel. `assets/examples/shared/palette.json` is generated from the same constants that draw the sprites.
-- [x] **Manifest and validator**: `assets/examples/manifest.json` lists every file. `tools/assets/validate_assets.py` checks both directions, PNG size/alpha/palette, WAV and OGG facts, and atlas tile bounds. It needs ImageMagick and ffprobe, so it stays out of `make check`.
-- [x] **Deterministic generator**: `make assets` rebuilds every procedural file byte-for-byte, including the OGG after the stream serial is normalized.
-- [x] **Shared audio**: Six synthesized SFX and nine procedural loops. The launcher and every example id has its own track.
-- [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark bunny, the trials tire, the launcher background and logo, and the settings badge. Every path falls back when the pack or GPU is missing.
-- [x] **Per-scene music switching**: The shell starts the current scene's loop and stops the previous one on a scene change.
-- [x] **Procedural-only assets**: No image generation model is used. Every image, sound, and loop comes from `tools/assets/generate_assets.py` and is reproducible.
-- [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per track under `shots/assets/audio/`.
-- [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png` with every image and a palette strip.
+- [x] **Shared palette**: One 16-color palette drives every pixel.
+  `assets/examples/palette.json` is a build output copied from
+  `assets/src/examples/palette.json`.
+- [x] **Manifest and checker**: `assets/examples/manifest.json` lists every file.
+  `bin/assetc check` checks both directions, PNG size/alpha/palette, WAV and OGG
+  facts, OGG peak with `ffmpeg` when present, and atlas tile bounds. It needs
+  only `ffmpeg` for the level check.
+- [x] **Deterministic generator**: `make assets` rebuilds every procedural file
+  byte-for-byte on one machine with the same Odin tool and the same
+  `ffmpeg`/libvorbis version. The OGG bytes depend on the encoder version, even
+  with the fixed serial and CRCs.
+- [x] **Shared audio**: Six synthesized SFX and nine procedural loops. The
+  launcher and the scenes that own a track have their own loop. The Wave 4
+  scenes and `Skeleton_Demo` reuse the launcher loop. The temporary Odin synth
+  reads `assets/src/examples/audio/audio.json`. M4 replaces it with
+  `.song.json`.
+- [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark
+  bunny, the trials tire, the launcher logo, the shared menu background, the
+  hero rig, and the settings badge. Every path falls back when the pack or GPU
+  is missing.
+- [x] **Per-scene music switching**: The shell starts the current scene's loop
+  and stops the previous one on a scene change.
+- [x] **Procedural-only assets**: No image generation model is used. Every
+  image, sound, and loop comes from `bin/assetc` and is reproducible on one
+  machine with the same tool versions.
+- [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per
+  track under `shots/assets/audio/`.
+- [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png`
+  with every image and a palette strip.
 
 ---
 

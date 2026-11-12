@@ -1,8 +1,8 @@
-// assetc builds, checks, and previews vector asset packs.
+// assetc builds, checks, and previews asset packs.
 //
 // Usage:
 //
-//	assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]
+//	assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy] [--root <path>]
 //	assetc check --pack <pack_dir>
 //	assetc preview --pack <pack_dir> --out <preview_dir>
 //	assetc --help
@@ -39,6 +39,7 @@ EXIT_USAGE :: 2
 //
 // command is empty when the user asked for the top-level help. copy_palette
 // defaults to true, so a build copies the palette unless the flag turns it off.
+// root overrides the manifest root field for a build.
 @(private = "file")
 _Assetc_Arguments :: struct {
 	command:      string,
@@ -46,6 +47,7 @@ _Assetc_Arguments :: struct {
 	source:       string,
 	out:          string,
 	pack:         string,
+	root:         string,
 	copy_palette: bool,
 }
 
@@ -71,7 +73,7 @@ assetc_run :: proc(arguments: []string) -> int {
 
 	switch parsed.command {
 	case "build":
-		return _assetc_run_build(parsed.source, parsed.out, parsed.copy_palette)
+		return _assetc_run_build(parsed.source, parsed.out, parsed.copy_palette, parsed.root)
 	case "check":
 		return _assetc_run_check(parsed.pack)
 	case "preview":
@@ -133,6 +135,17 @@ _assetc_parse :: proc(arguments: []string) -> (parsed: _Assetc_Arguments, ok: bo
 				return parsed, false
 			}
 			parsed.pack = value
+			index = next_index + 1
+		case argument == "--root" || strings.has_prefix(argument, "--root="):
+			if parsed.command != "build" {
+				fmt.eprintln("assetc: --root is only valid for build")
+				return parsed, false
+			}
+			value, next_index, value_ok := _assetc_option_value(arguments, index, "--root")
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.root = value
 			index = next_index + 1
 		case:
 			fmt.eprintf("assetc: unknown argument %q\n", argument)
@@ -210,7 +223,7 @@ _assetc_option_value :: proc(
 }
 
 @(private = "file")
-_assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool) -> int {
+_assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool, root: string) -> int {
 	pack, load_report, load_err := assetlib.asset_pack_load(source_dir)
 	defer assetlib.asset_pack_destroy(&pack)
 	defer assetlib.report_destroy(&load_report)
@@ -226,6 +239,7 @@ _assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool) -> in
 	options := assetlib.Asset_Build_Options {
 		out_dir      = out_dir,
 		copy_palette = copy_palette,
+		root         = root,
 	}
 	build_report, build_err := assetlib.asset_build(&pack, options)
 	defer assetlib.report_destroy(&build_report)
@@ -389,10 +403,13 @@ _assetc_print_diagnostic :: proc(diagnostic: ^assetlib.Report_Diagnostic, output
 
 @(private = "file")
 _assetc_print_usage :: proc(file: ^os.File) {
-	fmt.fprintln(file, "assetc builds, checks, and previews vector asset packs")
+	fmt.fprintln(file, "assetc builds, checks, and previews asset packs")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "usage:")
-	fmt.fprintln(file, "  assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]")
+	fmt.fprintln(
+		file,
+		"  assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy] [--root <path>]",
+	)
 	fmt.fprintln(file, "  assetc check --pack <pack_dir>")
 	fmt.fprintln(file, "  assetc preview --pack <pack_dir> --out <preview_dir>")
 	fmt.fprintln(file, "  assetc --help")
@@ -401,12 +418,22 @@ _assetc_print_usage :: proc(file: ^os.File) {
 	fmt.fprintln(file, "commands:")
 	fmt.fprintln(file, "  build    Read a source pack and write a built pack")
 	fmt.fprintln(file, "  check    Verify a built pack against its manifest")
-	fmt.fprintln(file, "  preview  Write a contact sheet, a preview index, and pose sheets")
+	fmt.fprintln(file, "  preview  Write a contact sheet, a preview index, pose sheets, and")
+	fmt.fprintln(file, "           waveform and spectrogram views for music")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "options:")
 	fmt.fprintln(file, "  --source <dir>     Source pack directory that holds pack.json")
 	fmt.fprintln(file, "  --out <dir>        Build output directory or preview directory")
 	fmt.fprintln(file, "  --pack <dir>       Built pack directory that holds manifest.json")
+	fmt.fprintln(
+		file,
+		"  --root <path>      Manifest root for a build. Defaults to the output path",
+	)
+	fmt.fprintln(file, "                     relative to the working directory, or \".\" when the")
+	fmt.fprintln(
+		file,
+		"                     output is outside it. The path must be pack-relative.",
+	)
 	fmt.fprintln(file, "  --no-palette-copy  Do not copy the palette into the built pack")
 	fmt.fprintln(file, "  -h, --help         Show help")
 	fmt.fprintln(file)
@@ -422,23 +449,30 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 	case "build":
 		fmt.fprintln(
 			file,
-			"usage: assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy]",
+			"usage: assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy] [--root <path>]",
 		)
 		fmt.fprintln(file)
 		fmt.fprintln(
 			file,
-			"Read <source_dir>/pack.json, the palette, every sheet, and every rig it",
+			"Read <source_dir>/pack.json, the palette, every sheet, every rig, and every",
 		)
-		fmt.fprintln(
-			file,
-			"lists. Write a pack to <pack_dir> with manifest.json, report.json, the",
-		)
-		fmt.fprintln(file, "atlas, images, and compiled rigs.")
+		fmt.fprintln(file, "audio entry it lists. Write a pack to <pack_dir> with manifest.json,")
+		fmt.fprintln(file, "report.json, the atlas, images, compiled rigs, and audio files.")
 		fmt.fprintln(
 			file,
 			"The build replaces <pack_dir> only after every file is written. The palette",
 		)
-		fmt.fprintln(file, "is copied unless --no-palette-copy is given.")
+		fmt.fprintln(file, "is copied unless --no-palette-copy is given. An existing README.md")
+		fmt.fprintln(file, "in <pack_dir> is kept.")
+		fmt.fprintln(
+			file,
+			"--root sets the manifest root field. It must be pack-relative. Without it,",
+		)
+		fmt.fprintln(
+			file,
+			"the root is the output path relative to the working directory, or \".\" when",
+		)
+		fmt.fprintln(file, "the output is outside it.")
 	case "check":
 		fmt.fprintln(file, "usage: assetc check --pack <pack_dir>")
 		fmt.fprintln(file)
@@ -457,5 +491,9 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 		fmt.fprintln(file, "Write <preview_dir>/sprites.png, a contact sheet,")
 		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, and one")
 		fmt.fprintln(file, "<preview_dir>/<rig>_poses.png pose sheet per compiled rig.")
+		fmt.fprintln(
+			file,
+			"Write waveform and spectrogram views for music under <preview_dir>/audio.",
+		)
 	}
 }

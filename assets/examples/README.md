@@ -1,7 +1,8 @@
 # Examples asset pack
 
-Small, original assets for `game/examples`. The pack tests the generator,
-validator, atlas, audio, screenshot, and review workflow. It is not final art.
+Small, original assets for `game/examples`. `bin/assetc` generates this pack
+from the text sources in `assets/src/examples/`. The pack tests the build,
+check, atlas, audio, screenshot, and review workflow. It is not final art.
 
 All assets are procedural. No image generation model is used.
 
@@ -9,22 +10,22 @@ All assets are procedural. No image generation model is used.
 
 ```text
 assets/examples/
+  README.md                     # kept by the build
   manifest.json
+  palette.json
   shared/
-    palette.json
-    atlas.png + atlas.json       # eight 16x16 UI icons
-    ui.png + ui.json             # one 48x48 9-slice badge
-    menu_background.png          # 1280x720 arena
-    sfx/                         # click, pickup, hit, explosion, build, error
+    atlas.png + atlas.json      # icons, badge, hero, bullet sprites, tire
+    menu_background.png         # 1280x720 arena
+    sfx/                        # click, pickup, hit, explosion, build, error
     music/
       launcher.ogg
+  demo/
+    hero.rig.json               # compiled rig
   bullet_heaven/
-    atlas.png + atlas.json       # player, enemy, shot, gem, particle
     music.ogg
   auto_chess/
     music.ogg
   trials/
-    atlas.png + atlas.json       # 32x32 tire
     music.ogg
   factory/
     music.ogg
@@ -35,61 +36,79 @@ assets/examples/
   four_x/
     music.ogg
   bunnymark/
-    bunny.png
+    bunny.png                   # standalone output image
     music.ogg
 ```
+
+`shared/atlas.png` holds the eight 16x16 UI icons, the 48x48 badge, the six
+smooth hero parts, the five bullet heaven sprites, and the 32x32 trials tire.
+`bunnymark/bunny.png` is a standalone output image. `demo/hero.rig.json` is the
+compiled rig.
 
 ## Build and check
 
 ```sh
-make assets             # regenerate every file, then validate
-make check-assets       # validate the checked-in pack only
-make check-assets-repro # regenerate into a temp dir and diff the pack
+make assets             # build this pack from assets/src/examples, then check it
+make check-assets       # check the checked-in pack only
+make check-assets-repro # build into a temp dir and diff the pack
 make preview            # write review images under shots/assets
 ```
 
-`make assets` is deterministic. The same script, Python version, ImageMagick,
-and ffmpeg produce the same bytes. The generator writes the manifest from the
-same data that draws the art, so image size and audio duration cannot drift from
-the files. Alpha flags, color limits, peak ranges, and tolerances stay hand-set
-as expectations.
+`make assets` builds and checks a temp pack, then replaces this directory. A
+failed build or check leaves the old pack in place. The pack is reproducible on
+one machine with the same `assetc` binary and the same `ffmpeg`/libvorbis
+version. The build writes the manifest from the same data that draws the art and
+synthesizes the audio, so image size and audio duration cannot drift from the
+files. The build writes the fixed peak range `[0.5, 0.8]` and fixed tolerances,
+so they are not hand-set per asset. Alpha flags and color limits come from the
+rendered PNG.
 
-`make check-assets-repro` regenerates the pack in a temporary directory and runs
-`diff` against `assets/examples`. It fails when a committed file does not match
-the generator, including a pack that was not regenerated after a code change.
+`make check-assets-repro` builds into a temporary directory with
+`--root assets/examples`, runs the check, and diffs every file except
+`README.md` and `report.json`. It fails when a committed file does not match the
+source.
 
-`make preview` writes `shots/assets/sprites.png` and one waveform and
-spectrogram per music track. The sheet runs left to right, top to bottom:
-shared atlas, UI badge, menu background, bullet heaven atlas, trials atlas,
-bunny. A palette strip sits below the grid. `shots/` is ignored by git, so the
-review images never enter a commit.
+`make preview` writes `shots/assets/sprites.png`, `preview.json`,
+`hero_poses.png`, and `audio/<track>.wave.png` and `.spec.png`. The sheet runs
+left to right, top to bottom over every image. A palette strip sits below the
+grid. `shots/` is ignored by git, so the review images never enter a commit.
 
-`tools/assets/validate_assets.py` checks:
+`bin/assetc check` verifies:
 
 - every manifest entry exists, and every pack file is listed;
 - PNG size, alpha, and visible palette size;
 - WAV sample rate, channels, duration, and peak;
 - OGG sample rate, channels, duration, and peak;
+- OGG decoded peak with `ffmpeg` when it is present;
 - atlas JSON parses, tile names are unique, and tile rects fit the image;
-- the shared palette has unique colors and at most 32 entries.
+- the palette has unique colors and at most 32 entries;
+- the sha256 of every listed file.
 
-The validator needs `ImageMagick` and `ffprobe`. It is a separate gate target,
-so `make check` still works without those tools.
+`ffmpeg` is the only external asset binary. The check prints a warning and skips
+only the OGG peak check when `ffmpeg` is missing. The build needs no Python,
+ImageMagick, or `ffprobe`.
+
+The build preserves this `README.md`. Edit the checked-in file and the next
+build keeps it. If it is deleted, restore it from git. There is no source copy.
+`report.json` is a local build log, and git ignores it.
 
 ## Palette
 
-`shared/palette.json` is the single palette. The generator writes it from the
-same constants that draw every pixel, so an asset cannot use an unlisted color.
-Sprites use transparency plus at most 16 palette colors.
+`palette.json` at the pack root is the single palette. The build copies it from
+`assets/src/examples/palette.json` and draws from the same colors, so an asset
+cannot use an unlisted color. Sprites use transparency plus at most 16 palette
+colors.
 
 ## Style
 
 - 16x16 sprites, hard pixels, no anti-aliasing.
+- Smooth vector art for the hero parts.
 - Transparent PNG for sprites.
-- Nearest-neighbor filtering at load time.
-- 48x48 frame with an 8 px border, usable as a 9-slice.
+- Nearest-neighbor filtering at load time; linear filtering for the hero atlas.
+- The badge is a 48x48 atlas tile with an 8 px border.
 - 22.05 kHz mono 16-bit WAV for effects, under 0.5 s.
-- 10 to 16 s OGG loops at 22.05 kHz mono, one per scene.
+- 10 to 16 s OGG loops at 22.05 kHz mono. There are nine tracks for fifteen
+  scenes.
 
 ## Music
 
@@ -105,46 +124,51 @@ Sprites use transparency plus at most 16 palette colors.
 | 4X | `four_x/music.ogg` | march |
 | Bunnymark | `bunnymark/music.ogg` | chip |
 
+The Wave 4 scenes (Platformer, Physics puzzle, Tower defense, Roguelike, and
+Stealth) and Skeleton demo reuse `shared/music/launcher.ogg`.
 The shell starts the track for the current scene and stops the previous one.
-Each track uses a different tempo, chord progression, and timbre.
+Each track uses a different tempo, chord progression, and timbre. The temporary
+Odin synth reads `assets/src/examples/audio/audio.json`. M4 replaces it with
+`.song.json` tracks.
 
 ## Provenance
 
 | Asset | Tool | Source | Date |
 |---|---|---|---|
-| `shared/palette.json` | Python stdlib | `tools/assets/generate_assets.py` | 2026-11-07 |
-| `shared/atlas.png` | Python stdlib | same script | 2026-11-07 |
-| `shared/ui.png` | Python stdlib | same script | 2026-11-07 |
-| `shared/menu_background.png` | Python stdlib | same script | 2026-11-07 |
-| `shared/sfx/*.wav` | Python stdlib synth | same script | 2026-11-07 |
-| `shared/music/launcher.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `bullet_heaven/atlas.png` | Python stdlib | same script | 2026-11-07 |
-| `bullet_heaven/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `auto_chess/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `trials/atlas.png` | Python stdlib | same script | 2026-11-07 |
-| `trials/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `bunnymark/bunny.png` | Python stdlib | same script | 2026-11-07 |
-| `factory/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `rts/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `colony/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `four_x/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `bunnymark/music.ogg` | Python synth + ffmpeg libvorbis | same script | 2026-11-07 |
-| `manifest.json` | Python stdlib | same script | 2026-11-07 |
+| `palette.json` | Odin `assetc` | `assets/src/examples/palette.json` | 2026-11-12 |
+| `shared/atlas.png` | Odin `assetc` | `shared/atlas.vec.json`, `demo/hero.vec.json`, `bullet_heaven/atlas.vec.json`, `trials/atlas.vec.json` | 2026-11-12 |
+| `shared/menu_background.png` | Odin `assetc` | `shared/menu_background.vec.json` | 2026-11-12 |
+| `bunnymark/bunny.png` | Odin `assetc` | `bunnymark/bunny.vec.json` | 2026-11-12 |
+| `demo/hero.rig.json` | Odin `assetc` | `demo/hero.rig.json` | 2026-11-12 |
+| `shared/sfx/*.wav` | Odin `assetc` synth | `audio/audio.json` | 2026-11-12 |
+| `shared/music/launcher.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `bullet_heaven/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `auto_chess/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `trials/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `factory/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `rts/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `colony/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `four_x/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `bunnymark/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `manifest.json` | Odin `assetc` | `assets/src/examples/pack.json` | 2026-11-12 |
 
 The OGG stream serial is normalized to `0x524F4249` after encoding, because
-ffmpeg picks a random serial on every run.
+ffmpeg picks a random serial on every run. The serial and corrected CRCs are not
+enough to make the bytes identical across `ffmpeg` or libvorbis versions. The
+OGG bytes depend on the encoder version.
 
 All pack art and audio is original.
 
 ## Controls that load the pack
 
 - Launcher: logo icon, click sound, launcher loop.
-- Bullet heaven: sprite atlas, shared background, pickup, hit, explosion, and
-  click sounds, own loop.
+- Bullet heaven: shared atlas sprites, shared background, pickup, hit,
+  explosion, and click sounds, own loop.
 - Auto chess: own loop.
-- Trials: tire sprite, click sounds, own loop.
+- Trials: tire tile from the shared atlas, click sounds, own loop.
 - Bunnymark: `bunny.png`, own loop.
-- Settings panel: `shared/ui.png` badge.
+- Skeleton demo: `shared/atlas.png` and `demo/hero.rig.json`, launcher loop.
+- Settings panel: badge tile from the shared atlas.
 
 Every scene falls back to its shape drawing when the pack or GPU is missing, so
 `make headless` and a copy without assets still run.

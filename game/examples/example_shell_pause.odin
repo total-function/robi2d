@@ -149,9 +149,9 @@ example_shell_settings_body :: proc(
 	engine_state: ^engine.Engine_State,
 ) {
 	engine.ui_layout_row(ctx, {48, -1}, 48)
-	if data.assets.has_ui {
-		if badge, found := engine.texture_atlas_get_tile(data.assets.ui, "badge"); found {
-			engine.ui_image(ctx, data.assets.ui.texture, badge.source)
+	if data.assets.has_atlas {
+		if badge, found := engine.texture_atlas_get_tile(data.assets.atlas, "badge"); found {
+			engine.ui_image(ctx, data.assets.atlas.texture, badge.source)
 		} else {
 			engine.ui_dummy(ctx, 48, 48)
 		}

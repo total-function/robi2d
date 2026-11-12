@@ -3,12 +3,14 @@ package game
 import "../../engine"
 import "base:runtime"
 
-// The asset pack is embedded at build time. An unknown path falls back to the
-// shapes each scene draws.
+// One Odin-built pack is embedded at build time. An unknown path falls back to
+// the shapes each scene draws.
+//
+// shared/atlas.png holds every sprite: the menu icons, the badge, the bullet
+// heaven sprites, the trials tire, and the hero parts. The scenes look up their
+// tiles by name, so they share one image and one descriptor.
 EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/shared/atlas.png"
 EXAMPLE_SHARED_ATLAS_DESCRIPTOR :: "assets/examples/shared/atlas.json"
-EXAMPLE_SHARED_UI_IMAGE :: "assets/examples/shared/ui.png"
-EXAMPLE_SHARED_UI_DESCRIPTOR :: "assets/examples/shared/ui.json"
 EXAMPLE_SHARED_BACKGROUND :: "assets/examples/shared/menu_background.png"
 EXAMPLE_LAUNCHER_MUSIC :: "assets/examples/shared/music/launcher.ogg"
 EXAMPLE_BULLET_HEAVEN_MUSIC :: "assets/examples/bullet_heaven/music.ogg"
@@ -23,13 +25,8 @@ EXAMPLE_SFX_CLICK :: "assets/examples/shared/sfx/click.wav"
 EXAMPLE_SFX_PICKUP :: "assets/examples/shared/sfx/pickup.wav"
 EXAMPLE_SFX_HIT :: "assets/examples/shared/sfx/hit.wav"
 EXAMPLE_SFX_EXPLOSION :: "assets/examples/shared/sfx/explosion.wav"
-EXAMPLE_TRIALS_ATLAS_IMAGE :: "assets/examples/trials/atlas.png"
-EXAMPLE_TRIALS_ATLAS_DESCRIPTOR :: "assets/examples/trials/atlas.json"
-EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE :: "assets/examples/bullet_heaven/atlas.png"
-EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR :: "assets/examples/bullet_heaven/atlas.json"
 EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/bunnymark/bunny.png"
-EXAMPLE_SKELETON_ATLAS_IMAGE :: "assets/vector/shared/atlas.png"
-EXAMPLE_SKELETON_RIG :: "assets/vector/demo/hero.rig.json"
+EXAMPLE_SKELETON_RIG :: "assets/examples/demo/hero.rig.json"
 
 // example_asset_bytes returns the embedded bytes for one asset path.
 @(private)
@@ -39,10 +36,6 @@ example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 		return #load("../../assets/examples/shared/atlas.png"), true
 	case EXAMPLE_SHARED_ATLAS_DESCRIPTOR:
 		return #load("../../assets/examples/shared/atlas.json"), true
-	case EXAMPLE_SHARED_UI_IMAGE:
-		return #load("../../assets/examples/shared/ui.png"), true
-	case EXAMPLE_SHARED_UI_DESCRIPTOR:
-		return #load("../../assets/examples/shared/ui.json"), true
 	case EXAMPLE_SHARED_BACKGROUND:
 		return #load("../../assets/examples/shared/menu_background.png"), true
 	case EXAMPLE_LAUNCHER_MUSIC:
@@ -71,20 +64,10 @@ example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 		return #load("../../assets/examples/shared/sfx/hit.wav"), true
 	case EXAMPLE_SFX_EXPLOSION:
 		return #load("../../assets/examples/shared/sfx/explosion.wav"), true
-	case EXAMPLE_TRIALS_ATLAS_IMAGE:
-		return #load("../../assets/examples/trials/atlas.png"), true
-	case EXAMPLE_TRIALS_ATLAS_DESCRIPTOR:
-		return #load("../../assets/examples/trials/atlas.json"), true
-	case EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE:
-		return #load("../../assets/examples/bullet_heaven/atlas.png"), true
-	case EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR:
-		return #load("../../assets/examples/bullet_heaven/atlas.json"), true
 	case EXAMPLE_BUNNYMARK_BUNNY:
 		return #load("../../assets/examples/bunnymark/bunny.png"), true
-	case EXAMPLE_SKELETON_ATLAS_IMAGE:
-		return #load("../../assets/vector/shared/atlas.png"), true
 	case EXAMPLE_SKELETON_RIG:
-		return #load("../../assets/vector/demo/hero.rig.json"), true
+		return #load("../../assets/examples/demo/hero.rig.json"), true
 	}
 	return nil, false
 }
@@ -92,13 +75,13 @@ example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 // Example_Shared_Assets holds the pack resources that outlive scene switches.
 // A flag is false when the resource is missing or the backend rejected it.
 Example_Shared_Assets :: struct {
+	// atlas is the shared pack atlas, sampled with the Point filter.
 	atlas:              engine.Texture_Atlas,
 	has_atlas:          bool,
-	ui:                 engine.Texture_Atlas,
-	has_ui:             bool,
 	background:         engine.Texture,
 	has_background:     bool,
-	// skeleton_atlas is the smooth vector atlas for the skeleton demo.
+	// skeleton_atlas is the same shared atlas, sampled with the Linear filter
+	// for the smooth vector hero.
 	skeleton_atlas:     engine.Texture,
 	has_skeleton_atlas: bool,
 	music:              [Example_Id]engine.Audio_Sound,
@@ -199,16 +182,11 @@ example_shared_assets_load :: proc(data: ^Example_Data, allocator: runtime.Alloc
 		EXAMPLE_SHARED_ATLAS_DESCRIPTOR,
 		allocator,
 	)
-	data.assets.ui, data.assets.has_ui = example_load_atlas(
-		EXAMPLE_SHARED_UI_IMAGE,
-		EXAMPLE_SHARED_UI_DESCRIPTOR,
-		allocator,
-	)
 	data.assets.background, data.assets.has_background = example_load_texture(
 		EXAMPLE_SHARED_BACKGROUND,
 	)
 	data.assets.skeleton_atlas, data.assets.has_skeleton_atlas = example_load_texture(
-		EXAMPLE_SKELETON_ATLAS_IMAGE,
+		EXAMPLE_SHARED_ATLAS_IMAGE,
 		.Linear,
 	)
 
@@ -418,9 +396,6 @@ example_shared_assets_destroy :: proc(data: ^Example_Data) {
 	}
 	if data.assets.has_skeleton_atlas {
 		engine.texture_destroy(data.assets.skeleton_atlas)
-	}
-	if data.assets.has_ui {
-		engine.texture_atlas_destroy(&data.assets.ui)
 	}
 	if data.assets.has_atlas {
 		engine.texture_atlas_destroy(&data.assets.atlas)

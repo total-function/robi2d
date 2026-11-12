@@ -5,6 +5,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:image"
 import "core:image/png"
+import "core:math"
 import "core:os"
 import "core:strings"
 
@@ -25,6 +26,19 @@ ASSET_CHECK_REPORT_FILE :: "report.json"
 
 // ASSET_CHECK_README_FILE is a documentation name a check ignores.
 ASSET_CHECK_README_FILE :: "README.md"
+
+// Asset_Check_Options controls the optional checks asset_check runs.
+//
+// check_audio_levels decodes each OGG asset with ffmpeg to check its peak. A
+// missing ffmpeg adds one warning on the pack root and skips only that check.
+Asset_Check_Options :: struct {
+	check_audio_levels: bool,
+}
+
+// ASSET_CHECK_DEFAULT_OPTIONS runs every optional check.
+ASSET_CHECK_DEFAULT_OPTIONS :: Asset_Check_Options {
+	check_audio_levels = true,
+}
 
 // Asset_Check_Error names a fatal check setup failure.
 //
@@ -70,25 +84,38 @@ _Asset_Check_Atlas :: struct {
 // asset_check verifies one output pack against its manifest.
 //
 // The check compares the manifest and directory in both directions, hashes each
-// listed file, and validates every PNG and JSON asset. A JSON object with a
-// tiles array is treated as an atlas descriptor. Its tile names must be unique,
-// every tile rect must lie inside the atlas image, and every origin must be
-// finite. The atlas image and descriptor must be pack-relative, listed in the
+// listed file, and validates every PNG, JSON, WAV, and OGG asset. A JSON object
+// with a tiles array is treated as an atlas descriptor. Its tile names must be
+// unique, every tile rect must lie inside the atlas image, and every origin must
+// be finite. The atlas image and descriptor must be pack-relative, listed in the
 // manifest, and present on disk.
+//
+// A WAV entry must describe 16-bit PCM audio. The check reads the
+// fmt and data chunks, compares the sample rate, channel count, and duration
+// with the manifest, and compares the PCM peak with the manifest peak range.
+// An OGG entry must hold a Vorbis identification header. The check reads its
+// sample rate and channel count, uses the last page granule position for the
+// duration, and compares both with the manifest. Every Ogg page must carry
+// AUDIO_OGG_SERIAL and a CRC that matches its contents. When
+// options.check_audio_levels is true and ffmpeg is available, the check decodes
+// the OGG file and compares the decoded peak with the manifest peak range.
 //
 // It also caps an atlas side at ASSET_CHECK_MAX_ATLAS_SIZE, or at the manifest
 // atlas maximum when that is smaller, and caps the total pack size at
-// ASSET_CHECK_MAX_PACK_BYTES. A version 2 manifest needs a sha256 and a
-// max_colors for every PNG asset; a version 1 manifest may omit them. A
-// max_colors of 0 means no limit. A version 2 alpha flag means some pixel is
-// non-opaque, and the check compares it with the PNG. A version 1 alpha flag
-// means the PNG has an alpha channel, so the check does not compare its value.
-// manifest.json, report.json, and README.md are not listed in the manifest. When
-// the manifest has a palette field, the palette must be pack-relative, listed,
-// and present. The caller owns report and frees it with report_destroy. Pack
-// problems are report errors; err is .None when the check ran.
+// ASSET_CHECK_MAX_PACK_BYTES. A version 2 manifest needs a sha256 for every asset
+// and a max_colors for every PNG. A version 2 WAV or OGG entry also needs
+// sample_rate, channels, duration, tolerance, and peak. A version 1 manifest may
+// omit those fields. A max_colors of 0 means no limit. A version 2 alpha flag
+// means some pixel is non-opaque, and the check compares it with the PNG. A
+// version 1 alpha flag means the PNG has an alpha channel, so the check does not
+// compare its value. manifest.json, report.json, and README.md are not listed in
+// the manifest. When the manifest has a palette field, the palette must be
+// pack-relative, listed, and present. The caller owns report and frees it with
+// report_destroy. Pack problems are report errors; err is .None when the check
+// ran.
 asset_check :: proc(
 	pack_dir: string,
+	options := ASSET_CHECK_DEFAULT_OPTIONS,
 	allocator := context.allocator,
 ) -> (
 	report: Report,
@@ -155,6 +182,21 @@ asset_check :: proc(
 		return report, .Allocation_Failed
 	}
 	_asset_check_validate_atlas(&manifest, pack_dir, atlas, &report)
+
+	audio := _Asset_Check_Audio {
+		check_levels = options.check_audio_levels,
+	}
+	if audio.check_levels && _asset_check_manifest_needs_levels(&manifest) {
+		if !_asset_check_ffmpeg_available() {
+			report_add_warning(
+				&report,
+				"",
+				"audio",
+				"ffmpeg is not available, so the OGG peak check is skipped",
+			)
+			audio.check_levels = false
+		}
+	}
 
 	ignored := []string {
 		ASSET_CHECK_MANIFEST_FILE,
@@ -227,6 +269,10 @@ asset_check :: proc(
 			)
 		case "json":
 			_asset_check_json(pack_dir, full_path, &asset, atlas, &report)
+		case "wav":
+			_asset_check_wav(full_path, &asset, manifest.version >= 2, &report)
+		case "ogg":
+			_asset_check_ogg(full_path, &asset, manifest.version >= 2, &audio, &report)
 		}
 	}
 
@@ -836,6 +882,791 @@ _asset_check_json :: proc(
 			)
 		}
 	}
+}
+
+@(private)
+_Asset_Check_Audio :: struct {
+	check_levels: bool,
+}
+
+// _Asset_Check_Wav holds the parts of a WAV file the check reads.
+//
+// peak is the largest absolute PCM sample as a fraction of 32767.
+@(private)
+_Asset_Check_Wav :: struct {
+	sample_rate: int,
+	channels:    int,
+	frame_count: int,
+	data_offset: int,
+	data_size:   int,
+	peak:        f64,
+}
+
+// _Asset_Check_Ogg holds the parts of an Ogg Vorbis file the check reads.
+@(private)
+_Asset_Check_Ogg :: struct {
+	channels:      int,
+	sample_rate:   int,
+	total_samples: i64,
+}
+
+@(private)
+_Asset_Check_Decode :: enum {
+	Ok,
+	Unavailable,
+	Failed,
+}
+
+@(private)
+_asset_check_manifest_needs_levels :: proc(manifest: ^Manifest) -> bool {
+	for asset in manifest.assets {
+		if asset.kind != "ogg" {
+			continue
+		}
+		if _, found := asset.fields["peak"]; found {
+			return true
+		}
+	}
+	return false
+}
+
+@(private)
+_asset_check_ffmpeg_available :: proc() -> bool {
+	state, output, errors, exec_err := os.process_exec(
+		{command = []string{"ffmpeg", "-version"}},
+		context.temp_allocator,
+	)
+	defer delete(output, context.temp_allocator)
+	defer delete(errors, context.temp_allocator)
+	if exec_err != nil || !state.exited || state.exit_code != 0 {
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_check_wav :: proc(
+	full_path: string,
+	asset: ^Manifest_Asset,
+	require_fields: bool,
+	report: ^Report,
+) {
+	data, read_err := os.read_entire_file(full_path, context.temp_allocator)
+	if read_err != nil {
+		report_add_error(report, asset.path, "wav", "cannot read the WAV file")
+		return
+	}
+	wav, wav_ok := _asset_check_wav_parse(asset.path, data, report)
+	if !wav_ok {
+		return
+	}
+
+	sample_rate, sample_rate_ok := _asset_check_audio_int_field(
+		asset,
+		"sample_rate",
+		require_fields,
+		"WAV",
+		report,
+	)
+	channels, channels_ok := _asset_check_audio_int_field(
+		asset,
+		"channels",
+		require_fields,
+		"WAV",
+		report,
+	)
+	if sample_rate_ok && sample_rate != wav.sample_rate {
+		report_add_error(
+			report,
+			asset.path,
+			"sample_rate",
+			"WAV sample rate does not match the manifest",
+			report_value(fmt.tprintf("%d", sample_rate)),
+			report_value(fmt.tprintf("%d", wav.sample_rate)),
+		)
+	}
+	if channels_ok && channels != wav.channels {
+		report_add_error(
+			report,
+			asset.path,
+			"channels",
+			"WAV channel count does not match the manifest",
+			report_value(fmt.tprintf("%d", channels)),
+			report_value(fmt.tprintf("%d", wav.channels)),
+		)
+	}
+
+	duration := f64(wav.frame_count) / f64(wav.sample_rate)
+	_asset_check_audio_duration(asset, "WAV", duration, require_fields, report)
+
+	low, high, peak_ok := _asset_check_audio_peak(asset, require_fields, "WAV", report)
+	if peak_ok && (wav.peak < low || wav.peak > high) {
+		report_add_error(
+			report,
+			asset.path,
+			"peak",
+			"WAV peak is outside the manifest range",
+			report_value(fmt.tprintf("[%g, %g]", low, high)),
+			report_value(fmt.tprintf("%g", wav.peak)),
+		)
+	}
+}
+
+@(private)
+_asset_check_wav_parse :: proc(
+	file: string,
+	data: []byte,
+	report: ^Report,
+) -> (
+	result: _Asset_Check_Wav,
+	ok: bool,
+) {
+	if len(data) < 12 {
+		report_add_error(report, file, "wav", "WAV file is too short to hold a RIFF header")
+		return {}, false
+	}
+	if !_asset_check_tag(data, 0, "RIFF") {
+		report_add_error(report, file, "wav", "WAV file has no RIFF tag")
+		return {}, false
+	}
+	if !_asset_check_tag(data, 8, "WAVE") {
+		report_add_error(report, file, "wav", "WAV file has no WAVE tag")
+		return {}, false
+	}
+
+	offset := 12
+	fmt_found := false
+	data_found := false
+	format_tag: u16
+	bits_per_sample: u16
+	for offset < len(data) {
+		if len(data) - offset < 8 {
+			report_add_error(report, file, "wav", "WAV chunk header is truncated")
+			return {}, false
+		}
+		is_fmt := _asset_check_tag(data, offset, "fmt ")
+		is_data := _asset_check_tag(data, offset, "data")
+		chunk_size := i64(_asset_check_u32le(data[offset + 4:offset + 8]))
+		body := offset + 8
+		if chunk_size > i64(len(data)) - i64(body) {
+			field := "wav"
+			if is_fmt {
+				field = "fmt"
+			} else if is_data {
+				field = "data"
+			}
+			report_add_error(report, file, field, "WAV chunk size runs past the end of the file")
+			return {}, false
+		}
+		chunk_end := body + int(chunk_size)
+
+		if is_fmt && !fmt_found {
+			if chunk_size < 16 {
+				report_add_error(report, file, "fmt", "WAV fmt chunk is too short")
+				return {}, false
+			}
+			format_tag = _asset_check_u16le(data[body:body + 2])
+			result.channels = int(_asset_check_u16le(data[body + 2:body + 4]))
+			result.sample_rate = int(_asset_check_u32le(data[body + 4:body + 8]))
+			bits_per_sample = _asset_check_u16le(data[body + 14:body + 16])
+			fmt_found = true
+		} else if is_data && !data_found {
+			result.data_offset = body
+			result.data_size = int(chunk_size)
+			data_found = true
+		}
+
+		next := chunk_end
+		if int(chunk_size) % 2 != 0 {
+			next += 1
+		}
+		if next > len(data) {
+			report_add_error(
+				report,
+				file,
+				"wav",
+				"WAV chunk padding runs past the end of the file",
+			)
+			return {}, false
+		}
+		offset = next
+	}
+
+	if !fmt_found {
+		report_add_error(report, file, "fmt", "WAV file has no fmt chunk")
+		return {}, false
+	}
+	if !data_found {
+		report_add_error(report, file, "data", "WAV file has no data chunk")
+		return {}, false
+	}
+	if format_tag != 1 {
+		report_add_error(
+			report,
+			file,
+			"fmt",
+			"WAV format must be PCM",
+			report_value("PCM (1)"),
+			report_value(fmt.tprintf("%d", format_tag)),
+		)
+		return {}, false
+	}
+	if bits_per_sample != 16 {
+		report_add_error(
+			report,
+			file,
+			"fmt",
+			"WAV samples must be 16-bit",
+			report_value("16 bits"),
+			report_value(fmt.tprintf("%d bits", bits_per_sample)),
+		)
+		return {}, false
+	}
+	if result.channels <= 0 {
+		report_add_error(report, file, "fmt", "WAV fmt chunk has no channels")
+		return {}, false
+	}
+	if result.sample_rate <= 0 {
+		report_add_error(report, file, "fmt", "WAV fmt chunk has no sample rate")
+		return {}, false
+	}
+
+	bytes_per_frame := result.channels * 2
+	if result.data_size % bytes_per_frame != 0 {
+		report_add_error(report, file, "data", "WAV data chunk does not hold whole frames")
+		return {}, false
+	}
+	result.frame_count = result.data_size / bytes_per_frame
+	peak, peak_ok := _asset_check_pcm16_peak(
+		data[result.data_offset:result.data_offset + result.data_size],
+	)
+	if !peak_ok {
+		report_add_error(report, file, "data", "WAV data chunk has an odd byte count")
+		return {}, false
+	}
+	result.peak = peak
+	return result, true
+}
+
+@(private)
+_asset_check_ogg :: proc(
+	full_path: string,
+	asset: ^Manifest_Asset,
+	require_fields: bool,
+	audio: ^_Asset_Check_Audio,
+	report: ^Report,
+) {
+	data, read_err := os.read_entire_file(full_path, context.temp_allocator)
+	if read_err != nil {
+		report_add_error(report, asset.path, "ogg", "cannot read the OGG file")
+		return
+	}
+	ogg, ogg_ok := _asset_check_ogg_parse(asset.path, data, report)
+	if !ogg_ok {
+		return
+	}
+
+	sample_rate, sample_rate_ok := _asset_check_audio_int_field(
+		asset,
+		"sample_rate",
+		require_fields,
+		"OGG",
+		report,
+	)
+	channels, channels_ok := _asset_check_audio_int_field(
+		asset,
+		"channels",
+		require_fields,
+		"OGG",
+		report,
+	)
+	if sample_rate_ok && sample_rate != ogg.sample_rate {
+		report_add_error(
+			report,
+			asset.path,
+			"sample_rate",
+			"OGG sample rate does not match the manifest",
+			report_value(fmt.tprintf("%d", sample_rate)),
+			report_value(fmt.tprintf("%d", ogg.sample_rate)),
+		)
+	}
+	if channels_ok && channels != ogg.channels {
+		report_add_error(
+			report,
+			asset.path,
+			"channels",
+			"OGG channel count does not match the manifest",
+			report_value(fmt.tprintf("%d", channels)),
+			report_value(fmt.tprintf("%d", ogg.channels)),
+		)
+	}
+
+	duration := f64(ogg.total_samples) / f64(ogg.sample_rate)
+	_asset_check_audio_duration(asset, "OGG", duration, require_fields, report)
+
+	low, high, peak_ok := _asset_check_audio_peak(asset, require_fields, "OGG", report)
+	if !peak_ok || !audio.check_levels {
+		return
+	}
+	peak, decode := _asset_check_decode_ogg_peak(full_path)
+	switch decode {
+	case .Unavailable:
+		report_add_warning(
+			report,
+			"",
+			"audio",
+			"ffmpeg is not available, so the OGG peak check is skipped",
+		)
+		audio.check_levels = false
+	case .Failed:
+		report_add_error(
+			report,
+			asset.path,
+			"peak",
+			"ffmpeg could not decode the OGG file",
+			report_value("a decodable Ogg Vorbis file"),
+			report_value("decode failed"),
+		)
+	case .Ok:
+		if peak < low || peak > high {
+			report_add_error(
+				report,
+				asset.path,
+				"peak",
+				"OGG peak is outside the manifest range",
+				report_value(fmt.tprintf("[%g, %g]", low, high)),
+				report_value(fmt.tprintf("%g", peak)),
+			)
+		}
+	}
+}
+
+@(private)
+_asset_check_ogg_parse :: proc(
+	file: string,
+	data: []byte,
+	report: ^Report,
+) -> (
+	result: _Asset_Check_Ogg,
+	ok: bool,
+) {
+	if len(data) == 0 {
+		report_add_error(report, file, "ogg", "OGG file is empty")
+		return {}, false
+	}
+
+	offset := 0
+	page_count := 0
+	last_granule: i64
+	first_packet: []byte
+	for offset < len(data) {
+		remaining := len(data) - offset
+		if remaining < 27 {
+			if remaining >= 4 && _asset_check_tag(data, offset, "OggS") {
+				report_add_error(report, file, "ogg", "Ogg page header is truncated")
+			} else {
+				report_add_error(
+					report,
+					file,
+					"ogg",
+					"Ogg file has trailing bytes after the last page",
+				)
+			}
+			return {}, false
+		}
+		if !_asset_check_tag(data, offset, "OggS") {
+			report_add_error(report, file, "ogg", "Ogg page does not start with OggS")
+			return {}, false
+		}
+		if data[offset + 4] != 0 {
+			report_add_error(report, file, "ogg", "Ogg page version must be zero")
+			return {}, false
+		}
+		header_type := data[offset + 5]
+		if page_count == 0 && header_type & 0x01 != 0 {
+			report_add_error(report, file, "ogg", "first Ogg page continues another page")
+			return {}, false
+		}
+		granule := i64(_asset_check_u64le(data[offset + 6:offset + 14]))
+		segment_count := int(data[offset + 26])
+		table_start := offset + 27
+		if segment_count > len(data) - table_start {
+			report_add_error(
+				report,
+				file,
+				"ogg",
+				"Ogg segment table runs past the end of the file",
+			)
+			return {}, false
+		}
+
+		body_size := 0
+		for index in table_start ..< table_start + segment_count {
+			body_size += int(data[index])
+		}
+		body_start := table_start + segment_count
+		if body_size > len(data) - body_start {
+			report_add_error(report, file, "ogg", "Ogg page body runs past the end of the file")
+			return {}, false
+		}
+		page_end := body_start + body_size
+
+		serial := _asset_check_u32le(data[offset + 14:offset + 18])
+		if serial != AUDIO_OGG_SERIAL {
+			report_add_error(
+				report,
+				file,
+				"ogg",
+				fmt.tprintf("Ogg page at offset %d has the wrong stream serial", offset),
+				report_value(fmt.tprintf("%08x", AUDIO_OGG_SERIAL)),
+				report_value(fmt.tprintf("%08x", serial)),
+			)
+			return {}, false
+		}
+		page_copy, page_copy_err := make([]byte, page_end - offset, context.temp_allocator)
+		if page_copy_err != nil {
+			report_add_error(report, file, "ogg", "allocation failed")
+			return {}, false
+		}
+		copy(page_copy, data[offset:page_end])
+		stored_crc := _asset_check_u32le(data[offset + 22:offset + 26])
+		for index in 22 ..< 26 {
+			page_copy[index] = 0
+		}
+		computed_crc := _audio_ogg_crc(page_copy)
+		if stored_crc != computed_crc {
+			report_add_error(
+				report,
+				file,
+				"ogg",
+				fmt.tprintf("Ogg page at offset %d has a bad CRC", offset),
+				report_value(fmt.tprintf("%08x", computed_crc)),
+				report_value(fmt.tprintf("%08x", stored_crc)),
+			)
+			return {}, false
+		}
+
+		if page_count == 0 {
+			packet_size := 0
+			packet_complete := false
+			for index in 0 ..< segment_count {
+				lacing := int(data[table_start + index])
+				packet_size += lacing
+				if lacing < 255 {
+					packet_complete = true
+					break
+				}
+			}
+			if !packet_complete {
+				report_add_error(
+					report,
+					file,
+					"ogg",
+					"first Ogg page does not hold a complete Vorbis header",
+				)
+				return {}, false
+			}
+			first_packet = data[body_start:body_start + packet_size]
+		}
+
+		last_granule = granule
+		offset = page_end
+		page_count += 1
+	}
+
+	if page_count == 0 {
+		report_add_error(report, file, "ogg", "OGG file has no pages")
+		return {}, false
+	}
+	if len(first_packet) < 7 ||
+	   first_packet[0] != 0x01 ||
+	   !_asset_check_tag(first_packet, 1, "vorbis") {
+		report_add_error(
+			report,
+			file,
+			"ogg",
+			"first Ogg packet is not a Vorbis identification header",
+		)
+		return {}, false
+	}
+	if len(first_packet) < 30 {
+		report_add_error(report, file, "ogg", "Vorbis identification header is truncated")
+		return {}, false
+	}
+	result.channels = int(first_packet[11])
+	result.sample_rate = int(_asset_check_u32le(first_packet[12:16]))
+	if first_packet[29] != 1 {
+		report_add_error(report, file, "ogg", "Vorbis identification header has no framing flag")
+		return {}, false
+	}
+	if result.channels <= 0 {
+		report_add_error(report, file, "ogg", "Vorbis identification header has no channels")
+		return {}, false
+	}
+	if result.sample_rate <= 0 {
+		report_add_error(report, file, "ogg", "Vorbis identification header has no sample rate")
+		return {}, false
+	}
+	if last_granule < 0 {
+		report_add_error(report, file, "ogg", "last Ogg page has no granule position")
+		return {}, false
+	}
+	result.total_samples = last_granule
+	return result, true
+}
+
+@(private)
+_asset_check_decode_ogg_peak :: proc(
+	full_path: string,
+) -> (
+	peak: f64,
+	result: _Asset_Check_Decode,
+) {
+	command := []string {
+		"ffmpeg",
+		"-v",
+		"error",
+		"-i",
+		full_path,
+		"-f",
+		"s16le",
+		"-acodec",
+		"pcm_s16le",
+		"-",
+	}
+	state, output, errors, exec_err := os.process_exec({command = command}, context.temp_allocator)
+	defer delete(output, context.temp_allocator)
+	defer delete(errors, context.temp_allocator)
+	if exec_err != nil {
+		return 0, .Unavailable
+	}
+	if !state.exited || state.exit_code != 0 || len(output) == 0 {
+		return 0, .Failed
+	}
+	pcm_peak, peak_ok := _asset_check_pcm16_peak(output)
+	if !peak_ok {
+		return 0, .Failed
+	}
+	return pcm_peak, .Ok
+}
+
+@(private)
+_asset_check_audio_int_field :: proc(
+	asset: ^Manifest_Asset,
+	name: string,
+	required: bool,
+	label: string,
+	report: ^Report,
+) -> (
+	value: int,
+	ok: bool,
+) {
+	field_value, field_ok, field_present := _asset_check_field_int(asset, name)
+	if !field_present {
+		if required {
+			report_add_error(
+				report,
+				asset.path,
+				name,
+				fmt.tprintf("manifest version 2 needs a %s for every %s asset", name, label),
+				report_value("a positive integer"),
+				report_value("missing"),
+			)
+		}
+		return 0, false
+	}
+	if !field_ok {
+		report_add_error(report, asset.path, name, fmt.tprintf("%s must be an integer", name))
+		return 0, false
+	}
+	if field_value <= 0 {
+		report_add_error(
+			report,
+			asset.path,
+			name,
+			fmt.tprintf("%s must be greater than zero", name),
+		)
+		return field_value, false
+	}
+	return field_value, true
+}
+
+@(private)
+_asset_check_audio_duration :: proc(
+	asset: ^Manifest_Asset,
+	label: string,
+	actual: f64,
+	require_fields: bool,
+	report: ^Report,
+) {
+	duration, duration_ok, duration_present := _asset_check_field_float(asset, "duration")
+	tolerance, tolerance_ok, tolerance_present := _asset_check_field_float(asset, "tolerance")
+	if !duration_present {
+		if require_fields {
+			report_add_error(
+				report,
+				asset.path,
+				"duration",
+				fmt.tprintf("manifest version 2 needs a duration for every %s asset", label),
+				report_value("seconds"),
+				report_value("missing"),
+			)
+		}
+	} else if !duration_ok {
+		report_add_error(report, asset.path, "duration", "duration must be a number")
+	}
+	if !tolerance_present {
+		if require_fields {
+			report_add_error(
+				report,
+				asset.path,
+				"tolerance",
+				fmt.tprintf("manifest version 2 needs a tolerance for every %s asset", label),
+				report_value("seconds"),
+				report_value("missing"),
+			)
+		}
+	} else if !tolerance_ok {
+		report_add_error(report, asset.path, "tolerance", "tolerance must be a number")
+	} else if tolerance < 0 {
+		report_add_error(report, asset.path, "tolerance", "tolerance must be zero or greater")
+		tolerance_ok = false
+	}
+	if !duration_present || !duration_ok || !tolerance_present || !tolerance_ok {
+		return
+	}
+	if math.abs(actual - duration) > tolerance {
+		report_add_error(
+			report,
+			asset.path,
+			"duration",
+			fmt.tprintf("%s duration does not match the manifest", label),
+			report_value(fmt.tprintf("%g +/- %g s", duration, tolerance)),
+			report_value(fmt.tprintf("%g s", actual)),
+		)
+	}
+}
+
+@(private)
+_asset_check_audio_peak :: proc(
+	asset: ^Manifest_Asset,
+	require_field: bool,
+	label: string,
+	report: ^Report,
+) -> (
+	low: f64,
+	high: f64,
+	ok: bool,
+) {
+	value, present := asset.fields["peak"]
+	if !present {
+		if require_field {
+			report_add_error(
+				report,
+				asset.path,
+				"peak",
+				fmt.tprintf("manifest version 2 needs a peak for every %s asset", label),
+				report_value("[low, high]"),
+				report_value("missing"),
+			)
+		}
+		return 0, 0, false
+	}
+	array, array_ok := value.(json.Array)
+	if !array_ok || len(array) != 2 {
+		report_add_error(report, asset.path, "peak", "peak must hold two numbers")
+		return 0, 0, false
+	}
+	low_value, low_ok := _asset_check_json_float(array[0])
+	high_value, high_ok := _asset_check_json_float(array[1])
+	if !low_ok || !high_ok {
+		report_add_error(report, asset.path, "peak", "peak must hold finite numbers")
+		return 0, 0, false
+	}
+	if low_value > high_value {
+		report_add_error(
+			report,
+			asset.path,
+			"peak",
+			"peak low must not exceed peak high",
+			report_value("[low, high]"),
+			report_value(fmt.tprintf("[%g, %g]", low_value, high_value)),
+		)
+		return 0, 0, false
+	}
+	return low_value, high_value, true
+}
+
+@(private)
+_asset_check_field_float :: proc(
+	asset: ^Manifest_Asset,
+	name: string,
+) -> (
+	value: f64,
+	ok: bool,
+	present: bool,
+) {
+	field_value, found := asset.fields[name]
+	if !found {
+		return 0, false, false
+	}
+	number, number_ok := _asset_check_json_float(field_value)
+	return number, number_ok, true
+}
+
+@(private)
+_asset_check_pcm16_peak :: proc(data: []byte) -> (peak: f64, ok: bool) {
+	if len(data) % 2 != 0 {
+		return 0, false
+	}
+	for index := 0; index < len(data); index += 2 {
+		value := i64(i16(_asset_check_u16le(data[index:index + 2])))
+		if value < 0 {
+			value = -value
+		}
+		fraction := f64(value) / 32767.0
+		if fraction > peak {
+			peak = fraction
+		}
+	}
+	return peak, true
+}
+
+@(private)
+_asset_check_tag :: proc(data: []byte, offset: int, tag: string) -> bool {
+	if offset < 0 || offset > len(data) || len(tag) > len(data) - offset {
+		return false
+	}
+	for index in 0 ..< len(tag) {
+		if data[offset + index] != tag[index] {
+			return false
+		}
+	}
+	return true
+}
+
+@(private)
+_asset_check_u16le :: proc(data: []byte) -> u16 {
+	return u16(data[0]) | u16(data[1]) << 8
+}
+
+@(private)
+_asset_check_u32le :: proc(data: []byte) -> u32 {
+	return u32(data[0]) | u32(data[1]) << 8 | u32(data[2]) << 16 | u32(data[3]) << 24
+}
+
+@(private)
+_asset_check_u64le :: proc(data: []byte) -> u64 {
+	return(
+		u64(data[0]) |
+		u64(data[1]) << 8 |
+		u64(data[2]) << 16 |
+		u64(data[3]) << 24 |
+		u64(data[4]) << 32 |
+		u64(data[5]) << 40 |
+		u64(data[6]) << 48 |
+		u64(data[7]) << 56 \
+	)
 }
 
 @(private)

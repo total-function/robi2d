@@ -34,8 +34,9 @@ Run both with `make test`. Run one suite with `make test-unit` or
 ## Tool package tests
 
 `tools/assetlib/` holds the deterministic asset helpers. It parses and marshals
-manifests, writes PNG and WAV files, builds preview images, and formats check
-reports. The package has its own `@(test)` procs. Run them with:
+manifests, writes PNG, WAV, and OGG files, builds preview images, and formats
+check reports. OGG encoding goes through `ffmpeg`. The package has its own
+`@(test)` procs. Run them with:
 
 ```sh
 make test-tools
@@ -140,10 +141,10 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`,
-`make test-game`, and `make check-vector`. `make check` vets the game,
+`make test-game`, and `make check-assets`. `make check` vets the game,
 integration tests, API index,
 template, and tool programs. `make test` runs the engine unit tests, the
-integration tests, and the `tools/assetlib` tests. `make check-fmt` reports a
+integration tests, and the tool package tests. `make check-fmt` reports a
 file that needs formatting. `make fmt` rewrites the source and must leave no
 diff.
 

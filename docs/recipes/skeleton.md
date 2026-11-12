@@ -64,26 +64,25 @@ The snippet below is a minimal rig. The demo uses the full
 Run these commands from the repo root:
 
 ```sh
-make vector-assets
-make preview-vector
+make assets
+make preview
 ```
 
-`make vector-assets` builds `bin/assetc`, writes the pack, and checks it. The
-compiled rig lands at its source `output` path, here
-`assets/vector/demo/hero.rig.json`. The pack manifest lists it with
-`"type": "json"`.
+`make assets` builds `bin/assetc`, writes the pack, and checks it. The compiled
+rig lands at its source `output` path, here `assets/examples/demo/hero.rig.json`.
+The pack manifest lists it with `"type": "json"`.
 
-`make preview-vector` writes `shots/assets/vector/hero_poses.png`. The sheet
-shows five poses across the first animation. Look at it before a commit.
+`make preview` writes `shots/assets/hero_poses.png`. The sheet shows five poses
+across the first animation. Look at it before a commit.
 
 You can run the compiler directly after `make build-assetc`:
 
 ```sh
-bin/assetc build --source assets/src/examples --out assets/vector
-bin/assetc check --pack assets/vector
+bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples
+bin/assetc check --pack assets/examples
 ```
 
-Do not edit `assets/vector/` by hand. It is generated output.
+Do not edit `assets/examples/` by hand. It is generated output.
 
 A compiled rig looks like this:
 
@@ -120,13 +119,13 @@ Web builds cannot read files at run time, so embed both the rig and its atlas
 with `#load`. Add the paths to the game asset switch:
 
 ```odin
-EXAMPLE_SKELETON_ATLAS_IMAGE :: "assets/vector/shared/atlas.png"
-EXAMPLE_SKELETON_RIG :: "assets/vector/demo/hero.rig.json"
+EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/shared/atlas.png"
+EXAMPLE_SKELETON_RIG :: "assets/examples/demo/hero.rig.json"
 
-case EXAMPLE_SKELETON_ATLAS_IMAGE:
-	return #load("../../assets/vector/shared/atlas.png"), true
+case EXAMPLE_SHARED_ATLAS_IMAGE:
+	return #load("../../assets/examples/shared/atlas.png"), true
 case EXAMPLE_SKELETON_RIG:
-	return #load("../../assets/vector/demo/hero.rig.json"), true
+	return #load("../../assets/examples/demo/hero.rig.json"), true
 ```
 
 `#load` returns `[]u8`. The caller owns the texture and the skeleton.
@@ -224,8 +223,9 @@ Draw order is fixed. The scene draws slots in compiled order, already sorted by
 ## 7. Run the demo
 
 The demo scene is `game/examples/skeleton_demo_scene.odin` and its id is
-`Skeleton_Demo`. It loads the vector atlas once in the shared assets, loads the
-rig per scene, plays `wave`, clamps the delta, and counts events. Space or `R`
+`Skeleton_Demo`. It loads the shared atlas from `assets/examples` once in the
+shared assets, loads the rig per scene, plays `wave`, clamps the delta, and
+counts events. Space or `R`
 restarts the clip. The HUD shows the clip name, time, slot count, event count,
 and the Restart and Back to launcher buttons. When the rig or atlas is missing,
 it shows a fallback marker instead of the slot count.

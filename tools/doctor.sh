@@ -18,7 +18,7 @@ line() {
 
 version_of() {
   case "$1" in
-    ffmpeg | ffprobe) "$1" -version 2>/dev/null | head -n1 ;;
+    ffmpeg) "$1" -version 2>/dev/null | head -n1 ;;
     unzip) "$1" -v 2>/dev/null | head -n1 ;;
     *) "$1" --version 2>/dev/null | head -n1 ;;
   esac
@@ -110,15 +110,7 @@ fi
 
 echo
 echo "Assets"
-for tool in python3 ffmpeg ffprobe; do
-  check_asset "$tool" "$tool" "install $tool"
-done
-if have magick; then
-  line magick ok "$(version_of magick)"
-else
-  line magick optional "install ImageMagick 7"
-  assets_missing=1
-fi
+check_asset ffmpeg ffmpeg "install ffmpeg; optional for the gate, required for make assets and make preview"
 
 echo
 echo "Vendor"
@@ -148,7 +140,7 @@ fi
 if [ "$assets_missing" -eq 0 ]; then
   echo "Assets ready."
 else
-  echo "Assets missing an optional tool."
+  echo "Assets missing ffmpeg: make assets needs it, but the gate may skip the OGG peak check."
 fi
 if [ "$shots_missing" -eq 0 ]; then
   echo "Screenshots ready."

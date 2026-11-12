@@ -1,74 +1,93 @@
 # Vector assets
 
 The vector pipeline draws sprite images from JSON shape descriptions. It also
-compiles rig sources into JSON skeletons for animated parts. The source is text,
-so a diff shows what changed. The build writes a pack of PNG images, one atlas, a
-manifest, compiled rigs, and a report.
+compiles rig sources into JSON skeletons for animated parts and synthesizes the
+pack audio. The source is text, so a diff shows what changed. The build writes a
+pack of PNG images, one atlas, a manifest, compiled rigs, WAV and OGG audio, and
+a report.
 
-The pipeline is deterministic. The same source and the same tool give the same
-pack bytes. The manifest records a sha256 for every file, so a change is visible.
+The pipeline is reproducible on one machine with the same Odin tool and the
+same `ffmpeg`/libvorbis version. The fixed OGG serial and CRCs do not make the
+bytes identical across encoder versions. The manifest records a sha256 for
+every file, so a change is visible.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `make build-assetc` | Builds the `bin/assetc` tool |
-| `make vector-assets` | Builds `bin/assetc`, then builds `assets/src/examples` into `assets/vector` and checks the pack |
-| `make check-vector` | Builds `assetc`, then checks `assets/vector` |
-| `make preview-vector` | Builds `assetc`, then writes a contact sheet and pose sheets under `shots/assets/vector` |
+| `make assets` | Builds `bin/assetc`, builds `assets/src/examples` into a temp pack, checks it, then replaces `assets/examples` |
+| `make check-assets` | Builds `assetc`, then checks `assets/examples` |
+| `make check-assets-repro` | Builds into a temp dir with `--root assets/examples` and diffs every file except `README.md` and `report.json` |
+| `make preview` | Builds `assetc`, then writes sprite, rig pose, and audio previews under `shots/assets` |
 
 The `make` targets build the tool. To use the CLI directly, run
 `make build-assetc` first:
 
 ```sh
 make build-assetc
-bin/assetc build --source assets/src/examples --out assets/vector
-bin/assetc check --pack assets/vector
-bin/assetc preview --pack assets/vector --out shots/assets/vector
+bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples
+bin/assetc check --pack assets/examples
+bin/assetc preview --pack assets/examples --out shots/assets
 bin/assetc --help
 bin/assetc build --help
 ```
 
-`assetc build` copies the source palette into the pack. Pass
+`assetc build` copies the source palette into the pack root. Pass
 `--no-palette-copy` to leave it out. A pack built with `--no-palette-copy` is
 not self-contained and has no manifest palette.
 
 `assetc` exits 0 on success, 1 on a build, check, or preview failure, and 2 on a
 usage error. A check warning is printed and does not fail the command.
 
-Run the tool from the repo root. The manifest `root` field is relative to the
-working directory, so another directory changes that field.
+Run the tool from the repo root. Without `--root`, the manifest `root` field is
+the output path relative to the working directory, or `.` when the output is
+outside it. The Makefile passes `--root assets/examples` so the field stays
+stable.
 
 ## Source layout
 
 The source pack is a directory with `pack.json`, a palette, one or more
-`.vec.json` sheets, and optional `.rig.json` rigs. The real pack is:
+`.vec.json` sheets, optional `.rig.json` rigs, and an optional audio source. The
+real pack is:
 
 ```text
 assets/src/examples/
-  pack.json
-  palette.json                  # copy of assets/examples/shared/palette.json
+  pack.json                     # palette, atlas, sheets, rigs, and audio
+  palette.json                  # colors, copied to the pack root
+  audio/
+    audio.json                  # six SFX kinds and nine music tracks
   shared/
-    atlas.vec.json              # eight 16x16 icons and one 48x48 badge
+    atlas.vec.json              # eight icons and the badge
     menu_background.vec.json    # one 1280x720 image
+  bullet_heaven/
+    atlas.vec.json              # player, enemy, shot, gem, and particle
+  trials/
+    atlas.vec.json              # 32x32 tire
+  bunnymark/
+    bunny.vec.json              # standalone bunny output image
   demo/
     hero.vec.json               # six smooth hero parts
     hero.rig.json               # hero bones, slots, and the wave animation
 ```
 
-`shared/atlas.vec.json` has no `output`, so its nine parts share the atlas.
+`shared/atlas.vec.json` has no `output`, so its parts share the atlas. That file
+holds only the eight 16x16 UI icons and the 48x48 badge. The shared atlas image
+also holds the six smooth hero parts from `demo/hero.vec.json`, the five bullet
+heaven sprites from `bullet_heaven/atlas.vec.json`, and the 32x32 trials tire
+from `trials/atlas.vec.json`.
 `shared/menu_background.vec.json` has one part and writes
-`shared/menu_background.png`. Both sheets use `pixel` mode at scale 1.
-`demo/hero.vec.json` uses smooth mode at scale 2.
-The colors and shapes follow `assets/examples/shared`. Most examples still load
-`assets/examples/` until the migration milestone. The skeleton demo is the first
-runtime consumer of `assets/vector/`.
+`shared/menu_background.png`. `bunnymark/bunny.vec.json` writes
+`bunnymark/bunny.png`. Both sheets use `pixel` mode at scale 1.
+`demo/hero.vec.json` uses smooth mode at scale 2. `assets/examples/` is the one
+pack the examples load.
 
 The menu background sheet is long because the checkerboard is one 32x32 rect per
 slate cell. The rest is a deep base, the arena circles and rings, eight slate
 spokes, four cyan spokes, four corner marks, and two borders.
 
-`pack.json` lists the palette, the atlas settings, every sheet, and every rig:
+`pack.json` lists the palette, the atlas settings, every sheet, every rig, and
+the audio source:
 
 ```json
 {
@@ -85,15 +104,20 @@ spokes, four cyan spokes, four corner marks, and two borders.
   "sheets": [
     "shared/atlas.vec.json",
     "shared/menu_background.vec.json",
-    "demo/hero.vec.json"
+    "demo/hero.vec.json",
+    "bullet_heaven/atlas.vec.json",
+    "trials/atlas.vec.json",
+    "bunnymark/bunny.vec.json"
   ],
   "rigs": [
     "demo/hero.rig.json"
-  ]
+  ],
+  "audio": "audio/audio.json"
 }
 ```
 
-The `rigs` field is optional. A missing field means the pack has no rigs.
+The `rigs` and `audio` fields are optional. A missing field means the pack has
+no rigs or no audio.
 
 `palette.json` names the colors. A color reference is `palette:name`,
 `#RRGGBB`, or `#RRGGBBAA`:
@@ -272,6 +296,17 @@ To load and animate a compiled rig in a game, see `docs/recipes/skeleton.md`.
 compiled rig parser. It reports bad indices, bad tiles, unsorted keys, key times
 outside the duration, and unknown fields. Packs without rigs still pass.
 
+## Audio sources
+
+The temporary audio source is `audio/audio.json`. It names six sound effects and
+nine music loops. The Odin synth in `tools/assetlib/audio.odin` builds the
+samples, writes WAV effects, and writes OGG music through `ffmpeg`. M4 replaces
+the synth tables with `.song.json` tracks.
+
+`ffmpeg` is the only external asset binary. It encodes OGG music and decodes OGG
+peaks in `make check-assets`. A missing `ffmpeg` adds a warning and skips only
+the peak check.
+
 ## Pose previews
 
 `assetc preview` writes `<rig name>_poses.png` for each compiled rig. The sheet
@@ -280,7 +315,9 @@ background, and the atlas image comes from the compiled rig `atlas` field.
 Sampling is nearest-neighbor. The sheet is deterministic. A missing atlas or a
 bad rig becomes a report error.
 
-A pack without rigs writes only `sprites.png` and `preview.json`.
+`assetc preview` also writes `sprites.png`, `preview.json`, and one waveform and
+one spectrogram per music track under `audio/`. A pack without rigs writes only
+`sprites.png`, `preview.json`, and the audio views.
 
 ## Shapes
 
@@ -390,25 +427,28 @@ change the shape.
 
 Edit these by hand:
 
-- `assets/src/examples/pack.json`, the palette, every `.vec.json` sheet, and
-  every `.rig.json` rig.
+- `assets/src/examples/pack.json`, `palette.json`, `audio/audio.json`, every
+  `.vec.json` sheet, and every `.rig.json` rig.
 - `tools/assetc/main.odin` when the command itself must change.
 - This guide and the commands that point at it.
+- `assets/examples/README.md`: this file is checked in and preserved by the
+  build. Edit this file and the next build keeps it. If it is deleted, restore
+  it from git. Do not add a source copy.
 
 Do not edit these by hand:
 
-- `assets/vector/`: generated output. Run `make vector-assets` instead.
-- `manifest.json`, the atlas, the PNGs, and the compiled rigs: all are build
-  output.
-- `assets/examples/`: the legacy pack that most examples still load. Leave it
-  alone until the migration milestone.
+- `assets/examples/`, except `README.md`: generated output. Run `make assets`
+  instead.
+- `manifest.json`, `palette.json` in the pack, the atlas, the PNGs, the audio
+  files, and the compiled rigs: all are build output.
 
-`assets/vector/report.json` is a local build log. The build writes it, the check
-ignores it, and `.gitignore` keeps it out of the repository. The manifest holds
-the sha256 for every checked-in file, so the report adds nothing to a commit.
+`assets/examples/report.json` is a local build log. The build writes it, the
+check ignores it, and `.gitignore` keeps it out of the repository. The manifest
+holds the sha256 for every checked-in file, so the report adds nothing to a
+commit.
 
-After a source change, run `make vector-assets`. Use `make preview-vector` to
-look at the result before a commit.
+After a source change, run `make assets`. Use `make preview` to look at the
+result before a commit.
 
 ## Current limits
 
@@ -426,17 +466,19 @@ look at the result before a commit.
 - A rig part must come from one atlas sheet. A sheet with `output` has no atlas
   tiles.
 
-## Legacy pack
+## The generated pack
 
-`assets/vector/` is the built pack from `assets/src/examples`. Most examples
-still load `assets/examples/` until the later migration milestone. The skeleton
-demo loads `assets/vector/` today. `make gate` runs `make check-vector`, so a
-missing or altered pack file fails the gate.
+`assets/examples/` is the built pack from `assets/src/examples`. Every example
+loads it. The skeleton demo uses `shared/atlas.png` and
+`demo/hero.rig.json` from the same pack. `make gate` runs `make check-assets`,
+so a missing or altered pack file fails the gate.
 
-The build is deterministic. A second `make vector-assets` leaves the pack bytes
-unchanged, including every compiled rig. `assets/vector/manifest.json` records a
-sha256 for every committed file, and `bin/assetc check --pack assets/vector`
-verifies them.
+The build is reproducible on one machine with the same Odin tool and the same
+`ffmpeg`/libvorbis version. A second `make assets` then leaves the pack bytes
+unchanged, including every compiled rig and every OGG. The OGG bytes depend on
+the encoder version even with the fixed serial and CRCs.
+`assets/examples/manifest.json` records a sha256 for every committed file, and
+`bin/assetc check --pack assets/examples` verifies them.
 
 The checked-in source is the JSON. A temporary helper outside the repository
 produced the repeated rows. Do not add a generator script for it. Edit the

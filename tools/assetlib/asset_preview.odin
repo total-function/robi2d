@@ -7,6 +7,7 @@ import "core:image"
 import "core:image/png"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strings"
 
 // ASSET_PREVIEW_SPRITES_FILE is the preview image name.
@@ -27,6 +28,18 @@ ASSET_PREVIEW_COLUMNS :: 8
 // ASSET_PREVIEW_SWATCH is the side length of one palette swatch.
 ASSET_PREVIEW_SWATCH :: 16
 
+// _ASSET_PREVIEW_AUDIO_DIR is the directory that holds audio views.
+@(private)
+_ASSET_PREVIEW_AUDIO_DIR :: "audio"
+
+// _ASSET_PREVIEW_WAVE_SUFFIX ends one waveform view file name.
+@(private)
+_ASSET_PREVIEW_WAVE_SUFFIX :: ".wave.png"
+
+// _ASSET_PREVIEW_SPEC_SUFFIX ends one spectrogram view file name.
+@(private)
+_ASSET_PREVIEW_SPEC_SUFFIX :: ".spec.png"
+
 // Asset_Preview_Error names a recoverable preview failure.
 Asset_Preview_Error :: enum {
 	None,
@@ -40,8 +53,10 @@ Asset_Preview_Error :: enum {
 	Invalid_Descriptor,
 	Invalid_Rig,
 	Duplicate_Cell,
+	Duplicate_Audio_View,
 	Write_Failed,
 	Allocation_Failed,
+	Ffmpeg_Missing,
 }
 
 // asset_preview_error_string returns a short message for a preview error.
@@ -69,10 +84,14 @@ asset_preview_error_string :: proc(err: Asset_Preview_Error) -> string {
 		return "a compiled rig is missing or unusable"
 	case .Duplicate_Cell:
 		return "two preview cells have the same name"
+	case .Duplicate_Audio_View:
+		return "two audio views have the same name"
 	case .Write_Failed:
 		return "a preview file could not be written"
 	case .Allocation_Failed:
 		return "allocation failed"
+	case .Ffmpeg_Missing:
+		return "ffmpeg is not available on PATH"
 	}
 	return "unknown preview error"
 }
@@ -111,6 +130,12 @@ _Asset_Preview_Sprites :: struct {
 _Asset_Preview_Document :: struct {
 	sprites: _Asset_Preview_Sprites,
 	cells:   map[string]_Asset_Preview_Cell_Record,
+}
+
+@(private)
+_Asset_Preview_Audio_View :: enum {
+	Waveform,
+	Spectrogram,
 }
 
 // asset_preview draws a contact sheet and descriptor for one output pack.
@@ -525,6 +550,17 @@ asset_preview :: proc(
 	)
 	if !rigs_ok {
 		return report, rig_err
+	}
+
+	audio_err, audio_ok := _asset_preview_write_audio_views(
+		pack_dir,
+		out_dir,
+		&manifest,
+		&report,
+		allocator,
+	)
+	if !audio_ok {
+		return report, audio_err
 	}
 
 	return report, .None
@@ -949,4 +985,223 @@ _asset_preview_marshal :: proc(
 	with_newline[len(encoded)] = '\n'
 	delete(encoded, allocator)
 	return with_newline, true
+}
+
+// _asset_preview_write_audio_views writes a waveform and a spectrogram for each
+// OGG asset in the manifest.
+//
+// Tracks are processed in sorted path order. The views go in
+// <out_dir>/audio/<name>.wave.png and <out_dir>/audio/<name>.spec.png. The name
+// is the source file base name without ".ogg", or the parent directory name
+// when the base name is the generic "music". Two tracks that map to the same
+// name are rejected before ffmpeg runs. A pack with no OGG assets writes no
+// directory and does not probe ffmpeg. A missing ffmpeg is one fatal error, not
+// one error per track.
+@(private)
+_asset_preview_write_audio_views :: proc(
+	pack_dir, out_dir: string,
+	manifest: ^Manifest,
+	report: ^Report,
+	allocator: runtime.Allocator,
+) -> (
+	err: Asset_Preview_Error,
+	ok: bool,
+) {
+	tracks, tracks_err := make([dynamic]^Manifest_Asset, 0, len(manifest.assets), allocator)
+	if tracks_err != nil {
+		report_add_error(report, "", "audio", "allocation failed")
+		return .Allocation_Failed, false
+	}
+	defer delete(tracks)
+	for &asset in manifest.assets {
+		if asset.kind == "ogg" {
+			if _, append_err := append(&tracks, &asset); append_err != nil {
+				report_add_error(report, "", "audio", "allocation failed")
+				return .Allocation_Failed, false
+			}
+		}
+	}
+	if len(tracks) == 0 {
+		return .None, true
+	}
+	slice.stable_sort_by(tracks[:], proc(a, b: ^Manifest_Asset) -> bool {
+		return a.path < b.path
+	})
+	view_names, view_names_err := make(map[string]string, len(tracks), allocator)
+	if view_names_err != nil {
+		report_add_error(report, "", "audio", "allocation failed")
+		return .Allocation_Failed, false
+	}
+	defer delete(view_names)
+	for asset in tracks {
+		name := _asset_preview_audio_view_name(asset.path)
+		if first, found := view_names[name]; found {
+			report_add_error(
+				report,
+				asset.path,
+				"audio",
+				fmt.tprintf("audio views %s and %s share the name %q", first, asset.path, name),
+				report_value("one view name per track"),
+				report_value(name),
+			)
+			return .Duplicate_Audio_View, false
+		}
+		view_names[name] = asset.path
+	}
+	if !_asset_preview_ffmpeg_available(allocator) {
+		report_add_error(
+			report,
+			"ffmpeg",
+			"audio",
+			"ffmpeg is not on PATH, so no audio views were written",
+		)
+		return .Ffmpeg_Missing, false
+	}
+
+	audio_dir, audio_join_err := os.join_path(
+		{out_dir, _ASSET_PREVIEW_AUDIO_DIR},
+		context.temp_allocator,
+	)
+	if audio_join_err != nil {
+		report_add_error(report, out_dir, "path", "cannot build the audio view directory path")
+		return .Write_Failed, false
+	}
+	if !_asset_build_ensure_dir(audio_dir) {
+		report_add_error(
+			report,
+			_ASSET_PREVIEW_AUDIO_DIR,
+			"path",
+			"cannot create the audio view directory",
+		)
+		return .Write_Failed, false
+	}
+
+	views := [?]_Asset_Preview_Audio_View{.Waveform, .Spectrogram}
+	for asset in tracks {
+		if !vector_path_is_pack_relative(asset.path) {
+			report_add_error(
+				report,
+				asset.path,
+				"path",
+				"asset path must be relative and stay inside the pack root",
+			)
+			continue
+		}
+		source, source_join_err := os.join_path({pack_dir, asset.path}, context.temp_allocator)
+		if source_join_err != nil {
+			report_add_error(report, asset.path, "path", "cannot build the audio source path")
+			continue
+		}
+		name := _asset_preview_audio_view_name(asset.path)
+		for view in views {
+			file_name := fmt.aprintf(
+				"%s%s",
+				name,
+				_asset_preview_audio_view_suffix(view),
+				allocator = context.temp_allocator,
+			)
+			output, output_join_err := os.join_path({audio_dir, file_name}, context.temp_allocator)
+			if output_join_err != nil {
+				report_add_error(report, asset.path, "path", "cannot build the audio view path")
+				return .Write_Failed, false
+			}
+			command := _asset_preview_audio_command(source, output, view)
+			state, standard_output, standard_error, exec_err := os.process_exec(
+				{command = command[:]},
+				allocator,
+			)
+			delete(standard_output, allocator)
+			delete(standard_error, allocator)
+			if exec_err != nil || !state.exited || state.exit_code != 0 {
+				report_add_error(
+					report,
+					asset.path,
+					"audio",
+					fmt.tprintf("ffmpeg could not write %s", file_name),
+				)
+				return .Write_Failed, false
+			}
+		}
+	}
+	return .None, true
+}
+
+// _asset_preview_audio_view_name returns the view file stem for an OGG path.
+//
+// It keeps the last path segment and removes a trailing ".ogg". A generic
+// "music" base name uses its parent directory instead. For example
+// "shared/music/launcher.ogg" becomes "launcher" and
+// "bullet_heaven/music.ogg" becomes "bullet_heaven".
+@(private)
+_asset_preview_audio_view_name :: proc(path: string) -> string {
+	base := path
+	parent := ""
+	if slash := strings.last_index_byte(path, '/'); slash >= 0 {
+		base = path[slash + 1:]
+		parent = path[:slash]
+	}
+	if strings.has_suffix(base, ".ogg") {
+		base = base[:len(base) - len(".ogg")]
+	}
+	if base != "music" {
+		return base
+	}
+	if slash := strings.last_index_byte(parent, '/'); slash >= 0 {
+		parent = parent[slash + 1:]
+	}
+	if parent == "" {
+		return base
+	}
+	return parent
+}
+
+// _asset_preview_audio_view_suffix returns the file suffix for one view.
+@(private)
+_asset_preview_audio_view_suffix :: proc(view: _Asset_Preview_Audio_View) -> string {
+	switch view {
+	case .Waveform:
+		return _ASSET_PREVIEW_WAVE_SUFFIX
+	case .Spectrogram:
+		return _ASSET_PREVIEW_SPEC_SUFFIX
+	}
+	return ""
+}
+
+// _asset_preview_audio_command returns the ffmpeg argument list for one view.
+@(private)
+_asset_preview_audio_command :: proc(
+	source, output: string,
+	view: _Asset_Preview_Audio_View,
+) -> [11]string {
+	filter := "showwavespic=s=640x128:colors=#C4C4D0"
+	if view == .Spectrogram {
+		filter = "showspectrumpic=s=640x256:legend=0"
+	}
+	return {
+		"ffmpeg",
+		"-y",
+		"-loglevel",
+		"error",
+		"-i",
+		source,
+		"-lavfi",
+		filter,
+		"-frames:v",
+		"1",
+		output,
+	}
+}
+
+// _asset_preview_ffmpeg_available reports whether ffmpeg answers a version
+// probe. It runs before any view so a missing tool gives one clear error.
+@(private)
+_asset_preview_ffmpeg_available :: proc(allocator: runtime.Allocator) -> bool {
+	command := []string{"ffmpeg", "-version"}
+	state, standard_output, standard_error, exec_err := os.process_exec(
+		{command = command},
+		allocator,
+	)
+	delete(standard_output, allocator)
+	delete(standard_error, allocator)
+	return exec_err == nil && state.exited && state.exit_code == 0
 }

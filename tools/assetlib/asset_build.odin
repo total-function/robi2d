@@ -3,6 +3,7 @@ package assetlib
 import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
+import "core:math"
 import "core:os"
 import "core:slice"
 import "core:strings"
@@ -28,14 +29,23 @@ ASSET_BUILD_REPORT_FILE :: "report.json"
 // name, when Asset_Build_Options.copy_palette is true.
 ASSET_BUILD_PALETTE_FILE :: "palette.json"
 
+// ASSET_BUILD_README_FILE is the pack README name.
+//
+// A build copies an existing README from the output directory into the new pack
+// and leaves it out of the manifest.
+ASSET_BUILD_README_FILE :: "README.md"
+
 // Asset_Build_Options controls one pack build.
 //
 // out_dir is the output pack directory. copy_palette copies the source palette
 // into out_dir so the pack is self-contained. preview reads it from the manifest
-// palette path.
+// palette path. root is the manifest root field. When root is empty, the build
+// derives it from out_dir relative to the working directory. A non-empty root
+// must be pack-relative and is written unchanged.
 Asset_Build_Options :: struct {
 	out_dir:      string,
 	copy_palette: bool,
+	root:         string,
 }
 
 // Asset_Build_Error names a recoverable pack build failure.
@@ -47,6 +57,7 @@ Asset_Build_Error :: enum {
 	Render_Failed,
 	Atlas_Failed,
 	Rig_Failed,
+	Audio_Failed,
 	Write_Failed,
 	Duplicate_Output,
 	Allocation_Failed,
@@ -69,6 +80,8 @@ asset_build_error_string :: proc(err: Asset_Build_Error) -> string {
 		return "the atlas could not be packed or composed"
 	case .Rig_Failed:
 		return "a rig could not be compiled"
+	case .Audio_Failed:
+		return "an audio file could not be synthesized or written"
 	case .Write_Failed:
 		return "an output file could not be written"
 	case .Duplicate_Output:
@@ -81,14 +94,20 @@ asset_build_error_string :: proc(err: Asset_Build_Error) -> string {
 
 @(private)
 _Asset_Build_Asset :: struct {
-	path:       string,
-	kind:       string,
-	sha256:     string,
-	width:      int,
-	height:     int,
-	alpha:      bool,
-	max_colors: int,
-	has_size:   bool,
+	path:        string,
+	kind:        string,
+	sha256:      string,
+	width:       int,
+	height:      int,
+	alpha:       bool,
+	max_colors:  int,
+	has_size:    bool,
+	sample_rate: int,
+	channels:    int,
+	duration:    f64,
+	tolerance:   f64,
+	peak:        [2]f64,
+	has_audio:   bool,
 }
 
 @(private)
@@ -128,22 +147,29 @@ _Asset_Build_Descriptor :: struct {
 // parts to one atlas. The atlas image and descriptor are written at the paths
 // from pack.json, and the descriptor tiles are sorted by name.
 //
+// Every effect in pack.audio is synthesized, normalized, and written as a WAV
+// file. Every music entry is synthesized, normalized, and written as an OGG file.
+// Both lists keep their source order. An audio file adds sample_rate, channels,
+// duration, tolerance, and peak to its manifest record.
+//
 // The output manifest has version 2, a sha256 for every asset, and the atlas
-// object when the pack has an atlas. root is the output path relative to the
-// current working directory when that path stays inside it, and "." otherwise.
-// root therefore depends on the working directory. Run the tool from the repo
-// root until an option supplies an explicit repo root. When options.copy_palette
-// is true, the source palette is copied next to the manifest and listed as an
-// asset. When it is false, the manifest has no palette field and the pack is
-// not self-contained. The build also writes report.json, which the manifest
-// does not list.
+// object when the pack has an atlas. The root field is options.root when that is
+// not empty, and the output path relative to the current working directory
+// otherwise. The derived root depends on the working directory and is "." when
+// the output leaves it. options.root must be pack-relative. When
+// options.copy_palette is true, the source palette is copied next to the
+// manifest and listed as an asset. When it is false, the manifest has no palette
+// field and the pack is not self-contained. The build also writes report.json,
+// which the manifest does not list. An existing out_dir / README.md is copied
+// into the new pack and left out of the manifest.
 //
 // The call builds into a staging directory and swaps it into place only after
-// every file, including the manifest, is written. A render, atlas, or write
-// error therefore leaves the old output pack unchanged. A successful rebuild
-// replaces the whole pack, so files the new pack no longer lists are removed.
-// out_dir must not be ".", the repo root, the source pack directory, or a
-// parent of it. The caller owns report and frees it with report_destroy.
+// every file, including the manifest, is written. A render, atlas, rig, audio,
+// or write error therefore leaves the old output pack unchanged. A successful
+// rebuild replaces the whole pack, so files the new pack no longer lists are
+// removed, except README.md is preserved. out_dir must not be ".", the repo
+// root, the source pack directory, or a parent of it. The caller owns report and
+// frees it with report_destroy.
 asset_build :: proc(
 	pack: ^Asset_Pack_Source,
 	options: Asset_Build_Options,
@@ -178,6 +204,17 @@ asset_build :: proc(
 			"the output directory must not be the source pack or one of its parents",
 			report_value("an output directory outside the source pack"),
 			report_value(options.out_dir),
+		)
+		return report, .Invalid_Options
+	}
+	if options.root != "" && !vector_path_is_pack_relative(options.root) {
+		report_add_error(
+			&report,
+			options.root,
+			"root",
+			"the manifest root must be a pack-relative path",
+			report_value("a relative path inside the pack"),
+			report_value(options.root),
 		)
 		return report, .Invalid_Options
 	}
@@ -418,6 +455,14 @@ asset_build :: proc(
 			return report, err
 		}
 	}
+	if !_asset_build_write_audio(pack, staging_dir, &context_state, allocator) {
+		err = context_state.err
+		return report, err
+	}
+	if !_asset_build_copy_readme(options.out_dir, staging_dir, &context_state, allocator) {
+		err = context_state.err
+		return report, err
+	}
 
 	if !_asset_build_write_report(&report, staging_dir, allocator) {
 		_asset_build_fail(
@@ -430,7 +475,10 @@ asset_build :: proc(
 		err = context_state.err
 		return report, err
 	}
-	root := _asset_build_root(options.out_dir)
+	root := options.root
+	if root == "" {
+		root = _asset_build_root(options.out_dir)
+	}
 	manifest_palette := palette_out
 	if !options.copy_palette {
 		manifest_palette = ""
@@ -567,7 +615,110 @@ _asset_build_check_paths :: proc(
 			return "", false
 		}
 	}
+	audio_count := len(pack.audio.sfx) + len(pack.audio.music)
+	seen_audio, seen_audio_err := make([]string, audio_count, context.temp_allocator)
+	if seen_audio_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, "", "audio", "allocation failed")
+		return "", false
+	}
+	seen_count := 0
+	for spec, index in pack.audio.sfx {
+		field := fmt.tprintf("sfx[%d].path", index)
+		collision := _asset_build_audio_collision(
+			spec.path,
+			palette_out,
+			options.copy_palette,
+			pack,
+			seen_audio[:seen_count],
+		)
+		if collision != "" {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				spec.path,
+				field,
+				fmt.tprintf("audio output collides with %s", collision),
+			)
+			return "", false
+		}
+		seen_audio[seen_count] = spec.path
+		seen_count += 1
+	}
+	for spec, index in pack.audio.music {
+		field := fmt.tprintf("music[%d].path", index)
+		collision := _asset_build_audio_collision(
+			spec.path,
+			palette_out,
+			options.copy_palette,
+			pack,
+			seen_audio[:seen_count],
+		)
+		if collision != "" {
+			_asset_build_fail(
+				context_state,
+				.Duplicate_Output,
+				spec.path,
+				field,
+				fmt.tprintf("audio output collides with %s", collision),
+			)
+			return "", false
+		}
+		seen_audio[seen_count] = spec.path
+		seen_count += 1
+	}
 	return palette_out, true
+}
+
+// _asset_build_audio_collision names the build output that an audio path would
+// overwrite, or "" when the path is free.
+@(private)
+_asset_build_audio_collision :: proc(
+	path, palette_out: string,
+	copy_palette: bool,
+	pack: ^Asset_Pack_Source,
+	seen: []string,
+) -> string {
+	if path == ASSET_BUILD_MANIFEST_FILE {
+		return "the manifest"
+	}
+	if path == ASSET_BUILD_REPORT_FILE {
+		return "the report"
+	}
+	if copy_palette && path == palette_out {
+		return "the copied palette"
+	}
+	if path == pack.atlas.image {
+		return "the atlas image"
+	}
+	if path == pack.atlas.descriptor {
+		return "the atlas descriptor"
+	}
+	for sheet in pack.sheets {
+		if sheet.output != "" && path == sheet.output {
+			return "a sheet output"
+		}
+	}
+	for source in pack.sheet_paths {
+		if path == source {
+			return "a sheet source"
+		}
+	}
+	for source in pack.rig_paths {
+		if path == source {
+			return "a rig source"
+		}
+	}
+	for rig in pack.rigs {
+		if path == rig.output {
+			return "a rig output"
+		}
+	}
+	for other in seen {
+		if path == other {
+			return "another audio output"
+		}
+	}
+	return ""
 }
 
 @(private)
@@ -1078,6 +1229,268 @@ _asset_build_write_rigs :: proc(
 }
 
 @(private)
+_asset_build_write_audio :: proc(
+	pack: ^Asset_Pack_Source,
+	out_dir: string,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	for spec in pack.audio.sfx {
+		if !_asset_build_write_sfx(
+			pack.audio.sample_rate,
+			spec,
+			out_dir,
+			context_state,
+			allocator,
+		) {
+			return false
+		}
+	}
+	for spec in pack.audio.music {
+		if !_asset_build_write_music(
+			pack.audio.sample_rate,
+			spec,
+			out_dir,
+			context_state,
+			allocator,
+		) {
+			return false
+		}
+	}
+	return true
+}
+
+@(private)
+_asset_build_write_sfx :: proc(
+	sample_rate: int,
+	spec: Audio_Sfx_Spec,
+	out_dir: string,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	samples, synth_err := audio_synth_sfx(spec.kind, sample_rate, allocator)
+	if synth_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Audio_Failed,
+			spec.path,
+			"kind",
+			fmt.tprintf(
+				"%s: effect could not be synthesized: %s",
+				spec.path,
+				audio_error_string(synth_err),
+			),
+		)
+		return false
+	}
+	defer delete(samples, allocator)
+	audio_normalize(samples)
+	return _asset_build_write_samples(
+		out_dir,
+		spec.path,
+		"wav",
+		samples,
+		sample_rate,
+		AUDIO_TOLERANCE_WAV,
+		context_state,
+		allocator,
+	)
+}
+
+@(private)
+_asset_build_write_music :: proc(
+	sample_rate: int,
+	spec: Audio_Music_Spec,
+	out_dir: string,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	samples, synth_err := audio_synth_music(spec, sample_rate, allocator)
+	if synth_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Audio_Failed,
+			spec.path,
+			"style",
+			fmt.tprintf(
+				"%s: music could not be synthesized: %s",
+				spec.path,
+				audio_error_string(synth_err),
+			),
+		)
+		return false
+	}
+	defer delete(samples, allocator)
+	audio_normalize(samples)
+	return _asset_build_write_samples(
+		out_dir,
+		spec.path,
+		"ogg",
+		samples,
+		sample_rate,
+		AUDIO_TOLERANCE_OGG,
+		context_state,
+		allocator,
+	)
+}
+
+// _asset_build_write_samples writes one normalized audio buffer and adds its
+// manifest record. The caller keeps ownership of samples.
+@(private)
+_asset_build_write_samples :: proc(
+	out_dir, path, kind: string,
+	samples: []f32,
+	sample_rate: int,
+	tolerance: f64,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	full_path := _asset_build_join(out_dir, path)
+	if full_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			path,
+			"path",
+			"cannot build the audio output path",
+		)
+		return false
+	}
+	if !_asset_build_ensure_parent(full_path) {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			path,
+			"path",
+			"cannot create the audio output directory",
+		)
+		return false
+	}
+	ok: bool
+	write_err: Audio_Error
+	switch kind {
+	case "ogg":
+		ok, write_err = audio_write_ogg_file(full_path, samples, sample_rate, allocator)
+	case:
+		ok, write_err = audio_write_wav_file(full_path, samples, sample_rate, allocator)
+	}
+	if !ok {
+		_asset_build_fail(
+			context_state,
+			.Audio_Failed,
+			path,
+			"path",
+			fmt.tprintf("cannot write %s: %s", path, audio_error_string(write_err)),
+		)
+		return false
+	}
+	return _asset_build_add_audio(
+		context_state,
+		path,
+		kind,
+		full_path,
+		len(samples),
+		sample_rate,
+		tolerance,
+	)
+}
+
+// _asset_build_add_audio hashes one written audio file and appends its manifest
+// record. sample_count is the number of mono samples in the file.
+@(private)
+_asset_build_add_audio :: proc(
+	context_state: ^_Asset_Build_Context,
+	path, kind, full_path: string,
+	sample_count, sample_rate: int,
+	tolerance: f64,
+) -> bool {
+	digest, hash_err := manifest_sha256_file(full_path, context.temp_allocator)
+	if hash_err != .None {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			path,
+			"sha256",
+			"cannot hash the output audio file",
+		)
+		return false
+	}
+	_, append_err := append(
+		context_state.assets,
+		_Asset_Build_Asset {
+			path = path,
+			kind = kind,
+			sha256 = digest,
+			sample_rate = sample_rate,
+			channels = 1,
+			duration = _asset_build_audio_duration(sample_count, sample_rate),
+			tolerance = tolerance,
+			peak = {AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH},
+			has_audio = true,
+		},
+	)
+	if append_err != nil {
+		_asset_build_fail(context_state, .Allocation_Failed, path, "", "allocation failed")
+		return false
+	}
+	return true
+}
+
+// _asset_build_audio_duration rounds a sample count to milliseconds.
+@(private)
+_asset_build_audio_duration :: proc(sample_count, sample_rate: int) -> f64 {
+	return math.round(audio_duration(sample_count, sample_rate) * 1000) / 1000
+}
+
+// _asset_build_copy_readme copies an existing pack README into the staging
+// directory so a rebuild keeps it.
+@(private)
+_asset_build_copy_readme :: proc(
+	out_dir, staging_dir: string,
+	context_state: ^_Asset_Build_Context,
+	allocator: runtime.Allocator,
+) -> bool {
+	source_path := _asset_build_join(out_dir, ASSET_BUILD_README_FILE)
+	if source_path == "" || !os.is_file(source_path) {
+		return true
+	}
+	data, read_err := os.read_entire_file(source_path, allocator)
+	if read_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Read_Failed,
+			ASSET_BUILD_README_FILE,
+			"path",
+			"cannot read the existing pack README",
+		)
+		return false
+	}
+	defer delete(data, allocator)
+	target_path := _asset_build_join(staging_dir, ASSET_BUILD_README_FILE)
+	if target_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			ASSET_BUILD_README_FILE,
+			"path",
+			"cannot build the README path",
+		)
+		return false
+	}
+	if write_err := os.write_entire_file(target_path, data); write_err != nil {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			ASSET_BUILD_README_FILE,
+			"path",
+			"cannot copy the existing pack README",
+		)
+		return false
+	}
+	return true
+}
+
+@(private)
 _asset_build_write_report :: proc(
 	report: ^Report,
 	out_dir: string,
@@ -1149,7 +1562,7 @@ _asset_build_write_manifest :: proc(
 		delete(objects, context.temp_allocator)
 	}
 	for asset, index in order {
-		object, object_err := make(map[string]json.Value, 8, allocator)
+		object, object_err := make(map[string]json.Value, 9, allocator)
 		if object_err != nil {
 			return false, .Allocation_Failed
 		}
@@ -1161,6 +1574,19 @@ _asset_build_write_manifest :: proc(
 			object["height"] = json.Integer(asset.height)
 			object["alpha"] = json.Boolean(asset.alpha)
 			object["max_colors"] = json.Integer(asset.max_colors)
+		}
+		if asset.has_audio {
+			object["sample_rate"] = json.Integer(asset.sample_rate)
+			object["channels"] = json.Integer(asset.channels)
+			object["duration"] = json.Float(asset.duration)
+			object["tolerance"] = json.Float(asset.tolerance)
+			peak_list, peak_list_err := make([dynamic]json.Value, 2, 2, context.temp_allocator)
+			if peak_list_err != nil {
+				return false, .Allocation_Failed
+			}
+			peak_list[0] = json.Float(asset.peak[0])
+			peak_list[1] = json.Float(asset.peak[1])
+			object["peak"] = json.Array(peak_list)
 		}
 		// A map can move its data while it grows, so store the final header
 		// after every insert. Cleanup then frees the map that json.Object uses.

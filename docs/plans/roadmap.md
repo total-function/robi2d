@@ -12,14 +12,15 @@
 - Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.20 are complete. Phase 14.1 and the
-  web-ready examples and demo are done. Phases 9.2 and 11 onward are otherwise
-  not started.
+- Phase 10 is complete. Phases 9.4 to 9.20 are complete. Phase 14.1 is done.
+  The web-ready examples and demo are not: their web build fails on a
+  pre-existing `core:os` import. Phases 9.2 and 11 onward are otherwise not
+  started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
 - The asset authoring plan is separate from phase 11. It lives in
-  `docs/plans/asset_pipeline.md`. M0 and M1 are complete.
+  `docs/plans/asset_pipeline.md`. M0 through M3 are complete. M4 is next.
 
 ## Rules
 

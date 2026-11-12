@@ -3,6 +3,8 @@ package main
 import "core:os"
 import "core:testing"
 
+import assetlib "../assetlib"
+
 @(private = "file")
 _ASSETC_TEST_PALETTE :: `{
 	"colors": [
@@ -297,5 +299,68 @@ assetc_run_builds_checks_and_previews_a_rig_pack :: proc(t: ^testing.T) {
 		t,
 		os.is_file(_assetc_test_join(t, preview_dir, "hero_poses.png")),
 		"the pose sheet is missing",
+	)
+}
+
+@(test)
+assetc_run_build_accepts_a_manifest_root :: proc(t: ^testing.T) {
+	// Given a source pack and an output directory
+	source_dir := _assetc_test_source(t, "robi2d_assetc_root_source_*")
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	pack_dir := _assetc_test_temp(t, "robi2d_assetc_root_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+
+	// When the build sets a manifest root
+	// Then the build succeeds and the manifest carries the root
+	testing.expect_value(
+		t,
+		assetc_run(
+			[]string {
+				"build",
+				"--source",
+				source_dir,
+				"--out",
+				pack_dir,
+				"--root",
+				"assets/examples",
+			},
+		),
+		EXIT_OK,
+	)
+	manifest, manifest_err := assetlib.manifest_load(
+		_assetc_test_join(t, pack_dir, "manifest.json"),
+	)
+	if !testing.expect_value(t, manifest_err, assetlib.Manifest_Error.None) {
+		return
+	}
+	defer assetlib.manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.root, "assets/examples")
+}
+
+@(test)
+assetc_run_rejects_a_bad_root_argument :: proc(t: ^testing.T) {
+	// Given a build without a root value and a root on another command
+	// When each runs
+	// Then each is a usage error
+	testing.expect_value(
+		t,
+		assetc_run([]string{"build", "--source", "source", "--out", "out", "--root"}),
+		EXIT_USAGE,
+	)
+	testing.expect_value(
+		t,
+		assetc_run([]string{"check", "--pack", "pack", "--root", "assets"}),
+		EXIT_USAGE,
+	)
+	testing.expect_value(
+		t,
+		assetc_run([]string{"preview", "--pack", "pack", "--out", "out", "--root", "assets"}),
+		EXIT_USAGE,
 	)
 }

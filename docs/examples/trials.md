@@ -42,9 +42,9 @@ with a spring zigzag on top.
   wheels follow the ground.
 - **Rider**: a visual attached to the chassis. It leans with the real body.
 
-The tire sprite comes from `assets/examples/trials/atlas.png`. Both tires are
-drawn at the wheel body position and rotation, so the spokes turn as the wheels
-roll.
+The tire sprite is the `tire` tile in `assets/examples/shared/atlas.png`. Both
+tires are drawn at the wheel body position and rotation, so the spokes turn as
+the wheels roll.
 
 ## Course
 

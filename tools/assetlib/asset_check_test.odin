@@ -1178,3 +1178,856 @@ asset_check_accepts_a_pack_with_no_rigs :: proc(t: ^testing.T) {
 	testing.expect_value(t, err, Asset_Check_Error.None)
 	testing.expect_value(t, report_error_count(&report), 0)
 }
+
+@(test)
+asset_check_accepts_a_wav_file :: proc(t: ^testing.T) {
+	// Given a PCM16 WAV written by the pack writer and a matching manifest entry
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_valid_*",
+		0.6,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the file is accepted
+	testing.expect_value(t, report_error_count(&report), 0)
+}
+
+@(test)
+asset_check_reports_a_wav_sample_rate_mismatch :: proc(t: ^testing.T) {
+	// Given a WAV whose manifest entry claims another sample rate
+	fields := _asset_check_test_audio_fields(44100, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_rate_*",
+		0.6,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the sample rate mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV sample rate does not match the manifest"),
+		"the sample rate mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_wav_channel_mismatch :: proc(t: ^testing.T) {
+	// Given a stereo WAV whose manifest entry claims one channel
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_channels_*",
+		0.6,
+		2205,
+		22050,
+		2,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the channel mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV channel count does not match the manifest"),
+		"the channel mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_wav_duration_mismatch :: proc(t: ^testing.T) {
+	// Given a WAV whose manifest duration is outside the tolerance
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_duration_*",
+		0.6,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the duration mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV duration does not match the manifest"),
+		"the duration mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_wav_peak_mismatch :: proc(t: ^testing.T) {
+	// Given a quiet WAV whose manifest peak range is the build range
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_peak_*",
+		0.2,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the peak mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV peak is outside the manifest range"),
+		"the peak mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_rejects_a_clipped_wav_peak :: proc(t: ^testing.T) {
+	// Given a full-scale clipped WAV and the build peak range
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_clipped_*",
+		1.0,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the peak above the range is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV peak is outside the manifest range"),
+		"the clipped peak is not reported",
+	)
+}
+
+@(test)
+asset_check_rejects_a_quiet_wav_peak :: proc(t: ^testing.T) {
+	// Given a WAV at 0.12 of full scale and the build peak range
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_quiet_*",
+		0.12,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the peak below the range is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV peak is outside the manifest range"),
+		"the quiet peak is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_truncated_wav :: proc(t: ^testing.T) {
+	// Given a WAV cut off inside the first chunk
+	valid := _asset_check_test_wav_bytes(t, 0.6, 2205, 22050, 1)
+	if valid == nil {
+		return
+	}
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_raw_wav(
+		t,
+		"robi2d_assetlib_check_wav_truncated_*",
+		valid[:20],
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the truncated file is reported
+	testing.expect(t, report_has_errors(&report), "the truncated WAV was accepted")
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "runs past the end of the file"),
+		"the truncated chunk is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_bad_wav_chunk_size :: proc(t: ^testing.T) {
+	// Given a WAV whose fmt chunk claims a size past the end of the file
+	valid := _asset_check_test_wav_bytes(t, 0.6, 2205, 22050, 1)
+	if valid == nil {
+		return
+	}
+	bad := make([]byte, len(valid), context.temp_allocator)
+	copy(bad, valid)
+	bad[16] = 0xFF
+	bad[17] = 0xFF
+	bad[18] = 0xFF
+	bad[19] = 0x7F
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_raw_wav(t, "robi2d_assetlib_check_wav_chunk_*", bad, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the bad chunk size is reported
+	testing.expect(t, report_has_errors(&report), "the bad chunk size was accepted")
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "runs past the end of the file"),
+		"the bad chunk size is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_wav_without_data :: proc(t: ^testing.T) {
+	// Given a WAV header with no data chunk
+	valid := _asset_check_test_wav_bytes(t, 0.6, 2205, 22050, 1)
+	if valid == nil {
+		return
+	}
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_raw_wav(
+		t,
+		"robi2d_assetlib_check_wav_data_*",
+		valid[:36],
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the missing data chunk is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV file has no data chunk"),
+		"the missing data chunk is not reported",
+	)
+}
+
+@(test)
+asset_check_accepts_an_ogg_file_without_levels :: proc(t: ^testing.T) {
+	// Given a handcrafted Ogg Vorbis file with a matching manifest entry
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_valid_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked without audio levels
+	// Then the header and duration are accepted
+	testing.expect_value(t, report_error_count(&report), 0)
+}
+
+@(test)
+asset_check_reports_a_bad_ogg_page :: proc(t: ^testing.T) {
+	// Given an Ogg file whose first page has a bad capture pattern
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	data[0] = 'X'
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_page_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the bad page is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "Ogg page does not start with OggS"),
+		"the bad page is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_bad_ogg_page_crc :: proc(t: ^testing.T) {
+	// Given an Ogg file whose first page CRC is wrong
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	data[22] ~= 0xFF
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_crc_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the page CRC mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "Ogg page at offset 0 has a bad CRC"),
+		"the page CRC mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_an_ogg_page_serial :: proc(t: ^testing.T) {
+	// Given an Ogg file whose first page carries the wrong serial
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	_asset_check_test_store_u32le(data[14:18], u32(7))
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_serial_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the serial mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "Ogg page at offset 0 has the wrong stream serial"),
+		"the page serial mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_a_missing_vorbis_header :: proc(t: ^testing.T) {
+	// Given an Ogg file whose first packet is not a Vorbis header
+	packet := _asset_check_test_vorbis_id(1, 22050)
+	packet[0] = 0x02
+	first := _asset_check_test_ogg_page(0x02, 0, AUDIO_OGG_SERIAL, 0, packet)
+	last := _asset_check_test_ogg_page(0x04, 11025, AUDIO_OGG_SERIAL, 1, nil)
+	data := _asset_check_test_ogg_join(first, last)
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_header_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the missing Vorbis header is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(
+			&report,
+			"first Ogg packet is not a Vorbis identification header",
+		),
+		"the missing Vorbis header is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_an_ogg_duration_mismatch :: proc(t: ^testing.T) {
+	// Given an Ogg file whose granule position spans two seconds
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 44100)
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_duration_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the duration mismatch is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "OGG duration does not match the manifest"),
+		"the OGG duration mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_ogg_trailing_bytes :: proc(t: ^testing.T) {
+	// Given an Ogg file with extra bytes after the last page
+	valid := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	data := make([]byte, len(valid) + 3, context.temp_allocator)
+	copy(data, valid)
+	data[len(valid) + 0] = 'x'
+	data[len(valid) + 1] = 'y'
+	data[len(valid) + 2] = 'z'
+	fields := _asset_check_test_audio_fields(22050, 1, 0.5, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_trailing_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the trailing bytes are reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "trailing bytes after the last page"),
+		"the trailing bytes are not reported",
+	)
+}
+
+@(test)
+asset_check_requires_version_2_audio_fields :: proc(t: ^testing.T) {
+	// Given a version 2 WAV entry with no audio fields
+	wav_fields := make(map[string]json.Value, 0, context.temp_allocator)
+	wav_report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_fields_*",
+		0.6,
+		2205,
+		22050,
+		1,
+		wav_fields,
+	)
+	defer report_destroy(&wav_report)
+
+	// When it is checked
+	// Then every missing audio field is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&wav_report, "needs a sample_rate"),
+		"the missing WAV sample_rate is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&wav_report, "needs a channels"),
+		"the missing WAV channels is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&wav_report, "needs a duration"),
+		"the missing WAV duration is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&wav_report, "needs a tolerance"),
+		"the missing WAV tolerance is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&wav_report, "needs a peak"),
+		"the missing WAV peak is not reported",
+	)
+
+	// And given a version 2 OGG entry with no audio fields
+	ogg_fields := make(map[string]json.Value, 0, context.temp_allocator)
+	ogg_data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	ogg_report := _asset_check_test_check_ogg(
+		t,
+		"robi2d_assetlib_check_ogg_fields_*",
+		ogg_data,
+		ogg_fields,
+	)
+	defer report_destroy(&ogg_report)
+
+	// Then the same requirements apply
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&ogg_report, "needs a sample_rate"),
+		"the missing OGG sample_rate is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&ogg_report, "needs a channels"),
+		"the missing OGG channels is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&ogg_report, "needs a duration"),
+		"the missing OGG duration is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&ogg_report, "needs a tolerance"),
+		"the missing OGG tolerance is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&ogg_report, "needs a peak"),
+		"the missing OGG peak is not reported",
+	)
+}
+
+@(test)
+asset_check_reports_bad_audio_field_types :: proc(t: ^testing.T) {
+	// Given a WAV entry whose numeric fields have the wrong types
+	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, 0.5, 0.7)
+	fields["sample_rate"] = json.Boolean(true)
+	fields["duration"] = json.Boolean(true)
+	fields["tolerance"] = json.Boolean(true)
+	fields["peak"] = json.Boolean(true)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_types_*",
+		0.6,
+		2205,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then every wrong type is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "sample_rate must be an integer"),
+		"the wrong sample_rate type is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "duration must be a number"),
+		"the wrong duration type is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "tolerance must be a number"),
+		"the wrong tolerance type is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "peak must hold two numbers"),
+		"the wrong peak type is not reported",
+	)
+}
+
+@(test)
+asset_check_accepts_an_audio_pack_without_levels :: proc(t: ^testing.T) {
+	// Given a version 2 pack with one WAV and one OGG asset
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_audio_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	wav_path := _asset_check_test_write_wav(t, pack_dir, "sfx/test.wav", 0.6, 2205, 22050, 1)
+	if wav_path == "" {
+		return
+	}
+	ogg_data := _asset_check_test_ogg_bytes(1, 22050, 11025)
+	if !_asset_check_test_write_file(t, pack_dir, "music/test.ogg", ogg_data) {
+		return
+	}
+	wav_digest, wav_digest_err := manifest_sha256_file(wav_path, context.temp_allocator)
+	if !testing.expect_value(t, wav_digest_err, Manifest_Error.None) {
+		return
+	}
+	ogg_path := _asset_build_test_join(t, pack_dir, "music/test.ogg")
+	if ogg_path == "" {
+		return
+	}
+	ogg_digest, ogg_digest_err := manifest_sha256_file(ogg_path, context.temp_allocator)
+	if !testing.expect_value(t, ogg_digest_err, Manifest_Error.None) {
+		return
+	}
+	manifest := fmt.tprintf(
+		`{{
+	"version": 2,
+	"assets": [
+		{{
+			"path": "sfx/test.wav",
+			"type": "wav",
+			"sha256": "%s",
+			"sample_rate": 22050,
+			"channels": 1,
+			"duration": 0.1,
+			"tolerance": 0.01,
+			"peak": [0.5, 0.7]
+		}},
+		{{
+			"path": "music/test.ogg",
+			"type": "ogg",
+			"sha256": "%s",
+			"sample_rate": 22050,
+			"channels": 1,
+			"duration": 0.5,
+			"tolerance": 0.01,
+			"peak": [0.5, 0.8]
+		}}
+	]
+}}`,
+		wav_digest,
+		ogg_digest,
+	)
+	if !_asset_check_test_write_file(t, pack_dir, "manifest.json", transmute([]u8)manifest) {
+		return
+	}
+
+	// When it is checked without audio levels
+	report, err := asset_check(pack_dir, Asset_Check_Options{check_audio_levels = false})
+	defer report_destroy(&report)
+
+	// Then the pack is accepted with no diagnostics
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, report_warning_count(&report), 0)
+}
+
+@(private)
+_asset_check_test_audio_fields :: proc(
+	sample_rate, channels: int,
+	duration, tolerance, low, high: f64,
+) -> map[string]json.Value {
+	fields := make(map[string]json.Value, 5, context.temp_allocator)
+	fields["sample_rate"] = json.Integer(sample_rate)
+	fields["channels"] = json.Integer(channels)
+	fields["duration"] = json.Float(duration)
+	fields["tolerance"] = json.Float(tolerance)
+	peak := make([dynamic]json.Value, 2, context.temp_allocator)
+	peak[0] = json.Float(low)
+	peak[1] = json.Float(high)
+	fields["peak"] = json.Array(peak)
+	return fields
+}
+
+@(private)
+_asset_check_test_check_wav :: proc(
+	t: ^testing.T,
+	pattern: string,
+	amplitude: f32,
+	sample_count, sample_rate, channels: int,
+	fields: map[string]json.Value,
+	require_fields := true,
+) -> Report {
+	report := report_init()
+	dir := _asset_build_test_temp(t, pattern)
+	if dir == "" {
+		return report
+	}
+	defer os.remove_all(dir)
+	path := _asset_check_test_write_wav(
+		t,
+		dir,
+		"test.wav",
+		amplitude,
+		sample_count,
+		sample_rate,
+		channels,
+	)
+	if path == "" {
+		return report
+	}
+	asset := Manifest_Asset {
+		path   = "test.wav",
+		kind   = "wav",
+		fields = fields,
+	}
+	_asset_check_wav(path, &asset, require_fields, &report)
+	return report
+}
+
+@(private)
+_asset_check_test_check_raw_wav :: proc(
+	t: ^testing.T,
+	pattern: string,
+	data: []byte,
+	fields: map[string]json.Value,
+	require_fields := true,
+) -> Report {
+	report := report_init()
+	dir := _asset_build_test_temp(t, pattern)
+	if dir == "" {
+		return report
+	}
+	defer os.remove_all(dir)
+	if !_asset_check_test_write_file(t, dir, "test.wav", data) {
+		return report
+	}
+	path := _asset_build_test_join(t, dir, "test.wav")
+	if path == "" {
+		return report
+	}
+	asset := Manifest_Asset {
+		path   = "test.wav",
+		kind   = "wav",
+		fields = fields,
+	}
+	_asset_check_wav(path, &asset, require_fields, &report)
+	return report
+}
+
+@(private)
+_asset_check_test_check_ogg :: proc(
+	t: ^testing.T,
+	pattern: string,
+	data: []byte,
+	fields: map[string]json.Value,
+	require_fields := true,
+) -> Report {
+	report := report_init()
+	dir := _asset_build_test_temp(t, pattern)
+	if dir == "" {
+		return report
+	}
+	defer os.remove_all(dir)
+	if !_asset_check_test_write_file(t, dir, "test.ogg", data) {
+		return report
+	}
+	path := _asset_build_test_join(t, dir, "test.ogg")
+	if path == "" {
+		return report
+	}
+	asset := Manifest_Asset {
+		path   = "test.ogg",
+		kind   = "ogg",
+		fields = fields,
+	}
+	audio := _Asset_Check_Audio {
+		check_levels = false,
+	}
+	_asset_check_ogg(path, &asset, require_fields, &audio, &report)
+	return report
+}
+
+@(private)
+_asset_check_test_write_wav :: proc(
+	t: ^testing.T,
+	dir, name: string,
+	amplitude: f32,
+	sample_count, sample_rate, channels: int,
+) -> string {
+	path := _asset_build_test_join(t, dir, name)
+	if path == "" {
+		return ""
+	}
+	parent := os.dir(path)
+	if parent != "" && parent != path && !os.is_directory(parent) {
+		if !testing.expect(
+			t,
+			os.make_directory_all(parent) == nil,
+			"cannot create the WAV directory",
+		) {
+			return ""
+		}
+	}
+	samples := make([]f32, sample_count * channels, context.temp_allocator)
+	for &sample in samples {
+		sample = amplitude
+	}
+	written, write_err := wav_write_float(path, samples, sample_rate, channels)
+	if !testing.expectf(
+		t,
+		written,
+		"cannot write %s: %s",
+		name,
+		wav_write_error_string(write_err),
+	) {
+		return ""
+	}
+	return path
+}
+
+@(private)
+_asset_check_test_wav_bytes :: proc(
+	t: ^testing.T,
+	amplitude: f32,
+	sample_count, sample_rate, channels: int,
+) -> []byte {
+	dir := _asset_build_test_temp(t, "robi2d_assetlib_check_wav_bytes_*")
+	if dir == "" {
+		return nil
+	}
+	defer os.remove_all(dir)
+	path := _asset_check_test_write_wav(
+		t,
+		dir,
+		"test.wav",
+		amplitude,
+		sample_count,
+		sample_rate,
+		channels,
+	)
+	if path == "" {
+		return nil
+	}
+	return _asset_build_test_bytes(t, path)
+}
+
+@(private)
+_asset_check_test_vorbis_id :: proc(channels, sample_rate: int) -> []byte {
+	packet := make([]byte, 30, context.temp_allocator)
+	packet[0] = 0x01
+	copy(packet[1:7], "vorbis")
+	packet[11] = u8(channels)
+	_asset_check_test_store_u32le(packet[12:16], u32(sample_rate))
+	packet[28] = 0
+	packet[29] = 1
+	return packet
+}
+
+@(private)
+_asset_check_test_ogg_page :: proc(
+	header_type: u8,
+	granule: i64,
+	serial, sequence: u32,
+	body: []byte,
+) -> []byte {
+	segment_count := 0
+	if len(body) > 0 {
+		segment_count = len(body) / 255 + 1
+	}
+	page := make([]byte, 27 + segment_count + len(body), context.temp_allocator)
+	copy(page[0:4], "OggS")
+	page[4] = 0
+	page[5] = header_type
+	_asset_check_test_store_u64le(page[6:14], u64(granule))
+	_asset_check_test_store_u32le(page[14:18], serial)
+	_asset_check_test_store_u32le(page[18:22], sequence)
+	page[26] = u8(segment_count)
+	remaining := len(body)
+	table := 27
+	for remaining >= 255 {
+		page[table] = 255
+		table += 1
+		remaining -= 255
+	}
+	if segment_count > 0 {
+		page[table] = u8(remaining)
+	}
+	copy(page[27 + segment_count:], body)
+	checksum := _audio_ogg_crc(page)
+	_asset_check_test_store_u32le(page[22:26], checksum)
+	return page
+}
+
+@(private)
+_asset_check_test_ogg_join :: proc(first, last: []byte) -> []byte {
+	result := make([]byte, len(first) + len(last), context.temp_allocator)
+	copy(result, first)
+	copy(result[len(first):], last)
+	return result
+}
+
+@(private)
+_asset_check_test_ogg_bytes :: proc(channels, sample_rate: int, total_samples: i64) -> []byte {
+	packet := _asset_check_test_vorbis_id(channels, sample_rate)
+	first := _asset_check_test_ogg_page(0x02, 0, AUDIO_OGG_SERIAL, 0, packet)
+	last := _asset_check_test_ogg_page(0x04, total_samples, AUDIO_OGG_SERIAL, 1, nil)
+	return _asset_check_test_ogg_join(first, last)
+}
+
+@(private)
+_asset_check_test_write_file :: proc(t: ^testing.T, dir, name: string, data: []byte) -> bool {
+	path := _asset_build_test_join(t, dir, name)
+	if path == "" {
+		return false
+	}
+	parent := os.dir(path)
+	if parent != "" && parent != path && !os.is_directory(parent) {
+		if !testing.expect(
+			t,
+			os.make_directory_all(parent) == nil,
+			"cannot create a fixture directory",
+		) {
+			return false
+		}
+	}
+	if !testing.expectf(t, os.write_entire_file(path, data) == nil, "cannot write %s", name) {
+		return false
+	}
+	return true
+}
+
+@(private)
+_asset_check_test_store_u32le :: proc(data: []byte, value: u32) {
+	data[0] = u8(value)
+	data[1] = u8(value >> 8)
+	data[2] = u8(value >> 16)
+	data[3] = u8(value >> 24)
+}
+
+@(private)
+_asset_check_test_store_u64le :: proc(data: []byte, value: u64) {
+	data[0] = u8(value)
+	data[1] = u8(value >> 8)
+	data[2] = u8(value >> 16)
+	data[3] = u8(value >> 24)
+	data[4] = u8(value >> 32)
+	data[5] = u8(value >> 40)
+	data[6] = u8(value >> 48)
+	data[7] = u8(value >> 56)
+}

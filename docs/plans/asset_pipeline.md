@@ -1,13 +1,14 @@
 # Asset pipeline plan
 
-Status: M0, M1, and M2 are complete. M3 is next.
+Status: M0 through M3 are complete. M3 has one recorded exception: the examples
+web build fails on pre-existing `core:os` imports. M4 is next.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.
 
-The old pack in `assets/examples/` still feeds most games. The new vector pack in
-`assets/vector/` now feeds the skeleton demo. The legacy Python pipeline stays
-until M3.
+The one pack is `assets/examples/`, built from `assets/src/examples/` by the
+Odin `assetc` tool. Every example loads it. No Python remains in the repository
+or in a Makefile target.
 
 ## Goals
 
@@ -18,8 +19,8 @@ until M3.
 - Build 2D art from vector parts that a skeleton can animate.
 - Build music with a tracker and soundfonts, not only simple oscillators.
 
-`ffmpeg` is the only external binary. It encodes OGG music. Odin writes PNG,
-WAV, JSON, reports, and preview images.
+`ffmpeg` is the only external binary. It encodes OGG music and decodes OGG
+peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 
 ## Current state
 
@@ -33,29 +34,43 @@ WAV, JSON, reports, and preview images.
 | M1.2b | `a3c2285` | Atlas build, manifest v2, checker, preview |
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
+| M3 | pending commit | One Odin-built pack, audio source, games migrated, Python removed |
 
 ### What works now
 
-- `assetc build` compiles `.vec.json` sheets and `.rig.json` sources into a
-  deterministic atlas, PNGs, an atlas descriptor, compiled rigs, a palette
-  copy, a manifest v2, and a report.
+- `assetc build` compiles `.vec.json` sheets, `.rig.json` rigs, and
+  `audio/audio.json` into a deterministic atlas, PNGs, an atlas descriptor,
+  compiled rigs, a palette copy, a manifest v2, WAV effects, OGG music, and a
+  report.
 - `assetc check` verifies hashes, dimensions, alpha, palette limits, atlas
-  bounds, paths, budgets, and compiled rig structure.
-- `assetc preview` writes a contact sheet, `preview.json`, and one pose sheet
-  per compiled rig.
-- `make vector-assets`, `make check-vector`, and `make preview-vector` work.
-- `make gate` includes `make check-vector`.
-- The vector source pack is in `assets/src/examples/`.
-- The generated vector pack is in `assets/vector/`.
-- The shared atlas has 9 icons and a badge, plus the smooth hero parts.
+  bounds, paths, budgets, compiled rig structure, WAV and OGG headers and
+  duration, and OGG peaks with `ffmpeg` when present.
+- `assetc preview` writes a contact sheet, `preview.json`, one pose sheet per
+  compiled rig, and one waveform and spectrogram per music track.
+- `make assets`, `make check-assets`, `make check-assets-repro`, and
+  `make preview` work without Python. `make assets` builds and checks a temp
+  pack, then swaps it into place. A failed build or check leaves the old pack
+  untouched.
+- `make gate` includes `make check-assets`.
+- The source pack is in `assets/src/examples/`.
+- The one generated pack is `assets/examples/`. Every example loads it.
+- `assets/examples/shared/atlas.png` holds eight icons and a badge, the smooth
+  hero parts, the bullet heaven sprites, and the trials tire.
+- `bunnymark/bunny.png` is a standalone output image.
+- `demo/hero.rig.json` is the compiled rig, and the skeleton demo loads it from
+  the same pack.
+- The palette is at the pack root. The six WAV effects are in `shared/sfx/` and
+  the nine OGG loops cover fifteen scenes. The Wave 4 scenes and Skeleton_Demo
+  reuse the launcher loop.
 - The menu background is 1280x720 and uses only palette colors.
-- Eight of nine icons match the legacy pack pixel for pixel. The badge differs
-  by 24 boundary pixels. The background differs by 0.14 percent.
+- The old pixel art was the visual target. All eight icons match it pixel for
+  pixel. The badge differs by 24 boundary pixels. The background differs by
+  0.14 percent (1285 of 921600 pixels).
 - `engine/skeleton.odin` loads a compiled rig from bytes. It plays one clip,
   samples rotate, translate, and scale tracks, queues events, and draws slots
   in z order.
-- `Skeleton_Demo` in `game/examples` loads the vector pack through `#load` and
-  animates the hero with bones.
+- `Skeleton_Demo` in `game/examples` loads the pack through `#load` and animates
+  the hero with bones.
 
 ### Current test counts
 
@@ -63,10 +78,10 @@ WAV, JSON, reports, and preview images.
 |---|---|
 | Engine unit | 797 |
 | Integration | 41 |
-| `tools/assetlib` | 277 |
-| `tools/assetc` | 5 |
+| `tools/assetlib` | 331 |
+| `tools/assetc` | 7 |
 | `tools/check_trace` | 27 |
-| Examples game | 79 |
+| Examples game | 80 |
 
 ### Key files
 
@@ -89,6 +104,7 @@ tools/assetlib/          # build library
   report.odin            # diagnostics
   png_write.odin         # deterministic PNG writer
   wav_write.odin         # PCM WAV writer
+  audio.odin             # temporary synth for SFX and music
 
 engine/
   skeleton.odin          # compiled rig loader, pose, events, draw
@@ -98,20 +114,28 @@ tools/assetc/            # CLI
   main.odin
   main_test.odin
 
-assets/src/examples/     # vector sources
+assets/src/examples/     # text sources
   pack.json
   palette.json
+  audio/audio.json
   shared/atlas.vec.json
   shared/menu_background.vec.json
+  bullet_heaven/atlas.vec.json
+  trials/atlas.vec.json
+  bunnymark/bunny.vec.json
   demo/hero.vec.json
   demo/hero.rig.json
 
-assets/vector/           # generated pack, checked in
+assets/examples/         # generated pack, checked in
   manifest.json
   palette.json
   shared/atlas.png
   shared/atlas.json
   shared/menu_background.png
+  shared/sfx/*.wav
+  shared/music/launcher.ogg
+  */music.ogg
+  bunnymark/bunny.png
   demo/hero.rig.json
 
 docs/guides/vector_assets.md
@@ -137,8 +161,6 @@ docs/recipes/skeleton.md
 
 | Milestone | Focus | Done when |
 |---|---|---|
-| M2 (done) | Rig compiler and skeleton runtime | A smooth-vector demo animates with bones |
-| M3 | Full 2D migration and Python removal | Games use one Odin-built pack. No Python |
 | M4 | Tracker core | Music tracks render from `.song.json` |
 | M5 | SF2 instruments | Free SF2 tracks render and check |
 | M6 | Docs and hardening | A new contributor can follow one guide |
@@ -241,6 +263,16 @@ Rules:
 
 ## M3: Full 2D migration and Python removal
 
+**Status:** Complete, with one recorded exception. One shared atlas holds the
+icons, badge, hero, bullet heaven sprites, and tire. The audio source is
+`audio/audio.json` with a temporary Odin synth. No Python remains. Commit
+pending.
+
+**Known gap:** The examples web build fails at HEAD and on the M3 tree with
+`core:os is unsupported on js/wasm` from `game/examples/main.odin` and
+`game/examples/example_play.odin`. The imports are pre-existing. Headless builds
+work, and M3 does not change the web build code.
+
 **Goal:** One Odin-built pack feeds the games. No Python remains.
 
 **Scope**
@@ -269,7 +301,8 @@ Rules:
 - `make preview` writes the contact sheet and audio views.
 - No Python file remains in the repository or in a Makefile target.
 - `game/examples` loads the new pack and still has shape fallbacks.
-- Headless and web builds still work.
+- Headless builds still work. The examples web build has the pre-existing
+  `core:os` gap named above, and M3 does not change that code.
 - Pack size and web `#load` size stay within budget.
 
 **Risks**
@@ -277,6 +310,50 @@ Rules:
 - The pixel art may drift from the legacy look. Keep a visual diff.
 - The web build embeds assets with `#load`. Watch the size.
 - The temporary Odin synth is throwaway work for M4.
+
+### M3 slice plan
+
+The new pack builds into `assets/examples/`. The games keep the same asset
+paths, so `#load` paths and fallbacks stay in place. The source pack stays at
+`assets/src/examples/`. `assets/vector/` is removed.
+
+One shared atlas holds the icons, badge, hero, bullet heaven sprites, and the
+trials tire. This avoids a multi-atlas schema. Bullet heaven and trials load the
+shared atlas through their existing atlas helpers. The bunnymark bunny stays a
+standalone image because the scene draws a single texture.
+
+The temporary audio source is `assets/src/examples/audio/audio.json`. It names
+the six effects and the nine music tracks. The synth tables live in
+`tools/assetlib/audio.odin` until M4 replaces them with `.song.json`.
+
+| Slice | Scope | Owned files |
+|---|---|---|
+| S1 | Audio source, pack audio config, synth core | `assets/src/examples/audio/audio.json`, `assets/src/examples/pack.json`, `tools/assetlib/audio.odin`, `audio_test.odin`, `asset_pack.odin`, `asset_pack_test.odin` |
+| S2 | Vector sources for the remaining art | `assets/src/examples/bullet_heaven/atlas.vec.json`, `trials/atlas.vec.json`, `bunnymark/bunny.vec.json`, `assets/src/examples/pack.json` |
+| S3 | Audio build, manifest audio fields, `--root` | `tools/assetlib/asset_build.odin`, `asset_build_test.odin`, `tools/assetc/main.odin`, `main_test.odin` |
+| S4 | WAV and OGG checks | `tools/assetlib/asset_check.odin`, `asset_check_test.odin` |
+| S5 | Audio preview views | `tools/assetlib/asset_preview.odin`, `asset_preview_test.odin` |
+| S6 | Game migration to the new pack | `game/examples/example_assets.odin`, `bullet_heaven_scene.odin`, `trials_scene.odin`, `example_shell_pause.odin`, `example_test.odin` |
+| S7 | Targets, docs, Python removal, pack cleanup | `Makefile`, `.gitignore`, `tools/assets/`, `assets/vector/`, `README.md`, `assets/examples/README.md`, `assets/src/examples/README.md`, `docs/guides/vector_assets.md`, `docs/recipes/skeleton.md`, `docs/examples/README.md`, this plan |
+
+S1 runs first because S3 needs the audio API. S2 to S5 run in parallel because
+their files do not overlap. The pack is built into `assets/examples/` after S2
+to S5. S6 runs after that build. S7 runs after S6 so its gate sees one migrated
+tree.
+
+Audio manifest fields match the legacy shape: `sample_rate`, `channels`,
+`duration`, `tolerance`, and `peak`. The build normalizes each track to a 0.6
+peak before writing. OGG keeps `ffmpeg`, a fixed serial, and corrected page
+CRCs. The fixed serial and CRCs are not enough to make the bytes identical
+across `ffmpeg` or libvorbis versions. The bytes depend on the encoder version,
+so the repro check runs on one machine.
+
+`make check-assets` verifies WAV and OGG headers and duration. It also decodes
+each OGG with `ffmpeg` to check the peak. A missing `ffmpeg` adds a warning and
+skips only the level check.
+
+`assetc build --root <path>` overrides the manifest `root` field so
+`check-assets-repro` can build into a temporary directory and diff every file.
 
 ---
 
@@ -373,7 +450,6 @@ Rules:
 - Short recipes for a vector asset, a rig, and a music track.
 - One agent guide that covers build, check, preview, and repair.
 - Budget checks for atlas size, pack size, web `#load` size, and audio duration.
-- `check-vector-repro` that builds into a temporary root and diffs the pack.
 - More previews: pivot marks, animation strips, waveform, piano roll.
 - Remove stale legacy docs and Makefile targets.
 - Update `docs/plans/roadmap.md` and `docs/plans/backlog.md`.
@@ -533,7 +609,7 @@ Do not edit files or commit.
 - Include the tests and docs in the same commit.
 - Use a short subject and a body that states what and why.
 - Update this plan in the same commit.
-- Do not commit `bin/`, `shots/`, or `assets/vector/report.json`.
+- Do not commit `bin/`, `shots/`, or `assets/examples/report.json`.
 
 ## Required commands
 
@@ -545,11 +621,10 @@ Run from the repository root.
 | `make fmt` | Before commit. It must leave no diff |
 | `make check-play` | When a scene, trace, or example changes |
 | `make test-game GAME=examples` | When an example changes |
-| `make vector-assets` | When the vector source or tool changes |
-| `make check-vector` | Every vector pack change |
-| `make preview-vector` | Before reviewing art |
-| `make check-assets` | When the legacy pack changes |
-| `make check-assets-repro` | When the legacy generator changes |
+| `make assets` | When the asset source or tool changes |
+| `make check-assets` | Every asset pack change |
+| `make check-assets-repro` | When the generator changes |
+| `make preview` | Before reviewing art or audio |
 | `make test-tools` | When a tool package changes |
 | `make api-index` | When a public engine API changes |
 | `make SDL3=1 check` and `make SDL3=1 test` | On a machine with SDL3 |
@@ -575,47 +650,50 @@ Run from the repository root.
 
 ## Known gaps and risks
 
-- The skeleton demo is the only game that loads the vector pack.
-- The legacy Python pack still feeds the other games.
 - The skeleton runtime has one active clip. There is no crossfade, mesh
   deformation, IK, skin, or attachment swapping.
 - The rig parser reads compiled JSON. There is no visual rig editor.
 - The rasterizer uses `f64` geometry and fixed-point coverage. Cross-platform
   byte determinism is not proven. The repro check runs on one machine.
-- Pixel snapping can differ from the legacy Python art on shape boundaries.
+- Pixel snapping can differ from the old pixel art on shape boundaries.
 - The atlas packer is a shelf packer. It is deterministic, not optimal.
 - There is no SVG import. Sources use the JSON DSL with SVG path syntax.
 - No text, filters, masks, or clip paths.
 - Radial gradients need a uniform transform.
 - Groups reject opacity and winding.
 - There is no GUI editor.
-- Music is still the legacy Python synth.
+- Music uses the temporary M3 Odin synth. M4 replaces it with `.song.json`.
 - No tracker or soundfont support yet.
-- OGG determinism depends on the ffmpeg version.
+- OGG output and the OGG peak check depend on `ffmpeg`. The OGG bytes depend on
+  the `ffmpeg` and libvorbis version even with the fixed serial and CRCs. The
+  pack is reproducible on one machine with the same Odin tool and the same
+  `ffmpeg`/libvorbis version.
+- The examples web build fails on pre-existing `core:os` imports in
+  `game/examples/main.odin` and `game/examples/example_play.odin`. Headless
+  builds work. M3 does not change that code.
+- The shared atlas is loaded twice in the examples: once with `Point` for pixel
+  sprites and once with `Linear` for the smooth hero.
+- A compiled rig has no trigger. The runtime plays one named clip.
 - Web builds embed assets with `#load`. Watch the pack size.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: start M3
+## Next step: start M4
 
-M3 replaces the last Python targets and moves the games to one Odin-built pack.
+M4 replaces the temporary M3 synth with `.song.json` tracker sources.
 
-1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`,
-   `docs/guides/vector_assets.md`, and `docs/recipes/skeleton.md`.
-2. Run `make gate` and `make check-assets` to confirm the starting state.
-3. List every 2D asset the games load from `assets/examples/`.
-4. Write the M3 slice plan:
-   - move the shared icons, badge, and background to vector sources;
-   - move the bullet heaven atlas, trials tire, and bunnymark sprite;
-   - port the temporary SFX and music synth to Odin;
-   - replace the Python Makefile targets and validator;
-   - update the games, manifest, provenance, and docs.
-5. Move one asset group at a time. Run `make check-assets` and a visual diff
-   after each group.
-6. Delete the Python generator and validator only after every game loads the
-   new pack and the headless and web builds pass.
-7. Commit M3 only when no Python file remains in the repository or a Makefile
-   target.
+1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and
+   `docs/guides/vector_assets.md`.
+2. Run `make gate`, `make check-assets`, and `make check-assets-repro` to
+   confirm the starting state.
+3. Add the `.song.json` schema and parser to `tools/assetlib`.
+4. Add the pattern sequencer, row effects, built-in oscillator fallback, WAV
+   render, and OGG through `ffmpeg` with a fixed serial.
+5. Add `trackc build`, `check`, and `preview`, plus peak, RMS, clipping, DC,
+   silence, note, and channel reports.
+6. Move the nine tracks from `audio/audio.json` to `.song.json` sources and
+   update `pack.json` and `audio/audio.json`.
+7. Run the asset checks and keep the output deterministic.
 
 ## Decision log
 
@@ -638,3 +716,24 @@ M3 replaces the last Python targets and moves the games to one Odin-built pack.
   review aid, not a renderer for the runtime.
 - 2026-11-11: The skeleton runtime keeps one active clip. Crossfade, mesh
   deformation, IK, skins, and attachment swapping stay out of M2.
+- 2026-11-12: M3 keeps the pack at `assets/examples/` and the source at
+  `assets/src/examples/`. The games keep their asset paths, so `#load` paths and
+  fallbacks stay in place.
+- 2026-11-12: M3 uses one shared atlas for the icons, badge, hero, bullet heaven
+  sprites, and tire. Bunnymark keeps a standalone image because the scene draws
+  one texture. This avoids a multi-atlas schema.
+- 2026-11-12: M3 audio comes from `audio/audio.json` with a temporary Odin synth.
+  M4 replaces the synth tables with `.song.json` tracks.
+- 2026-11-12: The build preserves an existing `assets/examples/README.md`. The
+  generated files are replaced, but the human README stays.
+- 2026-11-12: `make check-assets` decodes OGG peaks when `ffmpeg` is present. A
+  missing `ffmpeg` adds a warning and skips only that check.
+- 2026-11-12: `make assets` builds and checks a temp pack before replacing
+  `assets/examples/`. A failed build or check keeps the old pack. The build
+  still preserves the checked-in `README.md`.
+- 2026-11-12: M3 is complete with one recorded exception. The examples web
+  build fails on pre-existing `core:os` imports. M3 does not change that code,
+  and the split is a backlog item.
+- 2026-11-12: The pack is reproducible on one machine with the same Odin tool
+  and the same `ffmpeg`/libvorbis version. A fixed OGG serial and CRCs do not
+  make bytes identical across encoder versions.

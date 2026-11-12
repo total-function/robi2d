@@ -580,3 +580,151 @@ asset_preview_rejects_an_unsafe_rig_name :: proc(t: ^testing.T) {
 		"a pose sheet escaped the output directory",
 	)
 }
+
+@(test)
+asset_preview_audio_view_name_uses_the_file_stem :: proc(t: ^testing.T) {
+	// Given two OGG paths in different directories
+	// When the audio view name is derived
+	// Then the name drops ".ogg", and a "music" stem uses its parent directory
+	testing.expect_value(
+		t,
+		_asset_preview_audio_view_name("shared/music/launcher.ogg"),
+		"launcher",
+	)
+	testing.expect_value(
+		t,
+		_asset_preview_audio_view_name("bullet_heaven/music.ogg"),
+		"bullet_heaven",
+	)
+}
+
+@(test)
+asset_preview_audio_commands_have_fixed_arguments :: proc(t: ^testing.T) {
+	// Given one OGG source and one output path per view
+	source := "assets/examples/shared/music/launcher.ogg"
+	wave_output := "/tmp/out/audio/launcher.wave.png"
+	spec_output := "/tmp/out/audio/launcher.spec.png"
+
+	// When each view command is built
+	wave := _asset_preview_audio_command(source, wave_output, .Waveform)
+	spec := _asset_preview_audio_command(source, spec_output, .Spectrogram)
+
+	// Then the argument lists match the fixed ffmpeg lines
+	wave_expected := [11]string {
+		"ffmpeg",
+		"-y",
+		"-loglevel",
+		"error",
+		"-i",
+		source,
+		"-lavfi",
+		"showwavespic=s=640x128:colors=#C4C4D0",
+		"-frames:v",
+		"1",
+		wave_output,
+	}
+	spec_expected := [11]string {
+		"ffmpeg",
+		"-y",
+		"-loglevel",
+		"error",
+		"-i",
+		source,
+		"-lavfi",
+		"showspectrumpic=s=640x256:legend=0",
+		"-frames:v",
+		"1",
+		spec_output,
+	}
+	testing.expect_value(t, wave, wave_expected)
+	testing.expect_value(t, spec, spec_expected)
+}
+
+@(test)
+asset_preview_rejects_duplicate_audio_view_names :: proc(t: ^testing.T) {
+	// Given two OGG assets that map to the same view name
+	assets := []Manifest_Asset {
+		{path = "a.ogg", kind = "ogg"},
+		{path = "a/music.ogg", kind = "ogg"},
+	}
+	manifest := Manifest {
+		assets = assets,
+	}
+	report := report_init()
+	defer report_destroy(&report)
+
+	// When the audio views are written
+	err, ok := _asset_preview_write_audio_views(
+		".",
+		".",
+		&manifest,
+		&report,
+		context.temp_allocator,
+	)
+
+	// Then the duplicate is reported before ffmpeg runs
+	testing.expect_value(t, err, Asset_Preview_Error.Duplicate_Audio_View)
+	testing.expect(t, !ok, "the duplicate view names were accepted")
+	testing.expect(
+		t,
+		_asset_preview_test_has_message(&report, "share the name"),
+		"the duplicate view names are not reported",
+	)
+	testing.expect(
+		t,
+		_asset_preview_test_has_message(&report, "a.ogg"),
+		"the first path is not reported",
+	)
+	testing.expect(
+		t,
+		_asset_preview_test_has_message(&report, "a/music.ogg"),
+		"the second path is not reported",
+	)
+}
+
+@(private)
+_asset_preview_test_has_message :: proc(report: ^Report, text: string) -> bool {
+	for diagnostic in report.diagnostics {
+		if strings.contains(diagnostic.message, text) {
+			return true
+		}
+	}
+	return false
+}
+
+@(test)
+asset_preview_writes_no_audio_directory_without_ogg :: proc(t: ^testing.T) {
+	// Given a built pack with PNG and JSON assets and no OGG assets
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_no_audio")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_no_audio_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+
+	// Then the normal files are present and no audio directory appears
+	testing.expect_value(t, err, Asset_Preview_Error.None)
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_SPRITES_FILE)),
+		"sprites.png is missing",
+	)
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)),
+		"preview.json is missing",
+	)
+	testing.expect(
+		t,
+		!os.is_dir(_asset_build_test_join(t, out_dir, _ASSET_PREVIEW_AUDIO_DIR)),
+		"an audio directory was created for a pack without OGG assets",
+	)
+}

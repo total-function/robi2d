@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc vector-assets check-vector preview-vector
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc
 
 all: run
 
@@ -97,9 +97,11 @@ ifeq ($(TARGET),web)
 		exit 1; \
 	}
 	# build_web spawns `odin` from PATH, so add the directory of $(ODIN).
-	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size
-	mkdir -p bin
-	rm -rf bin/web
+	@set -eu; \
+	trap 'rm -f build_web; rm -rf $(GAME_DIR)/bin $(GAME_DIR)/build' EXIT; \
+	rm -rf bin/web; \
+	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size; \
+	mkdir -p bin; \
 	cp -r $(GAME_DIR)/bin/web bin/web
 else
 	mkdir -p bin
@@ -111,7 +113,7 @@ endif
 
 run: build
 ifeq ($(TARGET),web)
-	python3 -m http.server -d bin/web
+	@echo "bin/web is ready. Serve it with a static file server."
 else
 	./$(GAME_BIN) $(ARGS)
 endif
@@ -208,52 +210,74 @@ check: odin check-tests check-tools check-api-index check-template
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-# The examples asset pack is generated and validated by Python scripts. The
-# validator needs ImageMagick and ffprobe, so it is a separate gate target.
-# Preview images go to shots/, which is already ignored by git.
-ASSET_GENERATE := tools/assets/generate_assets.py
-ASSET_VALIDATE := tools/assets/validate_assets.py
+# The asset pack is generated from text sources by tools/assetc. The check
+# verifies the checked-in pack. Preview images go to shots/, which is ignored.
 PREVIEW_DIR ?= shots/assets
+ASSET_SOURCE := assets/src/examples
+ASSET_PACK := assets/examples
+ASSET_PREVIEW_DIR := $(PREVIEW_DIR)
 
-# The vector pipeline builds an output pack from .vec.json sources with assetc.
-# The generated pack is assets/vector/ until the migration milestone.
+# assetc builds a pack from .vec.json sheets, .rig.json rigs, and audio.json.
 ASSETC_TOOL := bin/assetc
-VECTOR_SOURCE := assets/src/examples
-VECTOR_PACK := assets/vector
-VECTOR_PREVIEW_DIR ?= $(PREVIEW_DIR)/vector
 
 build-assetc: odin
 	mkdir -p bin
 	$(ODIN) build tools/assetc -out:$(ASSETC_TOOL)
 
-vector-assets: build-assetc
-	./$(ASSETC_TOOL) build --source $(VECTOR_SOURCE) --out $(VECTOR_PACK)
-	./$(ASSETC_TOOL) check --pack $(VECTOR_PACK)
+# Build into a staging directory beside the pack, check it, then swap it into
+# place. Staging beside the pack keeps the final move a rename. A failed build
+# or check leaves the old pack untouched. A failed swap restores the backup; if
+# the restore also fails, the backup is kept beside the pack.
+assets: build-assetc
+	@set -eu; \
+	tmp="$$(mktemp -d "$(dir $(ASSET_PACK)).asset_stage.XXXXXX")"; \
+	backup="$(ASSET_PACK).backup"; \
+	trap 'status=$$?; if [ ! -e "$(ASSET_PACK)" ] && [ -e "$$backup" ]; then mv "$$backup" "$(ASSET_PACK)" || true; fi; rm -rf "$$tmp"; exit $$status' EXIT; \
+	stage="$$tmp/pack"; \
+	if [ -e "$$backup" ]; then \
+		echo "assetc: backup $$backup already exists; move it away first" >&2; \
+		exit 1; \
+	fi; \
+	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$stage" --root $(ASSET_PACK); \
+	./$(ASSETC_TOOL) check --pack "$$stage"; \
+	if [ -f "$(ASSET_PACK)/README.md" ]; then \
+		cp "$(ASSET_PACK)/README.md" "$$stage/README.md"; \
+	fi; \
+	if [ -e "$(ASSET_PACK)" ]; then \
+		mv "$(ASSET_PACK)" "$$backup"; \
+	fi; \
+	if mv "$$stage" "$(ASSET_PACK)"; then \
+		rm -rf "$$backup"; \
+	else \
+		move_status=$$?; \
+		rm -rf "$(ASSET_PACK)"; \
+		if [ -e "$$backup" ]; then \
+			if mv "$$backup" "$(ASSET_PACK)"; then \
+				echo "assetc: restored the old pack" >&2; \
+			else \
+				echo "assetc: restore failed; backup kept at $$backup" >&2; \
+			fi; \
+		fi; \
+		exit $$move_status; \
+	fi
 
-check-vector: build-assetc
-	./$(ASSETC_TOOL) check --pack $(VECTOR_PACK)
+check-assets: build-assetc
+	./$(ASSETC_TOOL) check --pack $(ASSET_PACK)
 
-preview-vector: build-assetc
-	./$(ASSETC_TOOL) preview --pack $(VECTOR_PACK) --out $(VECTOR_PREVIEW_DIR)
-
-assets:
-	python3 $(ASSET_GENERATE)
-	python3 $(ASSET_VALIDATE)
-
-check-assets:
-	python3 $(ASSET_VALIDATE)
-
-# Regenerate into a temp dir and fail when the committed pack differs.
-check-assets-repro:
+# Build into a temp dir and fail when the committed pack differs.
+check-assets-repro: build-assetc
 	@tmp="$$(mktemp -d)"; \
-	python3 $(ASSET_GENERATE) --out "$$tmp" >/dev/null || { rm -rf "$$tmp"; exit 1; }; \
-	diff -r -x README.md -x .DS_Store assets/examples "$$tmp" || { rm -rf "$$tmp"; exit 1; }; \
-	rm -rf "$$tmp"
-	@echo "check-assets-repro: pack matches the generator"
+	trap 'rm -rf "$$tmp"' EXIT; \
+	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$tmp" --root $(ASSET_PACK) >/dev/null || exit 1; \
+	./$(ASSETC_TOOL) check --pack "$$tmp" >/dev/null || exit 1; \
+	diff -r -x README.md -x report.json $(ASSET_PACK) "$$tmp" || exit 1
+	@echo "check-assets-repro: pack matches the source"
 
-# Write a sprite contact sheet and waveform/spectrogram views for review.
-preview:
-	python3 $(ASSET_GENERATE) --preview $(PREVIEW_DIR)
+# Write a sprite contact sheet, rig pose sheets, and waveform/spectrogram views.
+# Remove old audio views first so a deleted track leaves no stale image.
+preview: build-assetc
+	@rm -rf "$(ASSET_PREVIEW_DIR)/audio"
+	./$(ASSETC_TOOL) preview --pack $(ASSET_PACK) --out $(ASSET_PREVIEW_DIR)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
@@ -401,7 +425,7 @@ fmt: ols
 # reports any file that would change.
 check-fmt: ols
 	@status=0; \
-	for file in $$(find game engine engine_runtime engine_sdl3 tests tools -name '*.odin' | sort); do \
+	for file in $$(find game engine engine_runtime engine_sdl3 tests tools -name '*.odin' -not -path '*/build/*' | sort); do \
 		if ! $(ODINFMT) -path:$$file | cmp -s - $$file; then \
 			echo "check-fmt: $$file needs formatting"; \
 			status=1; \
@@ -410,7 +434,7 @@ check-fmt: ols
 	exit $$status
 
 # The fast local gate. Run it before you commit.
-gate: check check-fmt test test-game check-vector
+gate: check check-fmt test test-game check-assets
 
 clean:
 	rm -rf bin/

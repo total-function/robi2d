@@ -4,7 +4,7 @@ import "../../engine"
 import "base:runtime"
 import "core:fmt"
 
-// Trials_Scene_Data owns the rigid world and the tire atlas.
+// Trials_Scene_Data owns the rigid world and the tire tile from the shared atlas.
 Trials_Scene_Data :: struct {
 	world:       Trials_World,
 	atlas:       engine.Texture_Atlas,
@@ -22,8 +22,8 @@ trials_scene_init :: proc(
 	scene := &scene_data.(Trials_Scene_Data)
 	trials_world_init(&scene.world, allocator)
 	scene.atlas, scene.has_atlas = example_load_atlas(
-		EXAMPLE_TRIALS_ATLAS_IMAGE,
-		EXAMPLE_TRIALS_ATLAS_DESCRIPTOR,
+		EXAMPLE_SHARED_ATLAS_IMAGE,
+		EXAMPLE_SHARED_ATLAS_DESCRIPTOR,
 		allocator,
 	)
 	if scene.has_atlas {

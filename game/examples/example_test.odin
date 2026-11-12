@@ -1157,8 +1157,6 @@ example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 	paths := []string {
 		EXAMPLE_SHARED_ATLAS_IMAGE,
 		EXAMPLE_SHARED_ATLAS_DESCRIPTOR,
-		EXAMPLE_SHARED_UI_IMAGE,
-		EXAMPLE_SHARED_UI_DESCRIPTOR,
 		EXAMPLE_SHARED_BACKGROUND,
 		EXAMPLE_LAUNCHER_MUSIC,
 		EXAMPLE_BULLET_HEAVEN_MUSIC,
@@ -1173,12 +1171,7 @@ example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 		EXAMPLE_SFX_PICKUP,
 		EXAMPLE_SFX_HIT,
 		EXAMPLE_SFX_EXPLOSION,
-		EXAMPLE_TRIALS_ATLAS_IMAGE,
-		EXAMPLE_TRIALS_ATLAS_DESCRIPTOR,
-		EXAMPLE_BULLET_HEAVEN_ATLAS_IMAGE,
-		EXAMPLE_BULLET_HEAVEN_ATLAS_DESCRIPTOR,
 		EXAMPLE_BUNNYMARK_BUNNY,
-		EXAMPLE_SKELETON_ATLAS_IMAGE,
 		EXAMPLE_SKELETON_RIG,
 	}
 
@@ -1186,6 +1179,36 @@ example_asset_bytes_has_every_asset :: proc(t: ^testing.T) {
 		bytes, found := example_asset_bytes(path)
 		testing.expectf(t, found, "asset is embedded: %s", path)
 		testing.expectf(t, len(bytes) > 0, "asset is not empty: %s", path)
+	}
+}
+
+@(test)
+example_shared_atlas_has_scene_tiles :: proc(t: ^testing.T) {
+	// Given the embedded shared atlas descriptor
+	descriptor_bytes, found := example_asset_bytes(EXAMPLE_SHARED_ATLAS_DESCRIPTOR)
+	testing.expect(t, found, "the shared atlas descriptor is embedded")
+	if !found {
+		return
+	}
+
+	// When the engine parses it without an image, so no window or GPU is needed
+	atlas: engine.Texture_Atlas
+	parsed := engine.texture_atlas_init_with_descriptor(
+		&atlas,
+		{},
+		descriptor_bytes,
+		context.allocator,
+	)
+	defer engine.texture_atlas_destroy(&atlas)
+	if !testing.expect(t, parsed, "the shared atlas descriptor parses") {
+		return
+	}
+
+	// Then it holds every tile the migrated scenes and the shell ask for
+	required := []string{"badge", "player", "enemy", "shot", "gem", "particle", "tire"}
+	for name in required {
+		_, tile_found := engine.texture_atlas_get_tile(atlas, name)
+		testing.expectf(t, tile_found, "shared atlas has the %q tile", name)
 	}
 }
 
