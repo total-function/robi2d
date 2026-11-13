@@ -35,9 +35,9 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
-| M4 | follow-up commit | Tracker sources, stereo renderer, `trackc`, nine tracks |
+| M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
 
-The M4 commit hash is recorded in a follow-up commit.
+The M4 milestone commit is `56c3afc`.
 
 ### What works now
 
@@ -387,7 +387,7 @@ through `tools/assetlib/song.odin` and `song_render.odin`. `trackc build`,
 `check`, and `preview` are in. Nine sources replace the temporary M3 synth
 loops. `make check-tracks` is in the gate, and `make preview` writes the track
 views. `sf2` instruments parse with the oscillator fallback until M5. The
-milestone commit is recorded in a follow-up commit.
+milestone commit is `56c3afc`.
 
 **Goal:** Write music as a text tracker and render it deterministically.
 
@@ -803,7 +803,7 @@ M5 adds real SF2 playback so the songs can use sampled instruments.
 - 2026-11-12: M3 commit `cdb408d`. M4 is next.
 - 2026-11-13: M4 is complete. `.song.json` tracker sources render at 44100 Hz
   stereo, and `trackc build`, `check`, and `preview` replace the temporary M3
-  synth loops. The milestone commit is recorded in a follow-up commit.
+  synth loops. M4 commit `56c3afc`. M5 is next.
 - 2026-11-13: A song cell holds `NOTE INST VOL` or `NOTE INST VOL EFFECT`. The
   note is `[A-G][-#][0-8]`, `...` is empty, and `OFF` releases the note. Every
   number is two decimal digits. The effects are `Vnn`, `Pnn`, `Cnn`, and `Dnn`.
