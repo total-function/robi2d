@@ -16,6 +16,31 @@ _ASSET_PACK_TEST_PALETTE :: `{
 }`
 
 @(private)
+_ASSET_PACK_TEST_SONG :: `{
+	"version": 1,
+	"name": "pack-test",
+	"bpm": 120,
+	"rows_per_beat": 4,
+	"instruments": [
+		{"id": "lead", "kind": "osc", "wave": "square", "volume": 0.3},
+		{"id": "bass", "kind": "osc", "wave": "triangle", "volume": 0.25}
+	],
+	"channels": [
+		{"name": "lead", "instrument": "lead"},
+		{"name": "bass", "instrument": "bass"}
+	],
+	"orders": ["main"],
+	"patterns": {
+		"main": [
+			["C-4 01 40", "C-2 02 40"],
+			["E-4 .. ..", "..."],
+			["G-4 .. ..", "G-2 .. .."],
+			["OFF .. ..", "OFF .. .."]
+		]
+	}
+}`
+
+@(private)
 _ASSET_PACK_TEST_AUDIO :: `{
 	"version": 1,
 	"sample_rate": 22050,
@@ -24,17 +49,7 @@ _ASSET_PACK_TEST_AUDIO :: `{
 		{"path": "shared/sfx/pickup.wav", "kind": "pickup"}
 	],
 	"music": [
-		{
-			"path": "shared/music/launcher.ogg",
-			"style": "ambient",
-			"bpm": 90,
-			"bars": 4,
-			"seed": 11,
-			"chords": [
-				[110.0, [220.0, 261.63, 329.63]],
-				[87.31, [174.61, 220.0, 261.63]]
-			]
-		}
+		{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}
 	]
 }`
 
@@ -233,6 +248,14 @@ _asset_pack_test_audio_directory :: proc(
 		directory,
 		"shared/ui.vec.json",
 		_asset_pack_test_sheet("shared_ui", "badge"),
+	) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/songs/launcher.song.json",
+		_ASSET_PACK_TEST_SONG,
 	) {
 		return ""
 	}
@@ -1215,14 +1238,14 @@ asset_pack_load_reads_the_audio_source :: proc(t: ^testing.T) {
 	testing.expect_value(t, pack.audio.sfx[1].kind, Audio_Sfx_Kind.Pickup)
 	testing.expect_value(t, len(pack.audio.music), 1)
 	testing.expect_value(t, pack.audio.music[0].path, "shared/music/launcher.ogg")
-	testing.expect_value(t, pack.audio.music[0].style, "ambient")
-	testing.expect_value(t, pack.audio.music[0].bpm, 90)
-	testing.expect_value(t, pack.audio.music[0].bars, 4)
-	testing.expect_value(t, pack.audio.music[0].seed, 11)
-	testing.expect_value(t, len(pack.audio.music[0].chords), 2)
-	testing.expect_value(t, pack.audio.music[0].chords[0].root, 110.0)
-	testing.expect_value(t, pack.audio.music[0].chords[0].notes, [3]f64{220.0, 261.63, 329.63})
-	testing.expect_value(t, pack.audio.music[0].chords[1].root, 87.31)
+	testing.expect_value(t, pack.audio.music[0].song_path, "audio/songs/launcher.song.json")
+
+	// And the song source is parsed and owned by the pack
+	testing.expect_value(t, pack.audio.music[0].song.bpm, 120)
+	testing.expect_value(t, pack.audio.music[0].song.rows_per_beat, 4)
+	testing.expect_value(t, len(pack.audio.music[0].song.channels), 2)
+	testing.expect_value(t, len(pack.audio.music[0].song.patterns), 1)
+	testing.expect_value(t, len(pack.audio.music[0].song.patterns[0].rows), 4)
 }
 
 @(test)
@@ -1323,7 +1346,7 @@ asset_pack_load_accepts_audio_with_no_entries :: proc(t: ^testing.T) {
 asset_pack_load_rejects_bad_audio_sources :: proc(t: ^testing.T) {
 	// Given audio sources with bad contents
 	sfx_one := `{"path": "shared/sfx/click.wav", "kind": "click"}`
-	music_one := `{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 90, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`
+	music_one := `{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}`
 	cases := []struct {
 		name:           string,
 		audio:          string,
@@ -1338,15 +1361,6 @@ asset_pack_load_rejects_bad_audio_sources :: proc(t: ^testing.T) {
 		{
 			"bad_kind",
 			_asset_pack_test_audio(1, `{"path": "shared/sfx/click.wav", "kind": "boom"}`, ""),
-			.Audio_Failed,
-		},
-		{
-			"bad_style",
-			_asset_pack_test_audio(
-				1,
-				"",
-				`{"path": "shared/music/launcher.ogg", "style": "jazz", "bpm": 90, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`,
-			),
 			.Audio_Failed,
 		},
 		{
@@ -1374,20 +1388,57 @@ asset_pack_load_rejects_bad_audio_sources :: proc(t: ^testing.T) {
 			.Audio_Failed,
 		},
 		{
-			"bad_bpm",
+			"music_wrong_extension",
 			_asset_pack_test_audio(
 				1,
 				"",
-				`{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 0, "bars": 4, "seed": 11, "chords": [[110.0, [220.0, 261.63, 329.63]]]}`,
+				`{"path": "shared/music/launcher.wav", "song": "audio/songs/launcher.song.json"}`,
 			),
 			.Audio_Failed,
 		},
 		{
-			"bad_chord",
+			"music_unknown_field",
 			_asset_pack_test_audio(
 				1,
 				"",
-				`{"path": "shared/music/launcher.ogg", "style": "ambient", "bpm": 90, "bars": 4, "seed": 11, "chords": [[0.0, [220.0, 261.63, 329.63]]]}`,
+				`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json", "bpm": 90}`,
+			),
+			.Audio_Failed,
+		},
+		{
+			"missing_song",
+			_asset_pack_test_audio(1, "", `{"path": "shared/music/launcher.ogg"}`),
+			.Audio_Failed,
+		},
+		{
+			"song_not_a_string",
+			_asset_pack_test_audio(1, "", `{"path": "shared/music/launcher.ogg", "song": 5}`),
+			.Audio_Failed,
+		},
+		{
+			"song_absolute_path",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "song": "/audio/songs/launcher.song.json"}`,
+			),
+			.Audio_Failed,
+		},
+		{
+			"song_parent_path",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "song": "../audio/songs/launcher.song.json"}`,
+			),
+			.Audio_Failed,
+		},
+		{
+			"song_wrong_extension",
+			_asset_pack_test_audio(
+				1,
+				"",
+				`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.json"}`,
 			),
 			.Audio_Failed,
 		},
@@ -1412,6 +1463,153 @@ asset_pack_load_rejects_bad_audio_sources :: proc(t: ^testing.T) {
 		testing.expectf(t, report_error_count(&report) > 0, "%s was not reported", test_case.name)
 		report_destroy(&report)
 	}
+}
+
+@(test)
+asset_pack_load_rejects_a_missing_song_file :: proc(t: ^testing.T) {
+	// Given a music entry whose song source is not in the pack
+	directory := _asset_pack_test_audio_directory(
+		t,
+		"robi2d_assetlib_pack_song_missing_*",
+		_asset_pack_test_audio(
+			1,
+			"",
+			`{"path": "shared/music/launcher.ogg", "song": "audio/songs/absent.song.json"}`,
+		),
+	)
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the missing song is reported as an audio failure
+	testing.expect_value(t, err, Asset_Pack_Error.Audio_Failed)
+	testing.expect(t, report_error_count(&report) > 0, "the missing song was not reported")
+}
+
+@(test)
+asset_pack_load_rejects_a_song_parse_failure :: proc(t: ^testing.T) {
+	// Given a music entry whose song source is not a valid song
+	directory := _asset_pack_test_audio_directory(
+		t,
+		"robi2d_assetlib_pack_song_bad_*",
+		_asset_pack_test_audio(
+			1,
+			"",
+			`{"path": "shared/music/launcher.ogg", "song": "audio/songs/broken.song.json"}`,
+		),
+	)
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/songs/broken.song.json",
+		`{"version": 1, "bpm": 0}`,
+	) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the parse failure is mapped to an audio failure and keeps its diagnostics
+	testing.expect_value(t, err, Asset_Pack_Error.Audio_Failed)
+	testing.expect(t, report_error_count(&report) > 0, "the song parse failure was not reported")
+}
+
+@(test)
+asset_pack_load_rejects_a_duplicate_song_source :: proc(t: ^testing.T) {
+	// Given two music entries that share one song source
+	directory := _asset_pack_test_audio_directory(
+		t,
+		"robi2d_assetlib_pack_song_duplicate_*",
+		_asset_pack_test_audio(
+			1,
+			"",
+			`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}, {"path": "shared/music/other.ogg", "song": "audio/songs/launcher.song.json"}`,
+		),
+	)
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the repeated source is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Audio_Failed)
+	testing.expect(
+		t,
+		report_error_count(&report) > 0,
+		"the duplicate song source was not reported",
+	)
+}
+
+@(test)
+asset_pack_load_rejects_a_song_source_that_collides_with_an_output :: proc(t: ^testing.T) {
+	// Given a sheet that writes the same path as a song source
+	directory := _asset_pack_test_temp_directory(t, "robi2d_assetlib_pack_song_collision_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"shared/ui.vec.json",
+		_asset_pack_test_sheet("shared_ui", "badge", "audio/songs/launcher.song.json"),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/songs/launcher.song.json",
+		_ASSET_PACK_TEST_SONG,
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/audio.json",
+		_asset_pack_test_audio(
+			1,
+			"",
+			`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}`,
+		),
+	) {
+		return
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
+	) {
+		return
+	}
+
+	// When it is loaded
+	_, report, err := asset_pack_load(directory)
+	defer report_destroy(&report)
+
+	// Then the collision is reported
+	testing.expect_value(t, err, Asset_Pack_Error.Audio_Failed)
+	testing.expect(t, report_error_count(&report) > 0, "the song collision was not reported")
 }
 
 @(test)

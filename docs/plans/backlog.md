@@ -333,11 +333,12 @@ remains.
   byte-for-byte on one machine with the same Odin tool and the same
   `ffmpeg`/libvorbis version. The OGG bytes depend on the encoder version, even
   with the fixed serial and CRCs.
-- [x] **Shared audio**: Six synthesized SFX and nine procedural loops. The
-  launcher and the scenes that own a track have their own loop. The Wave 4
-  scenes and `Skeleton_Demo` reuse the launcher loop. The temporary Odin synth
-  reads `assets/src/examples/audio/audio.json`. M4 replaces it with
-  `.song.json`.
+- [x] **Shared audio**: Six synthesized SFX and nine tracker tracks. The
+  launcher and the scenes that own a track have their own track. The Wave 4
+  scenes and `Skeleton_Demo` reuse the launcher track. The sources are
+  `assets/src/examples/audio/songs/*.song.json`. `bin/trackc` renders them at
+  44.1 kHz stereo, and `assetc build` writes the OGG. See
+  `docs/guides/music.md`. The temporary M3 synth is gone.
 - [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark
   bunny, the trials tire, the launcher logo, the shared menu background, the
   hero rig, and the settings badge. Every path falls back when the pack or GPU
@@ -348,7 +349,8 @@ remains.
   image, sound, and loop comes from `bin/assetc` and is reproducible on one
   machine with the same tool versions.
 - [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per
-  track under `shots/assets/audio/`.
+  track under `shots/assets/audio/`. It also writes a waveform and a piano roll
+  per song under `shots/assets/tracks/`.
 - [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png`
   with every image and a palette strip.
 

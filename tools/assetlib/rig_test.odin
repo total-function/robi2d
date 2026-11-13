@@ -295,6 +295,22 @@ rig_parse_rejects_duplicate_names :: proc(t: ^testing.T) {
 }
 
 @(test)
+rig_parse_rejects_a_duplicate_key_in_a_large_object :: proc(t: ^testing.T) {
+	// Given a bone object with nine distinct keys, more than one map page, and a
+	// repeated name after them
+	text := _rig_test_replace(
+		_RIG_TEST_VALID,
+		`{"name": "root"}`,
+		`{"name": "root", "parent": "", "offset": [0, 0], "length": 1,
+		 "a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "name": "root"}`,
+	)
+
+	// When it is parsed
+	// Then the duplicate key is rejected without a panic
+	testing.expect_value(t, _rig_test_error(text), Rig_Error.Duplicate_Name)
+}
+
+@(test)
 rig_parse_rejects_bad_key_times :: proc(t: ^testing.T) {
 	// Given a key before zero and a key after the duration
 	below := _rig_test_replace(

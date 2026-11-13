@@ -1277,14 +1277,6 @@ _rig_parse_json_into :: proc(
 		err = ctx.err
 		return {}, err
 	}
-	fields: map[string]json.Value
-	unmarshal_err := json.unmarshal(data, &fields, allocator = allocator)
-	defer json.destroy_value(json.Object(fields), allocator)
-	if unmarshal_err != nil {
-		_rig_fail(&ctx, .Invalid_JSON, "", "rig document is not valid JSON")
-		err = ctx.err
-		return {}, err
-	}
 	if duplicate, duplicate_found := _rig_json_duplicate_key(data, allocator); duplicate_found {
 		_rig_fail(
 			&ctx,
@@ -1293,6 +1285,14 @@ _rig_parse_json_into :: proc(
 			fmt.tprintf("key %q appears more than once", duplicate),
 		)
 		delete(duplicate, allocator)
+		err = ctx.err
+		return {}, err
+	}
+	fields: map[string]json.Value
+	unmarshal_err := json.unmarshal(data, &fields, allocator = allocator)
+	defer json.destroy_value(json.Object(fields), allocator)
+	if unmarshal_err != nil {
+		_rig_fail(&ctx, .Invalid_JSON, "", "rig document is not valid JSON")
 		err = ctx.err
 		return {}, err
 	}
@@ -1607,6 +1607,13 @@ _rig_resolve_tracks :: proc(
 	return true
 }
 
+// _rig_json_duplicate_key returns the first JSON object key that appears more
+// than once.
+//
+// The scope stack is indexed in place. Reading a map value into a local copy
+// would leave the stored map length at zero, so a large object would never
+// grow and the insert would fail. The caller frees a returned name with the
+// same allocator.
 @(private)
 _rig_json_duplicate_key :: proc(
 	data: []byte,
@@ -1633,15 +1640,15 @@ _rig_json_duplicate_key :: proc(
 		if pending {
 			pending = false
 			if token.kind == .Colon && len(scopes) > 0 {
-				scope := scopes[len(scopes) - 1]
-				if scope[pending_key] {
+				index := len(scopes) - 1
+				if scopes[index][pending_key] {
 					cloned, clone_err := strings.clone(pending_key, allocator)
 					if clone_err != nil {
 						return "", false
 					}
 					return cloned, true
 				}
-				scope[pending_key] = true
+				scopes[index][pending_key] = true
 			}
 		}
 		switch token.kind {

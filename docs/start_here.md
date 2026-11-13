@@ -14,7 +14,7 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
-and `make check-assets`.
+`make check-assets`, and `make check-tracks`.
 `make fmt` rewrites the source and must leave no diff. On a machine with SDL3, also run
 `make SDL3=1 check` and `make SDL3=1 test`. Run `make doctor` when a tool is
 missing.

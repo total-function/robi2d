@@ -1,8 +1,8 @@
 # Examples asset source pack
 
 The source for `assets/examples`. `bin/assetc` renders the PNG files, compiles
-the rig, synthesizes the audio, and writes the manifest from this text. Do not
-edit `assets/examples` by hand.
+the rig, renders the music, synthesizes the effects, and writes the manifest from
+this text. Do not edit `assets/examples` by hand.
 
 ## Layout
 
@@ -11,7 +11,11 @@ assets/src/examples/
   pack.json                   # palette, atlas, sheets, rigs, and audio
   palette.json                # the one color list
   audio/
-    audio.json                # six SFX kinds and nine music tracks
+    audio.json                # six SFX kinds and nine music entries
+    songs/
+      launcher.song.json      # one tracker source per music track
+      factory.song.json
+      ...
   shared/
     atlas.vec.json            # eight icons and the badge
     menu_background.vec.json  # one 1280x720 arena image
@@ -38,10 +42,11 @@ The built pack writes `shared/atlas.png` and `shared/atlas.json`,
 make assets             # build assets/examples from this source, then check it
 make check-assets       # check the checked-in pack
 make check-assets-repro # build into a temp dir and diff the pack
+make check-tracks       # check every .song.json source
 make preview            # write shots/assets previews
 ```
 
-`make gate` runs `make check-assets`.
+`make gate` runs `make check-assets` and `make check-tracks`.
 
 The build is reproducible on one machine with the same `assetc` binary and the
 same `ffmpeg`/libvorbis version. The same source then writes the same bytes,
@@ -58,10 +63,11 @@ of its colors in `pixel` mode.
 
 ## Audio
 
-`audio/audio.json` names the six effects and the nine music tracks. The
-temporary M3 synth lives in `tools/assetlib/audio.odin`. M4 replaces the synth
-tables with `.song.json` tracker sources. The effects are 22.05 kHz mono WAV.
-The music loops are 22.05 kHz mono OGG.
+`audio/audio.json` names the six effects and the nine music entries. Each music
+entry points at a `.song.json` tracker source under `audio/songs/`.
+`bin/trackc` renders a song at 44.1 kHz stereo, and `assetc build` writes the
+OGG through `ffmpeg`. The effects are 22.05 kHz mono WAV. The song format and the
+`trackc` commands are in `docs/guides/music.md`.
 
 ## Generated files
 

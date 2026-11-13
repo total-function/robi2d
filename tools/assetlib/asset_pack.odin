@@ -47,15 +47,6 @@ Audio_Sfx_Kind :: enum {
 	Error,
 }
 
-// Audio_Chord is one music chord.
-//
-// root is the bass frequency in hertz. notes holds the three triad frequencies
-// in hertz. Every value is positive and finite.
-Audio_Chord :: struct {
-	root:  f64,
-	notes: [3]f64,
-}
-
 // Audio_Sfx_Spec is one effect entry from audio.json.
 //
 // path is a pack-relative output path that ends in .wav. kind selects the synth
@@ -67,23 +58,20 @@ Audio_Sfx_Spec :: struct {
 
 // Audio_Music_Spec is one music entry from audio.json.
 //
-// path is a pack-relative output path that ends in .ogg. style is a built-in
-// music style. bpm is 1 to 1000. bars is 1 to 64. seed is 0 or greater. chords
-// holds 1 to 8 progressions in playback order.
+// path is a pack-relative output path that ends in .ogg. song_path is the
+// pack-relative .song.json source. song is the parsed source, owned by the
+// pack, and is rendered at build time.
 Audio_Music_Spec :: struct {
-	path:   string,
-	style:  string,
-	bpm:    int,
-	bars:   int,
-	seed:   int,
-	chords: []Audio_Chord,
+	path:      string,
+	song_path: string,
+	song:      Song,
 }
 
 // Audio_Config is the parsed audio source.
 //
-// sample_rate is the render rate in hertz, from 8000 to 192000. sfx and music
-// hold the entries in source order. A pack without an audio key holds an empty
-// config.
+// sample_rate is the effect render rate in hertz, from 8000 to 192000. Music
+// always renders at SONG_SAMPLE_RATE with two channels. sfx and music hold the
+// entries in source order. A pack without an audio key holds an empty config.
 Audio_Config :: struct {
 	sample_rate: int,
 	sfx:         []Audio_Sfx_Spec,
@@ -211,6 +199,12 @@ asset_pack_error_string :: proc(err: Asset_Pack_Error) -> string {
 // with pack.json, the palette, the atlas, a sheet, or a rig, is .Audio_Failed.
 // A missing audio file is .Read_Failed. An unsupported audio version is
 // .Unsupported_Version.
+//
+// Each music entry also names a song source: a pack-relative path that ends in
+// .song.json and exists in the source pack. The pack parses the song and owns
+// it. A repeated song source, or one that collides with the palette, the atlas,
+// a sheet, a rig, or an audio output, is .Audio_Failed. A missing or unparsable
+// song is .Audio_Failed and keeps the song diagnostics.
 //
 // The report receives every error and warning found. The caller owns the report
 // and frees it with report_destroy. Free a successful pack with
@@ -1291,13 +1285,7 @@ _asset_pack_parse_audio_music :: proc(
 				"music entry must be an object",
 			)
 		}
-		if !_asset_pack_audio_check_fields(
-			loader,
-			record,
-			file,
-			field,
-			[]string{"path", "style", "bpm", "bars", "seed", "chords"},
-		) {
+		if !_asset_pack_audio_check_fields(loader, record, file, field, []string{"path", "song"}) {
 			return nil, false
 		}
 		spec: Audio_Music_Spec
@@ -1313,7 +1301,7 @@ _asset_pack_parse_audio_music :: proc(
 		if !entry_ok {
 			return nil, false
 		}
-		spec.style, entry_ok = _asset_pack_parse_audio_style(
+		spec.song_path, spec.song, entry_ok = _asset_pack_parse_audio_song(
 			loader,
 			record,
 			file,
@@ -1324,75 +1312,6 @@ _asset_pack_parse_audio_music :: proc(
 			delete(spec.path, allocator)
 			return nil, false
 		}
-		spec.bpm, entry_ok = _asset_pack_audio_int_field(loader, record, file, field, "bpm")
-		if !entry_ok {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, false
-		}
-		if spec.bpm < 1 || spec.bpm > 1000 {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				_asset_pack_loader_field(field, "bpm"),
-				"bpm must be an integer from 1 to 1000",
-				report_value("1 to 1000"),
-				report_value(fmt.tprintf("%d", spec.bpm)),
-			)
-		}
-		spec.bars, entry_ok = _asset_pack_audio_int_field(loader, record, file, field, "bars")
-		if !entry_ok {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, false
-		}
-		if spec.bars < 1 || spec.bars > 64 {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				_asset_pack_loader_field(field, "bars"),
-				"bars must be an integer from 1 to 64",
-				report_value("1 to 64"),
-				report_value(fmt.tprintf("%d", spec.bars)),
-			)
-		}
-		spec.seed, entry_ok = _asset_pack_audio_int_field(loader, record, file, field, "seed")
-		if !entry_ok {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, false
-		}
-		if spec.seed < 0 {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				_asset_pack_loader_field(field, "seed"),
-				"seed must be an integer of 0 or greater",
-				report_value("0 or greater"),
-				report_value(fmt.tprintf("%d", spec.seed)),
-			)
-		}
-		chords_value, chords_found := record["chords"]
-		if !chords_found {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				_asset_pack_loader_field(field, "chords"),
-				"chords is missing",
-			)
-		}
-		spec.chords, entry_ok = _asset_pack_parse_audio_chords(
-			loader,
-			file,
-			chords_value,
-			_asset_pack_loader_field(field, "chords"),
-			allocator,
-		)
-		if !entry_ok {
-			_asset_pack_audio_destroy_music(&spec, allocator)
-			return nil, false
-		}
 		result[index] = spec
 	}
 
@@ -1400,94 +1319,60 @@ _asset_pack_parse_audio_music :: proc(
 	return result, true
 }
 
+// _asset_pack_parse_audio_song reads and parses one music song source.
+//
+// The returned song is owned by the caller and freed with song_destroy. A parse
+// error is mapped to .Audio_Failed and keeps the diagnostics that song_parse
+// added to the report.
 @(private)
-_asset_pack_parse_audio_chords :: proc(
+_asset_pack_parse_audio_song :: proc(
 	loader: ^_Asset_Pack_Loader,
-	file: string,
-	value: json.Value,
-	field: string,
+	record: json.Object,
+	file, prefix: string,
 	allocator: runtime.Allocator,
 ) -> (
-	chords: []Audio_Chord,
+	song_path: string,
+	song: Song,
 	ok: bool,
 ) {
-	array, array_ok := value.(json.Array)
-	if !array_ok {
-		return nil, _asset_pack_audio_fail(loader, file, field, "chords must be an array")
+	field := _asset_pack_loader_field(prefix, "song")
+	value, found := record["song"]
+	if !found {
+		return "", {}, _asset_pack_audio_fail(loader, file, field, "song is missing")
 	}
-	if len(array) < 1 || len(array) > 8 {
-		return nil, _asset_pack_audio_fail(
-			loader,
-			file,
-			field,
-			"chords must hold 1 to 8 progressions",
-			report_value("1 to 8 progressions"),
-			report_value(fmt.tprintf("%d progressions", len(array))),
-		)
+	text, text_ok := _asset_pack_json_string(value)
+	if !text_ok || text == "" {
+		return "", {}, _asset_pack_audio_fail(loader, file, field, "song must be a non-empty string")
 	}
-	result, result_err := make([]Audio_Chord, len(array), allocator)
-	if result_err != nil {
-		return nil, _asset_pack_loader_error(
-			loader,
-			.Allocation_Failed,
-			file,
-			field,
-			"allocation failed",
-		)
+	if !vector_path_is_pack_relative(text) {
+		return "", {}, _asset_pack_audio_fail(loader, file, field, "song path must be relative and stay inside the pack root", report_value("a relative path"), report_value(text))
 	}
-	defer if !ok {
-		delete(result, allocator)
+	if !strings.has_suffix(text, ".song.json") {
+		return "", {}, _asset_pack_audio_fail(loader, file, field, "song path must end in .song.json", report_value(".song.json"), report_value(text))
 	}
-
-	for element, index in array {
-		chord_field := _asset_pack_index_field(field, index)
-		pair, pair_ok := element.(json.Array)
-		if !pair_ok || len(pair) != 2 {
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				chord_field,
-				"chord must hold a root and three notes",
-			)
-		}
-		root, root_ok := _asset_pack_audio_json_float(pair[0])
-		if !root_ok || root <= 0 {
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				chord_field,
-				"chord root must be a finite positive frequency",
-			)
-		}
-		notes_value, notes_ok := pair[1].(json.Array)
-		if !notes_ok || len(notes_value) != 3 {
-			return nil, _asset_pack_audio_fail(
-				loader,
-				file,
-				chord_field,
-				"chord notes must hold exactly three frequencies",
-			)
-		}
-		chord := Audio_Chord {
-			root = root,
-		}
-		for note_value, note_index in notes_value {
-			note, note_ok := _asset_pack_audio_json_float(note_value)
-			if !note_ok || note <= 0 {
-				return nil, _asset_pack_audio_fail(
-					loader,
-					file,
-					chord_field,
-					"chord notes must be finite positive frequencies",
-				)
-			}
-			chord.notes[note_index] = note
-		}
-		result[index] = chord
+	full_path, path_valid := _asset_pack_resolve(loader, file, field, text)
+	if !path_valid {
+		return "", {}, false
 	}
-
-	ok = true
-	return result, true
+	data, read_err := os.read_entire_file(full_path, allocator)
+	if read_err != nil {
+		return "", {}, _asset_pack_audio_fail(loader, file, field, "cannot read the song file")
+	}
+	parsed, song_err := song_parse(data, full_path, loader.report, allocator)
+	delete(data, allocator)
+	if song_err != .None {
+		if loader.err == .None {
+			loader.err = .Audio_Failed
+		}
+		return "", {}, false
+	}
+	cloned, clone_err := strings.clone(text, allocator)
+	if clone_err != nil {
+		song_destroy(&parsed, allocator)
+		_asset_pack_loader_error(loader, .Allocation_Failed, file, field, "allocation failed")
+		return "", {}, false
+	}
+	return cloned, parsed, true
 }
 
 @(private)
@@ -1535,86 +1420,6 @@ _asset_pack_parse_audio_path :: proc(
 		return "", false
 	}
 	return cloned, true
-}
-
-@(private)
-_asset_pack_parse_audio_style :: proc(
-	loader: ^_Asset_Pack_Loader,
-	record: json.Object,
-	file, prefix: string,
-	allocator: runtime.Allocator,
-) -> (
-	style: string,
-	ok: bool,
-) {
-	field := _asset_pack_loader_field(prefix, "style")
-	value, found := record["style"]
-	if !found {
-		return "", _asset_pack_audio_fail(loader, file, field, "style is missing")
-	}
-	text, text_ok := _asset_pack_json_string(value)
-	if !text_ok || text == "" {
-		return "", _asset_pack_audio_fail(loader, file, field, "style must be a non-empty string")
-	}
-	if !audio_style_is_known(text) {
-		return "", _asset_pack_audio_fail(
-			loader,
-			file,
-			field,
-			"style must be ambient, pluck, pastoral, march, drive, rock, or chip",
-			report_value("a known style"),
-			report_value(text),
-		)
-	}
-	cloned, clone_err := strings.clone(text, allocator)
-	if clone_err != nil {
-		_asset_pack_loader_error(loader, .Allocation_Failed, file, field, "allocation failed")
-		return "", false
-	}
-	return cloned, true
-}
-
-@(private)
-_asset_pack_audio_int_field :: proc(
-	loader: ^_Asset_Pack_Loader,
-	record: json.Object,
-	file, prefix, member: string,
-) -> (
-	value: int,
-	ok: bool,
-) {
-	field := _asset_pack_loader_field(prefix, member)
-	raw, found := record[member]
-	if !found {
-		return 0, _asset_pack_audio_fail(loader, file, field, fmt.tprintf("%s is missing", member))
-	}
-	number, number_ok := _asset_pack_json_int(raw)
-	if !number_ok {
-		return 0, _asset_pack_audio_fail(
-			loader,
-			file,
-			field,
-			fmt.tprintf("%s must be an integer", member),
-		)
-	}
-	return number, true
-}
-
-@(private)
-_asset_pack_audio_json_float :: proc(value: json.Value) -> (result: f64, ok: bool) {
-	switch variant in value {
-	case json.Integer:
-		return f64(variant), true
-	case json.Float:
-		number := f64(variant)
-		if !_geom_is_finite(number) {
-			return 0, false
-		}
-		return number, true
-	case json.Null, json.Boolean, json.String, json.Array, json.Object:
-		return 0, false
-	}
-	return 0, false
 }
 
 @(private)
@@ -1716,6 +1521,30 @@ _asset_pack_check_audio_paths_unique :: proc(
 		}
 		owners[spec.path] = true
 	}
+	song_owners, song_owners_err := make(map[string]bool, len(config.music), loader.allocator)
+	if song_owners_err != nil {
+		return _asset_pack_loader_error(
+			loader,
+			.Allocation_Failed,
+			file,
+			"music",
+			"allocation failed",
+		)
+	}
+	defer delete(song_owners)
+	for spec, index in config.music {
+		if song_owners[spec.song_path] {
+			return _asset_pack_audio_fail(
+				loader,
+				file,
+				_asset_pack_loader_field(_asset_pack_index_field("music", index), "song"),
+				"song source appears more than once",
+				report_value("a unique song source"),
+				report_value(spec.song_path),
+			)
+		}
+		song_owners[spec.song_path] = true
+	}
 	return true
 }
 
@@ -1775,7 +1604,67 @@ _asset_pack_check_audio_collisions :: proc(
 			)
 		}
 	}
+	for spec, index in config.music {
+		field := _asset_pack_loader_field(_asset_pack_index_field("music", index), "song")
+		collision := _asset_pack_song_collision(
+			spec.song_path,
+			palette_path,
+			atlas,
+			sheet_paths,
+			sheets,
+			rig_paths,
+			rigs,
+			config,
+		)
+		if collision != "" {
+			return _asset_pack_audio_fail(
+				loader,
+				pack_path,
+				field,
+				fmt.tprintf("song source collides with %s", collision),
+				report_value("a path that is not an input or another output"),
+				report_value(spec.song_path),
+			)
+		}
+	}
 	return true
+}
+
+// _asset_pack_song_collision names the pack input or output that a song source
+// would share, or "" when the path is free.
+@(private)
+_asset_pack_song_collision :: proc(
+	path, palette_path: string,
+	atlas: Atlas_Config,
+	sheet_paths: []string,
+	sheets: []Vector_Sheet,
+	rig_paths: []string,
+	rigs: []Rig_Source,
+	audio: Audio_Config,
+) -> string {
+	collision := _asset_pack_audio_collision(
+		path,
+		palette_path,
+		atlas,
+		sheet_paths,
+		sheets,
+		rig_paths,
+		rigs,
+	)
+	if collision != "" {
+		return collision
+	}
+	for spec in audio.sfx {
+		if path == spec.path {
+			return "an audio output"
+		}
+	}
+	for spec in audio.music {
+		if path == spec.path {
+			return "an audio output"
+		}
+	}
+	return ""
 }
 
 @(private)
@@ -1818,10 +1707,8 @@ _asset_pack_audio_free_sfx :: proc(specs: []Audio_Sfx_Spec, allocator: runtime.A
 
 @(private)
 _asset_pack_audio_free_music :: proc(specs: []Audio_Music_Spec, allocator: runtime.Allocator) {
-	for spec in specs {
-		delete(spec.path, allocator)
-		delete(spec.style, allocator)
-		delete(spec.chords, allocator)
+	for &spec in specs {
+		_asset_pack_audio_destroy_music(&spec, allocator)
 	}
 }
 
@@ -1831,8 +1718,8 @@ _asset_pack_audio_destroy_music :: proc(spec: ^Audio_Music_Spec, allocator: runt
 		return
 	}
 	delete(spec.path, allocator)
-	delete(spec.style, allocator)
-	delete(spec.chords, allocator)
+	delete(spec.song_path, allocator)
+	song_destroy(&spec.song, allocator)
 	spec^ = {}
 }
 

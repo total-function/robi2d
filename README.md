@@ -113,7 +113,8 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
-and `make check-assets`. `make fmt` rewrites the source and must leave no diff.
+`make check-assets`, and `make check-tracks`. `make fmt` rewrites the source and
+must leave no diff.
 `make check-fmt` reports a file that needs formatting without writing it. CI is
 not used; the gate runs locally.
 
@@ -132,7 +133,8 @@ not used; the gate runs locally.
 | `make assets` | Builds and checks a temp pack, then replaces `assets/examples` |
 | `make check-assets` | Checks the generated `assets/examples` pack |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |
-| `make preview` | Writes sprite, rig pose, and audio preview images |
+| `make check-tracks` | Checks every `.song.json` music source |
+| `make preview` | Writes sprite, rig pose, audio, and track preview images |
 | `make build` | Builds the game to `bin/$(GAME)` |
 | `make clean` | Removes `bin/` |
 

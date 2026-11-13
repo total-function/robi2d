@@ -38,7 +38,6 @@ Audio_Error :: enum {
 	Invalid_Sample_Rate,
 	Invalid_Spec,
 	Invalid_Sample,
-	Invalid_Style,
 	Invalid_Ogg,
 	Allocation_Failed,
 	File_Write_Failed,
@@ -56,8 +55,6 @@ audio_error_string :: proc(err: Audio_Error) -> string {
 		return "audio specification is invalid"
 	case .Invalid_Sample:
 		return "float sample is not finite"
-	case .Invalid_Style:
-		return "music style is unknown"
 	case .Invalid_Ogg:
 		return "Ogg stream is invalid"
 	case .Allocation_Failed:
@@ -90,16 +87,6 @@ audio_sfx_kind_from_string :: proc(text: string) -> (kind: Audio_Sfx_Kind, ok: b
 		return .Error, true
 	}
 	return .Click, false
-}
-
-// audio_style_is_known reports whether style names a built-in music style.
-audio_style_is_known :: proc(style: string) -> bool {
-	for entry in _AUDIO_MUSIC_STYLES {
-		if entry.name == style {
-			return true
-		}
-	}
-	return false
 }
 
 // audio_synth_sfx renders one effect as mono float samples.
@@ -173,116 +160,6 @@ audio_synth_sfx :: proc(
 			result[index] = f32(0.6 * wave * math.exp(-t * 12))
 		}
 	}
-	return result, .None
-}
-
-// audio_synth_music renders one music specification as mono float samples.
-//
-// The spec must hold a known style, a tempo from 1 to 1000, 1 to 64 bars, a
-// seed of 0 or greater, and 1 to 8 chords. The buffer holds
-// int(bar_seconds * bars * sample_rate) samples and is not normalized. The same
-// spec renders the same bytes on every run. The caller owns the result and frees
-// it with the same allocator.
-audio_synth_music :: proc(
-	spec: Audio_Music_Spec,
-	sample_rate: int,
-	allocator := context.allocator,
-) -> (
-	samples: []f32,
-	err: Audio_Error,
-) {
-	if sample_rate <= 0 {
-		return nil, .Invalid_Sample_Rate
-	}
-	if spec.bpm < 1 || spec.bpm > 1000 {
-		return nil, .Invalid_Spec
-	}
-	if spec.bars < 1 || spec.bars > 64 {
-		return nil, .Invalid_Spec
-	}
-	if spec.seed < 0 {
-		return nil, .Invalid_Spec
-	}
-	if len(spec.chords) < 1 || len(spec.chords) > 8 {
-		return nil, .Invalid_Spec
-	}
-	for chord in spec.chords {
-		if !_audio_chord_is_valid(chord) {
-			return nil, .Invalid_Spec
-		}
-	}
-	style, style_found := _audio_music_style(spec.style)
-	if !style_found {
-		return nil, .Invalid_Style
-	}
-
-	rate := f64(sample_rate)
-	beat := 60.0 / f64(spec.bpm)
-	bar_seconds := beat * 4
-	total := int(bar_seconds * f64(spec.bars) * rate)
-	if total <= 0 {
-		return nil, .Invalid_Spec
-	}
-	result, alloc_err := make([]f32, total, allocator)
-	if alloc_err != nil {
-		return nil, .Allocation_Failed
-	}
-
-	rng := _audio_rng_init(spec.seed)
-	for bar in 0 ..< spec.bars {
-		start := int(f64(bar) * bar_seconds * rate)
-		chord := spec.chords[bar % len(spec.chords)]
-		triad := chord.notes[:]
-		_audio_add_pad(result, sample_rate, start, bar_seconds, triad, style.pad)
-
-		for step in 0 ..< style.steps * 4 {
-			step_seconds := beat / f64(style.steps)
-			step_start := start + int(f64(step) * step_seconds * rate)
-			note := triad[step % 3]
-			if style.octave == 2 && step % 4 == 2 {
-				note *= 2
-			}
-			tone_seconds := step_seconds
-			if spec.style == "ambient" {
-				tone_seconds *= 2
-			}
-			_audio_add_tone(
-				result,
-				sample_rate,
-				step_start,
-				tone_seconds,
-				note,
-				style.arp,
-				style.wave,
-				style.arp_decay,
-			)
-			if style.hat > 0 && step % 2 == 1 {
-				_audio_add_noise(result, sample_rate, step_start, 0.03, style.hat, 80, &rng)
-			}
-		}
-
-		for beat_index in 0 ..< 4 {
-			beat_start := start + int(f64(beat_index) * beat * rate)
-			_audio_add_tone(
-				result,
-				sample_rate,
-				beat_start,
-				beat * 0.9,
-				chord.root / 2,
-				style.bass,
-				.Sine,
-				4.0,
-			)
-			if style.kick && (beat_index % 2 == 0 || spec.style == "chip") {
-				_audio_add_kick(result, sample_rate, beat_start, 0.35)
-			}
-			if style.snare && (beat_index == 1 || beat_index == 3) {
-				_audio_add_noise(result, sample_rate, beat_start, 0.09, 0.12, 35, &rng)
-			}
-		}
-	}
-
-	_audio_fade_edges(result, sample_rate, 0.01)
 	return result, .None
 }
 
@@ -440,37 +317,6 @@ _Audio_Wave :: enum {
 	Saw,
 }
 
-// _Audio_Music_Style holds the synth settings for one music style.
-@(private)
-_Audio_Music_Style :: struct {
-	name:      string,
-	arp:       f64,
-	bass:      f64,
-	pad:       f64,
-	wave:      _Audio_Wave,
-	arp_decay: f64,
-	steps:     int,
-	kick:      bool,
-	snare:     bool,
-	hat:       f64,
-	octave:    int,
-}
-
-// _AUDIO_MUSIC_STYLES holds the built-in music style table.
-//
-// Each row names one style and its synth settings. The order is stable, so a
-// style keeps the same settings across releases.
-@(private)
-_AUDIO_MUSIC_STYLES := [7]_Audio_Music_Style {
-	{"ambient", 0.10, 0.10, 0.16, .Sine, 5.0, 2, false, false, 0.0, 1},
-	{"pluck", 0.14, 0.14, 0.07, .Triangle, 10.0, 2, false, false, 0.0, 1},
-	{"pastoral", 0.11, 0.09, 0.18, .Triangle, 6.0, 3, false, false, 0.0, 1},
-	{"march", 0.10, 0.22, 0.04, .Square, 12.0, 2, true, true, 0.025, 2},
-	{"drive", 0.12, 0.20, 0.04, .Square, 14.0, 2, true, false, 0.035, 2},
-	{"rock", 0.10, 0.24, 0.03, .Saw, 9.0, 2, true, true, 0.03, 1},
-	{"chip", 0.12, 0.16, 0.025, .Square, 26.0, 4, true, false, 0.03, 2},
-}
-
 // _Audio_Rng is a deterministic xorshift64* generator. The seed stream does not
 // match the legacy Mersenne Twister, so the noise differs from the old pack.
 @(private)
@@ -502,34 +348,6 @@ _audio_rng_sample :: proc(rng: ^_Audio_Rng) -> f64 {
 	bits := _audio_rng_next(rng) >> 11
 	unit := f64(bits) * (1.0 / 9007199254740992.0)
 	return unit * 2.0 - 1.0
-}
-
-@(private)
-_audio_music_style :: proc(style: string) -> (entry: _Audio_Music_Style, found: bool) {
-	for candidate in _AUDIO_MUSIC_STYLES {
-		if candidate.name == style {
-			return candidate, true
-		}
-	}
-	return {}, false
-}
-
-@(private)
-_audio_chord_is_valid :: proc(chord: Audio_Chord) -> bool {
-	if !_audio_frequency_is_valid(chord.root) {
-		return false
-	}
-	for note in chord.notes {
-		if !_audio_frequency_is_valid(note) {
-			return false
-		}
-	}
-	return true
-}
-
-@(private)
-_audio_frequency_is_valid :: proc(frequency: f64) -> bool {
-	return frequency > 0 && !math.is_nan(frequency) && !math.is_inf(frequency)
 }
 
 @(private)
@@ -566,95 +384,6 @@ _audio_waveform :: proc(wave: _Audio_Wave, phase: f64) -> f64 {
 		return 2.0 * cycle - 1.0
 	}
 	return 0
-}
-
-@(private)
-_audio_add_tone :: proc(
-	samples: []f32,
-	sample_rate, start: int,
-	duration, frequency, amplitude: f64,
-	wave: _Audio_Wave,
-	decay: f64,
-) {
-	if start < 0 || start >= len(samples) {
-		return
-	}
-	count := min(int(duration * f64(sample_rate)), len(samples) - start)
-	for index in 0 ..< count {
-		t := f64(index) / f64(sample_rate)
-		attack := min(t / 0.006, 1.0)
-		envelope := attack * math.exp(-t * decay)
-		value := _audio_waveform(wave, 2 * math.PI * frequency * t) * envelope * amplitude
-		samples[start + index] += f32(value)
-	}
-}
-
-@(private)
-_audio_add_pad :: proc(
-	samples: []f32,
-	sample_rate, start: int,
-	duration: f64,
-	frequencies: []f64,
-	amplitude: f64,
-) {
-	if start < 0 || start >= len(samples) || len(frequencies) == 0 {
-		return
-	}
-	count := min(int(duration * f64(sample_rate)), len(samples) - start)
-	for index in 0 ..< count {
-		t := f64(index) / f64(sample_rate)
-		attack := min(t / 0.08, 1.0)
-		release := min((duration - t) / 0.08, 1.0)
-		total := 0.0
-		for frequency in frequencies {
-			total += math.sin(2 * math.PI * frequency * t)
-		}
-		value := total / f64(len(frequencies)) * attack * release * amplitude
-		samples[start + index] += f32(value)
-	}
-}
-
-@(private)
-_audio_add_kick :: proc(samples: []f32, sample_rate, start: int, amplitude: f64) {
-	if start < 0 || start >= len(samples) {
-		return
-	}
-	duration := 0.12
-	count := min(int(duration * f64(sample_rate)), len(samples) - start)
-	for index in 0 ..< count {
-		t := f64(index) / f64(sample_rate)
-		frequency := 115 - 70 * (t / duration)
-		value := math.sin(2 * math.PI * frequency * t) * math.exp(-t * 18) * amplitude
-		samples[start + index] += f32(value)
-	}
-}
-
-@(private)
-_audio_add_noise :: proc(
-	samples: []f32,
-	sample_rate, start: int,
-	duration, amplitude, decay: f64,
-	rng: ^_Audio_Rng,
-) {
-	if start < 0 || start >= len(samples) {
-		return
-	}
-	count := min(int(duration * f64(sample_rate)), len(samples) - start)
-	for index in 0 ..< count {
-		t := f64(index) / f64(sample_rate)
-		value := _audio_rng_sample(rng) * math.exp(-t * decay) * amplitude
-		samples[start + index] += f32(value)
-	}
-}
-
-@(private)
-_audio_fade_edges :: proc(samples: []f32, sample_rate: int, seconds: f64) {
-	count := min(int(f64(sample_rate) * seconds), len(samples) / 2)
-	for index in 0 ..< count {
-		gain := f32(f64(index) / f64(count))
-		samples[index] *= gain
-		samples[len(samples) - 1 - index] *= gain
-	}
 }
 
 @(private)

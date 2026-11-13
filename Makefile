@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
 
 all: run
 
@@ -220,9 +220,34 @@ ASSET_PREVIEW_DIR := $(PREVIEW_DIR)
 # assetc builds a pack from .vec.json sheets, .rig.json rigs, and audio.json.
 ASSETC_TOOL := bin/assetc
 
+# trackc builds, checks, and previews .song.json tracker sources.
+TRACKC_TOOL := bin/trackc
+
 build-assetc: odin
 	mkdir -p bin
 	$(ODIN) build tools/assetc -out:$(ASSETC_TOOL)
+
+build-trackc: odin
+	mkdir -p bin
+	$(ODIN) build tools/trackc -out:$(TRACKC_TOOL)
+
+# Check every song source in sorted order. The loop stops on the first failure
+# and prints that song's report, so the diagnostics name the bad file and field.
+check-tracks: build-trackc
+	@set -eu; \
+	count=0; \
+	while IFS= read -r -d '' song; do \
+		if ! report="$$(./$(TRACKC_TOOL) check --song "$$song" 2>&1)"; then \
+			printf '%s\n' "$$report" >&2; \
+			exit 1; \
+		fi; \
+		count=$$((count + 1)); \
+	done < <(find $(ASSET_SOURCE)/audio/songs -maxdepth 1 -name '*.song.json' -print0 | sort -z); \
+	if [ "$$count" -eq 0 ]; then \
+		echo "check-tracks: no songs under $(ASSET_SOURCE)/audio/songs" >&2; \
+		exit 1; \
+	fi; \
+	echo "check-tracks: $$count songs ok"
 
 # Build into a staging directory beside the pack, check it, then swap it into
 # place. Staging beside the pack keeps the final move a rename. A failed build
@@ -273,11 +298,16 @@ check-assets-repro: build-assetc
 	diff -r -x README.md -x report.json $(ASSET_PACK) "$$tmp" || exit 1
 	@echo "check-assets-repro: pack matches the source"
 
-# Write a sprite contact sheet, rig pose sheets, and waveform/spectrogram views.
-# Remove old audio views first so a deleted track leaves no stale image.
-preview: build-assetc
-	@rm -rf "$(ASSET_PREVIEW_DIR)/audio"
+# Write a sprite contact sheet, rig pose sheets, waveform/spectrogram views, and
+# one waveform and piano roll per song. Remove old previews first so a deleted
+# track leaves no stale image.
+preview: build-assetc build-trackc
+	@rm -rf "$(ASSET_PREVIEW_DIR)/audio" "$(ASSET_PREVIEW_DIR)/tracks"
 	./$(ASSETC_TOOL) preview --pack $(ASSET_PACK) --out $(ASSET_PREVIEW_DIR)
+	@set -eu; \
+	while IFS= read -r -d '' song; do \
+		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks"; \
+	done < <(find $(ASSET_SOURCE)/audio/songs -maxdepth 1 -name '*.song.json' -print0 | sort -z)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
@@ -372,6 +402,10 @@ check-tools: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/trackc \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 test: test-unit test-integration test-tools
 ifeq ($(SDL3),1)
@@ -399,6 +433,7 @@ test-tools: odin
 	mkdir -p bin
 	$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
 	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
+	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS)
 	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
 
 # Runs @(test) procs in game/$(GAME). The game package may have a main proc;
@@ -434,7 +469,7 @@ check-fmt: ols
 	exit $$status
 
 # The fast local gate. Run it before you commit.
-gate: check check-fmt test test-game check-assets
+gate: check check-fmt test test-game check-assets check-tracks
 
 clean:
 	rm -rf bin/

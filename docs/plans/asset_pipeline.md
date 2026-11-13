@@ -1,7 +1,7 @@
 # Asset pipeline plan
 
-Status: M0 through M3 are complete. M3 has one recorded exception: the examples
-web build fails on pre-existing `core:os` imports. M4 is next.
+Status: M0 through M4 are complete. M3 has one recorded exception: the examples
+web build fails on pre-existing `core:os` imports. M5 is next.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.
@@ -35,6 +35,9 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M1 | `97939e9` | `assetc` CLI, first real vector pack, docs |
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
+| M4 | follow-up commit | Tracker sources, stereo renderer, `trackc`, nine tracks |
+
+The M4 commit hash is recorded in a follow-up commit.
 
 ### What works now
 
@@ -47,11 +50,17 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
   duration, and OGG peaks with `ffmpeg` when present.
 - `assetc preview` writes a contact sheet, `preview.json`, one pose sheet per
   compiled rig, and one waveform and spectrogram per music track.
+- `trackc build` renders a `.song.json` source at 44100 Hz stereo to WAV or OGG
+  and prints an analysis report. `trackc check` fails on clipping, silence, a DC
+  offset, a bad row, or a missing instrument. `trackc preview` writes a waveform
+  and a piano roll PNG.
+- `make check-tracks` checks every song source in sorted order. `make preview`
+  writes the track views under `shots/assets/tracks`.
 - `make assets`, `make check-assets`, `make check-assets-repro`, and
   `make preview` work without Python. `make assets` builds and checks a temp
   pack, then swaps it into place. A failed build or check leaves the old pack
   untouched.
-- `make gate` includes `make check-assets`.
+- `make gate` includes `make check-assets` and `make check-tracks`.
 - The source pack is in `assets/src/examples/`.
 - The one generated pack is `assets/examples/`. Every example loads it.
 - `assets/examples/shared/atlas.png` holds eight icons and a badge, the smooth
@@ -60,8 +69,11 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 - `demo/hero.rig.json` is the compiled rig, and the skeleton demo loads it from
   the same pack.
 - The palette is at the pack root. The six WAV effects are in `shared/sfx/` and
-  the nine OGG loops cover fifteen scenes. The Wave 4 scenes and Skeleton_Demo
-  reuse the launcher loop.
+  the nine stereo OGG loops cover fifteen scenes. The Wave 4 scenes and
+  Skeleton_Demo reuse the launcher loop.
+- The nine music tracks are tracker sources in
+  `assets/src/examples/audio/songs/`. Each song is 2 to 5 channels and 10 to 16
+  seconds long. The tempo runs from 72 to 160 BPM.
 - The menu background is 1280x720 and uses only palette colors.
 - The old pixel art was the visual target. All eight icons match it pixel for
   pixel. The badge differs by 24 boundary pixels. The background differs by
@@ -78,8 +90,9 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 |---|---|
 | Engine unit | 797 |
 | Integration | 41 |
-| `tools/assetlib` | 331 |
+| `tools/assetlib` | 397 |
 | `tools/assetc` | 7 |
+| `tools/trackc` | 19 |
 | `tools/check_trace` | 27 |
 | Examples game | 80 |
 
@@ -104,13 +117,21 @@ tools/assetlib/          # build library
   report.odin            # diagnostics
   png_write.odin         # deterministic PNG writer
   wav_write.odin         # PCM WAV writer
-  audio.odin             # temporary synth for SFX and music
+  audio.odin             # SFX synth, OGG writer, level helpers
+  song.odin              # .song.json schema, parser, note helpers
+  song_render.odin       # sequencer, oscillators, stereo mix, WAV/OGG
+  song_check.odin        # analysis, report JSON, checks
+  song_preview.odin      # waveform and piano roll PNGs
 
 engine/
   skeleton.odin          # compiled rig loader, pose, events, draw
   skeleton_animation.odin # track sampling and interpolation
 
-tools/assetc/            # CLI
+tools/assetc/            # pack CLI
+  main.odin
+  main_test.odin
+
+tools/trackc/            # song CLI
   main.odin
   main_test.odin
 
@@ -118,6 +139,7 @@ assets/src/examples/     # text sources
   pack.json
   palette.json
   audio/audio.json
+  audio/songs/*.song.json
   shared/atlas.vec.json
   shared/menu_background.vec.json
   bullet_heaven/atlas.vec.json
@@ -139,6 +161,7 @@ assets/examples/         # generated pack, checked in
   demo/hero.rig.json
 
 docs/guides/vector_assets.md
+docs/guides/music.md
 docs/recipes/skeleton.md
 ```
 
@@ -161,7 +184,7 @@ docs/recipes/skeleton.md
 
 | Milestone | Focus | Done when |
 |---|---|---|
-| M4 | Tracker core | Music tracks render from `.song.json` |
+| M4 | Tracker core, complete | Music tracks render from `.song.json` |
 | M5 | SF2 instruments | Free SF2 tracks render and check |
 | M6 | Docs and hardening | A new contributor can follow one guide |
 
@@ -359,6 +382,13 @@ skips only the level check.
 
 ## M4: Tracker core
 
+**Status:** Complete. `.song.json` sources parse and render at 44100 Hz stereo
+through `tools/assetlib/song.odin` and `song_render.odin`. `trackc build`,
+`check`, and `preview` are in. Nine sources replace the temporary M3 synth
+loops. `make check-tracks` is in the gate, and `make preview` writes the track
+views. `sf2` instruments parse with the oscillator fallback until M5. The
+milestone commit is recorded in a follow-up commit.
+
 **Goal:** Write music as a text tracker and render it deterministically.
 
 **Source format**
@@ -367,18 +397,33 @@ skips only the level check.
 
 ```json
 {
+  "version": 1,
   "bpm": 96,
-  "rows_per_beat": 4,
-  "channels": [{"name": "lead", "instrument": "gm:80"}],
-  "instruments": {
-    "gm:80": {"kind": "sf2", "bank": 0, "program": 80}
-  },
+  "rows_per_beat": 2,
+  "instruments": [
+    {"id": "lead", "kind": "osc", "wave": "saw", "volume": 0.4, "pan": 0.1}
+  ],
+  "channels": [{"name": "lead", "instrument": "lead"}],
   "orders": ["a", "a", "b"],
   "patterns": {
-    "a": [["C-4 01 40", "...", "..."], ["D-4 01 3c", "...", "..."]]
+    "a": [["C-4 .. 40", "..."], ["D-4 .. ..", "..."]],
+    "b": [["E-4 .. ..", "..."], ["...", "..."]]
   }
 }
 ```
+
+**Key files**
+
+- `tools/assetlib/song.odin` and `song_test.odin`: schema, parser, note helpers.
+- `tools/assetlib/song_render.odin` and `song_render_test.odin`: sequencer,
+  oscillators, stereo mix, WAV and OGG write.
+- `tools/assetlib/song_check.odin` and `song_check_test.odin`: analysis, report
+  JSON, checks.
+- `tools/assetlib/song_preview.odin` and `song_preview_test.odin`: waveform and
+  piano roll PNGs.
+- `tools/trackc/`: CLI and tests.
+- `assets/src/examples/audio/songs/`: nine song sources.
+- `docs/guides/music.md`: format, commands, and repair loop.
 
 **Scope**
 
@@ -394,10 +439,17 @@ skips only the level check.
 
 **Acceptance**
 
-- Nine example tracks render from `.song.json`.
-- The same source renders identical bytes on a second run.
-- Checks catch clipping, silence, bad rows, and missing instruments.
+- Nine example tracks render from `.song.json`. They are 2 to 5 channels and 10
+  to 16 seconds long.
+- The same source renders identical samples on a second run. A written OGG is
+  identical on one machine with the same `ffmpeg`/libvorbis version.
+- Checks catch clipping, silence, a DC offset, bad rows, and missing
+  instruments. `trackc check` exits 1 on each.
+- `make check-tracks` checks every source in sorted order and stops on the first
+  bad song.
 - `make gate` and the asset checks pass.
+- `make preview` writes one waveform and one piano roll per song under
+  `shots/assets/tracks`.
 
 **Do not include**
 
@@ -450,7 +502,7 @@ skips only the level check.
 - Short recipes for a vector asset, a rig, and a music track.
 - One agent guide that covers build, check, preview, and repair.
 - Budget checks for atlas size, pack size, web `#load` size, and audio duration.
-- More previews: pivot marks, animation strips, waveform, piano roll.
+- More previews: pivot marks and animation strips.
 - Remove stale legacy docs and Makefile targets.
 - Update `docs/plans/roadmap.md` and `docs/plans/backlog.md`.
 - Record performance numbers and known limits.
@@ -624,6 +676,7 @@ Run from the repository root.
 | `make assets` | When the asset source or tool changes |
 | `make check-assets` | Every asset pack change |
 | `make check-assets-repro` | When the generator changes |
+| `make check-tracks` | When a song source or the song renderer changes |
 | `make preview` | Before reviewing art or audio |
 | `make test-tools` | When a tool package changes |
 | `make api-index` | When a public engine API changes |
@@ -662,12 +715,19 @@ Run from the repository root.
 - Radial gradients need a uniform transform.
 - Groups reject opacity and winding.
 - There is no GUI editor.
-- Music uses the temporary M3 Odin synth. M4 replaces it with `.song.json`.
-- No tracker or soundfont support yet.
+- An `sf2` song instrument parses but renders with the oscillator fallback. M5
+  adds real SF2 playback.
+- A song channel is monophonic. There is no real-time tracker playback in the
+  engine and no GUI tracker.
+- Every song cell field is two decimal digits, so the effects stop at `V64`,
+  `P99`, `C99`, and `D15`.
+- A song has no render duration cap. A very long song fails only when the
+  allocation fails.
 - OGG output and the OGG peak check depend on `ffmpeg`. The OGG bytes depend on
   the `ffmpeg` and libvorbis version even with the fixed serial and CRCs. The
   pack is reproducible on one machine with the same Odin tool and the same
-  `ffmpeg`/libvorbis version.
+  `ffmpeg`/libvorbis version. A WAV render does not depend on `ffmpeg`. A
+  missing `ffmpeg` adds a warning and skips only the peak check.
 - The examples web build fails on pre-existing `core:os` imports in
   `game/examples/main.odin` and `game/examples/example_play.odin`. Headless
   builds work. M3 does not change that code.
@@ -678,22 +738,25 @@ Run from the repository root.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: start M4
+## Next step: start M5
 
-M4 replaces the temporary M3 synth with `.song.json` tracker sources.
+M5 adds real SF2 playback so the songs can use sampled instruments.
 
 1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and
-   `docs/guides/vector_assets.md`.
-2. Run `make gate`, `make check-assets`, and `make check-assets-repro` to
-   confirm the starting state.
-3. Add the `.song.json` schema and parser to `tools/assetlib`.
-4. Add the pattern sequencer, row effects, built-in oscillator fallback, WAV
-   render, and OGG through `ffmpeg` with a fixed serial.
-5. Add `trackc build`, `check`, and `preview`, plus peak, RMS, clipping, DC,
-   silence, note, and channel reports.
-6. Move the nine tracks from `audio/audio.json` to `.song.json` sources and
-   update `pack.json` and `audio/audio.json`.
-7. Run the asset checks and keep the output deterministic.
+   `docs/guides/music.md`.
+2. Run `make gate`, `make check-assets`, `make check-assets-repro`, and
+   `make check-tracks` to confirm the starting state.
+3. Add the SF2 RIFF parser to `tools/assetlib`: presets, instruments, zones,
+   sample headers, and sample data.
+4. Add sample playback with key and velocity ranges, loops, root key, tuning,
+   pan, attenuation, and envelopes.
+5. Map `sf2` instruments from `.song.json` to a bank and program. Keep the
+   oscillator fallback for a missing font.
+6. Add `tools/fetch_soundfonts.sh` with an approved free list, SHA-256 checks,
+   and license files.
+7. Render the nine tracks from free SF2 presets and record the font hash in the
+   manifest.
+8. Update `docs/guides/music.md` and the audio checks.
 
 ## Decision log
 
@@ -738,3 +801,13 @@ M4 replaces the temporary M3 synth with `.song.json` tracker sources.
   and the same `ffmpeg`/libvorbis version. A fixed OGG serial and CRCs do not
   make bytes identical across encoder versions.
 - 2026-11-12: M3 commit `cdb408d`. M4 is next.
+- 2026-11-13: M4 is complete. `.song.json` tracker sources render at 44100 Hz
+  stereo, and `trackc build`, `check`, and `preview` replace the temporary M3
+  synth loops. The milestone commit is recorded in a follow-up commit.
+- 2026-11-13: A song cell holds `NOTE INST VOL` or `NOTE INST VOL EFFECT`. The
+  note is `[A-G][-#][0-8]`, `...` is empty, and `OFF` releases the note. Every
+  number is two decimal digits. The effects are `Vnn`, `Pnn`, `Cnn`, and `Dnn`.
+- 2026-11-13: An `sf2` instrument parses and renders with the oscillator
+  fallback until M5. The parser adds one warning per song.
+- 2026-11-13: Music renders at 44100 Hz stereo while SFX stay 22050 Hz mono. The
+  effect rate in `audio/audio.json` does not apply to music.

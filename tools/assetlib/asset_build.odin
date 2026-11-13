@@ -147,10 +147,11 @@ _Asset_Build_Descriptor :: struct {
 // parts to one atlas. The atlas image and descriptor are written at the paths
 // from pack.json, and the descriptor tiles are sorted by name.
 //
-// Every effect in pack.audio is synthesized, normalized, and written as a WAV
-// file. Every music entry is synthesized, normalized, and written as an OGG file.
-// Both lists keep their source order. An audio file adds sample_rate, channels,
-// duration, tolerance, and peak to its manifest record.
+// Every effect in pack.audio is synthesized at the audio source sample rate,
+// normalized, and written as a mono WAV file. Every music entry is rendered from
+// its parsed song at SONG_SAMPLE_RATE, normalized, and written as a stereo OGG
+// file. Both lists keep their source order. An audio file adds sample_rate,
+// channels, duration, tolerance, and peak to its manifest record.
 //
 // The output manifest has version 2, a sha256 for every asset, and the atlas
 // object when the pack has an atlas. The root field is options.root when that is
@@ -1246,14 +1247,8 @@ _asset_build_write_audio :: proc(
 			return false
 		}
 	}
-	for spec in pack.audio.music {
-		if !_asset_build_write_music(
-			pack.audio.sample_rate,
-			spec,
-			out_dir,
-			context_state,
-			allocator,
-		) {
+	for &spec in pack.audio.music {
+		if !_asset_build_write_music(&spec, out_dir, context_state, allocator) {
 			return false
 		}
 	}
@@ -1285,13 +1280,11 @@ _asset_build_write_sfx :: proc(
 	}
 	defer delete(samples, allocator)
 	audio_normalize(samples)
-	return _asset_build_write_samples(
+	return _asset_build_write_wav(
 		out_dir,
 		spec.path,
-		"wav",
 		samples,
 		sample_rate,
-		AUDIO_TOLERANCE_WAV,
 		context_state,
 		allocator,
 	)
@@ -1299,49 +1292,80 @@ _asset_build_write_sfx :: proc(
 
 @(private)
 _asset_build_write_music :: proc(
-	sample_rate: int,
-	spec: Audio_Music_Spec,
+	spec: ^Audio_Music_Spec,
 	out_dir: string,
 	context_state: ^_Asset_Build_Context,
 	allocator: runtime.Allocator,
 ) -> bool {
-	samples, synth_err := audio_synth_music(spec, sample_rate, allocator)
-	if synth_err != .None {
+	render, render_err := song_render(&spec.song, SONG_SAMPLE_RATE, allocator)
+	if render_err != .None {
 		_asset_build_fail(
 			context_state,
 			.Audio_Failed,
-			spec.path,
-			"style",
+			spec.song_path,
+			"song",
 			fmt.tprintf(
-				"%s: music could not be synthesized: %s",
-				spec.path,
-				audio_error_string(synth_err),
+				"%s: song could not be rendered: %s",
+				spec.song_path,
+				song_render_error_string(render_err),
 			),
 		)
 		return false
 	}
-	defer delete(samples, allocator)
-	audio_normalize(samples)
-	return _asset_build_write_samples(
-		out_dir,
+	defer song_render_destroy(&render, allocator)
+	audio_normalize(render.samples)
+
+	full_path := _asset_build_join(out_dir, spec.path)
+	if full_path == "" {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			spec.path,
+			"path",
+			"cannot build the music output path",
+		)
+		return false
+	}
+	if !_asset_build_ensure_parent(full_path) {
+		_asset_build_fail(
+			context_state,
+			.Write_Failed,
+			spec.path,
+			"path",
+			"cannot create the music output directory",
+		)
+		return false
+	}
+	ok, write_err := song_render_write_ogg(full_path, &render, allocator)
+	if !ok {
+		_asset_build_fail(
+			context_state,
+			.Audio_Failed,
+			spec.path,
+			"path",
+			fmt.tprintf("cannot write %s: %s", spec.path, audio_error_string(write_err)),
+		)
+		return false
+	}
+	return _asset_build_add_audio(
+		context_state,
 		spec.path,
 		"ogg",
-		samples,
-		sample_rate,
+		full_path,
+		render.frames,
+		SONG_SAMPLE_RATE,
+		SONG_CHANNELS,
 		AUDIO_TOLERANCE_OGG,
-		context_state,
-		allocator,
 	)
 }
 
-// _asset_build_write_samples writes one normalized audio buffer and adds its
+// _asset_build_write_wav writes one normalized mono effect buffer and adds its
 // manifest record. The caller keeps ownership of samples.
 @(private)
-_asset_build_write_samples :: proc(
-	out_dir, path, kind: string,
+_asset_build_write_wav :: proc(
+	out_dir, path: string,
 	samples: []f32,
 	sample_rate: int,
-	tolerance: f64,
 	context_state: ^_Asset_Build_Context,
 	allocator: runtime.Allocator,
 ) -> bool {
@@ -1366,14 +1390,7 @@ _asset_build_write_samples :: proc(
 		)
 		return false
 	}
-	ok: bool
-	write_err: Audio_Error
-	switch kind {
-	case "ogg":
-		ok, write_err = audio_write_ogg_file(full_path, samples, sample_rate, allocator)
-	case:
-		ok, write_err = audio_write_wav_file(full_path, samples, sample_rate, allocator)
-	}
+	ok, write_err := audio_write_wav_file(full_path, samples, sample_rate, allocator)
 	if !ok {
 		_asset_build_fail(
 			context_state,
@@ -1387,21 +1404,22 @@ _asset_build_write_samples :: proc(
 	return _asset_build_add_audio(
 		context_state,
 		path,
-		kind,
+		"wav",
 		full_path,
 		len(samples),
 		sample_rate,
-		tolerance,
+		1,
+		AUDIO_TOLERANCE_WAV,
 	)
 }
 
 // _asset_build_add_audio hashes one written audio file and appends its manifest
-// record. sample_count is the number of mono samples in the file.
+// record. sample_count is the number of frames in the file.
 @(private)
 _asset_build_add_audio :: proc(
 	context_state: ^_Asset_Build_Context,
 	path, kind, full_path: string,
-	sample_count, sample_rate: int,
+	sample_count, sample_rate, channels: int,
 	tolerance: f64,
 ) -> bool {
 	digest, hash_err := manifest_sha256_file(full_path, context.temp_allocator)
@@ -1422,7 +1440,7 @@ _asset_build_add_audio :: proc(
 			kind = kind,
 			sha256 = digest,
 			sample_rate = sample_rate,
-			channels = 1,
+			channels = channels,
 			duration = _asset_build_audio_duration(sample_count, sample_rate),
 			tolerance = tolerance,
 			peak = {AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH},

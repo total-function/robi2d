@@ -1875,8 +1875,9 @@ asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
 		"shared/music/fake.ogg",
 		"ogg",
 		full_path,
-		AUDIO_SAMPLE_RATE,
-		AUDIO_SAMPLE_RATE,
+		SONG_SAMPLE_RATE,
+		SONG_SAMPLE_RATE,
+		SONG_CHANNELS,
 		AUDIO_TOLERANCE_OGG,
 	)
 	if !testing.expect(t, added, "the OGG record was not added") {
@@ -1910,12 +1911,8 @@ asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect_value(t, asset.kind, "ogg")
-	testing.expect_value(
-		t,
-		_asset_build_test_asset_int(t, asset, "sample_rate"),
-		AUDIO_SAMPLE_RATE,
-	)
-	testing.expect_value(t, _asset_build_test_asset_int(t, asset, "channels"), 1)
+	testing.expect_value(t, _asset_build_test_asset_int(t, asset, "sample_rate"), SONG_SAMPLE_RATE)
+	testing.expect_value(t, _asset_build_test_asset_int(t, asset, "channels"), SONG_CHANNELS)
 	testing.expect_value(t, _asset_build_test_asset_float(t, asset, "duration"), 1.0)
 	testing.expect_value(
 		t,
@@ -2197,6 +2194,50 @@ asset_build_audio_failure_keeps_the_old_pack :: proc(t: ^testing.T) {
 }
 
 @(test)
+asset_build_reports_a_music_render_failure :: proc(t: ^testing.T) {
+	// Given a loaded pack with one music entry
+	source_dir := _asset_build_test_audio_source(
+		t,
+		"robi2d_assetlib_build_music_fail_*",
+		"",
+		`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}`,
+	)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_music_fail_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+	if !testing.expect(t, len(pack.audio.music) == 1, "the pack does not hold one music entry") {
+		return
+	}
+
+	// When the parsed song is not renderable
+	pack.audio.music[0].song.bpm = 0
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, copy_palette = true})
+	defer report_destroy(&report)
+
+	// Then the render failure is reported and the build stops
+	testing.expect_value(t, err, Asset_Build_Error.Audio_Failed)
+	testing.expect(t, report_has_errors(&report), "the music render failure was not reported")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"the failed build wrote a manifest",
+	)
+}
+
+@(test)
 asset_build_creates_audio_output_parents :: proc(t: ^testing.T) {
 	// Given a source pack whose effect path has nested parents
 	source_dir := _asset_build_test_audio_source(
@@ -2318,6 +2359,14 @@ _asset_build_test_audio_source :: proc(t: ^testing.T, pattern, sfx, music: strin
 		return ""
 	}
 	if !_asset_pack_test_write(t, directory, "shared/ui.vec.json", _ASSET_BUILD_TEST_IMAGE_SHEET) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/songs/launcher.song.json",
+		_ASSET_PACK_TEST_SONG,
+	) {
 		return ""
 	}
 	if !_asset_pack_test_write(

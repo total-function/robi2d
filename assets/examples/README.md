@@ -51,6 +51,7 @@ compiled rig.
 make assets             # build this pack from assets/src/examples, then check it
 make check-assets       # check the checked-in pack only
 make check-assets-repro # build into a temp dir and diff the pack
+make check-tracks       # check every .song.json source
 make preview            # write review images under shots/assets
 ```
 
@@ -58,10 +59,10 @@ make preview            # write review images under shots/assets
 failed build or check leaves the old pack in place. The pack is reproducible on
 one machine with the same `assetc` binary and the same `ffmpeg`/libvorbis
 version. The build writes the manifest from the same data that draws the art and
-synthesizes the audio, so image size and audio duration cannot drift from the
-files. The build writes the fixed peak range `[0.5, 0.8]` and fixed tolerances,
-so they are not hand-set per asset. Alpha flags and color limits come from the
-rendered PNG.
+renders the audio, so image size and audio duration cannot drift from the files.
+The build writes the fixed peak range `[0.5, 0.8]` and fixed tolerances, so they
+are not hand-set per asset. Alpha flags and color limits come from the rendered
+PNG.
 
 `make check-assets-repro` builds into a temporary directory with
 `--root assets/examples`, runs the check, and diffs every file except
@@ -69,9 +70,11 @@ rendered PNG.
 source.
 
 `make preview` writes `shots/assets/sprites.png`, `preview.json`,
-`hero_poses.png`, and `audio/<track>.wave.png` and `.spec.png`. The sheet runs
-left to right, top to bottom over every image. A palette strip sits below the
-grid. `shots/` is ignored by git, so the review images never enter a commit.
+`hero_poses.png`, `audio/<track>.wave.png` and `.spec.png`, and
+`tracks/<track>.wave.png` and `.piano.png`. The sheet runs left to right, top to
+bottom over every image. A palette strip sits below the grid. The track views
+come from `bin/trackc` and show the song waveform and its notes. `shots/` is
+ignored by git, so the review images never enter a commit.
 
 `bin/assetc check` verifies:
 
@@ -107,29 +110,30 @@ colors.
 - Nearest-neighbor filtering at load time; linear filtering for the hero atlas.
 - The badge is a 48x48 atlas tile with an 8 px border.
 - 22.05 kHz mono 16-bit WAV for effects, under 0.5 s.
-- 10 to 16 s OGG loops at 22.05 kHz mono. There are nine tracks for fifteen
-  scenes.
+- 10 to 16 s OGG loops at 44.1 kHz stereo, rendered from `.song.json` tracker
+  sources. There are nine tracks for fifteen scenes.
 
 ## Music
 
-| Scene | Track | Style |
-|---|---|---|
-| Launcher | `shared/music/launcher.ogg` | ambient |
-| Bullet heaven | `bullet_heaven/music.ogg` | drive |
-| Auto chess | `auto_chess/music.ogg` | pluck |
-| Trials physics | `trials/music.ogg` | rock |
-| Factory | `factory/music.ogg` | drive |
-| RTS | `rts/music.ogg` | rock |
-| Colony sim | `colony/music.ogg` | pastoral |
-| 4X | `four_x/music.ogg` | march |
-| Bunnymark | `bunnymark/music.ogg` | chip |
+| Scene | Track | Tempo | Length |
+|---|---|---|---|
+| Launcher | `shared/music/launcher.ogg` | 90 BPM | 10.7 s |
+| Bullet heaven | `bullet_heaven/music.ogg` | 150 BPM | 12.8 s |
+| Auto chess | `auto_chess/music.ogg` | 120 BPM | 16.0 s |
+| Trials physics | `trials/music.ogg` | 128 BPM | 15.0 s |
+| Factory | `factory/music.ogg` | 120 BPM | 16.0 s |
+| RTS | `rts/music.ogg` | 104 BPM | 13.8 s |
+| Colony sim | `colony/music.ogg` | 72 BPM | 13.3 s |
+| 4X | `four_x/music.ogg` | 96 BPM | 10.0 s |
+| Bunnymark | `bunnymark/music.ogg` | 160 BPM | 12.0 s |
 
 The Wave 4 scenes (Platformer, Physics puzzle, Tower defense, Roguelike, and
 Stealth) and Skeleton demo reuse `shared/music/launcher.ogg`.
 The shell starts the track for the current scene and stops the previous one.
-Each track uses a different tempo, chord progression, and timbre. The temporary
-Odin synth reads `assets/src/examples/audio/audio.json`. M4 replaces it with
-`.song.json` tracks.
+Each track is a tracker source in `assets/src/examples/audio/songs/`. The source
+holds the tempo, channels, instruments, orders, and pattern rows. `bin/trackc`
+renders it at 44.1 kHz stereo, and `assetc build` writes the OGG through
+`ffmpeg`. The format and the commands are in `docs/guides/music.md`.
 
 ## Provenance
 
@@ -141,15 +145,15 @@ Odin synth reads `assets/src/examples/audio/audio.json`. M4 replaces it with
 | `bunnymark/bunny.png` | Odin `assetc` | `bunnymark/bunny.vec.json` | 2026-11-12 |
 | `demo/hero.rig.json` | Odin `assetc` | `demo/hero.rig.json` | 2026-11-12 |
 | `shared/sfx/*.wav` | Odin `assetc` synth | `audio/audio.json` | 2026-11-12 |
-| `shared/music/launcher.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `bullet_heaven/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `auto_chess/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `trials/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `factory/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `rts/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `colony/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `four_x/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
-| `bunnymark/music.ogg` | Odin `assetc` synth + ffmpeg libvorbis | `audio/audio.json` | 2026-11-12 |
+| `shared/music/launcher.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/launcher.song.json` | 2026-11-13 |
+| `bullet_heaven/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bullet_heaven.song.json` | 2026-11-13 |
+| `auto_chess/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/auto_chess.song.json` | 2026-11-13 |
+| `trials/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/trials.song.json` | 2026-11-13 |
+| `factory/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/factory.song.json` | 2026-11-13 |
+| `rts/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/rts.song.json` | 2026-11-13 |
+| `colony/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/colony.song.json` | 2026-11-13 |
+| `four_x/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/four_x.song.json` | 2026-11-13 |
+| `bunnymark/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bunnymark.song.json` | 2026-11-13 |
 | `manifest.json` | Odin `assetc` | `assets/src/examples/pack.json` | 2026-11-12 |
 
 The OGG stream serial is normalized to `0x524F4249` after encoding, because

@@ -10,6 +10,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `guides/coding.md` | Engine developer, agent | Current |
 | `guides/assets.md` | Game developer | Current |
 | `guides/vector_assets.md` | Game developer, agent | Current |
+| `guides/music.md` | Game developer, agent | Current |
 | `guides/physics.md` | Game developer | Current |
 | `guides/testing.md` | Game developer, agent | Current |
 | `examples/README.md` | Game developer, agent | Current |

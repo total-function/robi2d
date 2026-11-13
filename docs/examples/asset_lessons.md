@@ -27,7 +27,7 @@ purpose. The point was to test the workflow, not to make final art.
   without the pack still run.
 - **Byte reproducibility.** `make assets` twice produces identical files,
   including every OGG after the serial normalization.
-- **Per-scene music.** Nine procedural loops share one synthesis function but
+- **Per-scene music.** Nine `.song.json` tracker sources share one renderer but
   use different tempos, chord progressions, and timbres.
 
 ## Metrics

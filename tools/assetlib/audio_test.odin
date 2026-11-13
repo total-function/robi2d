@@ -219,45 +219,6 @@ audio_synth_sfx_renders_each_kind :: proc(t: ^testing.T) {
 }
 
 @(test)
-audio_synth_music_matches_the_bar_count_and_repeats :: proc(t: ^testing.T) {
-	// Given one short chip track
-	chords := [2]Audio_Chord {
-		{root = 110.0, notes = {220.0, 261.63, 329.63}},
-		{root = 87.31, notes = {174.61, 220.0, 261.63}},
-	}
-	spec := Audio_Music_Spec {
-		path   = "shared/music/test.ogg",
-		style  = "chip",
-		bpm    = 120,
-		bars   = 1,
-		seed   = 7,
-		chords = chords[:],
-	}
-	beat := 60.0 / f64(spec.bpm)
-	bar_seconds := beat * 4
-	expected := int(bar_seconds * f64(spec.bars) * f64(AUDIO_SAMPLE_RATE))
-
-	// When the track is rendered twice
-	first, first_err := audio_synth_music(spec, AUDIO_SAMPLE_RATE)
-	if !testing.expect_value(t, first_err, Audio_Error.None) {
-		return
-	}
-	defer delete(first)
-	second, second_err := audio_synth_music(spec, AUDIO_SAMPLE_RATE)
-	if !testing.expect_value(t, second_err, Audio_Error.None) {
-		return
-	}
-	defer delete(second)
-
-	// Then both runs have the expected length and identical bytes
-	testing.expect_value(t, len(first), expected)
-	testing.expect_value(t, len(second), expected)
-	testing.expect(t, slice.equal(first, second), "the second run is not bit-identical")
-	testing.expect(t, audio_peak(first) > 0, "the track is silent")
-	testing.expect_value(t, audio_duration(len(first), AUDIO_SAMPLE_RATE), bar_seconds)
-}
-
-@(test)
 audio_normalize_sets_the_peak_and_keeps_silence :: proc(t: ^testing.T) {
 	// Given a buffer whose peak is 0.5
 	samples := []f32{0.25, -0.5, 0.125}
@@ -576,16 +537,4 @@ audio_names_accept_the_known_values :: proc(t: ^testing.T) {
 
 	// Then the lookup fails
 	testing.expect(t, !unknown_found, "an unknown effect name was accepted")
-
-	// Given the known style names
-	styles := []string{"ambient", "pluck", "pastoral", "march", "drive", "rock", "chip"}
-
-	// When each style is checked
-	for style in styles {
-		// Then it is known
-		testing.expectf(t, audio_style_is_known(style), "%s was not found", style)
-	}
-
-	// When an unknown style is checked
-	testing.expect(t, !audio_style_is_known("jazz"), "an unknown style was accepted")
 }

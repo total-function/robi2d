@@ -165,8 +165,9 @@ make preview            # write review images under shots/assets
   `--root assets/examples`, runs the check, and diffs every file except
   `README.md` and `report.json`.
 - `make preview` writes `shots/assets/sprites.png`, `preview.json`,
-  `hero_poses.png`, and `audio/<track>.wave.png` and `.spec.png`. The images go
-  to `shots/`, which git ignores.
+  `hero_poses.png`, `audio/<track>.wave.png` and `.spec.png`, and
+  `tracks/<name>.wave.png` and `.piano.png`. The images go to `shots/`, which
+  git ignores.
 - `ffmpeg` is the only external asset binary. The check prints a warning and
   skips only the OGG peak check when `ffmpeg` is missing. The OGG bytes depend
   on the `ffmpeg`/libvorbis version even with the fixed serial and CRCs. There

@@ -1,28 +1,28 @@
 {
   "assets": [
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 16.0,
       "path": "auto_chess/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "f5c951cdb036fd74356eca0d15d08d5a19f3370a70de48edbeb3c1c75cd29ff9",
+      "sample_rate": 44100,
+      "sha256": "e339cf5fb998ff4a529ec8abd850b1dfac9be7cfd243e09dafe70d8a51fa9203",
       "tolerance": 0.1,
       "type": "ogg"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 12.8,
       "path": "bullet_heaven/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "46d3703c9189684c34001079004dee523b5cc6ef664f40b2310e3199790592bb",
+      "sample_rate": 44100,
+      "sha256": "b49f7bdfa696d54f043ad4c58612fbe34644f51cc9464f6845d4d0febe091c3c",
       "tolerance": 0.1,
       "type": "ogg"
     },
@@ -36,28 +36,28 @@
       "width": 16
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 12.0,
       "path": "bunnymark/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "a7be34d9ee4b97a544c8b87bb1594795d555d9d144c7bf09123479f78842b48d",
+      "sample_rate": 44100,
+      "sha256": "6017a0c543dd447ba2e92f5f7ace9b07876984b75794b6f68d0a3aa20bf6eee8",
       "tolerance": 0.1,
       "type": "ogg"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 13.333,
       "path": "colony/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "40f1e21313cfb4c85570401faed1d5c9bd3735be1cd1a3985119d1cacd948939",
+      "sample_rate": 44100,
+      "sha256": "dfff61801252ee8811b05b216c0a145d881c33652be839152cc88639735b4a30",
       "tolerance": 0.1,
       "type": "ogg"
     },
@@ -67,28 +67,28 @@
       "type": "json"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 16.0,
       "path": "factory/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "24bc30c0b1f33f184a45260cfa7cb46458b62580b1a8186dac0ab2b047e86a80",
+      "sample_rate": 44100,
+      "sha256": "03c048ca767ee6d5b64d20bb93018391e33d1c8ae075463903cae22150160368",
       "tolerance": 0.1,
       "type": "ogg"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 10.0,
       "path": "four_x/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "54699a1463769b9cbe370535c060f67da7d48cbdf856ae8a6f63c62fb6e6c154",
+      "sample_rate": 44100,
+      "sha256": "84e881450e2d14400df868856c1879eec1d1cdc37be5e6ce19cd23c8f10a01e1",
       "tolerance": 0.1,
       "type": "ogg"
     },
@@ -98,15 +98,15 @@
       "type": "json"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 13.846,
       "path": "rts/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "9800eda345f1b5381855d812a3c9f20710187f591d6d33ef86301e5489628d07",
+      "sample_rate": 44100,
+      "sha256": "f5b614856475ed132db3eafb8ac3968461e48b215b779226c13b89e5eacd5525",
       "tolerance": 0.1,
       "type": "ogg"
     },
@@ -134,15 +134,15 @@
       "width": 1280
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 10.667,
       "path": "shared/music/launcher.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "af8d2f4bd513e4785aa9cfdc38f8fed92deeb4f4c62da0ba2614d86ca34311f5",
+      "sample_rate": 44100,
+      "sha256": "3a66ae439f7025db6f1713f723312c90e7815097f9911cfc40ce4963bef474ce",
       "tolerance": 0.1,
       "type": "ogg"
     },
@@ -225,15 +225,15 @@
       "type": "wav"
     },
     {
-      "channels": 1,
+      "channels": 2,
       "duration": 15.0,
       "path": "trials/music.ogg",
       "peak": [
         0.5,
         0.8
       ],
-      "sample_rate": 22050,
-      "sha256": "c0a2b5a15ba72b3f2867cb2a5d45e32c97807a3b0d6e986f5f55ad3196c78414",
+      "sample_rate": 44100,
+      "sha256": "576edc5288817f2cf6fcc7a594aed20405b593b1d96230fdb4d551c30fd8aa16",
       "tolerance": 0.1,
       "type": "ogg"
     }
