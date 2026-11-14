@@ -4,15 +4,15 @@
   "bpm": 72,
   "rows_per_beat": 2,
   "instruments": [
-    {"id": "flute", "kind": "osc", "wave": "sine",
-     "attack": 0.12, "decay": 0.3, "sustain": 0.6, "release": 0.5,
-     "volume": 0.15, "pan": 0.15},
-    {"id": "harp", "kind": "osc", "wave": "triangle",
-     "attack": 0.005, "decay": 0.4, "sustain": 0.1, "release": 0.6,
-     "volume": 0.12, "pan": -0.25},
-    {"id": "bass", "kind": "osc", "wave": "sine",
-     "attack": 0.02, "decay": 0.3, "sustain": 0.5, "release": 0.4,
-     "volume": 0.16, "pan": 0.0}
+    {"id": "flute", "kind": "sf2", "bank": 0, "program": 73,
+     "wave": "sine", "attack": 0.12, "decay": 0.3, "sustain": 0.6,
+     "release": 0.5, "volume": 0.30, "pan": 0.15},
+    {"id": "harp", "kind": "sf2", "bank": 0, "program": 46,
+     "wave": "triangle", "attack": 0.005, "decay": 0.4, "sustain": 0.1,
+     "release": 0.6, "volume": 0.27, "pan": -0.25},
+    {"id": "bass", "kind": "sf2", "bank": 0, "program": 38,
+     "wave": "sine", "attack": 0.02, "decay": 0.3, "sustain": 0.5,
+     "release": 0.4, "volume": 0.54, "pan": 0.0}
   ],
   "channels": [
     {"name": "flute", "instrument": "flute"},

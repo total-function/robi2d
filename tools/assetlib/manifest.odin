@@ -26,19 +26,31 @@ Manifest_Asset :: struct {
 	fields: map[string]json.Value,
 }
 
+// Manifest_Soundfont names the SoundFont a pack's music was rendered with.
+//
+// name and sha256 are required when the manifest has a soundfont object. name is
+// the font file base name. sha256 is 64 lowercase hex characters. license is an
+// optional label such as "MIT". The manifest owns every string.
+Manifest_Soundfont :: struct {
+	name:    string,
+	sha256:  string,
+	license: string,
+}
+
 // Manifest is an asset pack manifest with the same shape as
 // assets/examples/manifest.json.
 //
 // Every field is optional when parsing. A missing field keeps its zero value,
 // so a missing assets field is an empty asset list and a missing palette leaves
 // an empty path. A field that is present must have the declared type: version
-// is a JSON number, root and palette are strings, and assets is an array. A JSON
-// null is not a missing field.
+// is a JSON number, root and palette are strings, assets is an array, and
+// soundfont is an object. A JSON null is not a missing field.
 Manifest :: struct {
-	version: int,
-	root:    string,
-	palette: string,
-	assets:  []Manifest_Asset,
+	version:   int,
+	root:      string,
+	palette:   string,
+	soundfont: Manifest_Soundfont,
+	assets:    []Manifest_Asset,
 }
 
 // Manifest_Error names a recoverable manifest failure.
@@ -173,6 +185,68 @@ manifest_parse :: proc(
 		return {}, err
 	}
 
+	if value, found := fields["soundfont"]; found {
+		object, object_ok := value.(json.Object)
+		if !object_ok {
+			err = _manifest_invalid_field(error_field, "soundfont")
+			return {}, err
+		}
+		for key in object {
+			if key != "name" && key != "sha256" && key != "license" {
+				err = _manifest_invalid_field(error_field, "soundfont")
+				return {}, err
+			}
+		}
+
+		name_value, name_found := object["name"]
+		if !name_found {
+			if error_field != nil {
+				error_field^ = "soundfont"
+			}
+			err = .Missing_Field
+			return {}, err
+		}
+		name, name_ok := name_value.(json.String)
+		if !name_ok || name == "" {
+			err = _manifest_invalid_field(error_field, "soundfont")
+			return {}, err
+		}
+		parsed.soundfont.name, err = _manifest_clone(string(name), allocator)
+		if err != .None {
+			return {}, err
+		}
+
+		hash_value, hash_found := object["sha256"]
+		if !hash_found {
+			if error_field != nil {
+				error_field^ = "soundfont"
+			}
+			err = .Missing_Field
+			return {}, err
+		}
+		hash, hash_ok := hash_value.(json.String)
+		if !hash_ok || !_manifest_is_sha256(string(hash)) {
+			err = _manifest_invalid_field(error_field, "soundfont")
+			return {}, err
+		}
+		parsed.soundfont.sha256, err = _manifest_clone(string(hash), allocator)
+		if err != .None {
+			return {}, err
+		}
+
+		if license_value, license_found := object["license"]; license_found {
+			license, license_ok := license_value.(json.String)
+			if !license_ok {
+				err = _manifest_invalid_field(error_field, "soundfont")
+				return {}, err
+			}
+			parsed.soundfont.license, err = _manifest_clone(string(license), allocator)
+			if err != .None {
+				return {}, err
+			}
+		}
+	}
+
 	assets: json.Array
 	if value, found := fields["assets"]; found {
 		parsed_assets, assets_ok := value.(json.Array)
@@ -280,11 +354,15 @@ manifest_marshal :: proc(
 	data: []byte,
 	err: Manifest_Error,
 ) {
-	root, root_err := make(map[string]json.Value, 4, allocator)
+	root, root_err := make(map[string]json.Value, 5, allocator)
 	if root_err != nil {
 		return nil, .Allocation_Failed
 	}
 	defer delete(root)
+	soundfont_document: map[string]json.Value
+	defer if soundfont_document != nil {
+		delete(soundfont_document)
+	}
 
 	asset_objects, asset_objects_err := make(
 		[]map[string]json.Value,
@@ -353,6 +431,19 @@ manifest_marshal :: proc(
 	root["version"] = json.Integer(manifest.version)
 	root["root"] = json.String(manifest.root)
 	root["palette"] = json.String(manifest.palette)
+	if manifest.soundfont.name != "" {
+		created_soundfont, soundfont_err := make(map[string]json.Value, 3, allocator)
+		if soundfont_err != nil {
+			return nil, .Allocation_Failed
+		}
+		soundfont_document = created_soundfont
+		soundfont_document["name"] = json.String(manifest.soundfont.name)
+		soundfont_document["sha256"] = json.String(manifest.soundfont.sha256)
+		if manifest.soundfont.license != "" {
+			soundfont_document["license"] = json.String(manifest.soundfont.license)
+		}
+		root["soundfont"] = json.Object(soundfont_document)
+	}
 	root["assets"] = json.Array(assets_array)
 
 	options := json.Marshal_Options {
@@ -415,6 +506,9 @@ manifest_destroy :: proc(manifest: ^Manifest, allocator := context.allocator) {
 	delete(manifest.assets, allocator)
 	delete(manifest.root, allocator)
 	delete(manifest.palette, allocator)
+	delete(manifest.soundfont.name, allocator)
+	delete(manifest.soundfont.sha256, allocator)
+	delete(manifest.soundfont.license, allocator)
 	manifest^ = {}
 }
 
@@ -616,6 +710,20 @@ _manifest_clone :: proc(
 		return "", .Allocation_Failed
 	}
 	return result, .None
+}
+
+@(private)
+_manifest_is_sha256 :: proc(text: string) -> bool {
+	if len(text) != 64 {
+		return false
+	}
+	for index in 0 ..< len(text) {
+		byte := text[index]
+		if (byte < '0' || byte > '9') && (byte < 'a' || byte > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 @(private)

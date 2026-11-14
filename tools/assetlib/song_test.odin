@@ -91,7 +91,7 @@ song_parse_reads_the_full_document :: proc(t: ^testing.T) {
 	testing.expect_value(t, song.rows_per_beat, 4)
 	testing.expect_value(t, song.source, "test.song.json")
 	testing.expect_value(t, report_error_count(&report), 0)
-	testing.expect_value(t, report_warning_count(&report), 1)
+	testing.expect_value(t, report_warning_count(&report), 0)
 
 	// And the channels resolve their instrument ids to 1-based positions
 	testing.expect_value(t, len(song.channels), 2)
@@ -185,9 +185,9 @@ song_parse_applies_instrument_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, sampled.program, 2)
 	testing.expect(t, sampled.oscillator_fallback, "the sf2 fallback is not set")
 
-	// And one warning records the fallback for the whole song
+	// And the parse is clean
 	testing.expect_value(t, report_error_count(&report), 0)
-	testing.expect_value(t, report_warning_count(&report), 1)
+	testing.expect_value(t, report_warning_count(&report), 0)
 }
 
 @(test)
@@ -605,4 +605,77 @@ song_load_file_reads_a_file_and_reports_a_missing_one :: proc(t: ^testing.T) {
 	// Then the read failure is reported
 	testing.expect_value(t, missing_err, Song_Error.Read_Failed)
 	testing.expect(t, report_error_count(&report) > 0, "the read failure was not reported")
+}
+
+@(test)
+song_uses_sf2_reports_a_sampled_song :: proc(t: ^testing.T) {
+	// Given a song with one osc and one sf2 instrument
+	song, report, err := _song_test_parse(_SONG_TEST_VALID, "test.song.json")
+	defer song_destroy(&song)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Song_Error.None) {
+		return
+	}
+
+	// When the song is asked for a soundfont
+	// Then it needs one
+	testing.expect(t, song_uses_sf2(&song), "the sf2 song does not need a soundfont")
+
+	// And an osc-only song and a nil song do not
+	text := _song_test_replace(
+		_SONG_TEST_VALID,
+		`{"id": "bass", "kind": "sf2", "bank": 0, "program": 32}`,
+		`{"id": "bass", "kind": "osc"}`,
+	)
+	osc_song, osc_report, osc_err := _song_test_parse(text, "test.song.json")
+	defer song_destroy(&osc_song)
+	defer report_destroy(&osc_report)
+	if !testing.expect_value(t, osc_err, Song_Error.None) {
+		return
+	}
+	testing.expect(t, !song_uses_sf2(&osc_song), "the osc song needs a soundfont")
+	testing.expect(t, !song_uses_sf2(nil), "a nil song needs a soundfont")
+}
+
+@(test)
+song_parse_checks_the_sf2_bank_and_program_range :: proc(t: ^testing.T) {
+	// Given an sf2 instrument at bank 128 program 0
+	drum := _song_test_replace(
+		_SONG_TEST_VALID,
+		`{"id": "bass", "kind": "sf2", "bank": 0, "program": 32}`,
+		`{"id": "bass", "kind": "sf2", "bank": 128, "program": 0}`,
+	)
+
+	// When it is parsed
+	song, report, err := _song_test_parse(drum, "test.song.json")
+
+	// Then the drum bank is accepted
+	if testing.expect_value(t, err, Song_Error.None) {
+		testing.expect_value(t, song.instruments[1].bank, 128)
+		testing.expect_value(t, song.instruments[1].program, 0)
+	}
+	song_destroy(&song)
+	report_destroy(&report)
+
+	// And a bank of 129, a program of 128, and a negative value are rejected
+	cases := []struct {
+		text:  string,
+		label: string,
+	} {
+		{_song_test_replace(drum, `"bank": 128`, `"bank": 129`), "bank 129"},
+		{_song_test_replace(drum, `"program": 0`, `"program": 128`), "program 128"},
+		{_song_test_replace(drum, `"bank": 128`, `"bank": -1`), "bank -1"},
+		{_song_test_replace(drum, `"program": 0`, `"program": -1`), "program -1"},
+	}
+	for entry in cases {
+		case_err, errors, _ := _song_test_error(entry.text)
+		testing.expectf(
+			t,
+			case_err == Song_Error.Invalid_Field,
+			"%s: got %v",
+			entry.label,
+			song_error_string(case_err),
+		)
+		testing.expectf(t, errors > 0, "%s: no error was reported", entry.label)
+	}
 }

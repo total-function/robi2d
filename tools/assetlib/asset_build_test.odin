@@ -1889,6 +1889,7 @@ asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
 		"",
 		Atlas_Config{},
 		false,
+		Manifest_Soundfont{},
 		assets[:],
 		context.allocator,
 	)
@@ -2347,6 +2348,311 @@ asset_build_keeps_an_existing_readme :: proc(t: ^testing.T) {
 	defer manifest_destroy(&manifest)
 	_, listed := _manifest_test_asset(&manifest, "README.md")
 	testing.expect(t, !listed, "the manifest lists README.md")
+}
+
+@(private)
+_ASSET_BUILD_TEST_SF2_SONG :: `{
+	"version": 1,
+	"name": "sf2-test",
+	"bpm": 240,
+	"rows_per_beat": 4,
+	"instruments": [
+		{"id": "lead", "kind": "sf2", "bank": BANK, "program": PROGRAM, "volume": 0.5}
+	],
+	"channels": [
+		{"name": "lead", "instrument": "lead"}
+	],
+	"orders": ["a"],
+	"patterns": {"a": [
+		["C-4 01 64"],
+		["..."],
+		["OFF .. .."]
+	]}
+}`
+
+// _asset_build_test_sf2_song fills the bank and program placeholders.
+@(private)
+_asset_build_test_sf2_song :: proc(bank, program: int) -> string {
+	text, _ := strings.replace_all(
+		_ASSET_BUILD_TEST_SF2_SONG,
+		"BANK",
+		fmt.aprintf("%d", bank, allocator = context.temp_allocator),
+		context.temp_allocator,
+	)
+	text, _ = strings.replace_all(
+		text,
+		"PROGRAM",
+		fmt.aprintf("%d", program, allocator = context.temp_allocator),
+		context.temp_allocator,
+	)
+	return text
+}
+
+@(private)
+_asset_build_test_sf2_source :: proc(
+	t: ^testing.T,
+	pattern: string,
+	bank, program: int,
+) -> string {
+	directory := _asset_pack_test_temp_directory(t, pattern)
+	if directory == "" {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "palette.json", _ASSET_PACK_TEST_PALETTE) {
+		return ""
+	}
+	if !_asset_pack_test_write(t, directory, "shared/ui.vec.json", _ASSET_BUILD_TEST_IMAGE_SHEET) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/songs/launcher.song.json",
+		_asset_build_test_sf2_song(bank, program),
+	) {
+		return ""
+	}; if !_asset_pack_test_write(
+		t,
+		directory,
+		"audio/audio.json",
+		_asset_pack_test_audio(
+			1,
+			"",
+			`{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}`,
+		),
+	) {
+		return ""
+	}
+	if !_asset_pack_test_write(
+		t,
+		directory,
+		"pack.json",
+		_asset_pack_test_pack_with_audio("audio/audio.json"),
+	) {
+		return ""
+	}
+	return directory
+}
+
+// _asset_build_test_font_file writes the synthetic font and returns its path.
+@(private)
+_asset_build_test_font_file :: proc(t: ^testing.T, directory, name: string) -> string {
+	spec := _sf2_test_valid_font()
+	data := _sf2_test_build(&spec, context.temp_allocator)
+	if !testing.expect(t, len(data) > 0, "cannot build the test font") {
+		return ""
+	}
+	path := _asset_build_test_join(t, directory, name)
+	if !testing.expect(t, os.write_entire_file(path, data) == nil, "cannot write the test font") {
+		return ""
+	}
+	return path
+}
+
+@(test)
+asset_build_sf2_song_without_a_font_fails :: proc(t: ^testing.T) {
+	// Given a pack whose song uses an sf2 instrument
+	source_dir := _asset_build_test_sf2_source(t, "robi2d_assetlib_build_sf2_no_font_*", 0, 0)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_no_font_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built without a font and without the fallback
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir})
+	defer report_destroy(&report)
+
+	// Then the build fails and names the song, instrument, bank, program, and
+	// both ways to continue
+	testing.expect_value(t, err, Asset_Build_Error.Invalid_Options)
+	testing.expect(t, report_has_errors(&report), "the missing font was not reported")
+	found := false
+	for diagnostic in report.diagnostics {
+		if strings.contains(diagnostic.message, "instrument \"lead\"") &&
+		   strings.contains(diagnostic.message, "bank 0") &&
+		   strings.contains(diagnostic.message, "program 0") &&
+		   strings.contains(diagnostic.message, "--soundfont") &&
+		   strings.contains(diagnostic.message, "--fallback-osc") {
+			found = true
+		}
+	}
+	testing.expect(
+		t,
+		found,
+		"the report does not name the song, instrument, bank, program, and flags",
+	)
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"the failed build wrote a manifest",
+	)
+}
+
+@(test)
+asset_build_sf2_song_falls_back_to_the_oscillator :: proc(t: ^testing.T) {
+	// Given a pack whose song uses an sf2 instrument
+	source_dir := _asset_build_test_sf2_source(t, "robi2d_assetlib_build_sf2_fallback_*", 0, 0)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_fallback_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built with the oscillator fallback
+	report, err := asset_build(&pack, Asset_Build_Options{out_dir = out_dir, fallback_osc = true})
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the music is written and the manifest has no soundfont object
+	testing.expect(
+		t,
+		os.is_file(_asset_build_test_join(t, out_dir, "shared/music/launcher.ogg")),
+		"the fallback music is missing",
+	)
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	testing.expect_value(t, manifest.soundfont.name, "")
+}
+
+@(test)
+asset_build_sf2_song_records_the_font_hash :: proc(t: ^testing.T) {
+	// Given a pack whose song uses an sf2 instrument and a synthetic font
+	source_dir := _asset_build_test_sf2_source(t, "robi2d_assetlib_build_sf2_font_*", 0, 0)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	font_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_font_file_*")
+	if font_dir == "" {
+		return
+	}
+	defer os.remove_all(font_dir)
+	font_path := _asset_build_test_font_file(t, font_dir, "Test_Font.sf2")
+	if font_path == "" {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_font_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built with the font and a license
+	report, err := asset_build(
+		&pack,
+		Asset_Build_Options {
+			out_dir = out_dir,
+			soundfont_path = font_path,
+			soundfont_license = "MIT",
+		},
+	)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Build_Error.None) {
+		return
+	}
+
+	// Then the manifest records the base name, file hash, and license
+	manifest, manifest_err := manifest_load(_asset_build_test_join(t, out_dir, "manifest.json"))
+	if !testing.expect_value(t, manifest_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+	digest, digest_err := manifest_sha256_file(font_path, context.temp_allocator)
+	if !testing.expect_value(t, digest_err, Manifest_Error.None) {
+		return
+	}
+	testing.expect_value(t, manifest.soundfont.name, "Test_Font.sf2")
+	testing.expect_value(t, manifest.soundfont.sha256, digest)
+	testing.expect_value(t, manifest.soundfont.license, "MIT")
+}
+
+@(test)
+asset_build_sf2_song_rejects_a_missing_preset :: proc(t: ^testing.T) {
+	// Given a song that asks for a preset the font does not hold
+	source_dir := _asset_build_test_sf2_source(t, "robi2d_assetlib_build_sf2_preset_*", 0, 1)
+	if source_dir == "" {
+		return
+	}
+	defer os.remove_all(source_dir)
+	font_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_preset_file_*")
+	if font_dir == "" {
+		return
+	}
+	defer os.remove_all(font_dir)
+	font_path := _asset_build_test_font_file(t, font_dir, "Test_Font.sf2")
+	if font_path == "" {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_build_sf2_preset_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+	pack, load_report, load_err := asset_pack_load(source_dir)
+	if !testing.expect_value(t, load_err, Asset_Pack_Error.None) {
+		report_destroy(&load_report)
+		return
+	}
+	defer report_destroy(&load_report)
+	defer asset_pack_destroy(&pack)
+
+	// When it is built with the font
+	report, err := asset_build(
+		&pack,
+		Asset_Build_Options{out_dir = out_dir, soundfont_path = font_path},
+	)
+	defer report_destroy(&report)
+
+	// Then the missing preset fails the build
+	testing.expect_value(t, err, Asset_Build_Error.Audio_Failed)
+	found := false
+	for diagnostic in report.diagnostics {
+		if strings.contains(diagnostic.message, "no preset") &&
+		   strings.contains(diagnostic.message, "bank 0 program 1") {
+			found = true
+		}
+	}
+	testing.expect(t, found, "the missing preset was not reported")
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, out_dir, "manifest.json")),
+		"the failed build wrote a manifest",
+	)
 }
 
 @(private)

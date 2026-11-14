@@ -60,7 +60,8 @@ song_error_string :: proc(err: Song_Error) -> string {
 
 // Song_Instrument_Kind selects the instrument source.
 //
-// Sf2 is parsed in M4 but renders with the oscillator fallback.
+// Sf2 renders sampled voices when a SoundFont is given. Without a font it uses
+// the oscillator fallback fields.
 Song_Instrument_Kind :: enum {
 	Oscillator,
 	Sf2,
@@ -128,8 +129,9 @@ Song_Channel :: struct {
 //
 // attack, decay, and release are seconds. sustain, volume, and pan are unit
 // ranges, with pan from -1 (left) to 1 (right). bank and program are set only
-// for an sf2 instrument. oscillator_fallback is true for an sf2 instrument in
-// M4.
+// for an sf2 instrument; bank is 0 to 128 and program is 0 to 127. The drum
+// bank is 128. oscillator_fallback is true for an sf2 instrument, because the
+// oscillator fields are used when no font is given.
 Song_Instrument :: struct {
 	id:                  string,
 	kind:                Song_Instrument_Kind,
@@ -801,14 +803,14 @@ _song_parse_instruments :: proc(
 				)
 			}
 			bank, bank_ok := _asset_pack_json_int(bank_value)
-			if !bank_ok || bank < 0 {
+			if !bank_ok || bank < 0 || bank > 128 {
 				_song_free_instruments(result[:index + 1], ctx.allocator)
 				delete(result, ctx.allocator)
 				return nil, _song_fail(
 					ctx,
 					.Invalid_Field,
 					_song_field(field, "bank"),
-					"bank must be an integer of zero or greater",
+					"bank must be an integer from 0 to 128",
 				)
 			}
 			program_value, program_found := record["program"]
@@ -823,14 +825,14 @@ _song_parse_instruments :: proc(
 				)
 			}
 			program, program_ok := _asset_pack_json_int(program_value)
-			if !program_ok || program < 0 {
+			if !program_ok || program < 0 || program > 127 {
 				_song_free_instruments(result[:index + 1], ctx.allocator)
 				delete(result, ctx.allocator)
 				return nil, _song_fail(
 					ctx,
 					.Invalid_Field,
 					_song_field(field, "program"),
-					"program must be an integer of zero or greater",
+					"program must be an integer from 0 to 127",
 				)
 			}
 			result[index].bank = bank
@@ -1436,26 +1438,6 @@ song_parse :: proc(
 		return {}, err
 	}
 
-	has_sf2 := false
-	for instrument in parsed.instruments {
-		if instrument.kind == .Sf2 {
-			has_sf2 = true
-			break
-		}
-	}
-	if has_sf2 {
-		if report_add_warning(
-			   report,
-			   file,
-			   "instruments",
-			   "sf2 instruments render with the oscillator fallback in M4",
-		   ) !=
-		   .None {
-			if ctx.err == .None {
-				ctx.err = .Allocation_Failed
-			}
-		}
-	}
 	if ctx.err != .None {
 		err = ctx.err
 		return {}, err
@@ -1603,4 +1585,19 @@ song_note_count :: proc(song: ^Song) -> int {
 // A4 (MIDI note 69) is 440 Hz.
 song_note_frequency :: proc(note: int) -> f64 {
 	return 440.0 * math.pow(2.0, (f64(note) - 69.0) / 12.0)
+}
+
+// song_uses_sf2 reports whether any instrument needs a SoundFont.
+//
+// A nil song uses no soundfont.
+song_uses_sf2 :: proc(song: ^Song) -> bool {
+	if song == nil {
+		return false
+	}
+	for instrument in song.instruments {
+		if instrument.kind == .Sf2 {
+			return true
+		}
+	}
+	return false
 }

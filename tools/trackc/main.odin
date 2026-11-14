@@ -39,17 +39,22 @@ EXIT_USAGE :: 2
 //
 // command is empty when the user asked for the top-level help. format holds
 // "wav" or "ogg" for a build after the parser resolves it from the flag or the
-// output suffix. no_normalize writes the raw render peak.
+// output suffix. no_normalize writes the raw render peak. soundfont names a font
+// file, fallback_osc skips the font, and require_soundfont turns the fallback
+// warning into an error.
 @(private = "file")
 _Trackc_Arguments :: struct {
-	command:      string,
-	help:         bool,
-	song:         string,
-	out:          string,
-	format:       string,
-	report:       string,
-	name:         string,
-	no_normalize: bool,
+	command:           string,
+	help:              bool,
+	song:              string,
+	out:               string,
+	format:            string,
+	report:            string,
+	name:              string,
+	no_normalize:      bool,
+	soundfont:         string,
+	fallback_osc:      bool,
+	require_soundfont: bool,
 }
 
 main :: proc() {
@@ -132,6 +137,24 @@ _trackc_parse :: proc(
 			}
 			parsed.no_normalize = true
 			index += 1
+		case argument == "--fallback-osc":
+			parsed.fallback_osc = true
+			index += 1
+		case argument == "--require-soundfont":
+			parsed.require_soundfont = true
+			index += 1
+		case argument == "--soundfont" || strings.has_prefix(argument, "--soundfont="):
+			value, next_index, value_ok := _trackc_option_value(
+				arguments,
+				index,
+				"--soundfont",
+				error_output,
+			)
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.soundfont = value
+			index = next_index + 1
 		case argument == "--song" || strings.has_prefix(argument, "--song="):
 			value, next_index, value_ok := _trackc_option_value(
 				arguments,
@@ -468,6 +491,93 @@ _trackc_load :: proc(
 }
 
 @(private = "file")
+_Trackc_Soundfont :: struct {
+	font:   assetlib.Sf2_Font,
+	loaded: bool,
+	name:   string,
+	sha256: string,
+}
+
+// _trackc_open_soundfont resolves and loads the font for one command.
+//
+// The order is --fallback-osc, --soundfont, then ROBI2D_SOUNDFONT. A song that
+// uses sf2 with no font prints one warning and uses the oscillator fallback,
+// unless --require-soundfont is set. A loaded font is checked against every sf2
+// instrument preset. The caller owns the returned font and frees it with
+// sf2_destroy when loaded is true.
+@(private = "file")
+_trackc_open_soundfont :: proc(
+	parsed: _Trackc_Arguments,
+	song: ^assetlib.Song,
+	output, error_output: ^os.File,
+) -> (
+	result: _Trackc_Soundfont,
+	ok: bool,
+) {
+	path := ""
+	if !parsed.fallback_osc {
+		if parsed.soundfont != "" {
+			path = parsed.soundfont
+		} else {
+			path = os.get_env("ROBI2D_SOUNDFONT", context.temp_allocator)
+		}
+	}
+	if path == "" {
+		if assetlib.song_uses_sf2(song) {
+			if parsed.require_soundfont {
+				fmt.fprintln(
+					error_output,
+					"trackc: the song needs a soundfont; pass --soundfont or set ROBI2D_SOUNDFONT",
+				)
+				return {}, false
+			}
+			fmt.fprintln(output, "trackc: warning: no soundfont, using the oscillator fallback")
+		}
+		return {}, true
+	}
+
+	report := assetlib.report_init(context.allocator)
+	defer assetlib.report_destroy(&report)
+	font, font_err := assetlib.sf2_load_file(path, &report)
+	if font_err != .None {
+		_trackc_print_report(&report, output, error_output)
+		fmt.fprintf(
+			error_output,
+			"trackc: cannot load soundfont %s: %s\n",
+			path,
+			assetlib.sf2_error_string(font_err),
+		)
+		return {}, false
+	}
+	font_ok := assetlib.song_render_font_check(song, &font, &report)
+	_trackc_print_report(&report, output, error_output)
+	if !font_ok {
+		assetlib.sf2_destroy(&font)
+		return {}, false
+	}
+	digest, hash_err := assetlib.manifest_sha256_file(path, context.temp_allocator)
+	if hash_err != .None {
+		assetlib.sf2_destroy(&font)
+		fmt.fprintf(error_output, "trackc: cannot hash soundfont %s\n", path)
+		return {}, false
+	}
+	return _Trackc_Soundfont{font = font, loaded = true, name = os.base(path), sha256 = digest},
+		true
+}
+
+@(private = "file")
+_trackc_soundfont_summary :: proc(soundfont: _Trackc_Soundfont, output: ^os.File) {
+	if !soundfont.loaded {
+		return
+	}
+	prefix := soundfont.sha256
+	if len(prefix) > 12 {
+		prefix = prefix[:12]
+	}
+	fmt.fprintf(output, "  soundfont: %s sha256 %s\n", soundfont.name, prefix)
+}
+
+@(private = "file")
 _trackc_run_build :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.File) -> int {
 	song, load_report, load_err, load_ok := _trackc_load(parsed.song, output, error_output)
 	defer assetlib.song_destroy(&song)
@@ -483,7 +593,21 @@ _trackc_run_build :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 		return EXIT_FAIL
 	}
 
-	render, render_err := assetlib.song_render(&song)
+	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
+	defer if soundfont.loaded {
+		assetlib.sf2_destroy(&soundfont.font)
+	}
+	if !soundfont_ok {
+		return EXIT_FAIL
+	}
+
+	render: assetlib.Song_Render
+	render_err: assetlib.Song_Render_Error
+	if soundfont.loaded {
+		render, render_err = assetlib.song_render_sf2(&song, &soundfont.font)
+	} else {
+		render, render_err = assetlib.song_render(&song)
+	}
 	defer assetlib.song_render_destroy(&render)
 	if render_err != .None {
 		fmt.fprintf(
@@ -503,6 +627,12 @@ _trackc_run_build :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 			assetlib.song_check_error_string(check_err),
 		)
 		return EXIT_FAIL
+	}
+	if soundfont.loaded {
+		if !assetlib.song_check_report_set_soundfont(&check, soundfont.name, soundfont.sha256) {
+			fmt.fprintln(error_output, "trackc: build failed: allocation failed")
+			return EXIT_FAIL
+		}
 	}
 	assetlib.song_check_report_print(&check, output)
 
@@ -575,7 +705,21 @@ _trackc_run_check :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 		return EXIT_FAIL
 	}
 
-	render, render_err := assetlib.song_render(&song)
+	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
+	defer if soundfont.loaded {
+		assetlib.sf2_destroy(&soundfont.font)
+	}
+	if !soundfont_ok {
+		return EXIT_FAIL
+	}
+
+	render: assetlib.Song_Render
+	render_err: assetlib.Song_Render_Error
+	if soundfont.loaded {
+		render, render_err = assetlib.song_render_sf2(&song, &soundfont.font)
+	} else {
+		render, render_err = assetlib.song_render(&song)
+	}
 	defer assetlib.song_render_destroy(&render)
 	if render_err != .None {
 		fmt.fprintf(
@@ -595,6 +739,12 @@ _trackc_run_check :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 			assetlib.song_check_error_string(check_err),
 		)
 		return EXIT_FAIL
+	}
+	if soundfont.loaded {
+		if !assetlib.song_check_report_set_soundfont(&check, soundfont.name, soundfont.sha256) {
+			fmt.fprintln(error_output, "trackc: check failed: allocation failed")
+			return EXIT_FAIL
+		}
 	}
 	assetlib.song_check_report_print(&check, output)
 
@@ -630,7 +780,21 @@ _trackc_run_preview :: proc(parsed: _Trackc_Arguments, output, error_output: ^os
 		return EXIT_FAIL
 	}
 
-	render, render_err := assetlib.song_render(&song)
+	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
+	defer if soundfont.loaded {
+		assetlib.sf2_destroy(&soundfont.font)
+	}
+	if !soundfont_ok {
+		return EXIT_FAIL
+	}
+
+	render: assetlib.Song_Render
+	render_err: assetlib.Song_Render_Error
+	if soundfont.loaded {
+		render, render_err = assetlib.song_render_sf2(&song, &soundfont.font)
+	} else {
+		render, render_err = assetlib.song_render(&song)
+	}
 	defer assetlib.song_render_destroy(&render)
 	if render_err != .None {
 		fmt.fprintf(
@@ -670,6 +834,7 @@ _trackc_run_preview :: proc(parsed: _Trackc_Arguments, output, error_output: ^os
 		return EXIT_FAIL
 	}
 	fmt.fprintln(output, "trackc: preview ok")
+	_trackc_soundfont_summary(soundfont, output)
 	fmt.fprintf(output, "  wave:  %s\n", wave_path)
 	fmt.fprintf(output, "  piano: %s\n", piano_path)
 	return EXIT_OK
@@ -775,8 +940,20 @@ _trackc_print_usage :: proc(file: ^os.File) {
 		file,
 		"  trackc build --song <file> --out <file> [--format wav|ogg] [--report <file>] [--no-normalize]",
 	)
+	fmt.fprintln(
+		file,
+		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+	)
 	fmt.fprintln(file, "  trackc check --song <file> [--report <file>]")
+	fmt.fprintln(
+		file,
+		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+	)
 	fmt.fprintln(file, "  trackc preview --song <file> --out <dir> [--name <stem>]")
+	fmt.fprintln(
+		file,
+		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+	)
 	fmt.fprintln(file, "  trackc --help")
 	fmt.fprintln(file, "  trackc <command> --help")
 	fmt.fprintln(file)
@@ -795,6 +972,9 @@ _trackc_print_usage :: proc(file: ^os.File) {
 		file,
 		"  --no-normalize   Write the raw render peak instead of normalizing to 0.6",
 	)
+	fmt.fprintln(file, "  --soundfont <path>  Load this SF2 and play sf2 instruments")
+	fmt.fprintln(file, "  --fallback-osc      Play sf2 instruments with the oscillator fallback")
+	fmt.fprintln(file, "  --require-soundfont Fail when a song needs a font and none is given")
 	fmt.fprintln(file, "  -h, --help       Show help")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "exit codes:")
@@ -811,6 +991,7 @@ _trackc_print_command_usage :: proc(file: ^os.File, command: string) {
 			file,
 			"usage: trackc build --song <file> --out <file> [--format wav|ogg] [--report <file>] [--no-normalize]",
 		)
+		fmt.fprintln(file, "       [--soundfont <path> | --fallback-osc] [--require-soundfont]")
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Render <song> as stereo 44100 Hz audio and print the analysis report.")
 		fmt.fprintln(file, "The format comes from the --format flag or the .wav or .ogg output")
@@ -820,16 +1001,37 @@ _trackc_print_command_usage :: proc(file: ^os.File, command: string) {
 		)
 		fmt.fprintln(file, "given. A clipped or silent raw render still writes the file and")
 		fmt.fprintln(file, "prints a warning.")
+		fmt.fprintln(file, "--soundfont loads an SF2 font. Without one, sf2 instruments use their")
+		fmt.fprintln(
+			file,
+			"oscillator fallback and print a warning. --require-soundfont fails instead.",
+		)
 	case "check":
-		fmt.fprintln(file, "usage: trackc check --song <file> [--report <file>]")
+		fmt.fprintln(
+			file,
+			"usage: trackc check --song <file> [--report <file>] [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+		)
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Render <song> and print the analysis report. The check fails on")
 		fmt.fprintln(file, "clipping, silence, a DC offset, a parse error, or a render error.")
 		fmt.fprintln(file, "Warnings are printed and do not fail the check.")
+		fmt.fprintln(file, "--soundfont loads an SF2 font. Without one, sf2 instruments use their")
+		fmt.fprintln(
+			file,
+			"oscillator fallback and print a warning. --require-soundfont fails instead.",
+		)
 	case "preview":
-		fmt.fprintln(file, "usage: trackc preview --song <file> --out <dir> [--name <stem>]")
+		fmt.fprintln(
+			file,
+			"usage: trackc preview --song <file> --out <dir> [--name <stem>] [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+		)
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Write <dir>/<stem>.wave.png and <dir>/<stem>.piano.png.")
 		fmt.fprintln(file, "<stem> defaults to the source base name with .song.json removed.")
+		fmt.fprintln(file, "--soundfont loads an SF2 font. Without one, sf2 instruments use their")
+		fmt.fprintln(
+			file,
+			"oscillator fallback and print a warning. --require-soundfont fails instead.",
+		)
 	}
 }

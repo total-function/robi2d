@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play soundfonts assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
 
 all: run
 
@@ -223,6 +223,20 @@ ASSETC_TOOL := bin/assetc
 # trackc builds, checks, and previews .song.json tracker sources.
 TRACKC_TOOL := bin/trackc
 
+# The approved SoundFont lives in the ignored cache. Fetch it with make soundfonts.
+# The flags fall back to the oscillator when the font is absent, so the gate never
+# downloads it.
+SOUNDFONT ?= $(TOOLS_DIR)/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+SOUNDFONT_LICENSE ?= MIT
+# A wildcard also matches a directory, so test for a regular file.
+SOUNDFONT_PRESENT := $(shell test -f "$(SOUNDFONT)" && echo yes)
+TRACK_SOUNDFONT_FLAGS := $(if $(SOUNDFONT_PRESENT),--soundfont $(SOUNDFONT),--fallback-osc)
+CHECK_ASSET_SOUNDFONT_FLAGS := $(if $(SOUNDFONT_PRESENT),--soundfont $(SOUNDFONT),)
+
+# Fetch the approved SoundFonts into the ignored cache.
+soundfonts:
+	@tools/fetch_soundfonts.sh --dir "$(TOOLS_DIR)/soundfonts"
+
 build-assetc: odin
 	mkdir -p bin
 	$(ODIN) build tools/assetc -out:$(ASSETC_TOOL)
@@ -235,9 +249,12 @@ build-trackc: odin
 # and prints that song's report, so the diagnostics name the bad file and field.
 check-tracks: build-trackc
 	@set -eu; \
+	if [ -z "$(SOUNDFONT_PRESENT)" ]; then \
+		echo "check-tracks: soundfont missing; checked the oscillator fallback"; \
+	fi; \
 	count=0; \
 	while IFS= read -r -d '' song; do \
-		if ! report="$$(./$(TRACKC_TOOL) check --song "$$song" 2>&1)"; then \
+		if ! report="$$(./$(TRACKC_TOOL) check --song "$$song" $(TRACK_SOUNDFONT_FLAGS) 2>&1)"; then \
 			printf '%s\n' "$$report" >&2; \
 			exit 1; \
 		fi; \
@@ -254,6 +271,10 @@ check-tracks: build-trackc
 # or check leaves the old pack untouched. A failed swap restores the backup; if
 # the restore also fails, the backup is kept beside the pack.
 assets: build-assetc
+	@if [ ! -f "$(SOUNDFONT)" ]; then \
+		echo "soundfont missing: run make soundfonts" >&2; \
+		exit 1; \
+	fi
 	@set -eu; \
 	tmp="$$(mktemp -d "$(dir $(ASSET_PACK)).asset_stage.XXXXXX")"; \
 	backup="$(ASSET_PACK).backup"; \
@@ -263,8 +284,9 @@ assets: build-assetc
 		echo "assetc: backup $$backup already exists; move it away first" >&2; \
 		exit 1; \
 	fi; \
-	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$stage" --root $(ASSET_PACK); \
-	./$(ASSETC_TOOL) check --pack "$$stage"; \
+	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$stage" --root $(ASSET_PACK) \
+		--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)"; \
+	./$(ASSETC_TOOL) check --pack "$$stage" --soundfont "$(SOUNDFONT)"; \
 	if [ -f "$(ASSET_PACK)/README.md" ]; then \
 		cp "$(ASSET_PACK)/README.md" "$$stage/README.md"; \
 	fi; \
@@ -287,14 +309,19 @@ assets: build-assetc
 	fi
 
 check-assets: build-assetc
-	./$(ASSETC_TOOL) check --pack $(ASSET_PACK)
+	./$(ASSETC_TOOL) check --pack $(ASSET_PACK) $(CHECK_ASSET_SOUNDFONT_FLAGS)
 
 # Build into a temp dir and fail when the committed pack differs.
 check-assets-repro: build-assetc
+	@if [ ! -f "$(SOUNDFONT)" ]; then \
+		echo "soundfont missing: run make soundfonts" >&2; \
+		exit 1; \
+	fi
 	@tmp="$$(mktemp -d)"; \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$tmp" --root $(ASSET_PACK) >/dev/null || exit 1; \
-	./$(ASSETC_TOOL) check --pack "$$tmp" >/dev/null || exit 1; \
+	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$tmp" --root $(ASSET_PACK) \
+		--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)" >/dev/null || exit 1; \
+	./$(ASSETC_TOOL) check --pack "$$tmp" --soundfont "$(SOUNDFONT)" >/dev/null || exit 1; \
 	diff -r -x README.md -x report.json $(ASSET_PACK) "$$tmp" || exit 1
 	@echo "check-assets-repro: pack matches the source"
 
@@ -306,7 +333,8 @@ preview: build-assetc build-trackc
 	./$(ASSETC_TOOL) preview --pack $(ASSET_PACK) --out $(ASSET_PREVIEW_DIR)
 	@set -eu; \
 	while IFS= read -r -d '' song; do \
-		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks"; \
+		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks" \
+			$(TRACK_SOUNDFONT_FLAGS); \
 	done < <(find $(ASSET_SOURCE)/audio/songs -maxdepth 1 -name '*.song.json' -print0 | sort -z)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
@@ -428,12 +456,13 @@ test-integration: odin
 	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
 # The standalone tool packages have tests. Keep them in the gate with the
-# engine unit tests.
+# engine unit tests. Three trackc tests set the process-global
+# ROBI2D_SOUNDFONT, so trackc runs on one test thread.
 test-tools: odin
 	mkdir -p bin
 	$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
 	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
-	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS)
+	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
 
 # Runs @(test) procs in game/$(GAME). The game package may have a main proc;

@@ -34,21 +34,25 @@ Song_Check_Channel :: struct {
 //
 // duration is frames / sample_rate in seconds. It is the render length, which
 // can exceed song_duration when a row uses Dnn. peak, rms, and dc_offset come
-// from the stereo samples. per_channel holds one entry per song channel. The
-// caller owns the report and frees it with song_check_report_destroy.
+// from the stereo samples. per_channel holds one entry per song channel.
+// soundfont and soundfont_sha256 are empty unless the caller sets them with
+// song_check_report_set_soundfont. The caller owns the report and frees it with
+// song_check_report_destroy.
 Song_Check_Report :: struct {
-	sample_rate:     int,
-	channels:        int, // channel count
-	frames:          int,
-	duration:        f64,
-	peak:            f64,
-	rms:             f64,
-	dc_offset:       f64,
-	clipped_samples: int,
-	silent:          bool,
-	note_count:      int,
-	per_channel:     []Song_Check_Channel,
-	allocator:       runtime.Allocator, // owns per_channel and its names
+	sample_rate:      int,
+	channels:         int, // channel count
+	frames:           int,
+	duration:         f64,
+	peak:             f64,
+	rms:              f64,
+	dc_offset:        f64,
+	clipped_samples:  int,
+	silent:           bool,
+	note_count:       int,
+	per_channel:      []Song_Check_Channel,
+	soundfont:        string, // font base name, owned
+	soundfont_sha256: string, // font file hash, owned
+	allocator:        runtime.Allocator, // owns per_channel, its names, and the font strings
 }
 
 // Song_Check_Error names a recoverable song analysis failure.
@@ -169,7 +173,37 @@ song_check_analyze :: proc(
 	return report, err
 }
 
-// song_check_report_destroy frees the per-channel entries and their names.
+// song_check_report_set_soundfont records the font used for the render.
+//
+// It clones name and sha256 with the report allocator and frees any previous
+// values. An empty name clears both fields. It returns false when the report is
+// nil or an allocation fails.
+song_check_report_set_soundfont :: proc(report: ^Song_Check_Report, name, sha256: string) -> bool {
+	if report == nil {
+		return false
+	}
+	use := report.allocator
+	if use.procedure == nil {
+		use = context.allocator
+	}
+	cloned_name, name_err := strings.clone(name, use)
+	if name_err != nil {
+		return false
+	}
+	cloned_sha256, sha256_err := strings.clone(sha256, use)
+	if sha256_err != nil {
+		delete(cloned_name, use)
+		return false
+	}
+	delete(report.soundfont, use)
+	delete(report.soundfont_sha256, use)
+	report.soundfont = cloned_name
+	report.soundfont_sha256 = cloned_sha256
+	return true
+}
+
+// song_check_report_destroy frees the per-channel entries, their names, and the
+// soundfont strings.
 //
 // It uses the allocator stored in the report and is safe to call twice.
 song_check_report_destroy :: proc(report: ^Song_Check_Report, allocator := context.allocator) {
@@ -182,6 +216,8 @@ song_check_report_destroy :: proc(report: ^Song_Check_Report, allocator := conte
 	}
 	_song_check_free_channels(report.per_channel, use)
 	delete(report.per_channel, use)
+	delete(report.soundfont, use)
+	delete(report.soundfont_sha256, use)
 	report^ = {}
 }
 
@@ -214,17 +250,19 @@ song_check_report_json :: proc(
 		}
 	}
 	document := _Song_Check_JSON {
-		channels        = report.channels,
-		clipped_samples = report.clipped_samples,
-		dc_offset       = report.dc_offset,
-		duration        = report.duration,
-		frames          = report.frames,
-		note_count      = report.note_count,
-		peak            = report.peak,
-		per_channel     = entries,
-		rms             = report.rms,
-		sample_rate     = report.sample_rate,
-		silent          = report.silent,
+		channels         = report.channels,
+		clipped_samples  = report.clipped_samples,
+		dc_offset        = report.dc_offset,
+		duration         = report.duration,
+		frames           = report.frames,
+		note_count       = report.note_count,
+		peak             = report.peak,
+		per_channel      = entries,
+		rms              = report.rms,
+		sample_rate      = report.sample_rate,
+		silent           = report.silent,
+		soundfont        = report.soundfont,
+		soundfont_sha256 = report.soundfont_sha256,
 	}
 	options := json.Marshal_Options {
 		spec             = .JSON,
@@ -264,6 +302,17 @@ song_check_report_print :: proc(report: ^Song_Check_Report, file: ^os.File) {
 		report.frames,
 		report.duration,
 	)
+	if report.soundfont != "" {
+		prefix := report.soundfont_sha256
+		if len(prefix) > 12 {
+			prefix = prefix[:12]
+		}
+		if prefix != "" {
+			fmt.fprintf(file, "  soundfont: %s sha256 %s\n", report.soundfont, prefix)
+		} else {
+			fmt.fprintf(file, "  soundfont: %s\n", report.soundfont)
+		}
+	}
 	fmt.fprintf(
 		file,
 		"  peak %.6f  rms %.6f  dc %.6f  clipped %d  silent %v  notes %d\n",
@@ -296,19 +345,22 @@ _Song_Check_JSON_Channel :: struct {
 
 // _Song_Check_JSON holds the JSON field order. The fields are declared in
 // sorted order, because the encoder writes struct fields in declaration order.
+// The soundfont fields are omitted when empty.
 @(private)
 _Song_Check_JSON :: struct {
-	channels:        int,
-	clipped_samples: int,
-	dc_offset:       f64,
-	duration:        f64,
-	frames:          int,
-	note_count:      int,
-	peak:            f64,
-	per_channel:     []_Song_Check_JSON_Channel,
-	rms:             f64,
-	sample_rate:     int,
-	silent:          bool,
+	channels:         int,
+	clipped_samples:  int,
+	dc_offset:        f64,
+	duration:         f64,
+	frames:           int,
+	note_count:       int,
+	peak:             f64,
+	per_channel:      []_Song_Check_JSON_Channel,
+	rms:              f64,
+	sample_rate:      int,
+	silent:           bool,
+	soundfont:        string `json:"soundfont,omitempty"`,
+	soundfont_sha256: string `json:"soundfont_sha256,omitempty"`,
 }
 
 @(private)

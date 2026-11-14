@@ -13,7 +13,7 @@ assets/src/examples/
   audio/
     audio.json                # six SFX kinds and nine music entries
     songs/
-      launcher.song.json      # one tracker source per music track
+      launcher.song.json      # one SF2 tracker source per music track
       factory.song.json
       ...
   shared/
@@ -39,6 +39,7 @@ The built pack writes `shared/atlas.png` and `shared/atlas.json`,
 ## Build and check
 
 ```sh
+make soundfonts         # fetch FluidR3_GM into the ignored .tools cache
 make assets             # build assets/examples from this source, then check it
 make check-assets       # check the checked-in pack
 make check-assets-repro # build into a temp dir and diff the pack
@@ -46,14 +47,16 @@ make check-tracks       # check every .song.json source
 make preview            # write shots/assets previews
 ```
 
-`make gate` runs `make check-assets` and `make check-tracks`.
+`make gate` runs `make check-assets` and `make check-tracks`. It does not
+download the font: without one, the songs render with the oscillator fallback.
 
 The build is reproducible on one machine with the same `assetc` binary and the
 same `ffmpeg`/libvorbis version. The same source then writes the same bytes,
 including every OGG. The fixed OGG serial and CRCs do not make the bytes
 identical across encoder versions. The check verifies PNGs, WAVs, OGG headers
 and duration, OGG peaks with `ffmpeg` when it is present, atlas bounds, and
-every file hash. `ffmpeg` is the only external binary.
+every file hash. `ffmpeg` is the only external binary in the build. `curl` and
+`tar` appear only in `tools/fetch_soundfonts.sh`.
 
 ## Palette
 
@@ -66,7 +69,14 @@ of its colors in `pixel` mode.
 `audio/audio.json` names the six effects and the nine music entries. Each music
 entry points at a `.song.json` tracker source under `audio/songs/`.
 `bin/trackc` renders a song at 44.1 kHz stereo, and `assetc build` writes the
-OGG through `ffmpeg`. The effects are 22.05 kHz mono WAV. The song format and the
+OGG through `ffmpeg`. The effects are 22.05 kHz mono WAV.
+
+Every song instrument is an SF2 preset from FluidR3_GM, an MIT-licensed General
+MIDI font. A drum channel uses bank 128 program 0 and GM drum keys. Each
+instrument keeps its `wave` and envelope fields as the oscillator fallback.
+Run `make soundfonts` to fetch the font to
+`.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2`. The font is not committed, and
+the manifest records its SHA-256. The song format, the SF2 fields, and the
 `trackc` commands are in `docs/guides/music.md`.
 
 ## Generated files

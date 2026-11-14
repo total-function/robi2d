@@ -318,9 +318,9 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Asset pack (milestone 5)
 
-The authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 through M3 are
-complete, so the Odin `assetc` pipeline builds the one pack and no Python
-remains.
+The authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 through M5 are
+complete, so the Odin `assetc` pipeline builds the one pack, the nine tracks
+play SF2 presets, and no Python remains.
 
 - [x] **Shared palette**: One 16-color palette drives every pixel.
   `assets/examples/palette.json` is a build output copied from
@@ -333,9 +333,12 @@ remains.
   byte-for-byte on one machine with the same Odin tool and the same
   `ffmpeg`/libvorbis version. The OGG bytes depend on the encoder version, even
   with the fixed serial and CRCs.
-- [x] **Shared audio**: Six synthesized SFX and nine tracker tracks. The
-  launcher and the scenes that own a track have their own track. The Wave 4
-  scenes and `Skeleton_Demo` reuse the launcher track. The sources are
+- [x] **Shared audio**: Six synthesized SFX and nine sampled tracks. The tracks
+  play SF2 presets from FluidR3_GM, an MIT-licensed General MIDI font, and each
+  instrument keeps an oscillator fallback. The font is fetched to the ignored
+  `.tools/soundfonts` cache with `make soundfonts`, and the manifest records its
+  SHA-256. The launcher and the scenes that own a track have their own track.
+  The Wave 4 scenes and `Skeleton_Demo` reuse the launcher track. The sources are
   `assets/src/examples/audio/songs/*.song.json`. `bin/trackc` renders them at
   44.1 kHz stereo, and `assetc build` writes the OGG. See
   `docs/guides/music.md`. The temporary M3 synth is gone.
@@ -345,9 +348,10 @@ remains.
   is missing.
 - [x] **Per-scene music switching**: The shell starts the current scene's loop
   and stops the previous one on a scene change.
-- [x] **Procedural-only assets**: No image generation model is used. Every
-  image, sound, and loop comes from `bin/assetc` and is reproducible on one
-  machine with the same tool versions.
+- [x] **Procedural-only art**: No image generation model is used. Every image
+  and sound effect comes from `bin/assetc` and is reproducible on one machine
+  with the same tool versions. The music renders sampled SF2 presets, and the
+  font hash is in the manifest.
 - [x] **Audio preview**: `make preview` writes a waveform and a spectrogram per
   track under `shots/assets/audio/`. It also writes a waveform and a piano roll
   per song under `shots/assets/tracks/`.

@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:slice"
+import "core:strings"
 import "core:testing"
 
 @(private)
@@ -153,6 +154,31 @@ _SONG_RENDER_TEST_EMPTY_DELAY :: `{
   "patterns": {"a": [["C-4 01 64"], ["... .. .. D15"]]}
 }`
 
+// _SONG_RENDER_TEST_SF2 holds one note on a sampled instrument. Each row lasts
+// 2756 frames at 240 bpm, so the render is 11025 frames.
+@(private)
+_SONG_RENDER_TEST_SF2 :: `{
+  "version": 1,
+  "bpm": 240,
+  "rows_per_beat": 4,
+  "channels": [{"name": "lead", "instrument": "lead"}],
+  "instruments": [{"id": "lead", "kind": "sf2", "bank": 0, "program": 0, "volume": 1, "pan": 0}],
+  "orders": ["a"],
+  "patterns": {"a": [["C-4 01 64"], ["..."], ["..."], ["..."]]}
+}`
+
+// _SONG_RENDER_TEST_SF2_RELEASE releases the sampled note on row 1.
+@(private)
+_SONG_RENDER_TEST_SF2_RELEASE :: `{
+  "version": 1,
+  "bpm": 240,
+  "rows_per_beat": 4,
+  "channels": [{"name": "lead", "instrument": "lead"}],
+  "instruments": [{"id": "lead", "kind": "sf2", "bank": 0, "program": 0, "volume": 1, "pan": 0}],
+  "orders": ["a"],
+  "patterns": {"a": [["C-4 01 64"], ["OFF .. .."], ["..."], ["..."]]}
+}`
+
 @(private)
 _song_render_test_parse :: proc(t: ^testing.T, text: string) -> (song: Song, ok: bool) {
 	report := report_init(context.allocator)
@@ -197,6 +223,136 @@ _song_render_test_channel_peak :: proc(result: ^Song_Render, channel, first, las
 		}
 	}
 	return peak
+}
+
+// _song_render_test_font builds a one-preset font whose instrument zone plays
+// one sample. The sample has no key or velocity limit.
+@(private)
+_song_render_test_font :: proc(
+	pcm: []i16,
+	start, end, loop_start, loop_end, mode: int,
+) -> _Sf2_Test_Font {
+	font := _Sf2_Test_Font {
+		info_name        = "Render Font",
+		preset_count     = 1,
+		pbag_count       = 1,
+		pgen_count       = 1,
+		instrument_count = 1,
+		ibag_count       = 1,
+		igen_count       = 2,
+		sample_count     = 1,
+		pcm              = pcm,
+	}
+	font.presets[0] = _Sf2_Test_Preset {
+		name    = "Test",
+		program = 0,
+		bank    = 0,
+		bag     = 0,
+	}
+	font.pbag[0] = _Sf2_Test_Bag {
+		gen = 0,
+		mod = 0,
+	}
+	font.pgen[0] = _Sf2_Test_Generator {
+		oper   = 41,
+		amount = 0,
+	}
+	font.instruments[0] = _Sf2_Test_Instrument {
+		name = "Test",
+		bag  = 0,
+	}
+	font.ibag[0] = _Sf2_Test_Bag {
+		gen = 0,
+		mod = 0,
+	}
+	font.igen[0] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	font.igen[1] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = u16(mode),
+	}
+	font.samples[0] = _Sf2_Test_Sample {
+		name             = "Test",
+		start            = u32(start),
+		end              = u32(end),
+		loop_start       = u32(loop_start),
+		loop_end         = u32(loop_end),
+		sample_rate      = 44100,
+		original_pitch   = 60,
+		pitch_correction = 0,
+		sample_link      = 0,
+		sample_type      = 1,
+	}
+	return font
+}
+
+// _song_render_test_font_parse builds and parses a test font.
+@(private)
+_song_render_test_font_parse :: proc(
+	t: ^testing.T,
+	spec: ^_Sf2_Test_Font,
+) -> (
+	font: Sf2_Font,
+	ok: bool,
+) {
+	parsed, report, err := _sf2_test_parse(t, spec)
+	report_destroy(&report)
+	if !testing.expect_value(t, err, Sf2_Error.None) {
+		return {}, false
+	}
+	return parsed, true
+}
+
+// _song_render_test_sf2_render parses a song and renders it with a font.
+@(private)
+_song_render_test_sf2_render :: proc(
+	t: ^testing.T,
+	text: string,
+	font: ^Sf2_Font,
+	sample_rate := SONG_SAMPLE_RATE,
+) -> (
+	song: Song,
+	result: Song_Render,
+	ok: bool,
+) {
+	parsed, parse_ok := _song_render_test_parse(t, text)
+	if !parse_ok {
+		return {}, {}, false
+	}
+	rendered, err := song_render_sf2(&parsed, font, sample_rate, context.allocator)
+	if !testing.expect_value(t, err, Song_Render_Error.None) {
+		song_destroy(&parsed)
+		return {}, {}, false
+	}
+	return parsed, rendered, true
+}
+
+@(private)
+_song_render_test_fill_ramp :: proc(values: []i16, first, step: i16) {
+	for &value, index in values {
+		value = first + i16(index) * step
+	}
+}
+
+@(private)
+_song_render_test_fill_constant :: proc(values: []i16, value: i16) {
+	for &item in values {
+		item = value
+	}
+}
+
+// _song_render_test_last_audible returns the last frame that is not exactly
+// zero on one side, or -1 when the side is silent.
+@(private)
+_song_render_test_last_audible :: proc(result: ^Song_Render, channel: int) -> int {
+	for frame := result.frames - 1; frame >= 0; frame -= 1 {
+		if result.samples[frame * SONG_CHANNELS + channel] != 0 {
+			return frame
+		}
+	}
+	return -1
 }
 
 @(test)
@@ -826,4 +982,885 @@ song_render_accepts_the_largest_pan_and_cut_and_rejects_a_larger_one :: proc(t: 
 
 	testing.expect_value(t, render_err, Song_Render_Error.Invalid_Song)
 	testing.expect(t, rendered.samples == nil, "the rejected song allocated samples")
+}
+
+@(test)
+song_render_sf2_renders_audible_stereo :: proc(t: ^testing.T) {
+	// Given a one-note sf2 song and a font with a 200 frame looped sample
+	pcm: [200]i16
+	_song_render_test_fill_ramp(pcm[:], 100, 100)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+
+	// When it is rendered
+	song, result, ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+
+	// Then the note is counted once and both sides carry sound
+	testing.expect_value(t, result.note_counts[0], 1)
+	testing.expect_value(t, result.frames, 11025)
+	testing.expect(t, result.channel_peaks[0] > 0, "the mono bus is silent")
+	testing.expect(
+		t,
+		_song_render_test_channel_peak(&result, 0, 500, 2700) > 0,
+		"the left side is silent",
+	)
+	testing.expect(
+		t,
+		_song_render_test_channel_peak(&result, 1, 500, 2700) > 0,
+		"the right side is silent",
+	)
+}
+
+@(test)
+song_render_sf2_finds_a_drum_preset :: proc(t: ^testing.T) {
+	// Given a font with a melodic preset and a bank 128 drum preset
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 8000)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	spec.preset_count = 2
+	spec.presets[1] = _Sf2_Test_Preset {
+		name    = "Drums",
+		program = 0,
+		bank    = 128,
+		bag     = 1,
+	}
+	spec.pbag_count = 2
+	spec.pbag[1] = _Sf2_Test_Bag {
+		gen = 1,
+		mod = 0,
+	}
+	spec.pgen_count = 2
+	spec.pgen[1] = _Sf2_Test_Generator {
+		oper   = 41,
+		amount = 0,
+	}
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+	text := _song_test_replace(_SONG_RENDER_TEST_SF2, `"bank": 0`, `"bank": 128`)
+	text = _song_test_replace(text, `"C-4 01 64"`, `"C-2 01 64"`)
+
+	// When the drum note is rendered
+	song, result, ok := _song_render_test_sf2_render(t, text, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+
+	// Then the drum preset resolves and the note sounds
+	testing.expect(t, song_render_font_check(&song, &font, nil), "the drum preset is missing")
+	testing.expect_value(t, result.note_counts[0], 1)
+	testing.expect(t, result.channel_peaks[0] > 0, "the drum note is silent")
+}
+
+@(test)
+song_render_sf2_key_and_velocity_ranges_select_zones :: proc(t: ^testing.T) {
+	// Given a font whose three zones differ by key and velocity range
+	pcm: [200]i16
+	for &value, index in pcm {
+		value = index < 100 ? 1000 : 3000
+	}
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	spec.samples[0].end = 100
+	spec.samples[0].loop_end = 100
+	spec.sample_count = 2
+	spec.samples[1] = spec.samples[0]
+	spec.samples[1].name = "Loud"
+	spec.samples[1].start = 100
+	spec.samples[1].end = 200
+	spec.samples[1].loop_start = 100
+	spec.samples[1].loop_end = 200
+	spec.ibag_count = 3
+	spec.ibag[1] = _Sf2_Test_Bag {
+		gen = 3,
+		mod = 0,
+	}
+	spec.ibag[2] = _Sf2_Test_Bag {
+		gen = 7,
+		mod = 0,
+	}
+	spec.igen_count = 11
+	// Zone 0: keys 0 to 59, sample 0
+	spec.igen[0] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	spec.igen[1] = _Sf2_Test_Generator {
+		oper   = 43,
+		amount = 0x3B00,
+	}
+	spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = 1,
+	}
+	// Zone 1: keys 60 to 127, velocities 0 to 99, sample 0
+	spec.igen[3] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	spec.igen[4] = _Sf2_Test_Generator {
+		oper   = 43,
+		amount = 0x7F3C,
+	}
+	spec.igen[5] = _Sf2_Test_Generator {
+		oper   = 44,
+		amount = 0x6300,
+	}
+	spec.igen[6] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = 1,
+	}
+	// Zone 2: keys 60 to 127, velocities 100 to 127, sample 1
+	spec.igen[7] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 1,
+	}
+	spec.igen[8] = _Sf2_Test_Generator {
+		oper   = 43,
+		amount = 0x7F3C,
+	}
+	spec.igen[9] = _Sf2_Test_Generator {
+		oper   = 44,
+		amount = 0x7F64,
+	}
+	spec.igen[10] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = 1,
+	}
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+
+	// When C-4 and C-3 are rendered at velocity 100
+	loud_song, loud, loud_ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&loud_song)
+	defer song_render_destroy(&loud)
+	quiet_text := _song_test_replace(_SONG_RENDER_TEST_SF2, `"C-4 01 64"`, `"C-3 01 64"`)
+	quiet_song, quiet, quiet_ok := _song_render_test_sf2_render(t, quiet_text, &font)
+	defer song_destroy(&quiet_song)
+	defer song_render_destroy(&quiet)
+	if !loud_ok || !quiet_ok {
+		return
+	}
+
+	// Then C-4 picks the loud zone at velocity 100 and C-3 picks the quiet one
+	testing.expect(t, quiet.channel_peaks[0] > 0, "the quiet zone is silent")
+	testing.expect(
+		t,
+		loud.channel_peaks[0] > quiet.channel_peaks[0],
+		"the loud zone is not louder",
+	)
+	ratio := loud.channel_peaks[0] / quiet.channel_peaks[0]
+	testing.expectf(t, math.abs(ratio - 3.0) < 0.05, "the zone level ratio is %v", ratio)
+}
+
+@(test)
+song_render_sf2_sums_matching_zones :: proc(t: ^testing.T) {
+	// Given a font whose two instrument zones both match the note
+	pcm: [200]i16
+	for &value, index in pcm {
+		value = index < 100 ? 1000 : 2000
+	}
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	spec.samples[0].end = 100
+	spec.samples[0].loop_end = 100
+	spec.sample_count = 2
+	spec.samples[1] = spec.samples[0]
+	spec.samples[1].name = "Second"
+	spec.samples[1].start = 100
+	spec.samples[1].end = 200
+	spec.samples[1].loop_start = 100
+	spec.samples[1].loop_end = 200
+	spec.ibag_count = 2
+	spec.ibag[1] = _Sf2_Test_Bag {
+		gen = 1,
+		mod = 0,
+	}
+	spec.igen_count = 2
+	spec.igen[0] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	spec.igen[1] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 1,
+	}
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+	control_spec := _song_render_test_font(pcm[:], 0, 100, 0, 100, 1)
+	control_font, control_ok := _song_render_test_font_parse(t, &control_spec)
+	defer sf2_destroy(&control_font)
+	if !control_ok {
+		return
+	}
+
+	// When both songs are rendered
+	song, layered, layered_ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&layered)
+	control_song, control, control_ok_render := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&control_font,
+	)
+	defer song_destroy(&control_song)
+	defer song_render_destroy(&control)
+	if !layered_ok || !control_ok_render {
+		return
+	}
+
+	// Then the two zones add their samples
+	testing.expect(t, control.channel_peaks[0] > 0, "the single zone is silent")
+	ratio := layered.channel_peaks[0] / control.channel_peaks[0]
+	testing.expectf(t, math.abs(ratio - 3.0) < 0.05, "the layered level ratio is %v", ratio)
+}
+
+@(test)
+song_render_sf2_limits_voices_per_note :: proc(t: ^testing.T) {
+	// Given a font with ten matching zones and one with eight
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 4000)
+	many_spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	many_spec.pbag_count = 2
+	many_spec.pbag[1] = _Sf2_Test_Bag {
+		gen = 1,
+		mod = 0,
+	}
+	many_spec.pgen_count = 2
+	many_spec.pgen[1] = _Sf2_Test_Generator {
+		oper   = 41,
+		amount = 0,
+	}
+	many_spec.ibag_count = 5
+	many_spec.igen_count = 5
+	for index in 0 ..< 5 {
+		many_spec.ibag[index] = _Sf2_Test_Bag {
+			gen = u16(index),
+			mod = 0,
+		}
+		many_spec.igen[index] = _Sf2_Test_Generator {
+			oper   = 53,
+			amount = 0,
+		}
+	}
+	many_font, many_ok := _song_render_test_font_parse(t, &many_spec)
+	defer sf2_destroy(&many_font)
+	if !many_ok {
+		return
+	}
+	limit_spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	limit_spec.pbag_count = 2
+	limit_spec.pbag[1] = _Sf2_Test_Bag {
+		gen = 1,
+		mod = 0,
+	}
+	limit_spec.pgen_count = 2
+	limit_spec.pgen[1] = _Sf2_Test_Generator {
+		oper   = 41,
+		amount = 0,
+	}
+	limit_spec.ibag_count = 4
+	limit_spec.igen_count = 4
+	for index in 0 ..< 4 {
+		limit_spec.ibag[index] = _Sf2_Test_Bag {
+			gen = u16(index),
+			mod = 0,
+		}
+		limit_spec.igen[index] = _Sf2_Test_Generator {
+			oper   = 53,
+			amount = 0,
+		}
+	}
+	limit_font, limit_ok := _song_render_test_font_parse(t, &limit_spec)
+	defer sf2_destroy(&limit_font)
+	if !limit_ok {
+		return
+	}
+
+	// When both are rendered
+	many_song, many, many_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&many_font,
+	)
+	defer song_destroy(&many_song)
+	defer song_render_destroy(&many)
+	limit_song, limit, limit_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&limit_font,
+	)
+	defer song_destroy(&limit_song)
+	defer song_render_destroy(&limit)
+	if !many_rendered || !limit_rendered {
+		return
+	}
+
+	// Then the ten-zone note stops at eight voices
+	testing.expect(t, limit.channel_peaks[0] > 0, "the eight-zone note is silent")
+	testing.expectf(
+		t,
+		math.abs(many.channel_peaks[0] - limit.channel_peaks[0]) < 1e-9,
+		"ten zones peak %v differs from eight zones peak %v",
+		many.channel_peaks[0],
+		limit.channel_peaks[0],
+	)
+}
+
+@(test)
+song_render_sf2_root_and_tuning_change_pitch :: proc(t: ^testing.T) {
+	// Given a 100 frame ramp with no loop
+	pcm: [100]i16
+	_song_render_test_fill_ramp(pcm[:], 300, 300)
+
+	// When the same note plays at the sample root, an octave above it, and with
+	// a coarse and a fine tune of one octave
+	base_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	octave_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	octave_spec.samples[0].original_pitch = 72
+	coarse_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	coarse_spec.igen_count = 3
+	coarse_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 51,
+		amount = 12,
+	}
+	fine_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	fine_spec.igen_count = 3
+	fine_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 52,
+		amount = 1200,
+	}
+
+	base_font, base_ok := _song_render_test_font_parse(t, &base_spec)
+	defer sf2_destroy(&base_font)
+	octave_font, octave_ok := _song_render_test_font_parse(t, &octave_spec)
+	defer sf2_destroy(&octave_font)
+	coarse_font, coarse_ok := _song_render_test_font_parse(t, &coarse_spec)
+	defer sf2_destroy(&coarse_font)
+	fine_font, fine_ok := _song_render_test_font_parse(t, &fine_spec)
+	defer sf2_destroy(&fine_font)
+	if !base_ok || !octave_ok || !coarse_ok || !fine_ok {
+		return
+	}
+	base_song, base, base_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&base_font,
+	)
+	defer song_destroy(&base_song)
+	defer song_render_destroy(&base)
+	octave_song, octave, octave_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&octave_font,
+	)
+	defer song_destroy(&octave_song)
+	defer song_render_destroy(&octave)
+	coarse_song, coarse, coarse_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&coarse_font,
+	)
+	defer song_destroy(&coarse_song)
+	defer song_render_destroy(&coarse)
+	fine_song, fine, fine_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&fine_font,
+	)
+	defer song_destroy(&fine_song)
+	defer song_render_destroy(&fine)
+	if !base_rendered || !octave_rendered || !coarse_rendered || !fine_rendered {
+		return
+	}
+
+	// Then the sample lasts 100 frames at the root, 200 one octave up, and 50
+	// when a coarse or fine tune raises the pitch by one octave
+	base_last := _song_render_test_last_audible(&base, 0)
+	octave_last := _song_render_test_last_audible(&octave, 0)
+	coarse_last := _song_render_test_last_audible(&coarse, 0)
+	fine_last := _song_render_test_last_audible(&fine, 0)
+	testing.expectf(t, base_last >= 95 && base_last <= 105, "the root lasts %d frames", base_last)
+	testing.expectf(
+		t,
+		octave_last >= 195 && octave_last <= 205,
+		"the octave root lasts %d frames",
+		octave_last,
+	)
+	testing.expectf(
+		t,
+		coarse_last >= 45 && coarse_last <= 55,
+		"the coarse tune lasts %d frames",
+		coarse_last,
+	)
+	testing.expectf(
+		t,
+		fine_last >= 45 && fine_last <= 55,
+		"the fine tune lasts %d frames",
+		fine_last,
+	)
+}
+
+@(test)
+song_render_sf2_interpolates_between_sample_frames :: proc(t: ^testing.T) {
+	// Given a voice halfway between two sample frames
+	pcm := [2]i16{0, 2000}
+	voice := _Song_Render_Voice {
+		kind         = .Sf2,
+		sample       = pcm[:],
+		sample_frame = 0.5,
+		increment    = 0.5,
+		sample_start = 0,
+		sample_end   = 2,
+	}
+
+	// When one frame is read
+	first, first_finished := _song_render_sample(&voice)
+
+	// Then it is the midpoint of the two frames
+	testing.expect(t, !first_finished, "the sample ended early")
+	testing.expectf(
+		t,
+		math.abs(first - 1000.0 / 32768.0) < 1e-9,
+		"the interpolated value is %v",
+		first,
+	)
+
+	// And a position halfway into the last frame clamps to the last frame
+	voice.sample_frame = 1.5
+	second, second_finished := _song_render_sample(&voice)
+	testing.expect(t, !second_finished, "the last frame ended early")
+	testing.expectf(
+		t,
+		math.abs(second - 2000.0 / 32768.0) < 1e-9,
+		"the clamped value is %v",
+		second,
+	)
+
+	// And a position at the sample end stops the voice
+	voice.sample_frame = 2
+	_, ended := _song_render_sample(&voice)
+	testing.expect(t, ended, "the sample end did not stop the voice")
+}
+
+@(test)
+song_render_sf2_loop_modes_stop_and_loop :: proc(t: ^testing.T) {
+	// Given a four frame looped sample and a note released on row 1
+	pcm := [4]i16{4000, 6000, 8000, 10000}
+	no_loop_spec := _song_render_test_font(pcm[:], 0, 4, 0, 4, 0)
+	loop_spec := _song_render_test_font(pcm[:], 0, 4, 0, 4, 1)
+	loop_spec.igen_count = 3
+	loop_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 38,
+		amount = 0,
+	}
+	release_spec := _song_render_test_font(pcm[:], 0, 4, 0, 4, 3)
+	release_spec.igen_count = 3
+	release_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 38,
+		amount = 0,
+	}
+
+	no_loop_font, no_loop_ok := _song_render_test_font_parse(t, &no_loop_spec)
+	defer sf2_destroy(&no_loop_font)
+	loop_font, loop_ok := _song_render_test_font_parse(t, &loop_spec)
+	defer sf2_destroy(&loop_font)
+	release_font, release_ok := _song_render_test_font_parse(t, &release_spec)
+	defer sf2_destroy(&release_font)
+	if !no_loop_ok || !loop_ok || !release_ok {
+		return
+	}
+
+	// When mode 0, mode 1, and mode 3 are rendered
+	no_loop_song, no_loop, no_loop_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&no_loop_font,
+	)
+	defer song_destroy(&no_loop_song)
+	defer song_render_destroy(&no_loop)
+	loop_song, loop, loop_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2_RELEASE,
+		&loop_font,
+	)
+	defer song_destroy(&loop_song)
+	defer song_render_destroy(&loop)
+	release_song, release, release_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2_RELEASE,
+		&release_font,
+	)
+	defer song_destroy(&release_song)
+	defer song_render_destroy(&release)
+	if !no_loop_rendered || !loop_rendered || !release_rendered {
+		return
+	}
+
+	// Then mode 0 stops at the sample end
+	testing.expect(
+		t,
+		_song_render_test_channel_peak(&no_loop, 0, 0, 4) > 0,
+		"the mode 0 sample start is silent",
+	)
+	testing.expect_value(t, _song_render_test_last_audible(&no_loop, 0), 3)
+
+	// And mode 1 keeps looping during the one second release
+	testing.expectf(
+		t,
+		_song_render_test_last_audible(&loop, 0) > 10000,
+		"mode 1 stopped at frame %d",
+		_song_render_test_last_audible(&loop, 0),
+	)
+
+	// And mode 3 plays the tail after the note off and stops
+	release_last := _song_render_test_last_audible(&release, 0)
+	testing.expectf(
+		t,
+		release_last >= 2700 && release_last <= 2800,
+		"mode 3 stopped at frame %d",
+		release_last,
+	)
+}
+
+@(test)
+song_render_sf2_sample_end_stops_the_voice :: proc(t: ^testing.T) {
+	// Given a 100 frame sample with no loop
+	pcm: [100]i16
+	_song_render_test_fill_ramp(pcm[:], 300, 300)
+	spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+
+	// When a note is held for four rows
+	song, result, ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+
+	// Then the sound stops at the sample end even though the envelope is active
+	testing.expect(
+		t,
+		_song_render_test_channel_peak(&result, 0, 0, 200) > 0,
+		"the sample start is silent",
+	)
+	testing.expect_value(t, _song_render_test_channel_peak(&result, 0, 200, 2000), f64(0))
+}
+
+@(test)
+song_render_sf2_envelope_has_attack_hold_decay_and_release :: proc(t: ^testing.T) {
+	// Given a voice with a 100 ms attack, hold, decay, and release and a 0.5
+	// sustain level at 1000 frames per second
+	voice := _Song_Render_Voice {
+		start_frame = 0,
+		attack      = 0.1,
+		hold        = 0.1,
+		decay       = 0.1,
+		sustain     = 0.5,
+		release     = 0.1,
+	}
+
+	// When the level is read inside each stage
+	attack, _ := _song_render_voice_envelope(&voice, 50, 1000)
+	hold_start, _ := _song_render_voice_envelope(&voice, 100, 1000)
+	hold, _ := _song_render_voice_envelope(&voice, 150, 1000)
+	decay_start, _ := _song_render_voice_envelope(&voice, 200, 1000)
+	decay, _ := _song_render_voice_envelope(&voice, 250, 1000)
+	sustain, _ := _song_render_voice_envelope(&voice, 300, 1000)
+
+	// Then the attack rises, the hold stays at one, and the decay falls to the
+	// sustain level
+	testing.expectf(t, math.abs(attack - 0.5) < 1e-9, "the attack level is %v", attack)
+	testing.expectf(t, math.abs(hold_start - 1.0) < 1e-9, "the hold start is %v", hold_start)
+	testing.expectf(t, math.abs(hold - 1.0) < 1e-9, "the hold level is %v", hold)
+	testing.expectf(t, math.abs(decay_start - 1.0) < 1e-9, "the decay start is %v", decay_start)
+	testing.expectf(t, math.abs(decay - 0.75) < 1e-9, "the decay level is %v", decay)
+	testing.expectf(t, math.abs(sustain - 0.5) < 1e-9, "the sustain level is %v", sustain)
+
+	// And the release falls from the current level to zero
+	voice.releasing = true
+	voice.release_frame = 400
+	voice.release_level = 0.5
+	release, _ := _song_render_voice_envelope(&voice, 450, 1000)
+	after, finished := _song_render_voice_envelope(&voice, 500, 1000)
+	testing.expectf(t, math.abs(release - 0.25) < 1e-9, "the release level is %v", release)
+	testing.expect(t, finished, "the release did not finish")
+	testing.expect_value(t, after, f64(0))
+}
+
+@(test)
+song_render_sf2_pan_and_attenuation_move_energy :: proc(t: ^testing.T) {
+	// Given a constant sample panned hard right and a second font with 60
+	// centibels of attenuation
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 12000)
+	pan_spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	pan_spec.igen_count = 3
+	pan_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 17,
+		amount = 500,
+	}
+	quiet_spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	quiet_spec.igen_count = 3
+	quiet_spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 48,
+		amount = 60,
+	}
+	plain_spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+
+	pan_font, pan_ok := _song_render_test_font_parse(t, &pan_spec)
+	defer sf2_destroy(&pan_font)
+	quiet_font, quiet_ok := _song_render_test_font_parse(t, &quiet_spec)
+	defer sf2_destroy(&quiet_font)
+	plain_font, plain_ok := _song_render_test_font_parse(t, &plain_spec)
+	defer sf2_destroy(&plain_font)
+	if !pan_ok || !quiet_ok || !plain_ok {
+		return
+	}
+
+	// When each is rendered
+	pan_song, pan, pan_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&pan_font,
+	)
+	defer song_destroy(&pan_song)
+	defer song_render_destroy(&pan)
+	quiet_song, quiet, quiet_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&quiet_font,
+	)
+	defer song_destroy(&quiet_song)
+	defer song_render_destroy(&quiet)
+	plain_song, plain, plain_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&plain_font,
+	)
+	defer song_destroy(&plain_song)
+	defer song_render_destroy(&plain)
+	if !pan_rendered || !quiet_rendered || !plain_rendered {
+		return
+	}
+
+	// Then the pan moves the energy to the right side
+	testing.expect(
+		t,
+		_song_render_test_channel_peak(&pan, 1, 500, 2700) > 0,
+		"the right side is silent",
+	)
+	testing.expect_value(t, _song_render_test_channel_peak(&pan, 0, 500, 2700), f64(0))
+
+	// And the attenuation halves the level
+	testing.expect(t, plain.channel_peaks[0] > 0, "the plain note is silent")
+	ratio := quiet.channel_peaks[0] / plain.channel_peaks[0]
+	testing.expectf(t, math.abs(ratio - 0.501) < 0.02, "the attenuation ratio is %v", ratio)
+}
+
+@(test)
+song_render_sf2_silent_when_no_zone_matches :: proc(t: ^testing.T) {
+	// Given a font whose only zone covers keys 0 to 59
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 8000)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	spec.igen_count = 3
+	spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 43,
+		amount = 0x3B00,
+	}
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+
+	// When C-4 is rendered
+	song, result, ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+
+	// Then the note is counted and the output is silent
+	testing.expect_value(t, result.note_counts[0], 1)
+	testing.expect_value(t, audio_peak(result.samples), f64(0))
+	testing.expect_value(t, result.channel_peaks[0], f64(0))
+}
+
+@(test)
+song_render_sf2_reports_a_missing_preset :: proc(t: ^testing.T) {
+	// Given a song at program 5 and a font with only bank 0 program 0
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 8000)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+	text := _song_test_replace(_SONG_RENDER_TEST_SF2, `"program": 0`, `"program": 5`)
+	song, ok := _song_render_test_parse(t, text)
+	defer song_destroy(&song)
+	if !ok {
+		return
+	}
+
+	// When it is rendered
+	result, err := song_render_sf2(&song, &font, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&result)
+
+	// Then the missing preset is an error and nothing is allocated
+	testing.expect_value(t, err, Song_Render_Error.Missing_Preset)
+	testing.expect(t, result.samples == nil, "the failed render allocated samples")
+
+	// And the font check names the instrument, bank, and program
+	report := report_init(context.allocator)
+	defer report_destroy(&report)
+	testing.expect(t, !song_render_font_check(&song, &font, &report), "the font check passed")
+	testing.expect_value(t, report_error_count(&report), 1)
+	found := false
+	for diagnostic in report.diagnostics {
+		if strings.contains(diagnostic.message, `"lead"`) &&
+		   strings.contains(diagnostic.message, "bank 0 program 5") {
+			found = true
+		}
+	}
+	testing.expect(t, found, "the diagnostic does not name the instrument, bank, and program")
+}
+
+@(test)
+song_render_sf2_nil_font_uses_the_oscillator :: proc(t: ^testing.T) {
+	// Given an sf2 song and no font
+	song, ok := _song_render_test_parse(t, _SONG_RENDER_TEST_SF2)
+	defer song_destroy(&song)
+	if !ok {
+		return
+	}
+
+	// When it is rendered with a nil font and with song_render
+	fallback, fallback_err := song_render_sf2(&song, nil, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&fallback)
+	if !testing.expect_value(t, fallback_err, Song_Render_Error.None) {
+		return
+	}
+	control, control_err := song_render(&song, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&control)
+	if !testing.expect_value(t, control_err, Song_Render_Error.None) {
+		return
+	}
+
+	// Then the render matches the oscillator path and is audible
+	testing.expect(t, slice.equal(fallback.samples, control.samples), "the fallback differs")
+	testing.expect(t, audio_peak(fallback.samples) > 0, "the fallback is silent")
+	testing.expect_value(t, fallback.note_counts[0], 1)
+}
+
+@(test)
+song_render_sf2_keeps_an_osc_instrument :: proc(t: ^testing.T) {
+	// Given an osc song and a font
+	pcm: [200]i16
+	_song_render_test_fill_constant(pcm[:], 8000)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+
+	// When it is rendered with the font
+	song, result, ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SIMPLE, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+	control, control_err := song_render(&song, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&control)
+	if !testing.expect_value(t, control_err, Song_Render_Error.None) {
+		return
+	}
+
+	// Then the osc voice is unchanged and the font check passes
+	testing.expect(t, slice.equal(result.samples, control.samples), "the osc voice changed")
+	testing.expect(t, audio_peak(result.samples) > 0, "the osc render is silent")
+	testing.expect(t, song_render_font_check(&song, &font, nil), "the osc song needs a preset")
+}
+
+@(test)
+song_render_sf2_rejects_a_broken_font :: proc(t: ^testing.T) {
+	// Given a song and a font whose PCM window is past its data
+	song, ok := _song_render_test_parse(t, _SONG_RENDER_TEST_SF2)
+	defer song_destroy(&song)
+	if !ok {
+		return
+	}
+	broken := Sf2_Font {
+		pcm_offset = 8,
+		pcm_frames = 16,
+	}
+
+	// When it is rendered
+	result, err := song_render_sf2(&song, &broken, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&result)
+
+	// Then the font is rejected and nothing is allocated
+	testing.expect_value(t, err, Song_Render_Error.Invalid_Soundfont)
+	testing.expect(t, result.samples == nil, "the rejected render allocated samples")
+}
+
+@(test)
+song_render_sf2_is_deterministic :: proc(t: ^testing.T) {
+	// Given an sf2 song and a font
+	pcm: [200]i16
+	_song_render_test_fill_ramp(pcm[:], 100, 100)
+	spec := _song_render_test_font(pcm[:], 0, 200, 0, 200, 1)
+	font, font_ok := _song_render_test_font_parse(t, &spec)
+	defer sf2_destroy(&font)
+	if !font_ok {
+		return
+	}
+	song, first, ok := _song_render_test_sf2_render(t, _SONG_RENDER_TEST_SF2, &font)
+	defer song_destroy(&song)
+	defer song_render_destroy(&first)
+	if !ok {
+		return
+	}
+
+	// When it is rendered a second time
+	second, second_err := song_render_sf2(&song, &font, SONG_SAMPLE_RATE, context.allocator)
+	defer song_render_destroy(&second)
+	if !testing.expect_value(t, second_err, Song_Render_Error.None) {
+		return
+	}
+
+	// Then the bytes and the statistics match
+	testing.expect(t, audio_peak(first.samples) > 0, "the render is silent")
+	testing.expect(t, slice.equal(first.samples, second.samples), "the samples differ")
+	testing.expect(t, slice.equal(first.channel_peaks, second.channel_peaks), "the peaks differ")
+	testing.expect(t, slice.equal(first.channel_rms, second.channel_rms), "the RMS values differ")
+	testing.expect(t, slice.equal(first.note_counts, second.note_counts), "the note counts differ")
 }

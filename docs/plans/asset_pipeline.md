@@ -1,7 +1,7 @@
 # Asset pipeline plan
 
-Status: M0 through M4 are complete. M3 has one recorded exception: the examples
-web build fails on pre-existing `core:os` imports. M5 is next.
+Status: M0 through M5 are complete. M3 has one recorded exception: the examples
+web build fails on pre-existing `core:os` imports. M6 is next.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.
@@ -36,8 +36,10 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
 | M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
+| M5 | follow-up commit | SF2 parser and playback, font fetch, nine sampled tracks |
 
-The M4 milestone commit is `56c3afc`.
+The M4 milestone commit is `56c3afc`. The M5 commit is recorded in a follow-up
+commit.
 
 ### What works now
 
@@ -54,6 +56,16 @@ The M4 milestone commit is `56c3afc`.
   and prints an analysis report. `trackc check` fails on clipping, silence, a DC
   offset, a bad row, or a missing instrument. `trackc preview` writes a waveform
   and a piano roll PNG.
+- `assetc build` loads one SF2 font, checks every `sf2` preset, and records the
+  font name and SHA-256 in the manifest.
+- The nine music tracks play SF2 presets from FluidR3_GM. Six of them use the GM
+  drum bank. Each instrument keeps its oscillator fallback fields.
+- `tools/fetch_soundfonts.sh` reads `tools/soundfonts.lock`, checks the archive
+  and SF2 SHA-256 values, and writes the MIT license to the ignored
+  `.tools/soundfonts` cache.
+- `trackc` resolves the font from `--fallback-osc` (no font), then
+  `--soundfont`, then `ROBI2D_SOUNDFONT`. A missing preset is an error when a
+  font is loaded.
 - `make check-tracks` checks every song source in sorted order. `make preview`
   writes the track views under `shots/assets/tracks`.
 - `make assets`, `make check-assets`, `make check-assets-repro`, and
@@ -90,9 +102,9 @@ The M4 milestone commit is `56c3afc`.
 |---|---|
 | Engine unit | 797 |
 | Integration | 41 |
-| `tools/assetlib` | 397 |
-| `tools/assetc` | 7 |
-| `tools/trackc` | 19 |
+| `tools/assetlib` | 457 |
+| `tools/assetc` | 13 |
+| `tools/trackc` | 27 |
 | `tools/check_trace` | 27 |
 | Examples game | 80 |
 
@@ -119,13 +131,19 @@ tools/assetlib/          # build library
   wav_write.odin         # PCM WAV writer
   audio.odin             # SFX synth, OGG writer, level helpers
   song.odin              # .song.json schema, parser, note helpers
-  song_render.odin       # sequencer, oscillators, stereo mix, WAV/OGG
+  song_render.odin       # sequencer, oscillators, SF2 voices, stereo mix, WAV/OGG
   song_check.odin        # analysis, report JSON, checks
   song_preview.odin      # waveform and piano roll PNGs
+  sf2.odin               # SF2 RIFF parser, presets, zones, samples
+  sf2_test.odin          # synthetic font fixture and parser tests
 
 engine/
   skeleton.odin          # compiled rig loader, pose, events, draw
   skeleton_animation.odin # track sampling and interpolation
+
+tools/fetch_soundfonts.sh    # approved-list fetch, SHA-256, license files
+tools/soundfonts.lock        # approved fonts, tab separated
+tools/licenses/fluid-r3-gm.txt # MIT license text for FluidR3_GM
 
 tools/assetc/            # pack CLI
   main.odin
@@ -139,7 +157,7 @@ assets/src/examples/     # text sources
   pack.json
   palette.json
   audio/audio.json
-  audio/songs/*.song.json
+  audio/songs/*.song.json # nine SF2 tracker sources
   shared/atlas.vec.json
   shared/menu_background.vec.json
   bullet_heaven/atlas.vec.json
@@ -149,7 +167,7 @@ assets/src/examples/     # text sources
   demo/hero.rig.json
 
 assets/examples/         # generated pack, checked in
-  manifest.json
+  manifest.json          # assets, palette, and the soundfont hash
   palette.json
   shared/atlas.png
   shared/atlas.json
@@ -185,7 +203,7 @@ docs/recipes/skeleton.md
 | Milestone | Focus | Done when |
 |---|---|---|
 | M4 | Tracker core, complete | Music tracks render from `.song.json` |
-| M5 | SF2 instruments | Free SF2 tracks render and check |
+| M5 | SF2 instruments, complete | Free SF2 tracks render and check |
 | M6 | Docs and hardening | A new contributor can follow one guide |
 
 ---
@@ -386,8 +404,8 @@ skips only the level check.
 through `tools/assetlib/song.odin` and `song_render.odin`. `trackc build`,
 `check`, and `preview` are in. Nine sources replace the temporary M3 synth
 loops. `make check-tracks` is in the gate, and `make preview` writes the track
-views. `sf2` instruments parse with the oscillator fallback until M5. The
-milestone commit is `56c3afc`.
+views. M4 parsed `sf2` instruments with the oscillator fallback. M5 added
+sampled playback. The milestone commit is `56c3afc`.
 
 **Goal:** Write music as a text tracker and render it deterministically.
 
@@ -461,6 +479,29 @@ milestone commit is `56c3afc`.
 
 ## M5: SF2 instruments
 
+**Status:** Complete. The SF2 parser, sampled playback, font fetch, manifest
+hash, and the nine converted songs are in. `make gate`, `make assets`,
+`make check-assets`, `make check-assets-repro`, `make check-tracks`, and
+`make preview` pass with the font. The milestone commit is pending; a follow-up
+commit records it.
+
+The font holds 189 presets, 193 instruments, 1418 samples, 949 preset zones,
+and 2641 instrument zones.
+
+**Key files**
+
+- `tools/assetlib/sf2.odin` and `sf2_test.odin`: RIFF/SF2 parser, presets,
+  zones, samples, and a synthetic font fixture.
+- `tools/assetlib/song_render.odin` and `song_render_test.odin`: SF2 voice
+  playback beside the oscillator fallback.
+- `tools/assetlib/manifest.odin` and `manifest_test.odin`: the `soundfont`
+  object with the font name, SHA-256, and license.
+- `tools/fetch_soundfonts.sh`, `tools/soundfonts.lock`, and
+  `tools/licenses/fluid-r3-gm.txt`: the approved list, the hash check, and the
+  MIT license text.
+- `assets/src/examples/audio/songs/*.song.json`: nine SF2 sources.
+- `docs/guides/music.md`: the SF2 section, commands, and limits.
+
 **Goal:** Use real sampled instruments from free soundfonts.
 
 **Scope**
@@ -481,14 +522,15 @@ milestone commit is `56c3afc`.
 - Free SF2 presets render the nine tracks.
 - The manifest records the font hash.
 - A missing font fails with a clear message, or uses the fallback.
-- `make assets` works offline with checked-in audio.
+- `make assets` needs only the cached font. `make gate` works without it.
 - Checks cover format, peak, clipping, and silence.
 
-**Risks**
+**Risks handled**
 
-- SF2 parsing and envelopes are the largest audio task.
-- Licenses must be recorded. Do not commit large banks.
-- OGG output depends on the ffmpeg version.
+- SF2 parsing and envelopes were the largest audio task. The parser and voice
+  tests cover both, and the font plays.
+- Licenses are recorded in `tools/licenses/`, and the bank stays out of git.
+- OGG output still depends on the `ffmpeg` version.
 
 ---
 
@@ -715,10 +757,22 @@ Run from the repository root.
 - Radial gradients need a uniform transform.
 - Groups reject opacity and winding.
 - There is no GUI editor.
-- An `sf2` song instrument parses but renders with the oscillator fallback. M5
-  adds real SF2 playback.
-- A song channel is monophonic. There is no real-time tracker playback in the
-  engine and no GUI tracker.
+- The SF2 renderer ignores modulators and filter generators. A font that relies
+  on them sounds simpler than in a full synth.
+- The SF2 parser rejects duplicate generators only below operator 64. It does
+  not require the final bag terminator, it accepts a loop that starts before
+  the sample, and it accepts a zero sample rate. These need hardening in M6.
+- The preset zone's scale tuning is ignored. Only the instrument zone's scale
+  tuning applies.
+- A stereo-linked SF2 sample plays as mono. The right half is not read.
+- SF2 velocity is fixed at 100, and a song channel is monophonic. One note
+  starts at most 8 sampled voices.
+- The font fetch needs the network unless a standard system path already holds
+  the file. The bank is never committed.
+- The oscillator fallback shares `volume` with the sampled path. A volume that
+  suits the font can clip the fallback, so the songs are tuned so both paths
+  pass `trackc check`.
+- There is no real-time tracker playback in the engine and no GUI tracker.
 - Every song cell field is two decimal digits, so the effects stop at `V64`,
   `P99`, `C99`, and `D15`.
 - A song has no render duration cap. A very long song fails only when the
@@ -738,25 +792,20 @@ Run from the repository root.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: start M5
+## Next step: start M6
 
-M5 adds real SF2 playback so the songs can use sampled instruments.
+M6 makes the pipeline easy to continue and hard to break.
 
-1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and
-   `docs/guides/music.md`.
-2. Run `make gate`, `make check-assets`, `make check-assets-repro`, and
-   `make check-tracks` to confirm the starting state.
-3. Add the SF2 RIFF parser to `tools/assetlib`: presets, instruments, zones,
-   sample headers, and sample data.
-4. Add sample playback with key and velocity ranges, loops, root key, tuning,
-   pan, attenuation, and envelopes.
-5. Map `sf2` instruments from `.song.json` to a bank and program. Keep the
-   oscillator fallback for a missing font.
-6. Add `tools/fetch_soundfonts.sh` with an approved free list, SHA-256 checks,
-   and license files.
-7. Render the nine tracks from free SF2 presets and record the font hash in the
-   manifest.
-8. Update `docs/guides/music.md` and the audio checks.
+1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and the asset guides.
+2. Run `make gate`, `make soundfonts`, `make assets`, and
+   `make check-assets-repro` to confirm the starting state.
+3. Add JSON schemas for `.vec.json`, `.rig.json`, `.song.json`, and
+   `pack.json`.
+4. Add short recipes for a vector asset, a rig, and a music track.
+5. Add budget checks for atlas size, pack size, web `#load` size, and audio
+   duration.
+6. Remove stale legacy docs and Makefile targets. Update `roadmap.md` and
+   `backlog.md`.
 
 ## Decision log
 
@@ -807,7 +856,25 @@ M5 adds real SF2 playback so the songs can use sampled instruments.
 - 2026-11-13: A song cell holds `NOTE INST VOL` or `NOTE INST VOL EFFECT`. The
   note is `[A-G][-#][0-8]`, `...` is empty, and `OFF` releases the note. Every
   number is two decimal digits. The effects are `Vnn`, `Pnn`, `Cnn`, and `Dnn`.
-- 2026-11-13: An `sf2` instrument parses and renders with the oscillator
-  fallback until M5. The parser adds one warning per song.
+- 2026-11-13: An `sf2` instrument parsed and rendered with the oscillator
+  fallback in M4. M5 replaced that with sampled playback and removed the
+  per-song warning.
 - 2026-11-13: Music renders at 44100 Hz stereo while SFX stay 22050 Hz mono. The
   effect rate in `audio/audio.json` does not apply to music.
+- 2026-11-14: M5 is complete. The nine songs play SF2 presets, and the sampled
+  mix passes `trackc check` with the font. The milestone commit is pending; a
+  follow-up commit records it.
+- 2026-11-14: FluidR3_GM is the approved MIT font. `tools/soundfonts.lock`
+  records the archive and SF2 SHA-256 values, and
+  `tools/licenses/fluid-r3-gm.txt` holds the license text.
+- 2026-11-14: The font is fetched to `.tools/soundfonts` and never committed.
+  `make soundfonts` links a standard system copy or downloads the Debian
+  archive.
+- 2026-11-14: The manifest records the font name, SHA-256, and license.
+  `bin/assetc check --soundfont` verifies the file against that hash.
+- 2026-11-14: The oscillator fallback stays. Every `sf2` instrument keeps its
+  wave and envelope fields, and `--fallback-osc` builds a pack without a font.
+- 2026-11-14: Drum channels use bank 128 program 0 and GM drum keys. A channel
+  plays one drum per row, because a channel is monophonic.
+- 2026-11-14: The launcher, factory, and RTS pad channels use program 94 (Halo
+  Pad) instead of 89 (Warm Pad), because the 89 samples carry a DC offset.

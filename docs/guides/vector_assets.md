@@ -17,6 +17,7 @@ every file, so a change is visible.
 |---|---|
 | `make build-assetc` | Builds the `bin/assetc` tool |
 | `make build-trackc` | Builds the `bin/trackc` tool |
+| `make soundfonts` | Fetches the approved SoundFonts into `.tools/soundfonts` |
 | `make assets` | Builds `bin/assetc`, builds `assets/src/examples` into a temp pack, checks it, then replaces `assets/examples` |
 | `make check-assets` | Builds `assetc`, then checks `assets/examples` |
 | `make check-assets-repro` | Builds into a temp dir with `--root assets/examples` and diffs every file except `README.md` and `report.json` |
@@ -28,18 +29,28 @@ The `make` targets build the tool. To use the CLI directly, run
 
 ```sh
 make build-assetc
-bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples
-bin/assetc check --pack assets/examples
+bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2 --soundfont-license MIT
+bin/assetc check --pack assets/examples \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
 bin/assetc preview --pack assets/examples --out shots/assets
 bin/assetc --help
 bin/assetc build --help
 
 make build-trackc
-bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json
-bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav
-bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks
+bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
 bin/trackc --help
 ```
+
+`make soundfonts` fetches the MIT-licensed FluidR3_GM font into the ignored
+`.tools/soundfonts` cache. `make assets` and `make check-assets-repro` need that
+file. `make gate` does not download it: without the font, `check-tracks` uses
+the oscillator fallback and `check-assets` checks the pack without the font.
 
 `assetc build` copies the source palette into the pack root. Pass
 `--no-palette-copy` to leave it out. A pack built with `--no-palette-copy` is
@@ -324,12 +335,31 @@ The tracker sources live in `audio/songs/`. `bin/trackc` renders each one at
 and writes the OGG. The sound effects come from the Odin SFX synth in
 `tools/assetlib/audio.odin` and stay 22050 Hz mono WAV.
 
-The `.song.json` format, the render rules, the `trackc` commands, and the repair
-loop are in `docs/guides/music.md`.
+Every song instrument plays a sampled preset from an SF2 font. `assetc build`
+loads one font from `--soundfont`, checks that every preset exists, and records
+the font in the manifest:
 
-`ffmpeg` is the only external asset binary. It encodes OGG music and decodes OGG
-peaks in `make check-assets`. A missing `ffmpeg` adds a warning and skips only
-the peak check.
+```json
+"soundfont": {
+  "license": "MIT",
+  "name": "FluidR3_GM.sf2",
+  "sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"
+}
+```
+
+The approved font is FluidR3_GM, MIT licensed, at
+`.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2`. Run `make soundfonts` to fetch
+it. The cache is ignored by git. `bin/assetc check --soundfont <path>` checks
+the file against the manifest hash. A song also keeps an oscillator fallback, so
+`--fallback-osc` builds the pack without a font.
+
+The `.song.json` format, the SF2 fields, the render rules, the `trackc`
+commands, and the repair loop are in `docs/guides/music.md`.
+
+`ffmpeg` is the only external asset binary in the build. It encodes OGG music
+and decodes OGG peaks in `make check-assets`. A missing `ffmpeg` adds a warning
+and skips only the peak check. `curl` and `tar` fetch the font once, and only in
+`tools/fetch_soundfonts.sh`.
 
 ## Pose previews
 
@@ -461,6 +491,7 @@ Edit these by hand:
   `.song.json` song, every `.vec.json` sheet, and every `.rig.json` rig.
 - `tools/assetc/main.odin` when the command itself must change.
 - `tools/trackc/main.odin` when the song command itself must change.
+- `tools/soundfonts.lock` and `tools/licenses/` when an approved font changes.
 - `docs/guides/music.md` when the song format or the render rules change.
 - This guide and the commands that point at it.
 - `assets/examples/README.md`: this file is checked in and preserved by the
@@ -497,8 +528,9 @@ result before a commit.
   swapping, or mesh deformation.
 - A rig part must come from one atlas sheet. A sheet with `output` has no atlas
   tiles.
-- An `sf2` song instrument parses but renders with the oscillator fallback until
-  M5. See `docs/guides/music.md`.
+- An `sf2` song instrument reads a font preset. Modulators and filters are
+  ignored, a stereo-linked sample plays as mono, and the velocity is fixed. See
+  `docs/guides/music.md`.
 - A song channel is monophonic. There is no real-time tracker playback and no
   GUI tracker.
 

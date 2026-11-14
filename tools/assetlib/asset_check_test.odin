@@ -1748,6 +1748,168 @@ asset_check_accepts_an_audio_pack_without_levels :: proc(t: ^testing.T) {
 }
 
 @(private)
+_asset_check_test_set_soundfont :: proc(
+	t: ^testing.T,
+	pack_dir, name, sha256, license: string,
+) -> bool {
+	fields, fields_ok := _asset_check_test_manifest_fields(t, pack_dir)
+	if !fields_ok {
+		return false
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	soundfont := make(map[string]json.Value, 3, context.temp_allocator)
+	soundfont["name"] = json.String(name)
+	soundfont["sha256"] = json.String(sha256)
+	if license != "" {
+		soundfont["license"] = json.String(license)
+	}
+	fields["soundfont"] = json.Object(soundfont)
+	return _asset_check_test_write_manifest_fields(t, pack_dir, fields)
+}
+
+@(test)
+asset_check_accepts_a_matching_soundfont_hash :: proc(t: ^testing.T) {
+	// Given a built pack with a soundfont hash and the matching font file
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_font_match")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	font_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_font_match_file_*")
+	if font_dir == "" {
+		return
+	}
+	defer os.remove_all(font_dir)
+	font_path := _asset_build_test_join(t, font_dir, "Test_Font.sf2")
+	if !testing.expect(
+		t,
+		os.write_entire_file(font_path, "font bytes") == nil,
+		"cannot write the font file",
+	) {
+		return
+	}
+	digest, digest_err := manifest_sha256_file(font_path, context.temp_allocator)
+	if !testing.expect_value(t, digest_err, Manifest_Error.None) {
+		return
+	}
+	if !_asset_check_test_set_soundfont(t, pack_dir, "Test_Font.sf2", digest, "MIT") {
+		return
+	}
+
+	// When the pack is checked with the font
+	report, err := asset_check(
+		pack_dir,
+		Asset_Check_Options{check_audio_levels = true, soundfont_path = font_path},
+	)
+	defer report_destroy(&report)
+
+	// Then the hash matches and there are no diagnostics
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, report_warning_count(&report), 0)
+}
+
+@(test)
+asset_check_rejects_a_mismatched_soundfont_hash :: proc(t: ^testing.T) {
+	// Given a built pack whose soundfont hash is not the font file hash
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_font_mismatch")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	font_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_font_mismatch_file_*")
+	if font_dir == "" {
+		return
+	}
+	defer os.remove_all(font_dir)
+	font_path := _asset_build_test_join(t, font_dir, "Test_Font.sf2")
+	if !testing.expect(
+		t,
+		os.write_entire_file(font_path, "font bytes") == nil,
+		"cannot write the font file",
+	) {
+		return
+	}
+	if !_asset_check_test_set_soundfont(
+		t,
+		pack_dir,
+		"Test_Font.sf2",
+		"0000000000000000000000000000000000000000000000000000000000000000",
+		"",
+	) {
+		return
+	}
+
+	// When the pack is checked with the font
+	report, err := asset_check(
+		pack_dir,
+		Asset_Check_Options{check_audio_levels = true, soundfont_path = font_path},
+	)
+	defer report_destroy(&report)
+
+	// Then the mismatch is reported
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect(t, report_has_errors(&report), "the hash mismatch was not reported")
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "soundfont hash does not match"),
+		"the message does not name the soundfont hash",
+	)
+}
+
+@(test)
+asset_check_warns_when_the_soundfont_hash_is_not_verified :: proc(t: ^testing.T) {
+	// Given a built pack with a soundfont hash and no font path
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_font_warn")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	if !_asset_check_test_set_soundfont(
+		t,
+		pack_dir,
+		"Test_Font.sf2",
+		"0000000000000000000000000000000000000000000000000000000000000000",
+		"",
+	) {
+		return
+	}
+
+	// When the pack is checked without a font
+	report, err := asset_check(pack_dir)
+	defer report_destroy(&report)
+
+	// Then one warning says the hash was not verified
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, report_warning_count(&report), 1)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "was not verified"),
+		"the warning does not name the unchecked hash",
+	)
+}
+
+@(test)
+asset_check_accepts_a_pack_without_a_soundfont :: proc(t: ^testing.T) {
+	// Given a built pack with no soundfont object
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_font_absent")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+
+	// When the pack is checked
+	report, err := asset_check(pack_dir)
+	defer report_destroy(&report)
+
+	// Then there are no errors and no soundfont warning
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect_value(t, report_error_count(&report), 0)
+	testing.expect_value(t, report_warning_count(&report), 0)
+}
+
+@(private)
 _asset_check_test_audio_fields :: proc(
 	sample_rate, channels: int,
 	duration, tolerance, low, high: f64,

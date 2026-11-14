@@ -20,7 +20,7 @@
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
 - The asset authoring plan is separate from phase 11. It lives in
-  `docs/plans/asset_pipeline.md`. M0 through M4 are complete. M5 is next.
+  `docs/plans/asset_pipeline.md`. M0 through M5 are complete. M6 is next.
 
 ## Rules
 

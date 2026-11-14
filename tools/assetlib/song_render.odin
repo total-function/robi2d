@@ -1,6 +1,7 @@
 package assetlib
 
 import "base:runtime"
+import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:slice"
@@ -12,12 +13,23 @@ SONG_SAMPLE_RATE :: 44100
 // SONG_CHANNELS is the render channel count. Songs are always stereo.
 SONG_CHANNELS :: 2
 
+// SONG_RENDER_VELOCITY is the note-on velocity for a sampled voice.
+//
+// M5 has no velocity column, so every note plays at this velocity.
+SONG_RENDER_VELOCITY :: 100
+
+// SONG_RENDER_MAX_VOICES_PER_NOTE is the largest number of sampled voices that
+// one note may start.
+SONG_RENDER_MAX_VOICES_PER_NOTE :: 8
+
 // Song_Render_Error names a recoverable song render or write failure.
 Song_Render_Error :: enum {
 	None,
 	Invalid_Sample_Rate,
 	Invalid_Song,
 	Invalid_Instrument,
+	Invalid_Soundfont,
+	Missing_Preset,
 	Allocation_Failed,
 }
 
@@ -32,6 +44,10 @@ song_render_error_string :: proc(err: Song_Render_Error) -> string {
 		return "song is invalid"
 	case .Invalid_Instrument:
 		return "song instrument is invalid"
+	case .Invalid_Soundfont:
+		return "soundfont is invalid"
+	case .Missing_Preset:
+		return "soundfont has no preset for a song instrument"
 	case .Allocation_Failed:
 		return "allocation failed"
 	}
@@ -75,6 +91,7 @@ _Song_Render_Event :: struct {
 	column_volume: int,
 	effect_volume: int,
 	pan:           f64,
+	channel_pan:   f64, // (pan - 64) / 64, -1 to 1
 }
 
 @(private = "file")
@@ -85,8 +102,15 @@ _Song_Render_State :: struct {
 	pan:           int, // 0 to 64
 }
 
-@(private = "file")
+@(private)
+_Song_Render_Voice_Kind :: enum {
+	Oscillator,
+	Sf2,
+}
+
+@(private)
 _Song_Render_Voice :: struct {
+	kind:          _Song_Render_Voice_Kind,
 	wave:          Song_Wave,
 	frequency:     f64,
 	gain:          f64,
@@ -97,9 +121,20 @@ _Song_Render_Voice :: struct {
 	releasing:     bool,
 	release_level: f64,
 	attack:        f64,
+	hold:          f64,
 	decay:         f64,
 	sustain:       f64,
 	release:       f64,
+	// The fields below are used when kind is .Sf2. sample is a view into the
+	// font PCM data. The caller owns the font for the whole render.
+	sample:        []i16,
+	sample_frame:  f64,
+	increment:     f64, // sample frames per output frame
+	sample_start:  int,
+	sample_end:    int,
+	loop_start:    int,
+	loop_end:      int,
+	loop_mode:     int, // 0 no loop, 1 continuous, 3 until release
 }
 
 @(private = "file")
@@ -211,6 +246,14 @@ _song_render_validate :: proc(song: ^Song, sample_rate: int) -> Song_Render_Erro
 		if !_geom_is_finite(instrument.pan) || instrument.pan < -1 || instrument.pan > 1 {
 			return .Invalid_Instrument
 		}
+		if instrument.kind == .Sf2 {
+			if instrument.bank < 0 || instrument.bank > 128 {
+				return .Invalid_Instrument
+			}
+			if instrument.program < 0 || instrument.program > 127 {
+				return .Invalid_Instrument
+			}
+		}
 	}
 	return .None
 }
@@ -218,6 +261,296 @@ _song_render_validate :: proc(song: ^Song, sample_rate: int) -> Song_Render_Erro
 @(private = "file")
 _song_render_row_frame :: proc(row: int, seconds_per_row, rate: f64) -> int {
 	return int(math.round(f64(row) * seconds_per_row * rate))
+}
+
+// _song_render_font_valid reports whether a font can be read as PCM data.
+//
+// A nil font is valid: the render then falls back to the oscillator. The check
+// covers the PCM window, so a hand-built font cannot read past its bytes.
+@(private = "file")
+_song_render_font_valid :: proc(font: ^Sf2_Font) -> bool {
+	if font == nil {
+		return true
+	}
+	if font.pcm_offset < 0 || font.pcm_frames < 0 {
+		return false
+	}
+	if font.pcm_offset + font.pcm_frames * 2 > len(font.data) {
+		return false
+	}
+	return true
+}
+
+// _song_render_resolve_presets maps each song instrument to a font preset.
+//
+// The result holds one index per song instrument. An oscillator instrument and
+// a nil font hold -1. A missing preset is .Missing_Preset. The caller frees the
+// slice with allocator.
+@(private = "file")
+_song_render_resolve_presets :: proc(
+	song: ^Song,
+	font: ^Sf2_Font,
+	allocator: runtime.Allocator,
+) -> (
+	presets: []int,
+	err: Song_Render_Error,
+) {
+	allocated, make_err := make([]int, len(song.instruments), allocator)
+	if make_err != nil {
+		return nil, .Allocation_Failed
+	}
+	presets = allocated
+	for &preset in presets {
+		preset = -1
+	}
+	if font == nil {
+		return presets, .None
+	}
+	for instrument, index in song.instruments {
+		if instrument.kind != .Sf2 {
+			continue
+		}
+		preset_index, found := sf2_find_preset(font, instrument.bank, instrument.program)
+		if !found {
+			delete(presets, allocator)
+			return nil, .Missing_Preset
+		}
+		presets[index] = preset_index
+	}
+	return presets, .None
+}
+
+// _song_render_timecents_seconds converts SF2 timecents to seconds.
+//
+// The result is clamped to 0 to 30 seconds. A value of -32768 means an instant
+// stage.
+@(private = "file")
+_song_render_timecents_seconds :: proc(timecents: f64) -> f64 {
+	if timecents <= -32768 {
+		return 0
+	}
+	return clamp(math.pow(2.0, timecents / 1200.0), 0, 30)
+}
+
+// _song_render_preset_timecents returns the offset a preset zone adds.
+//
+// The parser stores an unset preset generator as the SF2 default, so a default
+// value adds nothing. Any other value offsets the instrument value.
+@(private = "file")
+_song_render_preset_timecents :: proc(value: f64) -> f64 {
+	if value == -12000 {
+		return 0
+	}
+	return value
+}
+
+// _song_render_sf2_voice builds one sampled voice from a preset zone and an
+// instrument zone.
+//
+// The two zones add their non-structural generators. The sample header start,
+// end, and loop points are absolute frame numbers, so the zone offsets add to
+// them and the result is clamped to the PCM view. A zone that names no usable
+// sample returns false.
+@(private = "file")
+_song_render_sf2_voice :: proc(
+	font: ^Sf2_Font,
+	preset_zone, zone: ^Sf2_Zone,
+	instrument: Song_Instrument,
+	note: int,
+	channel_pan: f64,
+	column_volume, effect_volume, start_frame: int,
+	output_rate: f64,
+) -> (
+	voice: _Song_Render_Voice,
+	ok: bool,
+) {
+	if zone.sample < 0 || zone.sample >= len(font.samples) {
+		return {}, false
+	}
+	sample := &font.samples[zone.sample]
+	pcm := sf2_sample_pcm(font, zone.sample)
+	if len(pcm) == 0 || sample.sample_rate <= 0 {
+		return {}, false
+	}
+	limit := len(pcm)
+	sample_start := clamp(sample.start + preset_zone.start_offset + zone.start_offset, 0, limit)
+	sample_end := clamp(sample.end + preset_zone.end_offset + zone.end_offset, 0, limit)
+	if sample_end <= sample_start {
+		return {}, false
+	}
+	loop_start := clamp(
+		sample.loop_start + preset_zone.loop_start_offset + zone.loop_start_offset,
+		0,
+		limit,
+	)
+	loop_end := clamp(
+		sample.loop_end + preset_zone.loop_end_offset + zone.loop_end_offset,
+		0,
+		limit,
+	)
+	loop_mode := zone.sample_modes
+	if loop_mode != 1 && loop_mode != 3 {
+		loop_mode = 0
+	}
+	if loop_start >= loop_end || loop_end > sample_end {
+		loop_mode = 0
+		loop_start = 0
+		loop_end = 0
+	}
+
+	key := note
+	if zone.keynum >= 0 {
+		key = zone.keynum
+	}
+	root := sample.original_pitch
+	if root == 255 {
+		root = 60
+	}
+	if zone.root_key >= 0 {
+		root = zone.root_key
+	}
+	coarse := preset_zone.coarse_tune + zone.coarse_tune
+	fine := preset_zone.fine_tune + zone.fine_tune + f64(sample.pitch_correction)
+	semitones := (f64(key) - f64(root)) * zone.scale_tuning / 100.0 + coarse
+	increment :=
+		(f64(sample.sample_rate) / output_rate) * math.pow(2.0, semitones / 12.0 + fine / 1200.0)
+
+	attenuation := preset_zone.attenuation + zone.attenuation
+	gain :=
+		instrument.volume *
+		(f64(column_volume) / 64.0) *
+		(f64(effect_volume) / 64.0) *
+		math.pow(10.0, -attenuation / 200.0)
+	pan := clamp(instrument.pan + preset_zone.pan + zone.pan + channel_pan, -1.0, 1.0)
+
+	hold_timecents :=
+		zone.hold_tc +
+		_song_render_preset_timecents(preset_zone.hold_tc) +
+		(zone.keynum_to_hold + preset_zone.keynum_to_hold) * f64(60 - key)
+	decay_timecents :=
+		zone.decay_tc +
+		_song_render_preset_timecents(preset_zone.decay_tc) +
+		(zone.keynum_to_decay + preset_zone.keynum_to_decay) * f64(60 - key)
+	sustain_cb := preset_zone.sustain_cb + zone.sustain_cb
+
+	return _Song_Render_Voice {
+			kind = .Sf2,
+			gain = gain,
+			pan = pan,
+			start_frame = start_frame,
+			attack = _song_render_timecents_seconds(
+				zone.attack_tc + _song_render_preset_timecents(preset_zone.attack_tc),
+			),
+			hold = _song_render_timecents_seconds(hold_timecents),
+			decay = _song_render_timecents_seconds(decay_timecents),
+			sustain = math.pow(10.0, -sustain_cb / 200.0),
+			release = _song_render_timecents_seconds(
+				zone.release_tc + _song_render_preset_timecents(preset_zone.release_tc),
+			),
+			sample = pcm,
+			sample_frame = f64(sample_start),
+			increment = increment,
+			sample_start = sample_start,
+			sample_end = sample_end,
+			loop_start = loop_start,
+			loop_end = loop_end,
+			loop_mode = loop_mode,
+		},
+		true
+}
+
+// _song_render_sf2_voices starts the sampled voices for one note.
+//
+// It walks the preset zones and their instrument zones in font order, so the
+// same font and note start the same voices every run. It stops after
+// SONG_RENDER_MAX_VOICES_PER_NOTE voices.
+@(private = "file")
+_song_render_sf2_voices :: proc(
+	font: ^Sf2_Font,
+	preset: ^Sf2_Preset,
+	instrument: Song_Instrument,
+	note, velocity: int,
+	channel_pan: f64,
+	column_volume, effect_volume, start_frame: int,
+	output_rate: f64,
+	voices: ^[dynamic]_Song_Render_Voice,
+) -> (
+	added: int,
+	err: Song_Render_Error,
+) {
+	for &preset_zone in preset.zones {
+		if note < preset_zone.key_low || note > preset_zone.key_high {
+			continue
+		}
+		if velocity < preset_zone.vel_low || velocity > preset_zone.vel_high {
+			continue
+		}
+		instrument_index := preset_zone.instrument
+		if instrument_index < 0 || instrument_index >= len(font.instruments) {
+			continue
+		}
+		for &zone in font.instruments[instrument_index].zones {
+			if added >= SONG_RENDER_MAX_VOICES_PER_NOTE {
+				return added, .None
+			}
+			if note < zone.key_low || note > zone.key_high {
+				continue
+			}
+			if velocity < zone.vel_low || velocity > zone.vel_high {
+				continue
+			}
+			voice, voice_ok := _song_render_sf2_voice(
+				font,
+				&preset_zone,
+				&zone,
+				instrument,
+				note,
+				channel_pan,
+				column_volume,
+				effect_volume,
+				start_frame,
+				output_rate,
+			)
+			if !voice_ok {
+				continue
+			}
+			if _, append_err := append(voices, voice); append_err != nil {
+				return added, .Allocation_Failed
+			}
+			added += 1
+		}
+	}
+	return added, .None
+}
+
+// _song_render_sample reads one interpolated frame from a sampled voice.
+//
+// It advances the sample frame by the voice increment and reports when the
+// sample end is reached. Mode 1 loops while the note sounds. Mode 3 loops until
+// the note is released, then plays to the sample end. Mode 0 plays once.
+@(private)
+_song_render_sample :: proc(voice: ^_Song_Render_Voice) -> (value: f64, finished: bool) {
+	looping := voice.loop_mode == 1 || (voice.loop_mode == 3 && !voice.releasing)
+	loop_length := voice.loop_end - voice.loop_start
+	if looping && loop_length > 0 && voice.sample_frame >= f64(voice.loop_end) {
+		offset := voice.sample_frame - f64(voice.loop_end)
+		voice.sample_frame = f64(voice.loop_start) + math.mod(offset, f64(loop_length))
+	}
+	position := int(math.floor(voice.sample_frame))
+	if position < 0 || position >= voice.sample_end {
+		return 0, true
+	}
+	next := position + 1
+	if looping && loop_length > 0 && next >= voice.loop_end {
+		next = voice.loop_start
+	} else if next >= voice.sample_end {
+		next = voice.sample_end - 1
+	}
+	fraction := voice.sample_frame - math.floor(voice.sample_frame)
+	first := f64(voice.sample[position]) / 32768.0
+	second := f64(voice.sample[next]) / 32768.0
+	voice.sample_frame += voice.increment
+	return first + (second - first) * fraction, false
 }
 
 @(private = "file")
@@ -230,11 +563,10 @@ _song_render_release_current :: proc(voices: ^[dynamic]_Song_Render_Voice, frame
 		voice.releasing = true
 		voice.release_frame = frame
 		voice.release_level = level
-		return
 	}
 }
 
-@(private = "file")
+@(private)
 _song_render_voice_envelope :: proc(
 	voice: ^_Song_Render_Voice,
 	frame: int,
@@ -260,6 +592,12 @@ _song_render_voice_envelope :: proc(
 			return age / voice.attack, false
 		}
 		age -= voice.attack
+	}
+	if voice.hold > 0 {
+		if age < voice.hold {
+			return 1.0, false
+		}
+		age -= voice.hold
 	}
 	if voice.decay > 0 && age < voice.decay {
 		return 1.0 + (voice.sustain - 1.0) * (age / voice.decay), false
@@ -313,6 +651,8 @@ _song_render_fade :: proc(result: ^Song_Render) {
 @(private = "file")
 _song_render_channel :: proc(
 	song: ^Song,
+	font: ^Sf2_Font,
+	presets: []int,
 	result: ^Song_Render,
 	channel_index: int,
 	seconds_per_row: f64,
@@ -352,7 +692,8 @@ _song_render_channel :: proc(
 				return .Invalid_Instrument
 			}
 			instrument := song.instruments[state.instrument - 1]
-			pan := clamp(instrument.pan + (f64(state.pan) - 64.0) / 64.0, -1.0, 1.0)
+			channel_pan := (f64(state.pan) - 64.0) / 64.0
+			pan := clamp(instrument.pan + channel_pan, -1.0, 1.0)
 			delay := 0
 			if cell.effect.kind == .Note_Delay {
 				delay = cell.effect.value
@@ -381,6 +722,7 @@ _song_render_channel :: proc(
 						column_volume = state.column_volume,
 						effect_volume = state.effect_volume,
 						pan = pan,
+						channel_pan = channel_pan,
 					},
 				); append_err != nil {
 					return .Allocation_Failed
@@ -438,19 +780,42 @@ _song_render_channel :: proc(
 			case .Note:
 				_song_render_release_current(&voices, frame, rate)
 				instrument := song.instruments[event.instrument]
-				voice := _Song_Render_Voice {
-					wave        = instrument.wave,
-					frequency   = song_note_frequency(event.note),
-					gain        = instrument.volume * (f64(event.column_volume) / 64.0) * (f64(event.effect_volume) / 64.0),
-					pan         = event.pan,
-					start_frame = frame,
-					attack      = instrument.attack,
-					decay       = instrument.decay,
-					sustain     = instrument.sustain,
-					release     = instrument.release,
-				}
-				if _, append_err := append(&voices, voice); append_err != nil {
-					return .Allocation_Failed
+				if instrument.kind == .Sf2 && font != nil {
+					preset_index := presets[event.instrument]
+					if preset_index < 0 || preset_index >= len(font.presets) {
+						return .Missing_Preset
+					}
+					_, voice_err := _song_render_sf2_voices(
+						font,
+						&font.presets[preset_index],
+						instrument,
+						event.note,
+						SONG_RENDER_VELOCITY,
+						event.channel_pan,
+						event.column_volume,
+						event.effect_volume,
+						frame,
+						rate,
+						&voices,
+					)
+					if voice_err != .None {
+						return voice_err
+					}
+				} else {
+					voice := _Song_Render_Voice {
+						wave        = instrument.wave,
+						frequency   = song_note_frequency(event.note),
+						gain        = instrument.volume * (f64(event.column_volume) / 64.0) * (f64(event.effect_volume) / 64.0),
+						pan         = event.pan,
+						start_frame = frame,
+						attack      = instrument.attack,
+						decay       = instrument.decay,
+						sustain     = instrument.sustain,
+						release     = instrument.release,
+					}
+					if _, append_err := append(&voices, voice); append_err != nil {
+						return .Allocation_Failed
+					}
 				}
 				result.note_counts[channel_index] += 1
 			case .Off, .Cut:
@@ -466,8 +831,18 @@ _song_render_channel :: proc(
 			if finished {
 				continue
 			}
-			value := _song_render_wave(voice, rng) * level * voice.gain
-			_song_render_advance_phase(voice, rate)
+			value: f64
+			switch voice.kind {
+			case .Oscillator:
+				value = _song_render_wave(voice, rng) * level * voice.gain
+				_song_render_advance_phase(voice, rate)
+			case .Sf2:
+				sample_value, sample_finished := _song_render_sample(voice)
+				if sample_finished {
+					continue
+				}
+				value = sample_value * level * voice.gain
+			}
 			mono += value
 			left_gain := math.sqrt((1.0 - voice.pan) / 2.0)
 			right_gain := math.sqrt((1.0 + voice.pan) / 2.0)
@@ -493,7 +868,8 @@ _song_render_channel :: proc(
 // song_render renders one parsed song as interleaved stereo float samples.
 //
 // Rows play in order order, then pattern row. Channels are monophonic: a new
-// note releases the current voice, and the release tail keeps sounding. The
+// note releases the current voice, and the release tail keeps sounding. Every
+// instrument plays the oscillator fallback, including an sf2 instrument. The
 // render is not normalized and not clipped. The same song and sample rate
 // produce the same samples on every run. The render can be longer than
 // song_duration when a note cell uses Dnn: it adds the largest delay in rows
@@ -507,14 +883,107 @@ song_render :: proc(
 	result: Song_Render,
 	err: Song_Render_Error,
 ) {
+	result, err = _song_render_run(song, nil, sample_rate, allocator)
+	return result, err
+}
+
+// song_render_sf2 renders one parsed song with sampled sf2 instruments.
+//
+// An sf2 instrument plays the font preset named by its bank and program. An osc
+// instrument keeps the oscillator. A nil font renders like song_render, so the
+// sf2 instruments use their oscillator fallback fields. The font is borrowed for
+// the render and is not freed. The caller owns the result and frees it with
+// song_render_destroy.
+song_render_sf2 :: proc(
+	song: ^Song,
+	font: ^Sf2_Font,
+	sample_rate := SONG_SAMPLE_RATE,
+	allocator := context.allocator,
+) -> (
+	result: Song_Render,
+	err: Song_Render_Error,
+) {
+	result, err = _song_render_run(song, font, sample_rate, allocator)
+	return result, err
+}
+
+// song_render_font_check reports whether every sf2 instrument finds its preset.
+//
+// It adds one error per sf2 instrument whose bank and program are missing from
+// the font and returns false. A nil font reports every sf2 instrument. A song
+// with no sf2 instrument returns true.
+song_render_font_check :: proc(song: ^Song, font: ^Sf2_Font, report: ^Report) -> bool {
+	if song == nil {
+		return false
+	}
+	ok := true
+	for instrument, index in song.instruments {
+		if instrument.kind != .Sf2 {
+			continue
+		}
+		found := false
+		if font != nil {
+			_, found = sf2_find_preset(font, instrument.bank, instrument.program)
+		}
+		if found {
+			continue
+		}
+		ok = false
+		if report != nil {
+			message: string
+			if font == nil {
+				message = fmt.tprintf(
+					"no soundfont given for song instrument %q, bank %d program %d",
+					instrument.id,
+					instrument.bank,
+					instrument.program,
+				)
+			} else {
+				message = fmt.tprintf(
+					"soundfont has no preset for song instrument %q, bank %d program %d",
+					instrument.id,
+					instrument.bank,
+					instrument.program,
+				)
+			}
+			report_add_error(report, song.source, fmt.tprintf("instruments[%d]", index), message)
+		}
+	}
+	return ok
+}
+
+// _song_render_run renders a song with an optional font.
+//
+// A nil font renders every instrument with the oscillator. A given font renders
+// an sf2 instrument with sampled voices. Presets are resolved before any output
+// is allocated, so a missing preset allocates nothing.
+@(private = "file")
+_song_render_run :: proc(
+	song: ^Song,
+	font: ^Sf2_Font,
+	sample_rate: int,
+	allocator: runtime.Allocator,
+) -> (
+	result: Song_Render,
+	err: Song_Render_Error,
+) {
 	validation := _song_render_validate(song, sample_rate)
 	if validation != .None {
 		return {}, validation
+	}
+	if !_song_render_font_valid(font) {
+		return {}, .Invalid_Soundfont
 	}
 	total_rows := song_total_rows(song)
 	if total_rows < 1 {
 		return {}, .Invalid_Song
 	}
+	presets, preset_err := _song_render_resolve_presets(song, font, allocator)
+	if preset_err != .None {
+		return {}, preset_err
+	}
+	defer delete(presets, allocator)
+
 	seconds_per_row := 60.0 / (f64(song.bpm) * f64(song.rows_per_beat))
 	delay_rows := _song_max_note_delay(song)
 	frames := int(math.round(f64(total_rows + delay_rows) * seconds_per_row * f64(sample_rate)))
@@ -557,7 +1026,15 @@ song_render :: proc(
 
 	rng := _audio_rng_init(_SONG_RENDER_NOISE_SEED)
 	for channel_index in 0 ..< len(song.channels) {
-		channel_err := _song_render_channel(song, &result, channel_index, seconds_per_row, &rng)
+		channel_err := _song_render_channel(
+			song,
+			font,
+			presets,
+			&result,
+			channel_index,
+			seconds_per_row,
+			&rng,
+		)
 		if channel_err != .None {
 			song_render_destroy(&result, allocator)
 			return {}, channel_err

@@ -31,8 +31,12 @@ ASSET_CHECK_README_FILE :: "README.md"
 //
 // check_audio_levels decodes each OGG asset with ffmpeg to check its peak. A
 // missing ffmpeg adds one warning on the pack root and skips only that check.
+// soundfont_path hashes the named font and compares it with the manifest
+// soundfont hash. Without a path, a manifest soundfont hash is not verified and
+// the check adds one warning.
 Asset_Check_Options :: struct {
 	check_audio_levels: bool,
+	soundfont_path:     string,
 }
 
 // ASSET_CHECK_DEFAULT_OPTIONS runs every optional check.
@@ -176,6 +180,7 @@ asset_check :: proc(
 	}
 
 	_asset_check_validate_palette(&manifest, pack_dir, &report)
+	_asset_check_validate_soundfont(&manifest, options.soundfont_path, &report)
 
 	atlas := _asset_check_read_atlas(data, ASSET_CHECK_MANIFEST_FILE, &report)
 	if report.allocation_failed {
@@ -439,6 +444,52 @@ _asset_check_validate_palette :: proc(manifest: ^Manifest, pack_dir: string, rep
 			"the manifest palette is missing",
 			report_value("present"),
 			report_value("missing"),
+		)
+	}
+}
+
+@(private)
+_asset_check_validate_soundfont :: proc(
+	manifest: ^Manifest,
+	soundfont_path: string,
+	report: ^Report,
+) {
+	if manifest.soundfont.name == "" {
+		return
+	}
+	if !_manifest_is_sha256(manifest.soundfont.sha256) {
+		report_add_error(
+			report,
+			ASSET_CHECK_MANIFEST_FILE,
+			"soundfont.sha256",
+			"soundfont sha256 must be 64 lowercase hex characters",
+			report_value("64 lowercase hex characters"),
+			report_value(manifest.soundfont.sha256),
+		)
+		return
+	}
+	if soundfont_path == "" {
+		report_add_warning(
+			report,
+			ASSET_CHECK_MANIFEST_FILE,
+			"soundfont.sha256",
+			"the soundfont hash was not verified; pass --soundfont to check it",
+		)
+		return
+	}
+	digest, hash_err := manifest_sha256_file(soundfont_path, context.temp_allocator)
+	if hash_err != .None {
+		report_add_error(report, soundfont_path, "soundfont", "cannot hash the soundfont file")
+		return
+	}
+	if digest != manifest.soundfont.sha256 {
+		report_add_error(
+			report,
+			soundfont_path,
+			"soundfont.sha256",
+			"soundfont hash does not match the manifest",
+			report_value(manifest.soundfont.sha256),
+			report_value(digest),
 		)
 	}
 }

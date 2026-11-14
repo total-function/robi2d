@@ -752,6 +752,137 @@ manifest_check_directory_ignores_only_pack_root_paths :: proc(t: ^testing.T) {
 	}
 }
 
+@(test)
+manifest_round_trips_a_soundfont :: proc(t: ^testing.T) {
+	// Given a manifest with a soundfont object
+	source := `{
+		"version": 2,
+		"root": "assets/examples",
+		"palette": "palette.json",
+		"soundfont": {
+			"name": "FluidR3_GM.sf2",
+			"sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0",
+			"license": "MIT"
+		},
+		"assets": []
+	}`
+	manifest, parse_err := manifest_parse(_manifest_test_bytes(source))
+	if !testing.expect_value(t, parse_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+
+	// When the manifest is marshaled and parsed again
+	testing.expect_value(t, manifest.soundfont.name, "FluidR3_GM.sf2")
+	testing.expect_value(
+		t,
+		manifest.soundfont.sha256,
+		"74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0",
+	)
+	testing.expect_value(t, manifest.soundfont.license, "MIT")
+	data, marshal_err := manifest_marshal(&manifest)
+	if !testing.expect_value(t, marshal_err, Manifest_Error.None) {
+		return
+	}
+	defer delete(data)
+	loaded, load_err := manifest_parse(data)
+	if !testing.expect_value(t, load_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&loaded)
+
+	// Then every soundfont field survives
+	testing.expect_value(t, loaded.soundfont.name, "FluidR3_GM.sf2")
+	testing.expect_value(t, loaded.soundfont.sha256, manifest.soundfont.sha256)
+	testing.expect_value(t, loaded.soundfont.license, "MIT")
+}
+
+@(test)
+manifest_parse_rejects_a_bad_soundfont :: proc(t: ^testing.T) {
+	// Given soundfont objects with missing, malformed, or unknown fields
+	cases := []struct {
+		name:   string,
+		source: string,
+		want:   Manifest_Error,
+	} {
+		{
+			"missing name",
+			`{"soundfont":{"sha256":"74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"}}`,
+			.Missing_Field,
+		},
+		{
+			"empty name",
+			`{"soundfont":{"name":"","sha256":"74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"}}`,
+			.Invalid_Field,
+		},
+		{"missing sha256", `{"soundfont":{"name":"FluidR3_GM.sf2"}}`, .Missing_Field},
+		{
+			"short sha256",
+			`{"soundfont":{"name":"FluidR3_GM.sf2","sha256":"74594e8f"}}`,
+			.Invalid_Field,
+		},
+		{
+			"uppercase sha256",
+			`{"soundfont":{"name":"FluidR3_GM.sf2","sha256":"74594E8F4250680ADF590507A306655A299935343583256F3B722C48A1BC1CB0"}}`,
+			.Invalid_Field,
+		},
+		{
+			"non-hex sha256",
+			`{"soundfont":{"name":"FluidR3_GM.sf2","sha256":"g4594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"}}`,
+			.Invalid_Field,
+		},
+		{
+			"unknown field",
+			`{"soundfont":{"name":"FluidR3_GM.sf2","sha256":"74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0","url":"x"}}`,
+			.Invalid_Field,
+		},
+		{
+			"non-string license",
+			`{"soundfont":{"name":"FluidR3_GM.sf2","sha256":"74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0","license":4}}`,
+			.Invalid_Field,
+		},
+		{"soundfont is not an object", `{"soundfont":"FluidR3_GM.sf2"}`, .Invalid_Field},
+	}
+
+	for test_case in cases {
+		// When the document is parsed
+		field: string
+		manifest, err := manifest_parse(
+			_manifest_test_bytes(test_case.source),
+			error_field = &field,
+		)
+
+		// Then the soundfont is rejected and the manifest is zero
+		testing.expectf(t, err == test_case.want, "%s: got %v", test_case.name, err)
+		testing.expectf(t, field == "soundfont", "%s: got field %q", test_case.name, field)
+		_manifest_test_expect_zero(t, manifest, test_case.name)
+	}
+}
+
+@(test)
+manifest_marshal_omits_an_absent_soundfont :: proc(t: ^testing.T) {
+	// Given a manifest without a soundfont object
+	manifest, parse_err := manifest_parse(_manifest_test_bytes(`{"version":1}`))
+	if !testing.expect_value(t, parse_err, Manifest_Error.None) {
+		return
+	}
+	defer manifest_destroy(&manifest)
+
+	// When it is marshaled
+	data, marshal_err := manifest_marshal(&manifest)
+	if !testing.expect_value(t, marshal_err, Manifest_Error.None) {
+		return
+	}
+	defer delete(data)
+
+	// Then the document has no soundfont key
+	testing.expect(
+		t,
+		!bytes.contains(data, _manifest_test_bytes(`"soundfont"`)),
+		"the manifest wrote an empty soundfont object",
+	)
+}
+
 @(private)
 _manifest_test_join :: proc(t: ^testing.T, directory, relative: string) -> string {
 	joined, join_err := os.join_path({directory, relative}, context.temp_allocator)
@@ -801,6 +932,8 @@ _manifest_test_expect_zero :: proc(t: ^testing.T, manifest: Manifest, name: stri
 	testing.expectf(t, manifest.version == 0, "%s: version is not zero", name)
 	testing.expectf(t, manifest.root == "", "%s: root is not empty", name)
 	testing.expectf(t, manifest.palette == "", "%s: palette is not empty", name)
+	testing.expectf(t, manifest.soundfont.name == "", "%s: soundfont name is not empty", name)
+	testing.expectf(t, manifest.soundfont.sha256 == "", "%s: soundfont sha256 is not empty", name)
 	testing.expectf(t, len(manifest.assets) == 0, "%s: assets are not empty", name)
 }
 

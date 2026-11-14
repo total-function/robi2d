@@ -4,15 +4,15 @@
   "bpm": 120,
   "rows_per_beat": 2,
   "instruments": [
-    {"id": "pluck", "kind": "osc", "wave": "triangle",
-     "attack": 0.004, "decay": 0.22, "sustain": 0.12, "release": 0.35,
-     "volume": 0.14, "pan": 0.25},
-    {"id": "counter", "kind": "osc", "wave": "sine",
-     "attack": 0.01, "decay": 0.18, "sustain": 0.25, "release": 0.3,
-     "volume": 0.11, "pan": -0.3},
-    {"id": "bass", "kind": "osc", "wave": "sine",
-     "attack": 0.01, "decay": 0.2, "sustain": 0.45, "release": 0.2,
-     "volume": 0.17, "pan": 0.0}
+    {"id": "pluck", "kind": "sf2", "bank": 0, "program": 45,
+     "wave": "triangle", "attack": 0.004, "decay": 0.22, "sustain": 0.12,
+     "release": 0.35, "volume": 0.29, "pan": 0.25},
+    {"id": "counter", "kind": "sf2", "bank": 0, "program": 46,
+     "wave": "sine", "attack": 0.01, "decay": 0.18, "sustain": 0.25,
+     "release": 0.3, "volume": 0.29, "pan": -0.3},
+    {"id": "bass", "kind": "sf2", "bank": 0, "program": 38,
+     "wave": "sine", "attack": 0.01, "decay": 0.2, "sustain": 0.45,
+     "release": 0.2, "volume": 0.59, "pan": 0.0}
   ],
   "channels": [
     {"name": "pluck", "instrument": "pluck"},

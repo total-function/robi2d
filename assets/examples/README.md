@@ -4,7 +4,8 @@ Small, original assets for `game/examples`. `bin/assetc` generates this pack
 from the text sources in `assets/src/examples/`. The pack tests the build,
 check, atlas, audio, screenshot, and review workflow. It is not final art.
 
-All assets are procedural. No image generation model is used.
+All art is procedural. No image generation model is used. The music renders
+sampled presets from FluidR3_GM, an MIT-licensed SoundFont.
 
 ## Layout
 
@@ -48,6 +49,7 @@ compiled rig.
 ## Build and check
 
 ```sh
+make soundfonts         # fetch FluidR3_GM into .tools/soundfonts
 make assets             # build this pack from assets/src/examples, then check it
 make check-assets       # check the checked-in pack only
 make check-assets-repro # build into a temp dir and diff the pack
@@ -62,7 +64,8 @@ version. The build writes the manifest from the same data that draws the art and
 renders the audio, so image size and audio duration cannot drift from the files.
 The build writes the fixed peak range `[0.5, 0.8]` and fixed tolerances, so they
 are not hand-set per asset. Alpha flags and color limits come from the rendered
-PNG.
+PNG. The music needs the font: `make assets` stops with
+`soundfont missing: run make soundfonts` when the file is absent.
 
 `make check-assets-repro` builds into a temporary directory with
 `--root assets/examples`, runs the check, and diffs every file except
@@ -110,8 +113,8 @@ colors.
 - Nearest-neighbor filtering at load time; linear filtering for the hero atlas.
 - The badge is a 48x48 atlas tile with an 8 px border.
 - 22.05 kHz mono 16-bit WAV for effects, under 0.5 s.
-- 10 to 16 s OGG loops at 44.1 kHz stereo, rendered from `.song.json` tracker
-  sources. There are nine tracks for fifteen scenes.
+- 10 to 16 s OGG loops at 44.1 kHz stereo, rendered from SF2 presets through
+  `.song.json` tracker sources. There are nine tracks for fifteen scenes.
 
 ## Music
 
@@ -127,6 +130,21 @@ colors.
 | 4X | `four_x/music.ogg` | 96 BPM | 10.0 s |
 | Bunnymark | `bunnymark/music.ogg` | 160 BPM | 12.0 s |
 
+The programs below are General MIDI presets from FluidR3_GM. Bank 0 holds the
+melodic presets, and bank 128 program 0 is the drum kit.
+
+| Track | Channels |
+|---|---|
+| Launcher | 0:94 Halo Pad, 0:90 Polysynth, 0:38 Synth Bass 1, 0:9 Glockenspiel |
+| Bullet heaven | 0:38 Synth Bass 1, 0:81 Saw Wave, 0:80 Square Lead, 128:0 Standard drums |
+| Auto chess | 0:45 Pizzicato Section, 0:46 Harp, 0:38 Synth Bass 1 |
+| Trials physics | 0:34 Picked Bass, 0:29 Overdrive Guitar, 0:18 Rock Organ, 128:0 Standard drums |
+| Factory | 0:38 Synth Bass 1, 0:81 Saw Wave, 0:94 Halo Pad, 128:0 Standard drums |
+| RTS | 0:38 Synth Bass 1, 0:48 Strings, 0:94 Halo Pad, 128:0 Standard drums |
+| Colony sim | 0:73 Flute, 0:46 Harp, 0:38 Synth Bass 1 |
+| 4X | 0:61 Brass Section, 0:60 French Horns, 0:47 Timpani, 128:0 Standard drums |
+| Bunnymark | 0:80 Square Lead, 0:81 Saw Wave, 0:38 Synth Bass 1, 0:81 Saw Wave, 128:0 Standard drums |
+
 The Wave 4 scenes (Platformer, Physics puzzle, Tower defense, Roguelike, and
 Stealth) and Skeleton demo reuse `shared/music/launcher.ogg`.
 The shell starts the track for the current scene and stops the previous one.
@@ -134,6 +152,24 @@ Each track is a tracker source in `assets/src/examples/audio/songs/`. The source
 holds the tempo, channels, instruments, orders, and pattern rows. `bin/trackc`
 renders it at 44.1 kHz stereo, and `assetc build` writes the OGG through
 `ffmpeg`. The format and the commands are in `docs/guides/music.md`.
+
+## SoundFont
+
+The nine tracks render from FluidR3_GM, a General MIDI SoundFont.
+
+| Field | Value |
+|---|---|
+| Name | `FluidR3_GM.sf2` |
+| Version | Fluid R3, from the Debian `fluid-soundfont` 3.1 source package |
+| Source | <https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz> |
+| SHA-256 | `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0` |
+| License | MIT, by Frank Wen. Text in `tools/licenses/fluid-r3-gm.txt` |
+| Cache | `.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2` |
+
+Run `make soundfonts` to fetch the font. It is not part of this pack and not in
+git. `manifest.json` records the same name, hash, and license in its
+`soundfont` object. Every song keeps an oscillator fallback, so a pack can be
+built with `--fallback-osc` when the font is missing.
 
 ## Provenance
 
@@ -145,15 +181,15 @@ renders it at 44.1 kHz stereo, and `assetc build` writes the OGG through
 | `bunnymark/bunny.png` | Odin `assetc` | `bunnymark/bunny.vec.json` | 2026-11-12 |
 | `demo/hero.rig.json` | Odin `assetc` | `demo/hero.rig.json` | 2026-11-12 |
 | `shared/sfx/*.wav` | Odin `assetc` synth | `audio/audio.json` | 2026-11-12 |
-| `shared/music/launcher.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/launcher.song.json` | 2026-11-13 |
-| `bullet_heaven/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bullet_heaven.song.json` | 2026-11-13 |
-| `auto_chess/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/auto_chess.song.json` | 2026-11-13 |
-| `trials/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/trials.song.json` | 2026-11-13 |
-| `factory/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/factory.song.json` | 2026-11-13 |
-| `rts/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/rts.song.json` | 2026-11-13 |
-| `colony/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/colony.song.json` | 2026-11-13 |
-| `four_x/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/four_x.song.json` | 2026-11-13 |
-| `bunnymark/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bunnymark.song.json` | 2026-11-13 |
+| `shared/music/launcher.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/launcher.song.json` + FluidR3_GM | 2026-11-14 |
+| `bullet_heaven/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bullet_heaven.song.json` + FluidR3_GM | 2026-11-14 |
+| `auto_chess/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/auto_chess.song.json` + FluidR3_GM | 2026-11-14 |
+| `trials/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/trials.song.json` + FluidR3_GM | 2026-11-14 |
+| `factory/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/factory.song.json` + FluidR3_GM | 2026-11-14 |
+| `rts/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/rts.song.json` + FluidR3_GM | 2026-11-14 |
+| `colony/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/colony.song.json` + FluidR3_GM | 2026-11-14 |
+| `four_x/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/four_x.song.json` + FluidR3_GM | 2026-11-14 |
+| `bunnymark/music.ogg` | Odin `trackc`/`assetc` + `ffmpeg` libvorbis | `audio/songs/bunnymark.song.json` + FluidR3_GM | 2026-11-14 |
 | `manifest.json` | Odin `assetc` | `assets/src/examples/pack.json` | 2026-11-12 |
 
 The OGG stream serial is normalized to `0x524F4249` after encoding, because
@@ -161,7 +197,8 @@ ffmpeg picks a random serial on every run. The serial and corrected CRCs are not
 enough to make the bytes identical across `ffmpeg` or libvorbis versions. The
 OGG bytes depend on the encoder version.
 
-All pack art and audio is original.
+All pack art is original. The music is rendered from FluidR3_GM, which is MIT
+licensed; the sources are the tracker files in `assets/src/examples/audio/`.
 
 ## Controls that load the pack
 

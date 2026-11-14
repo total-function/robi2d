@@ -10,6 +10,184 @@ import "core:slice"
 import "core:testing"
 
 @(private)
+_SONG_CHECK_TEST_SOUNDFONT_SHA256 :: "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"
+
+@(test)
+song_check_report_json_includes_the_soundfont_fields :: proc(t: ^testing.T) {
+	// Given a clean analysis
+	song, result, ok := _song_check_test_render(t, _SONG_CHECK_TEST_CLEAN)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+	report, analyze_err := song_check_analyze(&song, &result, context.allocator)
+	defer song_check_report_destroy(&report)
+	if !testing.expect_value(t, analyze_err, Song_Check_Error.None) {
+		return
+	}
+
+	// When the font is set twice
+	if !testing.expect(
+		t,
+		song_check_report_set_soundfont(
+			&report,
+			"FluidR3_GM.sf2",
+			_SONG_CHECK_TEST_SOUNDFONT_SHA256,
+		),
+		"the first soundfont set failed",
+	) {
+		return
+	}
+	if !testing.expect(
+		t,
+		song_check_report_set_soundfont(&report, "Other.sf2", _SONG_CHECK_TEST_SOUNDFONT_SHA256),
+		"the second soundfont set failed",
+	) {
+		return
+	}
+	data, data_ok := song_check_report_json(&report, context.allocator)
+	if !testing.expect(t, data_ok, "the report JSON failed") {
+		return
+	}
+	defer delete(data, context.allocator)
+
+	// Then the JSON names the second font and its hash
+	testing.expect(t, bytes.contains(data, _song_check_test_bytes(`"soundfont": "Other.sf2"`)))
+	testing.expect(
+		t,
+		bytes.contains(
+			data,
+			_song_check_test_bytes(
+				`"soundfont_sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"`,
+			),
+		),
+	)
+	testing.expect(
+		t,
+		!bytes.contains(data, _song_check_test_bytes(`"FluidR3_GM.sf2"`)),
+		"the old font name survived the second set",
+	)
+}
+
+@(test)
+song_check_report_print_writes_the_soundfont_line :: proc(t: ^testing.T) {
+	// Given a clean analysis with a font
+	song, result, ok := _song_check_test_render(t, _SONG_CHECK_TEST_CLEAN)
+	defer song_destroy(&song)
+	defer song_render_destroy(&result)
+	if !ok {
+		return
+	}
+	report, analyze_err := song_check_analyze(&song, &result, context.allocator)
+	defer song_check_report_destroy(&report)
+	if !testing.expect_value(t, analyze_err, Song_Check_Error.None) {
+		return
+	}
+	if !testing.expect(
+		t,
+		song_check_report_set_soundfont(
+			&report,
+			"FluidR3_GM.sf2",
+			_SONG_CHECK_TEST_SOUNDFONT_SHA256,
+		),
+		"the soundfont set failed",
+	) {
+		return
+	}
+	directory := _audio_test_temp_directory(t, "robi2d_assetlib_song_check_font_print_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	path := _audio_test_temp_path(t, directory, "report.txt")
+	if path == "" {
+		return
+	}
+	file, open_err := os.open(path, {.Write, .Create, .Trunc})
+	if !testing.expect(t, open_err == nil, "cannot open the report file") {
+		return
+	}
+
+	// When the report is printed
+	song_check_report_print(&report, file)
+	os.close(file)
+
+	// Then one soundfont line names the font and the hash prefix
+	data := _audio_test_read_file(t, path)
+	if data == nil {
+		return
+	}
+	testing.expect(
+		t,
+		bytes.contains(data, _song_check_test_bytes("soundfont: FluidR3_GM.sf2")),
+		"the soundfont name line is missing",
+	)
+	testing.expect(
+		t,
+		bytes.contains(data, _song_check_test_bytes("sha256 74594e8f4250")),
+		"the soundfont hash prefix is missing",
+	)
+}
+
+@(test)
+song_check_report_set_soundfont_frees_the_old_values :: proc(t: ^testing.T) {
+	// Given a tracking allocator and a clean analysis
+	tracking: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracking, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracking)
+	allocator := mem.tracking_allocator(&tracking)
+	report := report_init(allocator)
+	song, parse_err := song_parse(
+		_song_check_test_bytes(_SONG_CHECK_TEST_CLEAN),
+		"test.song.json",
+		&report,
+		allocator,
+	)
+	if !testing.expect_value(t, parse_err, Song_Error.None) {
+		report_destroy(&report)
+		song_destroy(&song, allocator)
+		return
+	}
+	result, render_err := song_render(&song, SONG_SAMPLE_RATE, allocator)
+	if !testing.expect_value(t, render_err, Song_Render_Error.None) {
+		report_destroy(&report)
+		song_destroy(&song, allocator)
+		return
+	}
+	check, check_err := song_check_analyze(&song, &result, allocator)
+	if !testing.expect_value(t, check_err, Song_Check_Error.None) {
+		song_check_report_destroy(&check, allocator)
+		song_render_destroy(&result, allocator)
+		report_destroy(&report)
+		song_destroy(&song, allocator)
+		return
+	}
+
+	// When the font is set twice and the report is destroyed
+	testing.expect(
+		t,
+		song_check_report_set_soundfont(&check, "First.sf2", _SONG_CHECK_TEST_SOUNDFONT_SHA256),
+	)
+	testing.expect(
+		t,
+		song_check_report_set_soundfont(&check, "Second.sf2", _SONG_CHECK_TEST_SOUNDFONT_SHA256),
+	)
+	song_check_report_destroy(&check, allocator)
+	song_render_destroy(&result, allocator)
+	report_destroy(&report)
+	song_destroy(&song, allocator)
+
+	// Then nothing is left allocated
+	testing.expectf(
+		t,
+		len(tracking.allocation_map) == 0,
+		"%d allocations leaked",
+		len(tracking.allocation_map),
+	)
+}
+
+@(private)
 _SONG_CHECK_TEST_CLEAN :: `{
   "version": 1,
   "bpm": 240,

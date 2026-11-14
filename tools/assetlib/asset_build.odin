@@ -41,11 +41,17 @@ ASSET_BUILD_README_FILE :: "README.md"
 // into out_dir so the pack is self-contained. preview reads it from the manifest
 // palette path. root is the manifest root field. When root is empty, the build
 // derives it from out_dir relative to the working directory. A non-empty root
-// must be pack-relative and is written unchanged.
+// must be pack-relative and is written unchanged. soundfont_path loads one
+// SoundFont for sf2 instruments and records its name and hash in the manifest.
+// soundfont_license is the manifest license label. fallback_osc renders sf2
+// instruments with their oscillator fields and ignores soundfont_path.
 Asset_Build_Options :: struct {
-	out_dir:      string,
-	copy_palette: bool,
-	root:         string,
+	out_dir:           string,
+	copy_palette:      bool,
+	root:              string,
+	soundfont_path:    string,
+	soundfont_license: string,
+	fallback_osc:      bool,
 }
 
 // Asset_Build_Error names a recoverable pack build failure.
@@ -120,11 +126,15 @@ _Asset_Build_Atlas_Part :: struct {
 
 @(private)
 _Asset_Build_Context :: struct {
-	report:    ^Report,
-	assets:    ^[dynamic]_Asset_Build_Asset,
-	rig_tiles: ^[dynamic]Rig_Atlas_Tile,
-	allocator: runtime.Allocator,
-	err:       Asset_Build_Error,
+	report:            ^Report,
+	assets:            ^[dynamic]_Asset_Build_Asset,
+	rig_tiles:         ^[dynamic]Rig_Atlas_Tile,
+	allocator:         runtime.Allocator,
+	err:               Asset_Build_Error,
+	soundfont:         ^Sf2_Font,
+	soundfont_name:    string,
+	soundfont_sha256:  string,
+	soundfont_license: string,
 }
 
 @(private)
@@ -152,6 +162,12 @@ _Asset_Build_Descriptor :: struct {
 // its parsed song at SONG_SAMPLE_RATE, normalized, and written as a stereo OGG
 // file. Both lists keep their source order. An audio file adds sample_rate,
 // channels, duration, tolerance, and peak to its manifest record.
+//
+// When options.soundfont_path is set, the font is loaded once. Every sf2
+// instrument must find its preset, and music renders with song_render_sf2. The
+// manifest records the font base name, file SHA-256, and license. Without a font
+// and without options.fallback_osc, a song that uses sf2 is a build error.
+// options.fallback_osc renders every sf2 instrument with its oscillator fields.
 //
 // The output manifest has version 2, a sha256 for every asset, and the atlas
 // object when the pack has an atlas. The root field is options.root when that is
@@ -220,6 +236,83 @@ asset_build :: proc(
 		return report, .Invalid_Options
 	}
 
+	font: Sf2_Font
+	font_loaded := false
+	defer if font_loaded {
+		sf2_destroy(&font, allocator)
+	}
+	soundfont_name := ""
+	soundfont_sha256 := ""
+	defer {
+		if soundfont_name != "" {
+			delete(soundfont_name, allocator)
+		}
+		if soundfont_sha256 != "" {
+			delete(soundfont_sha256, allocator)
+		}
+	}
+	if options.soundfont_path != "" && !options.fallback_osc {
+		loaded, font_err := sf2_load_file(options.soundfont_path, &report, allocator)
+		if font_err != .None {
+			return report, .Read_Failed
+		}
+		font = loaded
+		font_loaded = true
+		cloned_name, clone_err := _manifest_clone(os.base(options.soundfont_path), allocator)
+		if clone_err != .None {
+			report_add_error(&report, options.soundfont_path, "soundfont", "allocation failed")
+			return report, .Allocation_Failed
+		}
+		soundfont_name = cloned_name
+		digest, hash_err := manifest_sha256_file(options.soundfont_path, allocator)
+		if hash_err != .None {
+			report_add_error(
+				&report,
+				options.soundfont_path,
+				"soundfont",
+				"cannot hash the soundfont file",
+			)
+			return report, .Read_Failed
+		}
+		soundfont_sha256 = digest
+	}
+
+	if !font_loaded && !options.fallback_osc {
+		for &spec in pack.audio.music {
+			if !song_uses_sf2(&spec.song) {
+				continue
+			}
+			for instrument in spec.song.instruments {
+				if instrument.kind != .Sf2 {
+					continue
+				}
+				report_add_error(
+					&report,
+					spec.song_path,
+					"soundfont",
+					fmt.tprintf(
+						"%s: needs a soundfont for instrument %q bank %d program %d; pass --soundfont or --fallback-osc",
+						spec.song_path,
+						instrument.id,
+						instrument.bank,
+						instrument.program,
+					),
+				)
+			}
+		}
+		if report_has_errors(&report) {
+			return report, .Invalid_Options
+		}
+	}
+
+	if font_loaded {
+		for &spec in pack.audio.music {
+			if !song_render_font_check(&spec.song, &font, &report) {
+				return report, .Audio_Failed
+			}
+		}
+	}
+
 	staging_dir := _asset_build_create_staging(options.out_dir, &report)
 	if staging_dir == "" {
 		return report, .Write_Failed
@@ -242,10 +335,16 @@ asset_build :: proc(
 	}
 	defer delete(rig_tiles)
 	context_state := _Asset_Build_Context {
-		report    = &report,
-		assets    = &assets,
-		rig_tiles = &rig_tiles,
-		allocator = allocator,
+		report            = &report,
+		assets            = &assets,
+		rig_tiles         = &rig_tiles,
+		allocator         = allocator,
+		soundfont_name    = soundfont_name,
+		soundfont_sha256  = soundfont_sha256,
+		soundfont_license = options.soundfont_license,
+	}
+	if font_loaded {
+		context_state.soundfont = &font
 	}
 
 	palette_out, paths_ok := _asset_build_check_paths(pack, options, &context_state)
@@ -490,6 +589,11 @@ asset_build :: proc(
 		manifest_palette,
 		pack.atlas,
 		has_atlas,
+		Manifest_Soundfont {
+			name = context_state.soundfont_name,
+			sha256 = context_state.soundfont_sha256,
+			license = context_state.soundfont_license,
+		},
 		assets[:],
 		allocator,
 	)
@@ -1297,7 +1401,18 @@ _asset_build_write_music :: proc(
 	context_state: ^_Asset_Build_Context,
 	allocator: runtime.Allocator,
 ) -> bool {
-	render, render_err := song_render(&spec.song, SONG_SAMPLE_RATE, allocator)
+	render: Song_Render
+	render_err: Song_Render_Error
+	if context_state.soundfont != nil {
+		render, render_err = song_render_sf2(
+			&spec.song,
+			context_state.soundfont,
+			SONG_SAMPLE_RATE,
+			allocator,
+		)
+	} else {
+		render, render_err = song_render(&spec.song, SONG_SAMPLE_RATE, allocator)
+	}
 	if render_err != .None {
 		_asset_build_fail(
 			context_state,
@@ -1534,13 +1649,14 @@ _asset_build_write_manifest :: proc(
 	out_dir, root, palette_path: string,
 	atlas: Atlas_Config,
 	has_atlas: bool,
+	soundfont: Manifest_Soundfont,
 	assets: []_Asset_Build_Asset,
 	allocator: runtime.Allocator,
 ) -> (
 	ok: bool,
 	err: Asset_Build_Error,
 ) {
-	document, document_err := make(map[string]json.Value, 5, allocator)
+	document, document_err := make(map[string]json.Value, 6, allocator)
 	if document_err != nil {
 		return false, .Allocation_Failed
 	}
@@ -1548,6 +1664,10 @@ _asset_build_write_manifest :: proc(
 	atlas_document: map[string]json.Value
 	defer if atlas_document != nil {
 		delete(atlas_document)
+	}
+	soundfont_document: map[string]json.Value
+	defer if soundfont_document != nil {
+		delete(soundfont_document)
 	}
 
 	order, order_err := make([]^_Asset_Build_Asset, len(assets), context.temp_allocator)
@@ -1632,6 +1752,19 @@ _asset_build_write_manifest :: proc(
 		atlas_document["max_height"] = json.Integer(atlas.max_height)
 		atlas_document["padding"] = json.Integer(atlas.padding)
 		document["atlas"] = json.Object(atlas_document)
+	}
+	if soundfont.name != "" {
+		created_soundfont, soundfont_err := make(map[string]json.Value, 3, allocator)
+		if soundfont_err != nil {
+			return false, .Allocation_Failed
+		}
+		soundfont_document = created_soundfont
+		soundfont_document["name"] = json.String(soundfont.name)
+		soundfont_document["sha256"] = json.String(soundfont.sha256)
+		if soundfont.license != "" {
+			soundfont_document["license"] = json.String(soundfont.license)
+		}
+		document["soundfont"] = json.Object(soundfont_document)
 	}
 
 	data, marshal_ok := _asset_build_marshal(document, allocator)

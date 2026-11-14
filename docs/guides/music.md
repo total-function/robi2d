@@ -5,8 +5,13 @@ renders the source at 44100 Hz stereo and writes WAV or OGG. The asset build
 uses the same renderer and the same normalize step, so a pack track and a
 default `trackc build` of one source follow the same path to the encoder.
 
+An instrument plays a sampled preset from a SoundFont (an SF2 file) or a
+built-in oscillator. The oscillator is also the fallback when no font is
+loaded.
+
 The renderer is Odin, so no Python is involved. `ffmpeg` is the only external
-binary, and it only encodes OGG.
+binary in the render path, and it only encodes OGG. `curl` and `tar` fetch the
+font once, and the fetch script is the only code that downloads anything.
 
 ## Where the files live
 
@@ -114,12 +119,106 @@ An oscillator instrument:
 | `release` | seconds, 0 to 10. Default 0.12 |
 | `volume` | 0 to 1. Default 0.5 |
 | `pan` | -1 (left) to 1 (right). Default 0 |
-| `bank`, `program` | integers 0 or greater. Required for `sf2`, rejected for `osc` |
+| `bank`, `program` | integers 0 to 128 and 0 to 127. Required for `sf2`, rejected for `osc` |
 
-`kind: "sf2"` parses in M4 but does not play a sample yet. It renders with the
-oscillator fallback and uses `triangle` unless `wave` is set. The parser adds one
-warning per song: `sf2 instruments render with the oscillator fallback in M4`.
-M5 adds real SF2 playback.
+An `sf2` instrument also keeps the oscillator fields, because they are the
+fallback when no font is loaded. See [SF2 instruments](#sf2-instruments).
+
+### SF2 instruments
+
+An `sf2` instrument plays a sampled preset from a SoundFont. Set `kind`,
+`bank`, and `program`:
+
+```json
+{"id": "bass", "kind": "sf2", "bank": 0, "program": 38,
+ "wave": "saw", "attack": 0.004, "decay": 0.09, "sustain": 0.45,
+ "release": 0.08, "volume": 0.47, "pan": -0.1}
+```
+
+| Field | Rules |
+|---|---|
+| `kind` | `sf2` |
+| `bank` | 0 to 128. Bank 128 is the General MIDI drum bank |
+| `program` | 0 to 127. The General MIDI program number |
+| `wave`, `attack`, `decay`, `sustain`, `release` | The oscillator fallback. Unused when a font is loaded |
+| `volume`, `pan` | The mixer trim, shared by both paths |
+
+The font must hold the preset. A missing preset is an error when a font is
+loaded. The renderer reads the preset envelope, root key, tuning, loop points,
+pan, and attenuation from the font.
+
+`volume` is the only gain control that both paths share. A sampled preset is
+much quieter than a raw oscillator, so a volume that suits the font can clip
+the oscillator fallback. Tune each song so both paths pass `trackc check`.
+
+#### Drums
+
+A drum channel uses bank 128 and program 0. The cell note is the drum key, not
+a pitch. The examples use these keys:
+
+| Cell | MIDI | Drum |
+|---|---|---|
+| `C-2` | 36 | kick |
+| `D-2` | 38 | snare |
+| `D#2` | 39 | clap |
+| `F#2` | 42 | closed hi-hat |
+| `A#2` | 46 | open hi-hat |
+
+A channel is monophonic, so one drum sounds per row. Spread the kick, snare, and
+hat across rows instead of stacking them.
+
+#### Fetch the font
+
+The approved font is FluidR3_GM, MIT licensed. Fetch it into the ignored cache:
+
+```sh
+make soundfonts
+```
+
+That runs `tools/fetch_soundfonts.sh`, which reads `tools/soundfonts.lock`. The
+script links a copy from a standard system path when one exists, for example
+`/usr/share/soundfonts/`. Otherwise it downloads the Debian archive, checks the
+archive and SF2 SHA-256 values, and extracts one file. The cache is
+`.tools/soundfonts/<id>/<file>`, with `LICENSE` and `SOURCE` beside it.
+
+The font is never committed. `.tools` is ignored by git. To use another font,
+pass its path to `--soundfont` or set `ROBI2D_SOUNDFONT`.
+
+#### Point a command at a font
+
+`trackc` resolves the font in this order:
+
+1. `--fallback-osc` uses no font and plays the oscillator fallback.
+2. `--soundfont <path>` loads that file.
+3. `ROBI2D_SOUNDFONT` names the file when neither flag is set.
+
+Without a font, a song that uses `sf2` prints one warning and plays the
+fallback. `--require-soundfont` fails instead. With a font, a missing preset is
+an error.
+
+`assetc build` takes `--soundfont <path>`, `--soundfont-license <text>`, and
+`--fallback-osc`. The build records the font name and SHA-256 in
+`manifest.json`:
+
+```json
+"soundfont": {
+  "license": "MIT",
+  "name": "FluidR3_GM.sf2",
+  "sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"
+}
+```
+
+`bin/assetc check --soundfont <path>` checks the file against that hash.
+
+#### SF2 limits
+
+- Modulators are read and ignored. A font that relies on them sounds simpler.
+- There is no filter. Filter generators are ignored.
+- A stereo-linked sample plays as mono. The right half is not read.
+- Velocity is fixed at 100. There is no velocity column.
+- A channel is monophonic, so one sampled note plays at a time per channel.
+- One note starts at most 8 sampled voices. Extra zones are skipped.
+- The font is fetched over the network unless a system copy exists.
 
 ### Orders and patterns
 
@@ -180,8 +279,11 @@ The render is deterministic. It uses these rules:
 - Channel state starts at the channel instrument, volume 64, and pan 64. A cell
   `INST` or `VOL` changes the state. The change applies to that note and later
   rows.
-- The envelope is linear attack to 1, linear decay to `sustain`, hold, then
-  linear release to 0. Release starts from the current level.
+- The envelope is a linear attack to 1, a hold at 1, a linear decay to
+  `sustain`, then a linear release to 0. Release starts from the current level.
+- An `sf2` voice takes its envelope, pitch, loop, pan, and attenuation from the
+  font. The instrument `wave` and envelope fields apply only to the oscillator
+  fallback.
 - The waves are `sine`, `square`, `triangle`, `saw`, and `noise`. Noise uses a
   fixed seed, so it renders the same samples on every run.
 - Gain is `instrument.volume * channel_volume / 64 * effect_volume / 64`.
@@ -199,19 +301,28 @@ The output is 44100 Hz stereo. SFX stay 22050 Hz mono WAV.
 ## Commands
 
 ```sh
+make soundfonts
 make build-trackc
-bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav
-bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json
-bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks
+bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json --fallback-osc
+bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
 bin/trackc --help
 bin/trackc build --help
 ```
 
 | Command | Flags | Result |
 |---|---|---|
-| `trackc build` | `--song <file> --out <file> [--format wav\|ogg] [--report <file>] [--no-normalize]` | Renders and writes a file |
-| `trackc check` | `--song <file> [--report <file>]` | Renders and checks the levels |
-| `trackc preview` | `--song <file> --out <dir> [--name <stem>]` | Writes two PNG files |
+| `trackc build` | `--song <file> --out <file> [--format wav\|ogg] [--report <file>] [--no-normalize] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Renders and writes a file |
+| `trackc check` | `--song <file> [--report <file>] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Renders and checks the levels |
+| `trackc preview` | `--song <file> --out <dir> [--name <stem>] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Writes two PNG files |
+
+The font flags are described in [SF2 instruments](#sf2-instruments). Without a
+font, a song that uses `sf2` prints one warning and plays the oscillator
+fallback. The report names the font and the first 12 hex digits of its SHA-256.
 
 `build` takes the format from `--format` or the output suffix. An explicit format
 must agree with the suffix. The build normalizes the samples to peak 0.6 unless
@@ -244,12 +355,15 @@ Exit codes:
 
 ```text
 song check: 44100 Hz, 4 channels, 470400 frames, 10.667 s
-  peak 0.374793  rms 0.083836  dc 0.000000  clipped 0  silent false  notes 28
-  pad-low: notes 4  peak 0.184992  rms 0.053056
-  pad-high: notes 4  peak 0.154325  rms 0.042861
-  bass: notes 8  peak 0.328120  rms 0.091624
-  sparkle: notes 12  peak 0.139217  rms 0.033018
+  soundfont: FluidR3_GM.sf2 sha256 74594e8f4250
+  peak 0.292376  rms 0.061084  dc -0.000996  clipped 0  silent false  notes 28
+  pad-low: notes 4  peak 0.284796  rms 0.069520
+  pad-high: notes 4  peak 0.110059  rms 0.020823
+  bass: notes 8  peak 0.220310  rms 0.068160
+  sparkle: notes 12  peak 0.240228  rms 0.027964
 ```
+
+The `soundfont` line appears only when a font is loaded.
 
 `--report <file>` writes the same numbers as pretty JSON with sorted keys:
 
@@ -262,6 +376,7 @@ song check: 44100 Hz, 4 channels, 470400 frames, 10.667 s
 | `silent` | true when peak < 0.001 or RMS < 0.0005 |
 | `note_count` | note cells, not `OFF` cells |
 | `per_channel` | name, notes, peak, and RMS for each channel bus |
+| `soundfont`, `soundfont_sha256` | the font base name and full hash. Present only when a font is used |
 
 The check fails with `.Clipping` when a sample clips, `.Silent` when the render
 is silent, and `.Dc_Offset` when `abs(dc_offset) > 0.02`. Clipping wins over
@@ -271,10 +386,19 @@ silence, and silence wins over DC.
 
 | Command | What it does |
 |---|---|
+| `make soundfonts` | Fetches the approved SoundFonts into `.tools/soundfonts` |
 | `make build-trackc` | Builds `bin/trackc` |
-| `make check-tracks` | Runs `trackc check` on every song source in sorted order |
+| `make check-tracks` | Runs `trackc check` on every song source in sorted order, with the font when it exists |
 | `make preview` | Writes sprite, rig, and audio previews, plus one waveform and one piano roll per song |
-| `make assets` | Builds and checks the pack, including every song |
+| `make assets` | Builds and checks the pack, including every song, and records the font hash |
+
+`make soundfonts` runs `tools/fetch_soundfonts.sh`. It checks the standard system
+paths first and downloads only when no copy exists. It is safe to run twice.
+
+`make check-tracks` uses `--soundfont` when
+`.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2` exists and `--fallback-osc` when
+it does not. So the gate passes without the font, but the sampled mix is only
+checked when the font is present.
 
 `make check-tracks` stops on the first bad song, so the trackc diagnostics name
 the failing file and field. It prints one final line, for example
@@ -298,27 +422,36 @@ are identical on every run.
 
 ## Repair loop
 
-1. Run `make check-tracks`.
-2. Read the diagnostic. It names the file and a field path, for example
+1. Run `make soundfonts` once. The sampled mix is only checked with the font.
+2. Run `make check-tracks`.
+3. Read the diagnostic. It names the file and a field path, for example
    `patterns.am.3.1` or `channels.0.instrument`.
-3. Fix the row or field in the `.song.json` source.
-4. Run `make check-tracks` again.
-5. Run `make assets` to rebuild the pack.
-6. Run `make preview` and look at `shots/assets/tracks/`.
+4. Fix the row or field in the `.song.json` source.
+5. Run `make check-tracks` again.
+6. Run `make assets` to rebuild the pack.
+7. Run `make preview` and look at `shots/assets/tracks/`.
 
 If the check fails on a level, read the report. A high peak with a nonzero
 `clipped_samples` means the mix is too loud. Lower an instrument `volume` or a
 cell `VOL`. A silent render means the notes or the channel instruments are
 wrong.
 
+If the diagnostic says the font has no preset, the bank or program is wrong.
+The message names the instrument id, the bank, and the program. The drum bank is
+128. Change the preset, or fetch a font that holds it.
+
+If a sampled mix is fine but the oscillator fallback clips, the shared `volume`
+is too high for both paths. Lower it until both `trackc check --soundfont` and
+`trackc check --fallback-osc` pass.
+
 ## Current limits
 
-- `sf2` instruments parse but render with the oscillator fallback. M5 adds real
-  SF2 playback.
+- Modulators and filter generators are read and ignored.
+- A stereo-linked sample plays as mono.
+- Velocity is fixed at 100, and a channel is monophonic.
 - Every effect field in a cell is two decimal digits, so the ranges are `V00`
   to `V64`, `P00` to `P99`, `C00` to `C99`, and `D00` to `D15`.
 - There is no render duration cap. A very long song fails only when the
   allocation fails.
-- A channel is monophonic. There is no per-channel polyphony.
 - There is no real-time tracker playback in the engine and no GUI tracker.
 - OGG bytes depend on the encoder version.

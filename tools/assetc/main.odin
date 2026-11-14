@@ -39,16 +39,21 @@ EXIT_USAGE :: 2
 //
 // command is empty when the user asked for the top-level help. copy_palette
 // defaults to true, so a build copies the palette unless the flag turns it off.
-// root overrides the manifest root field for a build.
+// root overrides the manifest root field for a build. soundfont loads a
+// SoundFont for a build or verifies one for a check. soundfont_license and
+// fallback_osc apply to a build only.
 @(private = "file")
 _Assetc_Arguments :: struct {
-	command:      string,
-	help:         bool,
-	source:       string,
-	out:          string,
-	pack:         string,
-	root:         string,
-	copy_palette: bool,
+	command:           string,
+	help:              bool,
+	source:            string,
+	out:               string,
+	pack:              string,
+	root:              string,
+	copy_palette:      bool,
+	soundfont:         string,
+	soundfont_license: string,
+	fallback_osc:      bool,
 }
 
 main :: proc() {
@@ -73,9 +78,17 @@ assetc_run :: proc(arguments: []string) -> int {
 
 	switch parsed.command {
 	case "build":
-		return _assetc_run_build(parsed.source, parsed.out, parsed.copy_palette, parsed.root)
+		return _assetc_run_build(
+			parsed.source,
+			parsed.out,
+			parsed.copy_palette,
+			parsed.root,
+			parsed.soundfont,
+			parsed.soundfont_license,
+			parsed.fallback_osc,
+		)
 	case "check":
-		return _assetc_run_check(parsed.pack)
+		return _assetc_run_check(parsed.pack, parsed.soundfont)
 	case "preview":
 		return _assetc_run_preview(parsed.pack, parsed.out)
 	}
@@ -147,6 +160,40 @@ _assetc_parse :: proc(arguments: []string) -> (parsed: _Assetc_Arguments, ok: bo
 			}
 			parsed.root = value
 			index = next_index + 1
+		case argument == "--soundfont" || strings.has_prefix(argument, "--soundfont="):
+			if parsed.command != "build" && parsed.command != "check" {
+				fmt.eprintln("assetc: --soundfont is only valid for build and check")
+				return parsed, false
+			}
+			value, next_index, value_ok := _assetc_option_value(arguments, index, "--soundfont")
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.soundfont = value
+			index = next_index + 1
+		case argument == "--soundfont-license" ||
+		     strings.has_prefix(argument, "--soundfont-license="):
+			if parsed.command != "build" {
+				fmt.eprintln("assetc: --soundfont-license is only valid for build")
+				return parsed, false
+			}
+			value, next_index, value_ok := _assetc_option_value(
+				arguments,
+				index,
+				"--soundfont-license",
+			)
+			if !value_ok {
+				return parsed, false
+			}
+			parsed.soundfont_license = value
+			index = next_index + 1
+		case argument == "--fallback-osc":
+			if parsed.command != "build" {
+				fmt.eprintln("assetc: --fallback-osc is only valid for build")
+				return parsed, false
+			}
+			parsed.fallback_osc = true
+			index += 1
 		case:
 			fmt.eprintf("assetc: unknown argument %q\n", argument)
 			return parsed, false
@@ -223,7 +270,12 @@ _assetc_option_value :: proc(
 }
 
 @(private = "file")
-_assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool, root: string) -> int {
+_assetc_run_build :: proc(
+	source_dir, out_dir: string,
+	copy_palette: bool,
+	root, soundfont_path, soundfont_license: string,
+	fallback_osc: bool,
+) -> int {
 	pack, load_report, load_err := assetlib.asset_pack_load(source_dir)
 	defer assetlib.asset_pack_destroy(&pack)
 	defer assetlib.report_destroy(&load_report)
@@ -237,9 +289,12 @@ _assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool, root:
 	}
 
 	options := assetlib.Asset_Build_Options {
-		out_dir      = out_dir,
-		copy_palette = copy_palette,
-		root         = root,
+		out_dir           = out_dir,
+		copy_palette      = copy_palette,
+		root              = root,
+		soundfont_path    = soundfont_path,
+		soundfont_license = soundfont_license,
+		fallback_osc      = fallback_osc,
 	}
 	build_report, build_err := assetlib.asset_build(&pack, options)
 	defer assetlib.report_destroy(&build_report)
@@ -256,11 +311,29 @@ _assetc_run_build :: proc(source_dir, out_dir: string, copy_palette: bool, root:
 	}
 
 	_assetc_print_build_summary(&pack, source_dir, out_dir, copy_palette)
+	if soundfont_path != "" && !fallback_osc {
+		_assetc_print_soundfont_summary(soundfont_path)
+	}
 	warnings := assetlib.report_warning_count(&build_report)
 	if warnings > 0 {
 		fmt.printf("  warnings: %d\n", warnings)
 	}
 	return EXIT_OK
+}
+
+// _assetc_print_soundfont_summary prints the font base name and hash prefix.
+@(private = "file")
+_assetc_print_soundfont_summary :: proc(path: string) {
+	digest, hash_err := assetlib.manifest_sha256_file(path)
+	if hash_err != .None {
+		return
+	}
+	defer delete(digest)
+	prefix := digest
+	if len(prefix) > 12 {
+		prefix = prefix[:12]
+	}
+	fmt.printf("  soundfont: %s sha256 %s\n", os.base(path), prefix)
 }
 
 @(private = "file")
@@ -295,8 +368,12 @@ _assetc_print_build_summary :: proc(
 }
 
 @(private = "file")
-_assetc_run_check :: proc(pack_dir: string) -> int {
-	report, err := assetlib.asset_check(pack_dir)
+_assetc_run_check :: proc(pack_dir, soundfont_path: string) -> int {
+	options := assetlib.Asset_Check_Options {
+		check_audio_levels = true,
+		soundfont_path     = soundfont_path,
+	}
+	report, err := assetlib.asset_check(pack_dir, options)
 	defer assetlib.report_destroy(&report)
 
 	_assetc_print_report(&report, os.stdout)
@@ -410,7 +487,11 @@ _assetc_print_usage :: proc(file: ^os.File) {
 		file,
 		"  assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy] [--root <path>]",
 	)
-	fmt.fprintln(file, "  assetc check --pack <pack_dir>")
+	fmt.fprintln(
+		file,
+		"                [--soundfont <path>] [--soundfont-license <text>] [--fallback-osc]",
+	)
+	fmt.fprintln(file, "  assetc check --pack <pack_dir> [--soundfont <path>]")
 	fmt.fprintln(file, "  assetc preview --pack <pack_dir> --out <preview_dir>")
 	fmt.fprintln(file, "  assetc --help")
 	fmt.fprintln(file, "  assetc <command> --help")
@@ -435,6 +516,12 @@ _assetc_print_usage :: proc(file: ^os.File) {
 		"                     output is outside it. The path must be pack-relative.",
 	)
 	fmt.fprintln(file, "  --no-palette-copy  Do not copy the palette into the built pack")
+	fmt.fprintln(
+		file,
+		"  --soundfont <path> Load a SoundFont for a build, or verify one for a check",
+	)
+	fmt.fprintln(file, "  --soundfont-license <text>  Manifest license label for the SoundFont")
+	fmt.fprintln(file, "  --fallback-osc     Render sf2 instruments with their oscillator fields")
 	fmt.fprintln(file, "  -h, --help         Show help")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "exit codes:")
@@ -450,6 +537,10 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 		fmt.fprintln(
 			file,
 			"usage: assetc build --source <source_dir> --out <pack_dir> [--no-palette-copy] [--root <path>]",
+		)
+		fmt.fprintln(
+			file,
+			"       [--soundfont <path>] [--soundfont-license <text>] [--fallback-osc]",
 		)
 		fmt.fprintln(file)
 		fmt.fprintln(
@@ -473,8 +564,14 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 			"the root is the output path relative to the working directory, or \".\" when",
 		)
 		fmt.fprintln(file, "the output is outside it.")
+		fmt.fprintln(
+			file,
+			"--soundfont loads one SoundFont, checks every sf2 instrument preset, and",
+		)
+		fmt.fprintln(file, "records the font name and SHA-256 in the manifest. Without a font, a")
+		fmt.fprintln(file, "song that uses sf2 fails unless --fallback-osc is given.")
 	case "check":
-		fmt.fprintln(file, "usage: assetc check --pack <pack_dir>")
+		fmt.fprintln(file, "usage: assetc check --pack <pack_dir> [--soundfont <path>]")
 		fmt.fprintln(file)
 		fmt.fprintln(
 			file,
@@ -485,6 +582,11 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 			"match its hash. A PNG or JSON asset must be valid. Warnings are printed",
 		)
 		fmt.fprintln(file, "and do not fail the check.")
+		fmt.fprintln(
+			file,
+			"--soundfont hashes the font and compares it with the manifest soundfont",
+		)
+		fmt.fprintln(file, "hash. Without it, a manifest soundfont hash is not verified.")
 	case "preview":
 		fmt.fprintln(file, "usage: assetc preview --pack <pack_dir> --out <preview_dir>")
 		fmt.fprintln(file)

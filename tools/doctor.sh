@@ -6,6 +6,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 status=0
 optional_missing=0
 assets_missing=0
+ffmpeg_missing=0
+font_missing=0
 shots_missing=0
 
 have() {
@@ -111,6 +113,29 @@ fi
 echo
 echo "Assets"
 check_asset ffmpeg ffmpeg "install ffmpeg; optional for the gate, required for make assets and make preview"
+if ! have ffmpeg; then
+  ffmpeg_missing=1
+fi
+soundfont="$root/.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2"
+soundfont_sha256="74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"
+if [ -f "$soundfont" ]; then
+  if command -v sha256sum >/dev/null 2>&1; then
+    soundfont_actual="$(sha256sum "$soundfont" | cut -d' ' -f1)"
+  else
+    soundfont_actual="$(shasum -a 256 "$soundfont" | cut -d' ' -f1)"
+  fi
+  if [ "$soundfont_actual" = "$soundfont_sha256" ]; then
+    line soundfont ok "FluidR3_GM.sf2"
+  else
+    line soundfont missing "run make soundfonts"
+    assets_missing=1
+    font_missing=1
+  fi
+else
+  line soundfont missing "run make soundfonts"
+  assets_missing=1
+  font_missing=1
+fi
 
 echo
 echo "Vendor"
@@ -137,10 +162,14 @@ if [ "$status" -eq 0 ]; then
 else
   echo "Result: gate missing a required tool."
 fi
-if [ "$assets_missing" -eq 0 ]; then
-  echo "Assets ready."
+if [ "$ffmpeg_missing" -eq 1 ] && [ "$font_missing" -eq 1 ]; then
+  echo "Assets not ready: install ffmpeg for make assets, and run make soundfonts for the font."
+elif [ "$ffmpeg_missing" -eq 1 ]; then
+  echo "Assets not ready: install ffmpeg for make assets."
+elif [ "$font_missing" -eq 1 ]; then
+  echo "Assets not ready: run make soundfonts for the font."
 else
-  echo "Assets missing ffmpeg: make assets needs it, but the gate may skip the OGG peak check."
+  echo "Assets ready."
 fi
 if [ "$shots_missing" -eq 0 ]; then
   echo "Screenshots ready."

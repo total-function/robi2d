@@ -30,6 +30,11 @@ Optional tools:
 - `ffmpeg` for music encoding and OGG peak checks
 - `patch` for the vendor sync script
 
+The examples music renders from the FluidR3_GM SoundFont. Fetch it once into the
+ignored cache with `make soundfonts`. The font is MIT licensed and is not
+committed. `make assets` and `make check-assets-repro` need it. `make gate` does
+not download it and uses the oscillator fallback instead.
+
 ## Features
 
 | Feature | What you get | Docs |
@@ -130,6 +135,7 @@ not used; the gate runs locally.
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
+| `make soundfonts` | Fetches the approved SoundFonts into `.tools/soundfonts` |
 | `make assets` | Builds and checks a temp pack, then replaces `assets/examples` |
 | `make check-assets` | Checks the generated `assets/examples` pack |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |

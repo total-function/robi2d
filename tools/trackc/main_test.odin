@@ -1,6 +1,7 @@
 package main
 
 import "core:encoding/json"
+import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strings"
@@ -789,4 +790,524 @@ trackc_no_normalize_keeps_the_raw_peak :: proc(t: ^testing.T) {
 		strings.contains(raw_run.output, "normalize: off"),
 		"the summary does not name the raw mode",
 	)
+}
+
+@(private = "file")
+_TRACKC_TEST_SF2_SONG :: `{
+	"version": 1,
+	"name": "sf2-test",
+	"bpm": 240,
+	"rows_per_beat": 4,
+	"channels": [
+		{"name": "lead", "instrument": "lead"}
+	],
+	"instruments": [
+		{"id": "lead", "kind": "sf2", "bank": BANK, "program": PROGRAM, "volume": 0.5}
+	],
+	"orders": ["a"],
+	"patterns": {"a": [
+		["C-4 01 64"],
+		["..."],
+		["OFF .. .."]
+	]}
+}`
+
+@(private = "file")
+_trackc_test_sf2_song :: proc(t: ^testing.T, directory: string, bank, program: int) -> string {
+	text, _ := strings.replace_all(
+		_TRACKC_TEST_SF2_SONG,
+		"BANK",
+		fmt.aprintf("%d", bank, allocator = context.temp_allocator),
+		context.temp_allocator,
+	)
+	text, _ = strings.replace_all(
+		text,
+		"PROGRAM",
+		fmt.aprintf("%d", program, allocator = context.temp_allocator),
+		context.temp_allocator,
+	)
+	return _trackc_test_write(t, directory, "sf2.song.json", text)
+}
+
+@(private = "file")
+_trackc_test_put_u8 :: proc(data: ^[dynamic]u8, value: u8) {
+	_ = append(data, value)
+}
+
+@(private = "file")
+_trackc_test_put_u16 :: proc(data: ^[dynamic]u8, value: u16) {
+	_trackc_test_put_u8(data, u8(value))
+	_trackc_test_put_u8(data, u8(value >> 8))
+}
+
+@(private = "file")
+_trackc_test_put_u32 :: proc(data: ^[dynamic]u8, value: u32) {
+	_trackc_test_put_u8(data, u8(value))
+	_trackc_test_put_u8(data, u8(value >> 8))
+	_trackc_test_put_u8(data, u8(value >> 16))
+	_trackc_test_put_u8(data, u8(value >> 24))
+}
+
+@(private = "file")
+_trackc_test_put_tag :: proc(data: ^[dynamic]u8, tag: string) {
+	for index in 0 ..< len(tag) {
+		_trackc_test_put_u8(data, tag[index])
+	}
+}
+
+@(private = "file")
+_trackc_test_put_name :: proc(data: ^[dynamic]u8, name: string) {
+	for index in 0 ..< 20 {
+		value: u8
+		if index < len(name) {
+			value = name[index]
+		}
+		_trackc_test_put_u8(data, value)
+	}
+}
+
+@(private = "file")
+_trackc_test_begin_chunk :: proc(data: ^[dynamic]u8, id: string) -> int {
+	_trackc_test_put_tag(data, id)
+	offset := len(data^)
+	_trackc_test_put_u32(data, 0)
+	return offset
+}
+
+@(private = "file")
+_trackc_test_end_chunk :: proc(data: ^[dynamic]u8, offset: int) {
+	size := len(data^) - offset - 4
+	data^[offset + 0] = u8(size)
+	data^[offset + 1] = u8(size >> 8)
+	data^[offset + 2] = u8(size >> 16)
+	data^[offset + 3] = u8(size >> 24)
+	if size % 2 != 0 {
+		_trackc_test_put_u8(data, 0)
+	}
+}
+
+// _trackc_test_font_bytes builds a one-preset synthetic SoundFont.
+@(private = "file")
+_trackc_test_font_bytes :: proc() -> []u8 {
+	data: [dynamic]u8
+	defer delete(data)
+	pcm := [12]i16{0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100}
+
+	_trackc_test_put_tag(&data, "RIFF")
+	riff_size_offset := len(data)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_tag(&data, "sfbk")
+
+	info_size := _trackc_test_begin_chunk(&data, "LIST")
+	_trackc_test_put_tag(&data, "INFO")
+	ifil_size := _trackc_test_begin_chunk(&data, "ifil")
+	_trackc_test_put_u16(&data, 2)
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_end_chunk(&data, ifil_size)
+	inam_size := _trackc_test_begin_chunk(&data, "INAM")
+	_trackc_test_put_tag(&data, "Test Font")
+	_trackc_test_put_u8(&data, 0)
+	_trackc_test_end_chunk(&data, inam_size)
+	_trackc_test_end_chunk(&data, info_size)
+
+	sdta_size := _trackc_test_begin_chunk(&data, "LIST")
+	_trackc_test_put_tag(&data, "sdta")
+	smpl_size := _trackc_test_begin_chunk(&data, "smpl")
+	for value in pcm {
+		_trackc_test_put_u16(&data, u16(value))
+	}
+	_trackc_test_end_chunk(&data, smpl_size)
+	_trackc_test_end_chunk(&data, sdta_size)
+
+	pdta_size := _trackc_test_begin_chunk(&data, "LIST")
+	_trackc_test_put_tag(&data, "pdta")
+
+	phdr_size := _trackc_test_begin_chunk(&data, "phdr")
+	_trackc_test_put_name(&data, "Piano")
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_name(&data, "EOP")
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_put_u32(&data, 0)
+	_trackc_test_end_chunk(&data, phdr_size)
+
+	pbag_size := _trackc_test_begin_chunk(&data, "pbag")
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_end_chunk(&data, pbag_size)
+
+	pmod_size := _trackc_test_begin_chunk(&data, "pmod")
+	_trackc_test_end_chunk(&data, pmod_size)
+
+	pgen_size := _trackc_test_begin_chunk(&data, "pgen")
+	_trackc_test_put_u16(&data, 41)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_end_chunk(&data, pgen_size)
+
+	inst_size := _trackc_test_begin_chunk(&data, "inst")
+	_trackc_test_put_name(&data, "Piano")
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_name(&data, "EOI")
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_end_chunk(&data, inst_size)
+
+	ibag_size := _trackc_test_begin_chunk(&data, "ibag")
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 2)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_end_chunk(&data, ibag_size)
+
+	imod_size := _trackc_test_begin_chunk(&data, "imod")
+	_trackc_test_end_chunk(&data, imod_size)
+
+	igen_size := _trackc_test_begin_chunk(&data, "igen")
+	_trackc_test_put_u16(&data, 53)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 54)
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_end_chunk(&data, igen_size)
+
+	shdr_size := _trackc_test_begin_chunk(&data, "shdr")
+	_trackc_test_put_name(&data, "Piano")
+	_trackc_test_put_u32(&data, 2)
+	_trackc_test_put_u32(&data, 10)
+	_trackc_test_put_u32(&data, 4)
+	_trackc_test_put_u32(&data, 8)
+	_trackc_test_put_u32(&data, 44100)
+	_trackc_test_put_u8(&data, 60)
+	_trackc_test_put_u8(&data, 0)
+	_trackc_test_put_u16(&data, 0)
+	_trackc_test_put_u16(&data, 1)
+	_trackc_test_put_name(&data, "EOS")
+	for _ in 0 ..< 26 {
+		_trackc_test_put_u8(&data, 0)
+	}
+	_trackc_test_end_chunk(&data, shdr_size)
+
+	_trackc_test_end_chunk(&data, pdta_size)
+
+	riff_size := u32(len(data) - 8)
+	data[riff_size_offset + 0] = u8(riff_size)
+	data[riff_size_offset + 1] = u8(riff_size >> 8)
+	data[riff_size_offset + 2] = u8(riff_size >> 16)
+	data[riff_size_offset + 3] = u8(riff_size >> 24)
+
+	result := make([]u8, len(data), context.temp_allocator)
+	copy(result, data[:])
+	return result
+}
+
+@(private = "file")
+_trackc_test_font_file :: proc(t: ^testing.T, directory, name: string) -> string {
+	data := _trackc_test_font_bytes()
+	path := _trackc_test_path(t, directory, name)
+	if !testing.expect(t, os.write_entire_file(path, data) == nil, "cannot write the font") {
+		return ""
+	}
+	return path
+}
+
+@(private = "file")
+_trackc_test_report_fields :: proc(
+	t: ^testing.T,
+	path: string,
+) -> (
+	fields: map[string]json.Value,
+	ok: bool,
+) {
+	data, read_err := os.read_entire_file(path, context.temp_allocator)
+	if !testing.expect(t, read_err == nil, "the report file is missing") {
+		return nil, false
+	}
+	if !testing.expect(
+		t,
+		json.unmarshal(data, &fields, allocator = context.temp_allocator) == nil,
+		"the report JSON is not valid",
+	) {
+		return nil, false
+	}
+	return fields, true
+}
+
+@(test)
+trackc_build_with_a_soundfont_records_the_font :: proc(t: ^testing.T) {
+	// Given an sf2 song, a synthetic font, and a report path
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_build_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	font_path := _trackc_test_font_file(t, directory, "Test_Font.sf2")
+	out_path := _trackc_test_path(t, directory, "build.wav")
+	report_path := _trackc_test_path(t, directory, "report.json")
+	if song_path == "" || font_path == "" || out_path == "" || report_path == "" {
+		return
+	}
+
+	// When the song is built with the font
+	run := _trackc_test_run(
+		t,
+		[]string {
+			"build",
+			"--song",
+			song_path,
+			"--out",
+			out_path,
+			"--soundfont",
+			font_path,
+			"--report",
+			report_path,
+		},
+	)
+
+	// Then the build succeeds and the report header names the font
+	testing.expect_value(t, run.status, EXIT_OK)
+	testing.expect(
+		t,
+		strings.contains(run.output, "soundfont: Test_Font.sf2"),
+		"the report header does not name the font",
+	)
+	testing.expect(t, strings.contains(run.output, "sha256 "), "the hash prefix is missing")
+
+	// And the JSON report holds the font name and hash
+	fields, fields_ok := _trackc_test_report_fields(t, report_path)
+	if !fields_ok {
+		return
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	name_value, name_found := fields["soundfont"]
+	name, name_ok := name_value.(json.String)
+	testing.expect(t, name_found && name_ok, "the report has no soundfont name")
+	if name_found && name_ok {
+		testing.expect_value(t, string(name), "Test_Font.sf2")
+	}
+	hash_value, hash_found := fields["soundfont_sha256"]
+	hash, hash_ok := hash_value.(json.String)
+	testing.expect(t, hash_found && hash_ok, "the report has no soundfont hash")
+	if hash_found && hash_ok {
+		testing.expect_value(t, len(string(hash)), 64)
+	}
+}
+
+@(test)
+trackc_build_without_a_soundfont_warns_and_falls_back :: proc(t: ^testing.T) {
+	// Given an sf2 song and no font in the environment
+	os.unset_env("ROBI2D_SOUNDFONT")
+	defer os.unset_env("ROBI2D_SOUNDFONT")
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_fallback_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	out_path := _trackc_test_path(t, directory, "build.wav")
+	if song_path == "" || out_path == "" {
+		return
+	}
+
+	// When the song is built without a font
+	run := _trackc_test_run(t, []string{"build", "--song", song_path, "--out", out_path})
+
+	// Then one warning names the fallback and the build succeeds
+	testing.expect_value(t, run.status, EXIT_OK)
+	testing.expect(
+		t,
+		strings.contains(run.output, "warning: no soundfont"),
+		"the fallback warning is missing",
+	)
+	testing.expect(
+		t,
+		strings.contains(run.output, "oscillator fallback"),
+		"the warning does not name the fallback",
+	)
+	testing.expect(
+		t,
+		!strings.contains(run.output, "soundfont: "),
+		"the report names a font that was not loaded",
+	)
+}
+
+@(test)
+trackc_build_require_soundfont_fails :: proc(t: ^testing.T) {
+	// Given an sf2 song and no font
+	os.unset_env("ROBI2D_SOUNDFONT")
+	defer os.unset_env("ROBI2D_SOUNDFONT")
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_require_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	out_path := _trackc_test_path(t, directory, "build.wav")
+	if song_path == "" || out_path == "" {
+		return
+	}
+
+	// When the build requires a font
+	run := _trackc_test_run(
+		t,
+		[]string{"build", "--song", song_path, "--out", out_path, "--require-soundfont"},
+	)
+
+	// Then the build fails and names the requirement
+	testing.expect_value(t, run.status, EXIT_FAIL)
+	testing.expect(
+		t,
+		strings.contains(run.error_output, "needs a soundfont"),
+		"the required font is not named",
+	)
+}
+
+@(test)
+trackc_build_rejects_a_missing_preset :: proc(t: ^testing.T) {
+	// Given a song that asks for a preset the font does not hold
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_preset_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 1)
+	font_path := _trackc_test_font_file(t, directory, "Test_Font.sf2")
+	out_path := _trackc_test_path(t, directory, "build.wav")
+	if song_path == "" || font_path == "" || out_path == "" {
+		return
+	}
+
+	// When the song is built with the font
+	run := _trackc_test_run(
+		t,
+		[]string{"build", "--song", song_path, "--out", out_path, "--soundfont", font_path},
+	)
+
+	// Then the missing preset fails the build
+	testing.expect_value(t, run.status, EXIT_FAIL)
+	testing.expect(t, strings.contains(run.error_output, "no preset"), "the preset is not named")
+	testing.expect(
+		t,
+		strings.contains(run.error_output, "bank 0 program 1"),
+		"the bank and program are not named",
+	)
+}
+
+@(test)
+trackc_check_report_includes_the_soundfont :: proc(t: ^testing.T) {
+	// Given an sf2 song, a font, and a report path
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_check_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	font_path := _trackc_test_font_file(t, directory, "Test_Font.sf2")
+	report_path := _trackc_test_path(t, directory, "report.json")
+	if song_path == "" || font_path == "" || report_path == "" {
+		return
+	}
+
+	// When the song is checked with the font
+	run := _trackc_test_run(
+		t,
+		[]string{"check", "--song", song_path, "--soundfont", font_path, "--report", report_path},
+	)
+
+	// Then the check succeeds and the report JSON holds the font fields
+	testing.expect_value(t, run.status, EXIT_OK)
+	fields, fields_ok := _trackc_test_report_fields(t, report_path)
+	if !fields_ok {
+		return
+	}
+	defer json.destroy_value(json.Object(fields), context.temp_allocator)
+	_, name_found := fields["soundfont"]
+	_, hash_found := fields["soundfont_sha256"]
+	testing.expect(t, name_found, "the report has no soundfont name")
+	testing.expect(t, hash_found, "the report has no soundfont hash")
+}
+
+@(test)
+trackc_uses_the_environment_soundfont :: proc(t: ^testing.T) {
+	// Given a font in ROBI2D_SOUNDFONT
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_env_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	font_path := _trackc_test_font_file(t, directory, "Test_Font.sf2")
+	out_path := _trackc_test_path(t, directory, "build.wav")
+	if song_path == "" || font_path == "" || out_path == "" {
+		return
+	}
+	if !testing.expect(
+		t,
+		os.set_env("ROBI2D_SOUNDFONT", font_path) == nil,
+		"cannot set the font env",
+	) {
+		return
+	}
+	defer os.unset_env("ROBI2D_SOUNDFONT")
+
+	// When the song is built without --soundfont
+	run := _trackc_test_run(t, []string{"build", "--song", song_path, "--out", out_path})
+
+	// Then the environment font is used
+	testing.expect_value(t, run.status, EXIT_OK)
+	testing.expect(
+		t,
+		strings.contains(run.output, "soundfont: Test_Font.sf2"),
+		"the environment font is not named",
+	)
+}
+
+@(test)
+trackc_preview_uses_the_soundfont :: proc(t: ^testing.T) {
+	// Given an sf2 song, a font, and a preview directory
+	directory := _trackc_test_temp(t, "robi2d_trackc_font_preview_*")
+	if directory == "" {
+		return
+	}
+	defer os.remove_all(directory)
+	song_path := _trackc_test_sf2_song(t, directory, 0, 0)
+	font_path := _trackc_test_font_file(t, directory, "Test_Font.sf2")
+	preview_dir := _trackc_test_path(t, directory, "preview")
+	if song_path == "" || font_path == "" || preview_dir == "" {
+		return
+	}
+
+	// When the song is previewed with the font
+	run := _trackc_test_run(
+		t,
+		[]string{"preview", "--song", song_path, "--out", preview_dir, "--soundfont", font_path},
+	)
+
+	// Then the preview succeeds and names the font
+	testing.expect_value(t, run.status, EXIT_OK)
+	testing.expect(
+		t,
+		strings.contains(run.output, "soundfont: Test_Font.sf2"),
+		"the preview summary does not name the font",
+	)
+}
+
+@(test)
+trackc_run_rejects_bad_soundfont_usage :: proc(t: ^testing.T) {
+	// Given a soundfont flag without a value
+	// When it runs
+	// Then it is a usage error
+	run := _trackc_test_run(
+		t,
+		[]string{"build", "--song", "song.song.json", "--out", "out.wav", "--soundfont"},
+	)
+	testing.expect_value(t, run.status, EXIT_USAGE)
 }
