@@ -38,9 +38,10 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
 | M5 | `a09d612` | SF2 parser and playback, font fetch, nine sampled tracks |
 | M6.1 | `71d0abe` | SF2 and CLI hardening, doctor and fetch hash fallback |
+| M6 | `a3c8a4c` | Docs, schemas, budgets, previews, cleanup |
 
 The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
-The M6.1 commit is `71d0abe`. The M6 commit is recorded in the next commit.
+The M6.1 commit is `71d0abe`. The M6 milestone commit is `a3c8a4c`.
 
 ### What works now
 
@@ -942,5 +943,5 @@ The asset pipeline plan is complete. Further work is trigger-based.
   standalone image has no pivot field. Each compiled rig keeps its five-pose
   sheet and gains one twelve-frame strip per animation.
 - 2026-11-14: M6 is complete. The source schemas, recipes, workflow guide,
-  budgets, previews, and docs cleanup are in. The M5 pilot notes moved to
-  `docs/archive/asset_lessons.md`.
+  budgets, previews, and docs cleanup are in. M6 commit `a3c8a4c`. The M5
+  pilot notes moved to `docs/archive/asset_lessons.md`.
