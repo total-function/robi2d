@@ -36,10 +36,9 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
 | M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
-| M5 | follow-up commit | SF2 parser and playback, font fetch, nine sampled tracks |
+| M5 | `a09d612` | SF2 parser and playback, font fetch, nine sampled tracks |
 
-The M4 milestone commit is `56c3afc`. The M5 commit is recorded in a follow-up
-commit.
+The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
 
 ### What works now
 
@@ -482,8 +481,7 @@ sampled playback. The milestone commit is `56c3afc`.
 **Status:** Complete. The SF2 parser, sampled playback, font fetch, manifest
 hash, and the nine converted songs are in. `make gate`, `make assets`,
 `make check-assets`, `make check-assets-repro`, `make check-tracks`, and
-`make preview` pass with the font. The milestone commit is pending; a follow-up
-commit records it.
+`make preview` pass with the font. The milestone commit is `a09d612`.
 
 The font holds 189 presets, 193 instruments, 1418 samples, 949 preset zones,
 and 2641 instrument zones.
@@ -862,8 +860,7 @@ M6 makes the pipeline easy to continue and hard to break.
 - 2026-11-13: Music renders at 44100 Hz stereo while SFX stay 22050 Hz mono. The
   effect rate in `audio/audio.json` does not apply to music.
 - 2026-11-14: M5 is complete. The nine songs play SF2 presets, and the sampled
-  mix passes `trackc check` with the font. The milestone commit is pending; a
-  follow-up commit records it.
+  mix passes `trackc check` with the font. M5 commit `a09d612`. M6 is next.
 - 2026-11-14: FluidR3_GM is the approved MIT font. `tools/soundfonts.lock`
   records the archive and SF2 SHA-256 values, and
   `tools/licenses/fluid-r3-gm.txt` holds the license text.
