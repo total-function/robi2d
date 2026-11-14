@@ -132,10 +132,13 @@ struct.
   one-line intent. Run `make api-index` after a public API change.
 - `docs/recipes/` has short recipes for scene, sprite, UI panel, input action,
   asset load, physics body, save file, settings menu, pause menu, autosave,
-  audio playback, and skeleton. Each recipe points at a compiled source.
+  audio playback, skeleton, vector asset, rig, and music track. Each recipe
+  points at a compiled source or a text asset source.
 - `docs/guides/architecture.md` covers the frame order, runtime and platform
   hooks, the module graph, and the arena rules.
-- `docs/guides/vector_assets.md` covers the vector asset pack pipeline.
+- `docs/guides/asset_workflow.md` covers the asset build, check, preview, and
+  repair loop. `docs/guides/vector_assets.md` and `docs/guides/music.md` cover
+  the source formats. `docs/schemas/` holds the JSON schemas for editors.
 - `docs/guides/coding.md` covers naming, visibility, pointers, allocation,
   errors, units, style, formatting, and tests.
 - `docs/guides/testing.md` covers engine, game, and headless tests.

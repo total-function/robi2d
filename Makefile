@@ -329,7 +329,20 @@ check-assets-repro: build-assetc
 # one waveform and piano roll per song. Remove old previews first so a deleted
 # track leaves no stale image.
 preview: build-assetc build-trackc
-	@rm -rf "$(ASSET_PREVIEW_DIR)/audio" "$(ASSET_PREVIEW_DIR)/tracks"
+	@if [ -z "$(ASSET_PREVIEW_DIR)" ]; then \
+		echo "preview: PREVIEW_DIR is empty" >&2; \
+		exit 1; \
+	fi
+	@if [ -d "$(ASSET_PREVIEW_DIR)" ]; then \
+		resolved="$$(cd "$(ASSET_PREVIEW_DIR)" && pwd -P)"; \
+		if [ "$$resolved" = "/" ]; then \
+			echo "preview: refusing to clean $$resolved" >&2; \
+			exit 1; \
+		fi; \
+		rm -rf "$(ASSET_PREVIEW_DIR)/audio" "$(ASSET_PREVIEW_DIR)/tracks"; \
+		find "$(ASSET_PREVIEW_DIR)" -mindepth 1 -maxdepth 1 -type f \
+			\( -name '*_poses.png' -o -name '*_strip.png' \) -delete; \
+	fi
 	./$(ASSETC_TOOL) preview --pack $(ASSET_PACK) --out $(ASSET_PREVIEW_DIR)
 	@set -eu; \
 	while IFS= read -r -d '' song; do \

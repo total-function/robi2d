@@ -73,11 +73,13 @@ PNG. The music needs the font: `make assets` stops with
 source.
 
 `make preview` writes `shots/assets/sprites.png`, `preview.json`,
-`hero_poses.png`, `audio/<track>.wave.png` and `.spec.png`, and
-`tracks/<track>.wave.png` and `.piano.png`. The sheet runs left to right, top to
-bottom over every image. A palette strip sits below the grid. The track views
-come from `bin/trackc` and show the song waveform and its notes. `shots/` is
-ignored by git, so the review images never enter a commit.
+`hero_poses.png`, `hero_wave_strip.png`, `audio/<track>.wave.png` and
+`.spec.png`, and `tracks/<track>.wave.png` and `.piano.png`. The sheet runs
+left to right, top to bottom over every image. A palette strip sits below the
+grid. `preview.json` records the atlas pivot for each tile. The rig images show
+five poses and twelve frames of each animation. The track views come from
+`bin/trackc` and show the song waveform and its notes. `shots/` is ignored by
+git, so the review images never enter a commit.
 
 `bin/assetc check` verifies:
 
@@ -88,7 +90,12 @@ ignored by git, so the review images never enter a commit.
 - OGG decoded peak with `ffmpeg` when it is present;
 - atlas JSON parses, tile names are unique, and tile rects fit the image;
 - the palette has unique colors and at most 32 entries;
+- the atlas side, pack size, web `#load` size, music duration, and SFX duration
+  budgets;
 - the sha256 of every listed file.
+
+The source schemas for editors are in `docs/schemas/`. The build, check,
+preview, and repair loop is in `docs/guides/asset_workflow.md`.
 
 `ffmpeg` is the only external asset binary. The check prints a warning and skips
 only the OGG peak check when `ffmpeg` is missing. The build needs no Python,

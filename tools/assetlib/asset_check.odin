@@ -18,6 +18,22 @@ ASSET_CHECK_MAX_ATLAS_SIZE :: ASSET_PACK_MAX_ATLAS_SIZE
 // ASSET_CHECK_MAX_PACK_BYTES is the largest total size of a checked pack.
 ASSET_CHECK_MAX_PACK_BYTES :: 16 * 1024 * 1024
 
+// ASSET_CHECK_MAX_WEB_LOAD_BYTES is the largest total size of the asset bytes a
+// web build loads.
+//
+// The examples embed most manifest assets with #load. They include every PNG,
+// every music OGG, and the compiled rig. They omit palette.json and two SFX WAV
+// files. The check sums the listed png, json, wav, and ogg files as a
+// conservative approximation of that set. It reads the manifest and does not
+// walk the pack directory, so an unlisted file does not count.
+ASSET_CHECK_MAX_WEB_LOAD_BYTES :: 4 * 1024 * 1024
+
+// ASSET_CHECK_MAX_MUSIC_SECONDS is the longest allowed OGG asset duration.
+ASSET_CHECK_MAX_MUSIC_SECONDS :: 20.0
+
+// ASSET_CHECK_MAX_SFX_SECONDS is the longest allowed WAV asset duration.
+ASSET_CHECK_MAX_SFX_SECONDS :: 1.0
+
 // ASSET_CHECK_MANIFEST_FILE is the manifest name inside a pack directory.
 ASSET_CHECK_MANIFEST_FILE :: "manifest.json"
 
@@ -106,7 +122,12 @@ _Asset_Check_Atlas :: struct {
 //
 // It also caps an atlas side at ASSET_CHECK_MAX_ATLAS_SIZE, or at the manifest
 // atlas maximum when that is smaller, and caps the total pack size at
-// ASSET_CHECK_MAX_PACK_BYTES. A version 2 manifest needs a sha256 for every asset
+// ASSET_CHECK_MAX_PACK_BYTES. The web load total caps at
+// ASSET_CHECK_MAX_WEB_LOAD_BYTES. It sums the listed png, json, wav, and ogg
+// files, which approximates the examples #load set. An OGG asset caps at
+// ASSET_CHECK_MAX_MUSIC_SECONDS and a WAV asset caps at
+// ASSET_CHECK_MAX_SFX_SECONDS. Both use the duration read from the file. A
+// version 2 manifest needs a sha256 for every asset
 // and a max_colors for every PNG. A version 2 WAV or OGG entry also needs
 // sample_rate, channels, duration, tolerance, and peak. A version 1 manifest may
 // omit those fields. A max_colors of 0 means no limit. A version 2 alpha flag
@@ -282,6 +303,7 @@ asset_check :: proc(
 	}
 
 	_asset_check_pack_size(pack_dir, &report)
+	_asset_check_web_load_size(&manifest, pack_dir, &report)
 
 	if report.allocation_failed {
 		return report, .Allocation_Failed
@@ -1048,6 +1070,16 @@ _asset_check_wav :: proc(
 	}
 
 	duration := f64(wav.frame_count) / f64(wav.sample_rate)
+	if duration > ASSET_CHECK_MAX_SFX_SECONDS {
+		report_add_error(
+			report,
+			asset.path,
+			"duration",
+			"WAV duration exceeds the SFX limit",
+			report_value(fmt.tprintf("at most %g s", ASSET_CHECK_MAX_SFX_SECONDS)),
+			report_value(fmt.tprintf("%g s", duration)),
+		)
+	}
 	_asset_check_audio_duration(asset, "WAV", duration, require_fields, report)
 
 	low, high, peak_ok := _asset_check_audio_peak(asset, require_fields, "WAV", report)
@@ -1253,6 +1285,16 @@ _asset_check_ogg :: proc(
 	}
 
 	duration := f64(ogg.total_samples) / f64(ogg.sample_rate)
+	if duration > ASSET_CHECK_MAX_MUSIC_SECONDS {
+		report_add_error(
+			report,
+			asset.path,
+			"duration",
+			"OGG duration exceeds the music limit",
+			report_value(fmt.tprintf("at most %g s", ASSET_CHECK_MAX_MUSIC_SECONDS)),
+			report_value(fmt.tprintf("%g s", duration)),
+		)
+	}
 	_asset_check_audio_duration(asset, "OGG", duration, require_fields, report)
 
 	low, high, peak_ok := _asset_check_audio_peak(asset, require_fields, "OGG", report)
@@ -1742,6 +1784,44 @@ _asset_check_pack_size :: proc(pack_dir: string, report: ^Report) {
 			"size",
 			"pack size exceeds the maximum",
 			report_value(fmt.tprintf("at most %d bytes", ASSET_CHECK_MAX_PACK_BYTES)),
+			report_value(fmt.tprintf("%d bytes", total)),
+		)
+	}
+}
+
+// _asset_check_web_load_size sums the listed asset bytes a web build loads.
+//
+// Only a png, json, wav, or ogg asset counts. The check reads the manifest and
+// does not walk the pack directory, so an unlisted file does not count.
+@(private)
+_asset_check_web_load_size :: proc(manifest: ^Manifest, pack_dir: string, report: ^Report) {
+	total: i64
+	for &asset in manifest.assets {
+		switch asset.kind {
+		case "png", "json", "wav", "ogg":
+		case:
+			continue
+		}
+		if !vector_path_is_pack_relative(asset.path) {
+			continue
+		}
+		full_path, join_err := os.join_path({pack_dir, asset.path}, context.temp_allocator)
+		if join_err != nil {
+			continue
+		}
+		info, stat_err := os.stat(full_path, context.temp_allocator)
+		if stat_err != nil {
+			continue
+		}
+		total += info.size
+	}
+	if total > i64(ASSET_CHECK_MAX_WEB_LOAD_BYTES) {
+		report_add_error(
+			report,
+			pack_dir,
+			"web_load",
+			"web load exceeds the maximum",
+			report_value(fmt.tprintf("at most %d bytes", ASSET_CHECK_MAX_WEB_LOAD_BYTES)),
 			report_value(fmt.tprintf("%d bytes", total)),
 		)
 	}

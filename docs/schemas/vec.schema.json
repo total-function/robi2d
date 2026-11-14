@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vec.schema.json",
+  "title": "Robi2D vector sheet",
+  "description": "A .vec.json source sheet. The Odin parser in tools/assetlib/vector.odin is the source of truth. Unknown fields, non-finite numbers, unknown shape types, and bad colors are errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "parts"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Must be 1."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Sheet name. Non-empty and unique inside one pack."
+    },
+    "output": {
+      "$ref": "#/$defs/pack_path",
+      "description": "Optional pack-relative output image. When set, the sheet writes one image and must hold exactly one part. When absent, the parts go to the pack atlas."
+    },
+    "style": {
+      "$ref": "#/$defs/style",
+      "description": "Sheet drawing style. Defaults to smooth mode at scale 1."
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/part" },
+      "description": "Parts in draw order. Part names must be unique inside the sheet."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["output"] },
+      "then": {
+        "properties": {
+          "parts": {
+            "type": "array",
+            "maxItems": 1,
+            "description": "A sheet with an output holds exactly one part."
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "pack_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*//)(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))(?!.*/$).+$",
+      "description": "A pack-relative path. It must be non-empty, must not be absolute, must use forward slashes, and must not hold an empty, \".\" or \"..\" segment."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(?:palette:.+|#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{8})$",
+      "description": "A color reference: palette:name, #RRGGBB, or #RRGGBBAA. A palette name must exist in the pack palette."
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": ["smooth", "pixel"],
+          "description": "smooth keeps anti-aliased colors and alpha. pixel snaps every visible pixel to a palette color and needs a palette."
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Integer size multiplier. Defaults to 1. The scaled part side must stay at or below 4096 pixels."
+        }
+      },
+      "description": "Drawing style for every part in the sheet. Defaults are mode smooth and scale 1."
+    },
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" },
+      "description": "An [x, y] pair of finite numbers."
+    },
+    "size": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 4096
+      },
+      "description": "A [width, height] pair in shape units, each from 0 to 4096."
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "translate": {
+          "$ref": "#/$defs/point",
+          "description": "Translation in shape units. Defaults to [0, 0]."
+        },
+        "rotate": {
+          "type": "number",
+          "description": "Rotation in degrees. Defaults to 0."
+        },
+        "scale": {
+          "$ref": "#/$defs/point",
+          "description": "Scale factors. Defaults to [1, 1]. The zero value scales everything to zero."
+        }
+      },
+      "description": "A shape or group transform. Scale applies first, then rotate, then translate."
+    },
+    "fill": {
+      "oneOf": [
+        { "$ref": "#/$defs/color" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "color", "color2", "from"],
+          "properties": {
+            "type": {
+              "enum": ["linear", "radial"],
+              "description": "linear uses from and to. radial uses from as the center and radius as the outer radius."
+            },
+            "color": {
+              "$ref": "#/$defs/color",
+              "description": "Start color."
+            },
+            "color2": {
+              "$ref": "#/$defs/color",
+              "description": "End color."
+            },
+            "from": {
+              "$ref": "#/$defs/point",
+              "description": "Start point in shape units. For radial, the center."
+            },
+            "to": {
+              "$ref": "#/$defs/point",
+              "description": "End point in shape units. Required for a linear gradient."
+            },
+            "radius": {
+              "type": "number",
+              "description": "Outer radius in shape units. Required for a radial gradient and must be greater than zero. A linear gradient may carry this field and ignores it."
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "type": { "const": "linear" } }, "required": ["type"] },
+              "then": { "required": ["to"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "radial" } }, "required": ["type"] },
+              "then": {
+                "required": ["radius"],
+                "properties": { "radius": { "type": "number", "exclusiveMinimum": 0 } }
+              }
+            }
+          ],
+          "description": "A two-stop linear or radial gradient. A radial gradient needs a uniform composed transform; a non-uniform scale or shear fails at render time."
+        }
+      ],
+      "description": "A solid color string or a gradient object."
+    },
+    "stroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color"],
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color",
+          "description": "Stroke color."
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Stroke width in shape units. Must be greater than zero. Defaults to 1."
+        },
+        "cap": {
+          "enum": ["butt", "round", "square"],
+          "description": "Line cap. Defaults to butt."
+        },
+        "join": {
+          "enum": ["miter", "round", "bevel"],
+          "description": "Line join. Defaults to miter."
+        }
+      },
+      "description": "A stroke. Defaults are width 1, a butt cap, and a miter join."
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "size", "shapes"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Part name. Non-empty and unique inside the sheet. Atlas part names must also be unique across the pack."
+        },
+        "size": {
+          "$ref": "#/$defs/size",
+          "description": "Image size in shape units before the style scale."
+        },
+        "pivot": {
+          "$ref": "#/$defs/point",
+          "description": "Anchor recorded by the atlas descriptor, in shape units. It does not move a rendered pixel. Defaults to [0, 0]."
+        },
+        "shapes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/shape" },
+          "description": "Shapes in draw order. A part may hold no shapes; it then renders a transparent image and the build warns."
+        }
+      },
+      "description": "One named image in a sheet."
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["path", "rect", "circle", "ellipse", "polygon", "group"],
+          "description": "Geometry kind."
+        },
+        "d": {
+          "type": "string",
+          "description": "SVG path data. Required for a path shape. The parser rejects invalid path syntax; JSON Schema cannot check it."
+        },
+        "x": {
+          "type": "number",
+          "description": "Rect left edge. Required for a rect shape."
+        },
+        "y": {
+          "type": "number",
+          "description": "Rect top edge. Required for a rect shape."
+        },
+        "w": {
+          "type": "number",
+          "description": "Rect width. Required for a rect shape and must not be negative."
+        },
+        "h": {
+          "type": "number",
+          "description": "Rect height. Required for a rect shape and must not be negative."
+        },
+        "cx": {
+          "type": "number",
+          "description": "Circle or ellipse center x. Required for both."
+        },
+        "cy": {
+          "type": "number",
+          "description": "Circle or ellipse center y. Required for both."
+        },
+        "r": {
+          "type": "number",
+          "description": "Circle radius. Required for a circle shape and must not be negative."
+        },
+        "rx": {
+          "type": "number",
+          "description": "Ellipse x radius. Required for an ellipse shape and must not be negative."
+        },
+        "ry": {
+          "type": "number",
+          "description": "Ellipse y radius. Required for an ellipse shape and must not be negative."
+        },
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/point" },
+          "description": "At least three [x, y] pairs. Required for a polygon shape."
+        },
+        "shapes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/shape" },
+          "description": "Child shapes in draw order. Required for a group. Groups nest up to 32 levels; the depth limit is not expressed here."
+        },
+        "fill": {
+          "$ref": "#/$defs/fill",
+          "description": "Fill paint. A non-group shape needs a fill, a stroke, or both. A group must not set one."
+        },
+        "stroke": {
+          "$ref": "#/$defs/stroke",
+          "description": "Stroke paint. A non-group shape needs a fill, a stroke, or both. A group must not set one."
+        },
+        "opacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Paint opacity from 0 to 255. Defaults to 255. A group must not set one."
+        },
+        "winding": {
+          "enum": ["nonzero", "evenodd"],
+          "description": "Fill rule. Defaults to nonzero. A group must not set one."
+        },
+        "transform": {
+          "$ref": "#/$defs/transform",
+          "description": "Shape transform. Applies scale, then rotate, then translate, before the parent group transform."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "path" } }, "required": ["type"] },
+          "then": { "required": ["d"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "rect" } }, "required": ["type"] },
+          "then": {
+            "required": ["x", "y", "w", "h"],
+            "properties": {
+              "w": { "type": "number", "minimum": 0 },
+              "h": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "circle" } }, "required": ["type"] },
+          "then": {
+            "required": ["cx", "cy", "r"],
+            "properties": { "r": { "type": "number", "minimum": 0 } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ellipse" } }, "required": ["type"] },
+          "then": {
+            "required": ["cx", "cy", "rx", "ry"],
+            "properties": {
+              "rx": { "type": "number", "minimum": 0 },
+              "ry": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "polygon" } }, "required": ["type"] },
+          "then": { "required": ["points"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "group" } }, "required": ["type"] },
+          "then": {
+            "required": ["shapes"],
+            "not": {
+              "anyOf": [
+                { "required": ["fill"] },
+                { "required": ["stroke"] },
+                { "required": ["opacity"] },
+                { "required": ["winding"] }
+              ]
+            }
+          },
+          "else": {
+            "anyOf": [
+              { "required": ["fill"] },
+              { "required": ["stroke"] }
+            ]
+          }
+        }
+      ],
+      "description": "One drawable shape or a group. A group draws its children in order and has no paint of its own. The parser accepts a geometry or paint field that does not belong to the chosen type, so this schema allows those fields too."
+    }
+  }
+}

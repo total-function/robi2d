@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "song.schema.json",
+  "title": "Robi2D tracker song",
+  "description": "A .song.json tracker source. The Odin parser in tools/assetlib/song.odin is the source of truth. Unknown fields, duplicate JSON keys, wrong types, non-finite numbers, and bad cells are errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "bpm", "rows_per_beat", "instruments", "channels", "patterns", "orders"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Must be 1."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional song name. Non-empty when present."
+    },
+    "bpm": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Beats per minute. Integer from 1 to 1000."
+    },
+    "rows_per_beat": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "description": "Tracker rows per beat. Integer from 1 to 16."
+    },
+    "instruments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/instrument" },
+      "description": "One to 64 instruments. Instrument ids must be unique; JSON Schema cannot check that."
+    },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/channel" },
+      "description": "One to 16 channels. Channel names must be unique; JSON Schema cannot check that."
+    },
+    "patterns": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 128,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "$ref": "#/$defs/pattern" },
+      "description": "One to 128 named patterns. Every pattern must be reachable from orders; JSON Schema cannot check that."
+    },
+    "orders": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "One to 1024 pattern names in playback order. A name may repeat. Every name must exist in patterns; JSON Schema cannot check that."
+    }
+  },
+  "$defs": {
+    "instrument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Instrument id. Non-empty and unique inside the song."
+        },
+        "kind": {
+          "enum": ["osc", "sf2"],
+          "description": "osc plays the built-in oscillator. sf2 plays a SoundFont preset and uses the oscillator fields as a fallback when no font is loaded."
+        },
+        "wave": {
+          "enum": ["sine", "square", "triangle", "saw", "noise"],
+          "description": "Oscillator wave. Defaults to sine, or triangle for an sf2 instrument."
+        },
+        "attack": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Attack in seconds, 0 to 10. Defaults to 0.005."
+        },
+        "decay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Decay in seconds, 0 to 10. Defaults to 0.08."
+        },
+        "sustain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Sustain level, 0 to 1. Defaults to 0.7."
+        },
+        "release": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Release in seconds, 0 to 10. Defaults to 0.12."
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Mixer volume, 0 to 1. Defaults to 0.5."
+        },
+        "pan": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Stereo pan, -1 (left) to 1 (right). Defaults to 0."
+        },
+        "bank": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128,
+          "description": "SoundFont bank, 0 to 128. Bank 128 is the General MIDI drum bank. Required for kind sf2 and rejected for kind osc."
+        },
+        "program": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "description": "SoundFont program, 0 to 127. Required for kind sf2 and rejected for kind osc."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "sf2" } }, "required": ["kind"] },
+          "then": { "required": ["bank", "program"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "osc" } }, "required": ["kind"] },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["bank"] },
+                { "required": ["program"] }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "One oscillator or sf2 instrument. An sf2 instrument sets bank and program. An osc instrument must not set them."
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "instrument"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Channel name. Non-empty and unique inside the song."
+        },
+        "instrument": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Id of an instrument in this file. It must exist; JSON Schema cannot check that. A channel is monophonic."
+        }
+      },
+      "description": "One playback channel."
+    },
+    "pattern": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/row" },
+      "description": "One to 256 rows. Every row must hold one cell per channel; JSON Schema cannot check that."
+    },
+    "row": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/cell" },
+      "description": "Cells in channel order. The row length must equal the channel count, which is 1 to 16."
+    },
+    "cell": {
+      "type": "string",
+      "pattern": "^(?:\\.\\.\\.|(?:[A-G][-#][0-8]|OFF|\\.\\.\\.) (?:\\.\\.|0[1-9]|[1-5][0-9]|6[0-4]) (?:\\.\\.|[0-5][0-9]|6[0-4])(?: (?:\\.\\.\\.|V(?:[0-5][0-9]|6[0-4])|P[0-9]{2}|C[0-9]{2}|D(?:0[0-9]|1[0-5])))?)(?![\\s\\S])",
+      "description": "\"...\" for an empty cell, or \"NOTE INST VOL\" or \"NOTE INST VOL EFFECT\". Fields are separated by one space. NOTE is [A-G][-#][0-8], ... or OFF. INST is .. or 01 to 64. VOL is .. or 00 to 64. EFFECT is ... or V00 to V64, P00 to P99, C00 to C99, or D00 to D15. An instrument number above the instrument count is also an error; JSON Schema cannot check that."
+    }
+  }
+}

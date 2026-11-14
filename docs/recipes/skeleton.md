@@ -72,15 +72,22 @@ make preview
 rig lands at its source `output` path, here `assets/examples/demo/hero.rig.json`.
 The pack manifest lists it with `"type": "json"`.
 
-`make preview` writes `shots/assets/hero_poses.png`. The sheet shows five poses
-across the first animation. Look at it before a commit.
+`make preview` writes `shots/assets/hero_poses.png` and
+`shots/assets/hero_wave_strip.png`. The pose sheet shows five poses across the
+first animation. The strip shows twelve frames across the full animation. Look
+at both before a commit.
 
 You can run the compiler directly after `make build-assetc`:
 
 ```sh
-bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples
-bin/assetc check --pack assets/examples
+bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2 --soundfont-license MIT
+bin/assetc check --pack assets/examples \
+  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
 ```
+
+Use `--fallback-osc` instead of the two soundfont flags when the font is not
+available.
 
 Do not edit `assets/examples/` by hand. It is generated output.
 

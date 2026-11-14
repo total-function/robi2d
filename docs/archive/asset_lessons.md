@@ -1,10 +1,10 @@
 # Asset workflow lessons
 
-Status: this page records the M5 Python pilot. M3 replaced the Python tools with
-the Odin `assetc` pipeline. The current commands are `make assets`,
-`make check-assets`, `make check-assets-repro`, and `make preview`. Python and
-ImageMagick are no longer dependencies. The observations below describe the
-pilot.
+Status: archived M5 pilot record. M3 replaced the Python tools with the Odin
+`assetc` pipeline, and M6 added the schemas, recipes, and workflow guide. The
+current commands and the repair loop are in
+`docs/guides/asset_workflow.md`. Python and ImageMagick are no longer
+dependencies. The observations below describe the pilot.
 
 Short record of the milestone 5 pilot in `game/examples`. The pack is small on
 purpose. The point was to test the workflow, not to make final art.

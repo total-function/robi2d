@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rig.schema.json",
+  "title": "Robi2D rig source",
+  "description": "A .rig.json source that binds atlas parts to bones and adds animations. The Odin parser in tools/assetlib/rig.odin is the source of truth. Unknown fields, wrong types, non-finite numbers, and duplicate JSON keys are errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "art", "output", "bones"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Must be 1."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Rig name. Non-empty and unique inside one pack."
+    },
+    "art": {
+      "$ref": "#/$defs/pack_path",
+      "description": "Pack-relative path of the sheet this rig draws. That sheet must be an atlas sheet, so it has no output."
+    },
+    "output": {
+      "$ref": "#/$defs/json_path",
+      "description": "Pack-relative compiled-rig path ending in .json. It must not collide with another input or output. A rig may reuse its own source path, because source and build output are separate trees."
+    },
+    "bones": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/bone" },
+      "description": "Bones in source order. Bone names must be unique. A bone without a parent is a root. Multiple roots are valid."
+    },
+    "slots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/slot" },
+      "description": "Part bindings. May be omitted or empty. A part appears in at most one slot."
+    },
+    "animations": {
+      "type": "object",
+      "minProperties": 0,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "$ref": "#/$defs/animation" },
+      "description": "Animation name to animation. May be omitted or empty. Names must be non-empty and unique."
+    }
+  },
+  "$defs": {
+    "pack_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*//)(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))(?!.*/$).+$",
+      "description": "A pack-relative path. It must be non-empty, must not be absolute, must use forward slashes, and must not hold an empty, \".\" or \"..\" segment."
+    },
+    "json_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*//)(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))(?!.*/$).+\\.json$",
+      "description": "A pack-relative path ending in .json."
+    },
+    "vector": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" },
+      "description": "An [x, y] pair of finite numbers."
+    },
+    "bone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bone name. Non-empty and unique inside the rig."
+        },
+        "parent": {
+          "type": "string",
+          "description": "Parent bone name. It must name another bone and the chain must not cycle; JSON Schema cannot check either rule. Omit it, or use an empty string, for a root. Prefer to omit it."
+        },
+        "offset": {
+          "$ref": "#/$defs/vector",
+          "description": "Bone offset in parent space. Defaults to [0, 0]."
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Bone rotation in degrees. Defaults to 0."
+        },
+        "scale": {
+          "$ref": "#/$defs/vector",
+          "description": "Bone scale. Defaults to [1, 1]."
+        },
+        "length": {
+          "type": "number",
+          "description": "Bone length in rig units. Defaults to 0."
+        }
+      },
+      "description": "One bone. Defaults are [0, 0] offset, 0 rotation, [1, 1] scale, and 0 length."
+    },
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part", "bone"],
+      "properties": {
+        "part": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Part name from the art sheet. The part must exist in that sheet; JSON Schema cannot check it."
+        },
+        "bone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bone name. It must name a bone in this file; JSON Schema cannot check it."
+        },
+        "offset": {
+          "$ref": "#/$defs/vector",
+          "description": "Slot offset. Defaults to [0, 0]."
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Slot rotation in degrees. Defaults to 0."
+        },
+        "scale": {
+          "$ref": "#/$defs/vector",
+          "description": "Slot scale. Defaults to [1, 1]."
+        },
+        "z": {
+          "type": "integer",
+          "description": "Integer draw order. Defaults to 0. Slots draw sorted by z, then by source order."
+        }
+      },
+      "description": "One part binding. Each part binds to one bone and appears in one slot."
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration"],
+      "properties": {
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Animation length in seconds. Must be greater than zero. Key and event times must fall in [0, duration]; JSON Schema cannot compare them to this value."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "Whether the animation loops. Defaults to false."
+        },
+        "tracks": {
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "$ref": "#/$defs/track" },
+          "description": "Bone name to track. May be omitted or empty. A track bone must exist in this file; JSON Schema cannot check it."
+        },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/event" },
+          "description": "Events in any source order. The parser sorts them by time, then name. A duplicate (time, name) pair is an error; JSON Schema cannot check it."
+        }
+      },
+      "description": "One animation."
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rotate": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/rotate_key" },
+          "description": "Rotation keys in degrees."
+        },
+        "translate": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/vec_key" },
+          "description": "Translation keys."
+        },
+        "scale": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/vec_key" },
+          "description": "Scale keys."
+        }
+      },
+      "anyOf": [
+        {
+          "required": ["rotate"],
+          "properties": { "rotate": { "type": "array", "minItems": 1 } }
+        },
+        {
+          "required": ["translate"],
+          "properties": { "translate": { "type": "array", "minItems": 1 } }
+        },
+        {
+          "required": ["scale"],
+          "properties": { "scale": { "type": "array", "minItems": 1 } }
+        }
+      ],
+      "description": "Animation channels for one bone. A track needs at least one key in one channel. A channel without keys removes that channel from the compiled rig. Duplicate key times in one channel are errors; JSON Schema cannot check it."
+    },
+    "rotate_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time", "value"],
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Key time in seconds. It must also be at or below the animation duration; JSON Schema cannot compare the two."
+        },
+        "value": {
+          "type": "number",
+          "description": "Rotation in degrees."
+        }
+      },
+      "description": "One rotation key."
+    },
+    "vec_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time", "value"],
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Key time in seconds. It must also be at or below the animation duration; JSON Schema cannot compare the two."
+        },
+        "value": {
+          "$ref": "#/$defs/vector",
+          "description": "Translation or scale value."
+        }
+      },
+      "description": "One translate or scale key."
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time", "name"],
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Event time in seconds. It must also be at or below the animation duration; JSON Schema cannot compare the two."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Event name. Non-empty."
+        }
+      },
+      "description": "One event. Events are sorted by time, then name, when the rig compiles."
+    }
+  }
+}

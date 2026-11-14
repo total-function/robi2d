@@ -165,9 +165,10 @@ make preview            # write review images under shots/assets
   `--root assets/examples`, runs the check, and diffs every file except
   `README.md` and `report.json`.
 - `make preview` writes `shots/assets/sprites.png`, `preview.json`,
-  `hero_poses.png`, `audio/<track>.wave.png` and `.spec.png`, and
-  `tracks/<name>.wave.png` and `.piano.png`. The images go to `shots/`, which
-  git ignores.
+  `hero_poses.png`, `hero_wave_strip.png`, `audio/<track>.wave.png` and
+  `.spec.png`, and `tracks/<name>.wave.png` and `.piano.png`. `preview.json`
+  records the atlas pivot for each tile. The images go to `shots/`, which git
+  ignores.
 - `ffmpeg` is the only external asset binary. The check prints a warning and
   skips only the OGG peak check when `ffmpeg` is missing. The OGG bytes depend
   on the `ffmpeg`/libvorbis version even with the fixed serial and CRCs. There
@@ -177,6 +178,9 @@ make preview            # write review images under shots/assets
 - The shared atlas holds the icons, badge, hero, bullet heaven sprites, and the
   tire. `bunnymark/bunny.png` is a standalone output image.
   `demo/hero.rig.json` is the compiled rig.
+- The check caps the atlas side, the total pack size, the web `#load` total,
+  the music duration, and the effect duration. The values are in
+  `docs/guides/asset_workflow.md`. The source schemas are in `docs/schemas/`.
 
 The launcher, bullet heaven, auto chess, trials, bunnymark, skeleton demo, and
 settings panel load the pack. Every scene falls back to shape drawing when the
@@ -185,7 +189,7 @@ the previous track.
 
 The M5 pilot used one agent and one pack with the old Python tools. M3 replaced
 those tools with the Odin pipeline. The historical observations and metrics are
-in `docs/examples/asset_lessons.md`.
+in `docs/archive/asset_lessons.md`.
 
 ## Test limits
 

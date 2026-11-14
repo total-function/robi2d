@@ -507,8 +507,9 @@ _assetc_print_usage :: proc(file: ^os.File) {
 	fmt.fprintln(file, "commands:")
 	fmt.fprintln(file, "  build    Read a source pack and write a built pack")
 	fmt.fprintln(file, "  check    Verify a built pack against its manifest")
-	fmt.fprintln(file, "  preview  Write a contact sheet, a preview index, pose sheets, and")
-	fmt.fprintln(file, "           waveform and spectrogram views for music")
+	fmt.fprintln(file, "  preview  Write a contact sheet, a preview index, a pose sheet and")
+	fmt.fprintln(file, "           animation strips per rig, and waveform and spectrogram")
+	fmt.fprintln(file, "           views for music")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "options:")
 	fmt.fprintln(file, "  --source <dir>     Source pack directory that holds pack.json")
@@ -599,8 +600,10 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 		fmt.fprintln(file, "usage: assetc preview --pack <pack_dir> --out <preview_dir>")
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Write <preview_dir>/sprites.png, a contact sheet,")
-		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, and one")
-		fmt.fprintln(file, "<preview_dir>/<rig>_poses.png pose sheet per compiled rig.")
+		fmt.fprintln(file, "<preview_dir>/preview.json, a cell index, one")
+		fmt.fprintln(file, "<preview_dir>/<rig>_poses.png pose sheet per compiled rig,")
+		fmt.fprintln(file, "and one <preview_dir>/<rig>_<animation>_strip.png animation")
+		fmt.fprintln(file, "strip per rig animation.")
 		fmt.fprintln(
 			file,
 			"Write waveform and spectrogram views for music under <preview_dir>/audio.",

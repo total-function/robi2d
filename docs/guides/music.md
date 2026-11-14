@@ -13,6 +13,9 @@ The renderer is Odin, so no Python is involved. `ffmpeg` is the only external
 binary in the render path, and it only encodes OGG. `curl` and `tar` fetch the
 font once, and the fetch script is the only code that downloads anything.
 
+The schema is `docs/schemas/song.schema.json`. The full build, check, preview,
+and repair loop is in `docs/guides/asset_workflow.md`.
+
 ## Where the files live
 
 ```text
@@ -303,7 +306,8 @@ The render is deterministic. It uses these rules:
 - The output gets a 10 ms linear fade in and fade out. The render does not
   normalize and does not clamp the samples.
 
-The output is 44100 Hz stereo. SFX stay 22050 Hz mono WAV.
+The output is 44100 Hz stereo. SFX stay 22050 Hz mono WAV. `assetc check`
+caps one music OGG at 20 s and one effect WAV at 1.0 s.
 
 ## Commands
 
@@ -458,7 +462,7 @@ is too high for both paths. Lower it until both `trackc check --soundfont` and
 - Velocity is fixed at 100, and a channel is monophonic.
 - Every effect field in a cell is two decimal digits, so the ranges are `V00`
   to `V64`, `P00` to `P99`, `C00` to `C99`, and `D00` to `D15`.
-- There is no render duration cap. A very long song fails only when the
-  allocation fails.
+- The renderer has no duration cap. `trackc` renders a long song until the
+  allocation fails. `assetc check` rejects a pack OGG longer than 20 s.
 - There is no real-time tracker playback in the engine and no GUI tracker.
 - OGG bytes depend on the encoder version.

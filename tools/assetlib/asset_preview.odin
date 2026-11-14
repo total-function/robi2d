@@ -118,6 +118,9 @@ _Asset_Preview_Cell_Record :: struct {
 	rect:        [4]int,
 	source:      string,
 	source_rect: [4]int,
+	// pivot is the atlas tile origin in atlas pixels. A standalone image leaves
+	// it nil, so the field is absent from the JSON.
+	pivot:       []f64 `json:",omitempty"`,
 }
 
 @(private)
@@ -147,8 +150,10 @@ _Asset_Preview_Audio_View :: enum {
 // built with no copied palette has no field, so it gets no strip and no warning.
 //
 // The call writes sprites.png and preview.json under out_dir. preview.json maps
-// each cell name to its cell rect, source path, and source rect. It contains no
-// absolute paths. The caller owns report and frees it with report_destroy.
+// each cell name to its cell rect, source path, and source rect. An atlas tile
+// also records `pivot`, its origin in atlas pixels. A standalone image has no
+// `pivot` field. preview.json contains no absolute paths. The caller owns
+// report and frees it with report_destroy.
 asset_preview :: proc(
 	pack_dir, out_dir: string,
 	allocator := context.allocator,
@@ -504,12 +509,24 @@ asset_preview :: proc(
 		return report, .Allocation_Failed
 	}
 	defer delete(records)
+	pivots, pivots_err := make([]f64, len(cells) * 2, allocator)
+	if pivots_err != nil {
+		report_add_error(&report, "", "cells", "allocation failed")
+		return report, .Allocation_Failed
+	}
+	defer delete(pivots, allocator)
 	for cell, index in cells {
-		records[cell.name] = _Asset_Preview_Cell_Record {
+		record := _Asset_Preview_Cell_Record {
 			rect        = cells_rects[index],
 			source      = cell.source,
 			source_rect = cell.source_rect,
 		}
+		if cell.has_origin {
+			pivots[index * 2] = cell.origin[0]
+			pivots[index * 2 + 1] = cell.origin[1]
+			record.pivot = pivots[index * 2:index * 2 + 2]
+		}
+		records[cell.name] = record
 	}
 	document := _Asset_Preview_Document {
 		sprites = _Asset_Preview_Sprites{width = sheet.width, height = sheet.height},

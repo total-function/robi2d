@@ -11,6 +11,10 @@ same `ffmpeg`/libvorbis version. The fixed OGG serial and CRCs do not make the
 bytes identical across encoder versions. The manifest records a sha256 for
 every file, so a change is visible.
 
+The build, check, preview, and repair loop is in
+`docs/guides/asset_workflow.md`. The JSON schemas for editors are in
+`docs/schemas/`.
+
 ## Commands
 
 | Command | What it does |
@@ -364,14 +368,18 @@ and skips only the peak check. `curl` and `tar` fetch the font once, and only in
 
 ## Pose previews
 
-`assetc preview` writes `<rig name>_poses.png` for each compiled rig. The sheet
-holds five poses across the first animation. The rig is centered on a dark
-background, and the atlas image comes from the compiled rig `atlas` field.
-Sampling is nearest-neighbor. The sheet is deterministic. A missing atlas or a
-bad rig becomes a report error.
+`assetc preview` writes `<rig name>_poses.png` and one
+`<rig name>_<animation>_strip.png` per animation for each compiled rig. The pose
+sheet holds five poses across the first animation. A strip holds twelve frames
+across the full animation duration. The rig is centered on a dark background,
+and the atlas image comes from the compiled rig `atlas` field. Sampling is
+nearest-neighbor. The images are deterministic. A missing atlas, a bad rig, or
+an unsafe animation name becomes a report error.
 
 `assetc preview` also writes `sprites.png`, `preview.json`, and one waveform and
-one spectrogram per music track under `audio/`. A pack without rigs writes only
+one spectrogram per music track under `audio/`. `preview.json` records each
+cell rect, source path, source rect, and the atlas pivot for a tile. A
+standalone image has no pivot field. A pack without rigs writes only
 `sprites.png`, `preview.json`, and the audio views.
 
 `make preview` also runs `trackc preview` for every song source. It writes
@@ -513,6 +521,21 @@ commit.
 
 After a source change, run `make assets`. Use `make preview` to look at the
 result before a commit.
+
+## Budgets
+
+`assetc check` fails when a pack crosses a budget.
+
+| Budget | Limit |
+|---|---|
+| Atlas side | `atlas.max_width` and `max_height`, at most 16384 |
+| Pack size | 16 MiB total |
+| Web `#load` total | 4 MiB of listed PNG, JSON, WAV, and OGG files |
+| Music track | 20 s per OGG |
+| SFX | 1.0 s per WAV |
+
+The current pack uses about 2.0 MB, with a 1.9 MB web load total. The longest
+music track is 16 s and the longest effect is 0.4 s.
 
 ## Current limits
 

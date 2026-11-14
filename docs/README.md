@@ -9,8 +9,10 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `guides/architecture.md` | Engine developer | Current |
 | `guides/coding.md` | Engine developer, agent | Current |
 | `guides/assets.md` | Game developer | Current |
+| `guides/asset_workflow.md` | Game developer, agent | Current |
 | `guides/vector_assets.md` | Game developer, agent | Current |
 | `guides/music.md` | Game developer, agent | Current |
+| `schemas/README.md` | Agent, editor | Current |
 | `guides/physics.md` | Game developer | Current |
 | `guides/testing.md` | Game developer, agent | Current |
 | `examples/README.md` | Game developer, agent | Current |
@@ -21,6 +23,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `plans/backlog.md` | Maintainer | Active backlog |
 | `archive/phase_plan.md` | Maintainer | History |
 | `archive/roadmap_phase_5_8.md` | Maintainer | History |
+| `archive/asset_lessons.md` | Maintainer | History |
 | `vendor/karl2d_changes.md` | Engine developer | Current |
 
 ## Recipes
@@ -37,6 +40,9 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `recipes/autosave.md`
 - `recipes/audio_playback.md`
 - `recipes/skeleton.md`
+- `recipes/vector_asset.md`
+- `recipes/rig.md`
+- `recipes/music_track.md`
 
 ## Rules
 
@@ -45,6 +51,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `plans/roadmap.md` holds the current phases and the decision log.
 - `plans/backlog.md` holds open engine, UI, tooling, and demo items. A shipped
   item becomes a short summary, not a long history.
-- `archive/phase_plan.md` and `archive/roadmap_phase_5_8.md` are read-only
-  history. Do not update them.
+- `archive/phase_plan.md`, `archive/roadmap_phase_5_8.md`, and
+  `archive/asset_lessons.md` are read-only history. A file may be edited once
+  when it moves into the archive; do not update it after that.
 - A change updates the doc that describes it in the same commit.

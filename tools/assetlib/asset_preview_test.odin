@@ -18,6 +18,7 @@ _Asset_Preview_Test_Cell :: struct {
 	rect:        [4]int,
 	source:      string,
 	source_rect: [4]int,
+	pivot:       []f64,
 }
 
 @(private)
@@ -76,18 +77,31 @@ asset_preview_draws_atlas_tiles_and_standalone_images :: proc(t: ^testing.T) {
 		testing.expect_value(t, alpha_cell.source, "shared/atlas.png")
 		testing.expect_value(t, alpha_cell.source_rect, [4]int{1, 1, 16, 16})
 		testing.expect_value(t, alpha_cell.rect, [4]int{8, 8, 64, 64})
+		testing.expectf(
+			t,
+			slice.equal(alpha_cell.pivot, []f64{8, 8}),
+			"the alpha tile pivot is %v",
+			alpha_cell.pivot,
+		)
 	}
 	zulu_cell, zulu_found := document.cells["zulu"]
 	if testing.expect(t, zulu_found, "the zulu tile is not in the preview") {
 		testing.expect_value(t, zulu_cell.source, "shared/atlas.png")
 		testing.expect_value(t, zulu_cell.source_rect, [4]int{18, 1, 8, 8})
 		testing.expect_value(t, zulu_cell.rect, [4]int{80, 8, 64, 64})
+		testing.expectf(
+			t,
+			slice.equal(zulu_cell.pivot, []f64{4, 4}),
+			"the zulu tile pivot is %v",
+			zulu_cell.pivot,
+		)
 	}
 	image_cell, image_found := document.cells["shared/ui.png"]
 	if testing.expect(t, image_found, "the standalone image is not in the preview") {
 		testing.expect_value(t, image_cell.source, "shared/ui.png")
 		testing.expect_value(t, image_cell.source_rect, [4]int{0, 0, 8, 8})
 		testing.expect_value(t, image_cell.rect, [4]int{152, 8, 64, 64})
+		testing.expect_value(t, len(image_cell.pivot), 0)
 	}
 	_, atlas_cell_found := document.cells["shared/atlas.png"]
 	testing.expect(t, !atlas_cell_found, "the atlas image was drawn as a standalone cell")
@@ -98,6 +112,60 @@ asset_preview_draws_atlas_tiles_and_standalone_images :: proc(t: ^testing.T) {
 		testing.expect_value(t, width, document.sprites.width)
 		testing.expect_value(t, height, document.sprites.height)
 	}
+}
+
+@(test)
+asset_preview_omits_the_pivot_field_for_a_standalone_image :: proc(t: ^testing.T) {
+	// Given a built pack with one atlas and one standalone image
+	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_preview_pivot")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_preview_pivot_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview is written
+	report, err := asset_preview(pack_dir, out_dir)
+	defer report_destroy(&report)
+	if !testing.expect_value(t, err, Asset_Preview_Error.None) {
+		return
+	}
+
+	// Then only the atlas tile cell records a pivot field
+	preview_path := _asset_build_test_join(t, out_dir, ASSET_PREVIEW_JSON_FILE)
+	document: map[string]json.Value
+	if !testing.expect(
+		t,
+		json.unmarshal(
+			_asset_build_test_bytes(t, preview_path),
+			&document,
+			allocator = context.temp_allocator,
+		) ==
+		nil,
+		"preview.json is not valid JSON",
+	) {
+		return
+	}
+	cells_value, cells_ok := document["cells"].(json.Object)
+	if !testing.expect(t, cells_ok, "preview.json has no cells object") {
+		return
+	}
+	alpha, alpha_ok := cells_value["alpha"].(json.Object)
+	if !testing.expect(t, alpha_ok, "the alpha tile is not in the preview") {
+		return
+	}
+	_, alpha_has_pivot := alpha["pivot"]
+	testing.expect(t, alpha_has_pivot, "the alpha tile has no pivot field")
+	image, image_ok := cells_value["shared/ui.png"].(json.Object)
+	if !testing.expect(t, image_ok, "the standalone image is not in the preview") {
+		return
+	}
+	_, image_has_pivot := image["pivot"]
+	testing.expect(t, !image_has_pivot, "the standalone image has a pivot field")
 }
 
 @(test)

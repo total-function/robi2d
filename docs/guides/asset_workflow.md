@@ -1,0 +1,183 @@
+# Asset workflow
+
+Goal: change one asset source and land a checked pack.
+
+Every generated file in `assets/examples/` comes from text under
+`assets/src/examples/`. You edit the text. The Odin tools build the pack, and
+the check compares it with the manifest. This guide follows one path: build,
+check, preview, and repair. `ffmpeg` is the only external asset binary.
+
+The checked-in `README.md` is the one exception. The build preserves it, and a
+human edits it in place.
+
+## Source to pack
+
+```text
+assets/src/examples/  --make assets-->  assets/examples/
+```
+
+`pack.json` names the palette, the atlas, every sheet, every rig, and the audio
+source. `assetc` reads that list and writes the pack. `trackc` renders one song
+for a quick check. `assetc build` renders every song into the pack.
+
+## Prerequisites
+
+Run `make doctor` first. It reports each tool and never installs anything.
+
+| Tool | Why it is needed |
+|---|---|
+| `make`, `bash`, Odin | Build and check the tree. `make odin` fetches the pinned Odin |
+| `ffmpeg` | Encodes OGG. `make assets` and `make preview` need it |
+| A hash tool | `sha256sum`, `shasum`, or `openssl` checks the font hash |
+| FluidR3_GM | `make soundfonts` fetches it. It needs `curl` and `tar`, or a system copy |
+
+`make gate` works without the font and checks every song with the oscillator
+fallback. `make assets` and `make check-assets-repro` stop when it is missing.
+
+## Commands
+
+| Command | What it does | Needs the font |
+|---|---|---|
+| `make doctor` | Reports the tools, the font, and the display | No |
+| `make soundfonts` | Fetches the approved fonts. Safe to run twice | No |
+| `make assets` | Builds a temp pack, checks it, then replaces `assets/examples` | Yes |
+| `make check-assets` | Checks the checked-in pack against the manifest | No |
+| `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack | Yes |
+| `make check-tracks` | Checks every song, stops on the first failure | No, it falls back |
+| `make preview` | Writes sprite, rig, and audio images under `shots/assets` | No, it falls back |
+
+## Layout
+
+```text
+assets/src/examples/
+  pack.json                   palette, atlas, sheets, rigs, and audio
+  palette.json                colors, copied to the pack root
+  audio/audio.json            six SFX kinds and nine music entries
+  audio/songs/*.song.json     one tracker source per track
+  shared/atlas.vec.json       icons, badge, and hero parts
+  demo/hero.rig.json          bones, slots, and the wave animation
+  bunnymark/bunny.vec.json    one standalone image
+
+assets/examples/
+  manifest.json               every file with type and hash; images add dimensions, audio adds duration and peak
+  shared/atlas.png            one atlas for every sheet without output
+  shared/atlas.json           tile names, rects, and origins
+  shared/sfx/*.wav            22050 Hz mono effects
+  */music.ogg                 44100 Hz stereo music
+  demo/hero.rig.json          compiled rig
+  README.md                   checked in and preserved by the build
+  report.json                 local build log, ignored by git
+```
+
+## The loop
+
+1. Read the format guide: `docs/guides/vector_assets.md` for art,
+   `docs/guides/music.md` for songs, and `docs/recipes/skeleton.md` for rigs.
+2. Edit the text source under `assets/src/examples/`. For a song, start with
+   `bin/trackc check` before a full build.
+3. Run `make assets`, then `make check-assets`.
+4. Run `make preview`, then open the images in `shots/assets/`.
+5. Fix the source from the diagnostic and repeat from step 3.
+6. Before a commit, run `make check-assets-repro` and `make gate`.
+
+## Read a report
+
+```text
+warning: .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2: pdta: font uses modulators, which the parser ignores
+error: shared/atlas.vec.json: parts[2].shapes[0].fill: unknown color or palette reference (expected: palette:name, #RRGGBB, or #RRGGBBAA) (actual: palette:gold2)
+```
+
+The parts are severity, file, field, and message. Expected and actual appear
+when the tool can name them. An error goes to stderr. A warning goes to stdout
+and does not fail the command. Exit codes are 0 for success, 1 for a failed
+build, check, or preview, and 2 for a usage error.
+
+`assets/examples/report.json` holds the same diagnostics as JSON. Git ignores
+it. `manifest.json` is the durable record.
+
+`bin/trackc check` prints one audio block:
+
+```text
+song check: 44100 Hz, 4 channels, 470400 frames, 10.667 s
+  peak 0.292376  rms 0.061084  dc -0.000996  clipped 0  silent false  notes 28
+```
+
+Preview images land here:
+
+| File | What it shows |
+|---|---|
+| `shots/assets/sprites.png` | One cell per tile and image, with a pivot cross on atlas tiles |
+| `shots/assets/preview.json` | Each cell name, its rect, source rect, and atlas pivot |
+| `shots/assets/<rig>_poses.png`, `<rig>_<animation>_strip.png` | Five poses, then frames across each animation |
+| `shots/assets/audio/<track>.wave.png`, `.spec.png` | Waveform and spectrogram for one pack track |
+| `shots/assets/tracks/<song>.wave.png`, `.piano.png` | Stereo waveform, and one rectangle per note |
+
+`shots/` is ignored by git. Do not commit the preview images.
+
+## Schemas
+
+The JSON schemas are in `docs/schemas/`:
+
+- [`pack.schema.json`](../schemas/pack.schema.json) for `pack.json`.
+- [`vec.schema.json`](../schemas/vec.schema.json) for `.vec.json`.
+- [`rig.schema.json`](../schemas/rig.schema.json) for `.rig.json`.
+- [`song.schema.json`](../schemas/song.schema.json) for `.song.json`.
+
+A schema is a guide for your editor. The Odin parser is authoritative: it
+decides what a build accepts. A schema that disagrees with the parser is a bug.
+
+## Budgets
+
+The check fails when a pack crosses a budget.
+
+| Budget | Limit | Detail |
+|---|---|---|
+| Atlas side | `atlas.max_width` and `max_height`, at most 16384 | The examples use 1024 |
+| Pack size | 16 MiB | Total bytes of every file in the pack |
+| Web `#load` total | 4 MiB | Sum of the listed PNG, JSON, WAV, and OGG files |
+| Music track | 20 s per OGG | Read from the OGG file |
+| SFX | 1.0 s per WAV | Read from the WAV file |
+
+Each music track is built to peak 0.6. The manifest expects a decoded peak from 0.5 to 0.8.
+
+## Determinism
+
+A second build on the same machine produces the same bytes when the same Odin
+tool builds the pack, the same `ffmpeg` and libvorbis version encodes the OGG
+files, and the source text is unchanged.
+
+The OGG stream serial is fixed and every page CRC is corrected. Those steps do
+not make the bytes identical across encoder versions. A WAV render does not use
+`ffmpeg`, so its bytes are identical on every run. The song renderer is
+deterministic, and the noise wave uses a fixed seed.
+
+`make check-assets-repro` builds into a temp directory and diffs every file
+except `README.md` and `report.json`. Run it on one machine, not across two.
+
+## Common failures
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `soundfont missing: run make soundfonts` | `make assets` ran without the font | Run `make soundfonts`, then `make assets` |
+| `path must be relative and stay inside the pack root` | A path starts with `/`, `..`, or leaves the pack | Use a pack-relative path |
+| `unknown field "foo"` | A key is misspelled or not in the schema | Remove the key or fix its spelling |
+| `soundfont has no preset for song instrument "bass", bank 0 program 38` | The bank or program is wrong, or the font lacks it | Change the preset, or use drum bank 128 |
+| `song clips` | The mix is too loud for the shared `volume` | Lower an instrument `volume` or a cell `VOL` |
+| `song is silent` | No note plays, or every note is cut early | Check the notes, instrument ids, and `Cnn` effects |
+| `pattern "a" row 3 channel 1: cell has too many fields` | A cell holds five or more fields | Use `NOTE INST VOL` or `NOTE INST VOL EFFECT` |
+| `atlas entries do not fit in the maximum atlas size` | The sheets hold more art than the atlas can pack | Raise the maximum, shrink a part, or use a standalone sheet |
+
+An atlas overflow can also report `atlas entry is larger than the usable atlas area`.
+
+## Do not edit generated files
+
+`assets/examples/` is build output, with one exception: `README.md` is checked
+in and preserved. Do not edit `manifest.json`, the atlas, the PNG files, the
+audio files, the compiled rigs, or `report.json` by hand. Change the source
+under `assets/src/examples/` and run `make assets`.
+
+## See also
+
+- [`docs/guides/vector_assets.md`](vector_assets.md) and
+  [`docs/guides/music.md`](music.md): source formats and render rules.
+- [`docs/recipes/`](../recipes/): vector asset, rig, and music recipes.

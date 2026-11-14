@@ -7,8 +7,11 @@ import "core:math"
 import "core:os"
 import "core:strings"
 
-// RIG_PREVIEW_POSE_COUNT is the number of poses drawn for one rig.
+// RIG_PREVIEW_POSE_COUNT is the number of poses drawn in one pose sheet.
 RIG_PREVIEW_POSE_COUNT :: 5
+
+// RIG_PREVIEW_STRIP_FRAMES is the number of frames drawn in one animation strip.
+RIG_PREVIEW_STRIP_FRAMES :: 12
 
 // RIG_PREVIEW_CELL_SIZE is the side length of one pose cell in pixels.
 RIG_PREVIEW_CELL_SIZE :: 128
@@ -18,6 +21,14 @@ RIG_PREVIEW_PADDING :: 8
 
 // RIG_PREVIEW_MAX_VIEW_SCALE is the largest rig-to-cell scale.
 RIG_PREVIEW_MAX_VIEW_SCALE :: 4.0
+
+// _RIG_PREVIEW_POSES_SUFFIX ends one pose sheet file name.
+@(private)
+_RIG_PREVIEW_POSES_SUFFIX :: "_poses.png"
+
+// _RIG_PREVIEW_STRIP_SUFFIX ends one animation strip file name.
+@(private)
+_RIG_PREVIEW_STRIP_SUFFIX :: "_strip.png"
 
 @(private)
 _Rig_Preview_Bone_World :: struct {
@@ -42,11 +53,22 @@ _Rig_Preview_Bounds :: struct {
 	ok:      bool,
 }
 
-// rig_preview_write_poses writes one pose sheet for a compiled rig.
+// rig_preview_write_poses writes a pose sheet and one strip per animation.
 //
-// The sheet holds RIG_PREVIEW_POSE_COUNT poses of the first animation on a dark
-// background. Every pose shares one centered view. Sampling is nearest-neighbor.
-// The caller owns report and frees it with report_destroy.
+// <rig>_poses.png holds RIG_PREVIEW_POSE_COUNT poses of the first animation.
+// <rig>_<animation>_strip.png holds RIG_PREVIEW_STRIP_FRAMES frames across the
+// full duration of that animation.
+//
+// The strip name is flat, so two rig and animation pairs can produce the same
+// file. Rig `a` with animation `b_c` collides with rig `a_b` with animation `c`.
+// Keep a rig name from being another rig name followed by an underscore, or keep
+// animation names free of underscores. The current pack has one rig, so it has
+// no collision.
+//
+// Each image is one row of cells on a dark background. Every cell in one image
+// shares one centered view scale. Sampling is nearest-neighbor. An unsafe rig or
+// animation name is a report error, and no file is written for it. The caller
+// owns report and frees it with report_destroy.
 rig_preview_write_poses :: proc(
 	pack_dir, out_dir: string,
 	rig: ^Rig_Compiled,
@@ -65,6 +87,17 @@ rig_preview_write_poses :: proc(
 			fmt.tprintf("rig name %q cannot be used in a pose sheet path", rig.name),
 		)
 		return false
+	}
+	for animation in rig.animations {
+		if !_rig_preview_name_is_safe(animation.name) {
+			report_add_error(
+				report,
+				"",
+				"name",
+				fmt.tprintf("animation name %q cannot be used in a strip path", animation.name),
+			)
+			return false
+		}
 	}
 	if rig.atlas == "" {
 		report_add_error(report, "", "atlas", "compiled rig has no atlas image")
@@ -97,27 +130,91 @@ rig_preview_write_poses :: proc(
 	}
 	defer png_write_image_destroy(&atlas, allocator)
 
-	sheet, sheet_ok := _rig_preview_render_sheet(rig, atlas, report, allocator)
+	sheet, sheet_ok := _rig_preview_render_row(
+		rig,
+		atlas,
+		_rig_preview_first_animation(rig),
+		RIG_PREVIEW_POSE_COUNT,
+		report,
+		allocator,
+	)
 	if !sheet_ok {
 		return false
 	}
 	defer png_write_image_destroy(&sheet, allocator)
 
+	poses_name := fmt.aprintf(
+		"%s%s",
+		rig.name,
+		_RIG_PREVIEW_POSES_SUFFIX,
+		allocator = context.temp_allocator,
+	)
+	if !_rig_preview_write_image(out_dir, poses_name, sheet, report, allocator) {
+		return false
+	}
+
+	for &animation in rig.animations {
+		strip, strip_ok := _rig_preview_render_row(
+			rig,
+			atlas,
+			&animation,
+			RIG_PREVIEW_STRIP_FRAMES,
+			report,
+			allocator,
+		)
+		if !strip_ok {
+			return false
+		}
+		strip_name := fmt.aprintf(
+			"%s_%s%s",
+			rig.name,
+			animation.name,
+			_RIG_PREVIEW_STRIP_SUFFIX,
+			allocator = context.temp_allocator,
+		)
+		written := _rig_preview_write_image(out_dir, strip_name, strip, report, allocator)
+		png_write_image_destroy(&strip, allocator)
+		if !written {
+			return false
+		}
+	}
+	return true
+}
+
+// _rig_preview_first_animation returns the first animation, or nil when the rig
+// has none.
+@(private)
+_rig_preview_first_animation :: proc(rig: ^Rig_Compiled) -> ^Rig_Compiled_Animation {
+	if len(rig.animations) == 0 {
+		return nil
+	}
+	return &rig.animations[0]
+}
+
+// _rig_preview_write_image writes one preview image under out_dir.
+//
+// The caller keeps ownership of image and frees it with png_write_image_destroy.
+@(private)
+_rig_preview_write_image :: proc(
+	out_dir, file_name: string,
+	image: RGBA_Image,
+	report: ^Report,
+	allocator: runtime.Allocator,
+) -> bool {
 	if !_asset_build_ensure_dir(out_dir) {
 		report_add_error(report, out_dir, "path", "cannot create the preview directory")
 		return false
 	}
-	file_name := fmt.aprintf("%s_poses.png", rig.name, allocator = context.temp_allocator)
 	output_path, output_join_err := os.join_path({out_dir, file_name}, context.temp_allocator)
 	if output_join_err != nil {
-		report_add_error(report, out_dir, "path", "cannot build the pose sheet path")
+		report_add_error(report, out_dir, "path", "cannot build the preview image path")
 		return false
 	}
 	if !_asset_build_ensure_parent(output_path) {
-		report_add_error(report, file_name, "path", "cannot create the pose sheet directory")
+		report_add_error(report, file_name, "path", "cannot create the preview image directory")
 		return false
 	}
-	ok, write_err := png_write_file(output_path, sheet, allocator)
+	ok, write_err := png_write_file(output_path, image, allocator)
 	if !ok {
 		report_add_error(report, file_name, "path", png_write_error_string(write_err))
 		return false
@@ -194,20 +291,27 @@ _rig_preview_write_rig_assets :: proc(
 	return .None, true
 }
 
+// _rig_preview_render_row draws one row of frames for one animation.
+//
+// frame_count cells hold times spread across the animation duration. The row
+// shares one centered view scale and a dark background. A nil animation draws
+// the rest pose. The caller owns the image and frees it with
+// png_write_image_destroy.
 @(private)
-_rig_preview_render_sheet :: proc(
+_rig_preview_render_row :: proc(
 	rig: ^Rig_Compiled,
 	atlas: RGBA_Image,
+	animation: ^Rig_Compiled_Animation,
+	frame_count: int,
 	report: ^Report,
 	allocator: runtime.Allocator,
 ) -> (
 	sheet: RGBA_Image,
 	ok: bool,
 ) {
-	pose_count := RIG_PREVIEW_POSE_COUNT
 	cell := RIG_PREVIEW_CELL_SIZE
 	padding := RIG_PREVIEW_PADDING
-	sheet_width := padding + pose_count * (cell + padding)
+	sheet_width := padding + frame_count * (cell + padding)
 	sheet_height := padding + cell + padding
 	created, create_err := png_write_image_create(sheet_width, sheet_height, allocator)
 	if create_err != .None {
@@ -219,11 +323,7 @@ _rig_preview_render_sheet :: proc(
 	}
 	preview_fill(&created, RGBA_Pixel{12, 12, 18, 255})
 
-	animation: ^Rig_Compiled_Animation
-	if len(rig.animations) > 0 {
-		animation = &rig.animations[0]
-	}
-	bounds := _rig_preview_union_bounds(rig, animation)
+	bounds := _rig_preview_union_bounds(rig, animation, frame_count)
 	view_scale := f64(1)
 	if bounds.ok && bounds.maximum.x > bounds.minimum.x && bounds.maximum.y > bounds.minimum.y {
 		usable := f64(cell - 2 * padding)
@@ -246,12 +346,12 @@ _rig_preview_render_sheet :: proc(
 		}
 	}
 
-	for pose in 0 ..< pose_count {
+	for pose in 0 ..< frame_count {
 		cell_x := padding + pose * (cell + padding)
 		cell_y := padding
 		preview_rect(&created, cell_x, cell_y, cell, cell, RGBA_Pixel{24, 24, 32, 255})
 		preview_outline(&created, cell_x, cell_y, cell, cell, RGBA_Pixel{64, 64, 84, 255})
-		time := _rig_preview_pose_time(animation, pose, pose_count)
+		time := _rig_preview_pose_time(animation, pose, frame_count)
 		origin := Vec2 {
 			f64(cell_x) + f64(cell) / 2 - center.x * view_scale,
 			f64(cell_y) + f64(cell) / 2 - center.y * view_scale,
@@ -277,10 +377,11 @@ _rig_preview_render_sheet :: proc(
 _rig_preview_union_bounds :: proc(
 	rig: ^Rig_Compiled,
 	animation: ^Rig_Compiled_Animation,
+	frame_count: int,
 ) -> _Rig_Preview_Bounds {
 	combined: _Rig_Preview_Bounds
-	for pose in 0 ..< RIG_PREVIEW_POSE_COUNT {
-		time := _rig_preview_pose_time(animation, pose, RIG_PREVIEW_POSE_COUNT)
+	for pose in 0 ..< frame_count {
+		time := _rig_preview_pose_time(animation, pose, frame_count)
 		pose_bounds := _rig_preview_pose_bounds(rig, animation, time)
 		if !pose_bounds.ok {
 			continue

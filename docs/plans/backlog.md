@@ -360,8 +360,7 @@ play SF2 presets, and no Python remains.
 
 ### Asset pipeline hardening (milestone 6)
 
-M6 starts with a short hardening slice, then the docs and schema work. See
-`docs/plans/asset_pipeline.md`, M6.1.
+M6 is complete. See `docs/plans/asset_pipeline.md`.
 
 - [x] **SF2 parser hardening**: Reject duplicate generators for every operator,
   require the final `pbag` and `ibag` terminator, reject a loop that starts
@@ -376,6 +375,20 @@ M6 starts with a short hardening slice, then the docs and schema work. See
 - [x] **Doctor hash-tool fallback**: `tools/doctor.sh` reports a missing
   `sha256sum`, `shasum`, or `openssl` as a missing hash tool, not a missing
   font. The probe stops with a hash-tool message when none is installed.
+- [x] **Source schemas**: `docs/schemas/` holds draft 2020-12 schemas for
+  `.vec.json`, `.rig.json`, `.song.json`, and `pack.json`. The parser stays the
+  source of truth.
+- [x] **Recipes and agent guide**: `docs/guides/asset_workflow.md` covers the
+  build, check, preview, and repair loop. `docs/recipes/vector_asset.md`,
+  `rig.md`, and `music_track.md` are short end-to-end examples.
+- [x] **Web load and audio budgets**: `assetc check` caps the web `#load` total
+  at 4 MiB, one music OGG at 20 s, and one effect WAV at 1.0 s. Atlas and pack
+  size budgets stay in place.
+- [x] **Preview index and animation strips**: `preview.json` records each atlas
+  pivot. Each compiled rig writes one twelve-frame strip per animation.
+- [x] **Docs cleanup**: The M5 Python pilot notes moved to
+  `docs/archive/asset_lessons.md`. The current guides, roadmap, and this backlog
+  match the code.
 - [ ] **SF2 feature gaps (trigger-based)**: Do not schedule these until a song
   or font needs them.
   - [ ] Modulators and filter generators: when a chosen preset relies on them.

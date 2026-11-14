@@ -20,7 +20,7 @@
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
 - The asset authoring plan is separate from phase 11. It lives in
-  `docs/plans/asset_pipeline.md`. M0 through M5 are complete. M6 is next.
+  `docs/plans/asset_pipeline.md`. M0 through M6 are complete.
 
 ## Rules
 
@@ -927,3 +927,6 @@ iteration, and the demo has one ECS scene.
 - 2026-11-10: The asset authoring pipeline uses Odin tools and text sources.
   M0 and M1 are complete. The plan and remaining milestones are in
   `docs/plans/asset_pipeline.md`.
+- 2026-11-14: M6 is complete. The pipeline has source schemas, recipes, an
+  agent workflow guide, web load and audio duration budgets, pivot data, and
+  animation strips. M6.1 hardened the SF2 parser and the asset CLI flags.

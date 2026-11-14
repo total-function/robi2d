@@ -2,6 +2,7 @@ package assetlib
 
 import "core:os"
 import "core:slice"
+import "core:strings"
 import "core:testing"
 
 @(private)
@@ -49,13 +50,20 @@ _rig_preview_test_compiled :: proc(t: ^testing.T) -> (compiled: Rig_Compiled, ok
 	if !testing.expect(t, events_err == nil, "cannot allocate the test events") {
 		return {}, false
 	}
-	animations, animations_err := make([]Rig_Compiled_Animation, 1, context.temp_allocator)
+	animations, animations_err := make([]Rig_Compiled_Animation, 2, context.temp_allocator)
 	if !testing.expect(t, animations_err == nil, "cannot allocate the test animations") {
 		return {}, false
 	}
 	animations[0] = {
 		name     = "wave",
 		duration = 1,
+		loop     = true,
+		tracks   = tracks,
+		events   = events,
+	}
+	animations[1] = {
+		name     = "idle",
+		duration = 0.5,
 		loop     = true,
 		tracks   = tracks,
 		events   = events,
@@ -71,27 +79,35 @@ _rig_preview_test_compiled :: proc(t: ^testing.T) -> (compiled: Rig_Compiled, ok
 		true
 }
 
+@(private)
+_rig_preview_test_atlas :: proc(t: ^testing.T, pack_dir: string) -> bool {
+	atlas_path := _asset_build_test_join(t, pack_dir, "shared/atlas.png")
+	if !_asset_build_ensure_dir(_asset_build_parent(atlas_path)) {
+		testing.expect(t, false, "cannot create the atlas directory")
+		return false
+	}
+	atlas, atlas_err := png_write_image_create(16, 16)
+	if !testing.expect_value(t, atlas_err, Png_Write_Error.None) {
+		return false
+	}
+	preview_fill(&atlas, RGBA_Pixel{200, 80, 60, 255})
+	ok, write_err := png_write_file(atlas_path, atlas)
+	png_write_image_destroy(&atlas)
+	if !testing.expect(t, ok, png_write_error_string(write_err)) {
+		return false
+	}
+	return true
+}
+
 @(test)
-rig_preview_writes_a_deterministic_pose_sheet :: proc(t: ^testing.T) {
+rig_preview_writes_deterministic_images :: proc(t: ^testing.T) {
 	// Given a pack directory with one atlas image
 	pack_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_rig_preview_*")
 	if pack_dir == "" {
 		return
 	}
 	defer os.remove_all(pack_dir)
-	atlas_path := _asset_build_test_join(t, pack_dir, "shared/atlas.png")
-	if !_asset_build_ensure_dir(_asset_build_parent(atlas_path)) {
-		testing.expect(t, false, "cannot create the atlas directory")
-		return
-	}
-	atlas, atlas_err := png_write_image_create(16, 16)
-	if !testing.expect_value(t, atlas_err, Png_Write_Error.None) {
-		return
-	}
-	preview_fill(&atlas, RGBA_Pixel{200, 80, 60, 255})
-	ok, write_err := png_write_file(atlas_path, atlas)
-	png_write_image_destroy(&atlas)
-	if !testing.expect(t, ok, png_write_error_string(write_err)) {
+	if !_rig_preview_test_atlas(t, pack_dir) {
 		return
 	}
 	compiled, compiled_ok := _rig_preview_test_compiled(t)
@@ -99,7 +115,7 @@ rig_preview_writes_a_deterministic_pose_sheet :: proc(t: ^testing.T) {
 		return
 	}
 
-	// When two pose sheets are written
+	// When two sets of preview images are written
 	first_dir := _asset_build_test_temp(t, "robi2d_assetlib_rig_preview_first_*")
 	if first_dir == "" {
 		return
@@ -113,18 +129,135 @@ rig_preview_writes_a_deterministic_pose_sheet :: proc(t: ^testing.T) {
 	directories := []string{first_dir, second_dir}
 	for directory in directories {
 		report := report_init()
-		poses_ok := rig_preview_write_poses(pack_dir, directory, &compiled, &report)
+		images_ok := rig_preview_write_poses(pack_dir, directory, &compiled, &report)
 		report_destroy(&report)
-		if !testing.expect(t, poses_ok, "the pose sheet write failed") {
+		if !testing.expect(t, images_ok, "the preview image write failed") {
 			return
 		}
 	}
 
-	// Then both sheets are non-empty and identical
-	first := _asset_build_test_bytes(t, _asset_build_test_join(t, first_dir, "hero_poses.png"))
-	second := _asset_build_test_bytes(t, _asset_build_test_join(t, second_dir, "hero_poses.png"))
-	testing.expect(t, len(first) > 0, "the pose sheet is empty")
-	testing.expect(t, slice.equal(first, second), "the pose sheets differ")
+	// Then the pose sheet and every strip are non-empty and identical
+	files := []string{"hero_poses.png", "hero_wave_strip.png", "hero_idle_strip.png"}
+	for file in files {
+		first := _asset_build_test_bytes(t, _asset_build_test_join(t, first_dir, file))
+		second := _asset_build_test_bytes(t, _asset_build_test_join(t, second_dir, file))
+		testing.expectf(t, len(first) > 0, "%s is empty", file)
+		testing.expectf(t, slice.equal(first, second), "%s differs between previews", file)
+	}
+}
+
+@(test)
+rig_preview_writes_one_strip_per_animation :: proc(t: ^testing.T) {
+	// Given a pack with a rig that holds two animations
+	pack_dir := _asset_pack_test_temp_directory(t, "robi2d_assetlib_rig_preview_strips_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	if !_rig_preview_test_atlas(t, pack_dir) {
+		return
+	}
+	compiled, compiled_ok := _rig_preview_test_compiled(t)
+	if !compiled_ok {
+		return
+	}
+	out_dir := _asset_build_test_temp(t, "robi2d_assetlib_rig_preview_strips_out_*")
+	if out_dir == "" {
+		return
+	}
+	defer os.remove_all(out_dir)
+
+	// When the preview images are written
+	report := report_init()
+	images_ok := rig_preview_write_poses(pack_dir, out_dir, &compiled, &report)
+	report_destroy(&report)
+	if !testing.expect(t, images_ok, "the preview image write failed") {
+		return
+	}
+
+	// Then one twelve-frame strip exists for each animation
+	strips := []string{"hero_wave_strip.png", "hero_idle_strip.png"}
+	for strip in strips {
+		strip_path := _asset_build_test_join(t, out_dir, strip)
+		if !testing.expect(t, os.is_file(strip_path), "a strip is missing") {
+			continue
+		}
+		width, height, size_ok := _asset_check_png_dimensions(strip_path, context.temp_allocator)
+		if testing.expect(t, size_ok, "cannot read the strip size") {
+			testing.expect_value(t, width, 1640)
+			testing.expect_value(t, height, 144)
+		}
+	}
+	strip_count := 0
+	entries, read_err := os.read_all_directory_by_path(out_dir, context.temp_allocator)
+	if testing.expect(t, read_err == nil, "cannot read the preview directory") {
+		for entry in entries {
+			if strings.has_suffix(entry.name, "_strip.png") {
+				strip_count += 1
+			}
+		}
+	}
+	testing.expect_value(t, strip_count, 2)
+
+	// And the five-pose sheet still has its own size
+	poses_path := _asset_build_test_join(t, out_dir, "hero_poses.png")
+	width, height, size_ok := _asset_check_png_dimensions(poses_path, context.temp_allocator)
+	if testing.expect(t, size_ok, "cannot read the pose sheet size") {
+		testing.expect_value(t, width, 688)
+		testing.expect_value(t, height, 144)
+	}
+}
+
+@(test)
+rig_preview_rejects_an_unsafe_animation_name :: proc(t: ^testing.T) {
+	// Given a pack with an atlas and unsafe animation names
+	root := _asset_pack_test_temp_directory(t, "robi2d_assetlib_rig_preview_strip_escape_*")
+	if root == "" {
+		return
+	}
+	defer os.remove_all(root)
+	pack_dir := _asset_build_test_join(t, root, "pack")
+	if !testing.expect(t, os.make_directory(pack_dir) == nil, "cannot create the pack directory") {
+		return
+	}
+	if !_rig_preview_test_atlas(t, pack_dir) {
+		return
+	}
+	compiled, compiled_ok := _rig_preview_test_compiled(t)
+	if !compiled_ok {
+		return
+	}
+	out_dir := _asset_build_test_join(t, root, "out")
+
+	// When each unsafe name is used for an animation
+	unsafe_names := []string{"../escape", "/escape", ".", "..", "nested/name"}
+	for name in unsafe_names {
+		compiled.animations[0].name = name
+		report := report_init()
+		poses_ok := rig_preview_write_poses(pack_dir, out_dir, &compiled, &report)
+
+		// Then the write fails and the name is reported
+		testing.expectf(t, !poses_ok, "the unsafe animation name %q was accepted", name)
+		testing.expectf(
+			t,
+			_asset_preview_test_has_message(&report, "cannot be used in a strip path"),
+			"the unsafe animation name %q was not reported",
+			name,
+		)
+		report_destroy(&report)
+	}
+
+	// And no file was written outside the output directory
+	testing.expect(
+		t,
+		!os.is_file(_asset_build_test_join(t, root, "escape_strip.png")),
+		"a strip escaped the output directory",
+	)
+	testing.expect(
+		t,
+		!os.is_dir(out_dir),
+		"the output directory was created before the name check",
+	)
 }
 
 @(test)
@@ -174,19 +307,7 @@ rig_preview_rejects_an_unsafe_rig_name :: proc(t: ^testing.T) {
 	) {
 		return
 	}
-	atlas_path := _asset_build_test_join(t, pack_dir, "shared/atlas.png")
-	if !_asset_build_ensure_dir(_asset_build_parent(atlas_path)) {
-		testing.expect(t, false, "cannot create the atlas directory")
-		return
-	}
-	atlas, atlas_err := png_write_image_create(16, 16)
-	if !testing.expect_value(t, atlas_err, Png_Write_Error.None) {
-		return
-	}
-	preview_fill(&atlas, RGBA_Pixel{60, 80, 200, 255})
-	ok, write_err := png_write_file(atlas_path, atlas)
-	png_write_image_destroy(&atlas)
-	if !testing.expect(t, ok, png_write_error_string(write_err)) {
+	if !_rig_preview_test_atlas(t, pack_dir) {
 		return
 	}
 	compiled, compiled_ok := _rig_preview_test_compiled(t)

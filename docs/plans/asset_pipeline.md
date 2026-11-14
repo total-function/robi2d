@@ -1,7 +1,7 @@
 # Asset pipeline plan
 
-Status: M0 through M5 are complete. M3 has one recorded exception: the examples
-web build fails on pre-existing `core:os` imports. M6 is next.
+Status: M0 through M6 are complete. M3 has one recorded exception: the examples
+web build fails on pre-existing `core:os` imports.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.
@@ -37,8 +37,10 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
 | M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
 | M5 | `a09d612` | SF2 parser and playback, font fetch, nine sampled tracks |
+| M6.1 | `71d0abe` | SF2 and CLI hardening, doctor and fetch hash fallback |
 
 The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
+The M6.1 commit is `71d0abe`. The M6 commit is recorded in the next commit.
 
 ### What works now
 
@@ -48,9 +50,16 @@ The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
   report.
 - `assetc check` verifies hashes, dimensions, alpha, palette limits, atlas
   bounds, paths, budgets, compiled rig structure, WAV and OGG headers and
-  duration, and OGG peaks with `ffmpeg` when present.
-- `assetc preview` writes a contact sheet, `preview.json`, one pose sheet per
-  compiled rig, and one waveform and spectrogram per music track.
+  duration, and OGG peaks with `ffmpeg` when present. The budgets cap the atlas
+  side, total pack size, web `#load` total, music duration, and effect
+  duration.
+- `assetc preview` writes a contact sheet with atlas pivots, `preview.json`,
+  one pose sheet and one twelve-frame strip per compiled rig animation, and one
+  waveform and spectrogram per music track.
+- `docs/schemas/` holds draft 2020-12 schemas for `.vec.json`, `.rig.json`,
+  `.song.json`, and `pack.json`. `docs/guides/asset_workflow.md` covers the
+  build, check, preview, and repair loop, and three recipes cover a vector
+  asset, a rig, and a music track.
 - `trackc build` renders a `.song.json` source at 44100 Hz stereo to WAV or OGG
   and prints an analysis report. `trackc check` fails on clipping, silence, a DC
   offset, a bad row, or a missing instrument. `trackc preview` writes a waveform
@@ -105,9 +114,9 @@ The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
 |---|---|
 | Engine unit | 797 |
 | Integration | 41 |
-| `tools/assetlib` | 457 |
-| `tools/assetc` | 13 |
-| `tools/trackc` | 27 |
+| `tools/assetlib` | 474 |
+| `tools/assetc` | 14 |
+| `tools/trackc` | 28 |
 | `tools/check_trace` | 27 |
 | Examples game | 80 |
 
@@ -122,12 +131,12 @@ tools/assetlib/          # build library
   palette.odin           # palette parse and resolve
   vector.odin            # .vec.json schema and part render
   rig.odin               # .rig.json schema, compiler, compiled JSON
-  rig_preview.odin       # animation pose sheets
+  rig_preview.odin       # pose sheets and animation strips
   asset_pack.odin        # pack.json loader
   atlas_build.odin       # deterministic shelf packer
   asset_build.odin       # build, manifest, staging swap
-  asset_check.odin       # output checks
-  asset_preview.odin     # preview sheet
+  asset_check.odin       # output checks and budgets
+  asset_preview.odin     # contact sheet, pivot index, rig and audio views
   manifest.odin          # manifest helpers
   report.odin            # diagnostics
   png_write.odin         # deterministic PNG writer
@@ -181,8 +190,13 @@ assets/examples/         # generated pack, checked in
   bunnymark/bunny.png
   demo/hero.rig.json
 
+docs/guides/asset_workflow.md  # build, check, preview, and repair loop
 docs/guides/vector_assets.md
 docs/guides/music.md
+docs/schemas/                  # draft 2020-12 source schemas
+docs/recipes/vector_asset.md
+docs/recipes/rig.md
+docs/recipes/music_track.md
 docs/recipes/skeleton.md
 ```
 
@@ -538,18 +552,20 @@ and 2641 instrument zones.
 
 ## M6: Docs and hardening
 
+**Status:** Complete. M6.1 is commit `71d0abe`. M6.2 is the milestone commit.
+
 **Goal:** Make the pipeline easy to continue and hard to break.
 
 **Slices**
 
-M6.1 is pipeline hardening. Run it first, as one small commit. M6.2 is the docs,
-schemas, and previews work listed under Scope.
+M6.1 is pipeline hardening. M6.2 is docs, schemas, budgets, previews, and
+cleanup.
 
 1. **SF2 parser hardening**: reject duplicate generators for every operator,
    require the final `pbag` and `ibag` terminator, reject a loop that starts
-   before the sample, reject `sample_rate == 0`, and apply the preset zone's
-   `scale_tuning`. Add synthetic-font tests, then run the real font and
-   `make assets`.
+   before the sample in a looping mode, reject `sample_rate == 0`, and apply the
+   preset zone's `scale_tuning`. Add synthetic-font tests, then run the real
+   font and `make assets`.
 2. **Tracker CLI flag validation**: reject contradictory flags and clone the
    `ROBI2D_SOUNDFONT` base name with the caller's allocator.
 3. **Doctor hash-tool fallback**: report a missing hash tool instead of a
@@ -575,6 +591,19 @@ one only when a song or font needs it.
 - A new contributor can build the pack by following one guide.
 - All gate and asset checks pass from a clean checkout.
 - The plan and backlog match the code.
+
+**Results**
+
+- The tracked pack is 2,010,787 bytes. The ignored `report.json` adds 500
+  bytes. The web `#load` total is 1,993,896 bytes of the 4 MiB budget. The
+  longest music track is 16 s and the longest effect is 0.4 s.
+- On the development machine, `make assets` takes about 39 s,
+  `make check-assets` takes about 8 s, and `make preview` takes about 69 s.
+  These are warm runs with the font cached.
+- The Makefile has no stale legacy target. `make preview` now removes old pose
+  and strip images, so a deleted animation leaves no stale file.
+- The M5 Python pilot notes moved to `docs/archive/asset_lessons.md`. The
+  current loop is `docs/guides/asset_workflow.md`.
 
 ---
 
@@ -793,8 +822,8 @@ Run from the repository root.
 - There is no real-time tracker playback in the engine and no GUI tracker.
 - Every song cell field is two decimal digits, so the effects stop at `V64`,
   `P99`, `C99`, and `D15`.
-- A song has no render duration cap. A very long song fails only when the
-  allocation fails.
+- The renderer has no song duration cap. A pack OGG is capped at 20 s by
+  `assetc check`.
 - OGG output and the OGG peak check depend on `ffmpeg`. The OGG bytes depend on
   the `ffmpeg` and libvorbis version even with the fixed serial and CRCs. The
   pack is reproducible on one machine with the same Odin tool and the same
@@ -806,24 +835,26 @@ Run from the repository root.
 - The shared atlas is loaded twice in the examples: once with `Point` for pixel
   sprites and once with `Linear` for the smooth hero.
 - A compiled rig has no trigger. The runtime plays one named clip.
+- Rig strip file names are flat. Two rig and animation pairs can collide if the
+  names split differently on underscores. The current pack has one rig.
 - Web builds embed assets with `#load`. Watch the pack size.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: M6.2
+## Next step: keep the pipeline green
 
-M6.1 is complete. M6.2 makes the pipeline easy to continue and hard to break.
+The asset pipeline plan is complete. Further work is trigger-based.
 
-1. Add JSON schemas for `.vec.json`, `.rig.json`, `.song.json`, and
-   `pack.json`.
-2. Add short recipes for a vector asset, a rig, and a music track.
-3. Add one agent guide that covers build, check, preview, and repair.
-4. Add budget checks for web `#load` size and audio duration. Atlas and pack
-   size budgets already exist.
-5. Add animation strips and expose pivot data in the preview index.
-6. Remove stale legacy docs and Makefile targets. Update `roadmap.md` and
-   `backlog.md`.
-7. Record the final test counts, performance numbers, and known limits.
+1. Run `make gate`, `make check-assets-repro`, and `make check-tracks` after an
+   asset source or tool change.
+2. Run `make preview` before reviewing art or audio. Look at
+   `shots/assets/sprites.png`, the rig pose and strip images, and the track
+   views.
+3. Pick an SF2 feature gap from `docs/plans/backlog.md` only when a song or font
+   needs it.
+4. Update `docs/guides/asset_workflow.md`, `docs/guides/vector_assets.md`, or
+   `docs/guides/music.md` when the loop, a source format, or a budget changes.
+5. Keep the schemas in `docs/schemas/` aligned with the Odin parsers.
 
 ## Decision log
 
@@ -899,3 +930,17 @@ M6.1 is complete. M6.2 makes the pipeline easy to continue and hard to break.
   schemas. The backlog has one checkbox for the SF2 parser, one for tracker
   CLI flags, and one for the doctor hash tool. SF2 feature gaps stay
   trigger-based and are not part of M6.
+- 2026-11-14: M6.1 is complete. The SF2 parser rejects duplicates for every
+  operator, requires the final bag and terminal records, rejects a loop before
+  the sample start and a zero rate, and adds the preset scale tuning with the
+  SF2 additive rule. M6.1 commit `71d0abe`.
+- 2026-11-14: The web `#load` budget sums the listed PNG, JSON, WAV, and OGG
+  files. The examples embed most of them, including every PNG, music OGG, and
+  the compiled rig. The limit is 4 MiB. Music OGG files cap at 20 s and effect
+  WAV files at 1.0 s.
+- 2026-11-14: `preview.json` records an atlas pivot only for a tile. A
+  standalone image has no pivot field. Each compiled rig keeps its five-pose
+  sheet and gains one twelve-frame strip per animation.
+- 2026-11-14: M6 is complete. The source schemas, recipes, workflow guide,
+  budgets, previews, and docs cleanup are in. The M5 pilot notes moved to
+  `docs/archive/asset_lessons.md`.

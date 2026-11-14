@@ -155,9 +155,10 @@ make check-assets-repro # build into a temp dir and diff the pack
 make preview            # write shots/assets previews
 ```
 
-Every scene falls back to shapes or no audio when the pack is missing. See
-`docs/examples/asset_lessons.md` for the M5 workflow result, metrics, and gaps.
-The M5 pilot used the old Python tools; M3 replaced them with the Odin pipeline.
+Every scene falls back to shapes or no audio when the pack is missing. The
+current asset loop is in `docs/guides/asset_workflow.md`. The archived M5 pilot
+result and metrics are in `docs/archive/asset_lessons.md`; M3 replaced the old
+Python tools with the Odin pipeline.
 
 ## Pages
 

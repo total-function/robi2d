@@ -507,6 +507,122 @@ asset_check_reports_the_total_byte_budget :: proc(t: ^testing.T) {
 }
 
 @(test)
+asset_check_reports_the_web_load_budget :: proc(t: ^testing.T) {
+	// Given a pack with one listed PNG over the web load budget
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_web_load_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	big := make([]u8, ASSET_CHECK_MAX_WEB_LOAD_BYTES + 1, context.temp_allocator)
+	if !_asset_check_test_write_file(t, pack_dir, "big.png", big) {
+		return
+	}
+	manifest := Manifest {
+		assets = []Manifest_Asset{{path = "big.png", kind = "png"}},
+	}
+	report := report_init()
+	defer report_destroy(&report)
+
+	// When the web load total is checked
+	_asset_check_web_load_size(&manifest, pack_dir, &report)
+
+	// Then the total is reported over budget
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "web load exceeds the maximum"),
+		"the web load budget is not checked",
+	)
+}
+
+@(test)
+asset_check_reports_a_web_load_over_budget :: proc(t: ^testing.T) {
+	// Given a pack with one listed JSON asset over the web load budget
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_web_pack_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	padding := make([]byte, ASSET_CHECK_MAX_WEB_LOAD_BYTES, context.temp_allocator)
+	for &value in padding {
+		value = 'a'
+	}
+	text := strings.concatenate({`{"pad":"`, string(padding), `"}`}, context.temp_allocator)
+	if !_asset_check_test_write_file(t, pack_dir, "big.json", transmute([]byte)text) {
+		return
+	}
+	manifest := `{
+	"version": 1,
+	"assets": [
+		{"path": "big.json", "type": "json"}
+	]
+}`
+	if !_asset_check_test_write_file(
+		t,
+		pack_dir,
+		ASSET_CHECK_MANIFEST_FILE,
+		transmute([]byte)manifest,
+	) {
+		return
+	}
+
+	// When the pack is checked
+	report, err := asset_check(pack_dir, Asset_Check_Options{check_audio_levels = false})
+	defer report_destroy(&report)
+
+	// Then the web load total is reported over budget
+	testing.expect_value(t, err, Asset_Check_Error.None)
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "web load exceeds the maximum"),
+		"the pack check does not report the web load budget",
+	)
+}
+
+@(test)
+asset_check_ignores_unlisted_and_unsupported_web_load_kinds :: proc(t: ^testing.T) {
+	// Given a listed PNG over budget, an unlisted file, and a listed txt kind
+	pack_dir := _asset_build_test_temp(t, "robi2d_assetlib_check_web_kinds_*")
+	if pack_dir == "" {
+		return
+	}
+	defer os.remove_all(pack_dir)
+	big := make([]u8, ASSET_CHECK_MAX_WEB_LOAD_BYTES + 1, context.temp_allocator)
+	if !_asset_check_test_write_file(t, pack_dir, "big.png", big) {
+		return
+	}
+	small := make([]u8, 1024, context.temp_allocator)
+	if !_asset_check_test_write_file(t, pack_dir, "unlisted.bin", small) {
+		return
+	}
+	if !_asset_check_test_write_file(t, pack_dir, "notes.txt", small) {
+		return
+	}
+	manifest := Manifest {
+		assets = []Manifest_Asset {
+			{path = "big.png", kind = "png"},
+			{path = "notes.txt", kind = "txt"},
+		},
+	}
+	report := report_init()
+	defer report_destroy(&report)
+
+	// When the web load total is checked
+	_asset_check_web_load_size(&manifest, pack_dir, &report)
+
+	// Then only the PNG counts toward the total
+	if !testing.expect_value(t, report_error_count(&report), 1) {
+		return
+	}
+	testing.expect_value(t, report.diagnostics[0].field, "web_load")
+	testing.expect_value(
+		t,
+		report.diagnostics[0].actual.text,
+		fmt.tprintf("%d bytes", ASSET_CHECK_MAX_WEB_LOAD_BYTES + 1),
+	)
+}
+
+@(test)
 asset_check_reports_a_missing_atlas_descriptor_entry :: proc(t: ^testing.T) {
 	// Given a manifest that does not list the atlas descriptor
 	pack_dir := _asset_check_test_built_pack(t, "robi2d_assetlib_check_descriptor_entry")
@@ -1272,6 +1388,30 @@ asset_check_reports_a_wav_duration_mismatch :: proc(t: ^testing.T) {
 }
 
 @(test)
+asset_check_rejects_a_long_wav_asset :: proc(t: ^testing.T) {
+	// Given a WAV that lasts two seconds with matching manifest fields
+	fields := _asset_check_test_audio_fields(22050, 1, 2.0, 0.01, 0.5, 0.7)
+	report := _asset_check_test_check_wav(
+		t,
+		"robi2d_assetlib_check_wav_long_*",
+		0.6,
+		44100,
+		22050,
+		1,
+		fields,
+	)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the SFX duration limit is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "WAV duration exceeds the SFX limit"),
+		"the long WAV is not reported",
+	)
+}
+
+@(test)
 asset_check_reports_a_wav_peak_mismatch :: proc(t: ^testing.T) {
 	// Given a quiet WAV whose manifest peak range is the build range
 	fields := _asset_check_test_audio_fields(22050, 1, 0.1, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
@@ -1526,6 +1666,23 @@ asset_check_reports_an_ogg_duration_mismatch :: proc(t: ^testing.T) {
 		t,
 		_asset_check_test_has_message(&report, "OGG duration does not match the manifest"),
 		"the OGG duration mismatch is not reported",
+	)
+}
+
+@(test)
+asset_check_rejects_a_long_ogg_asset :: proc(t: ^testing.T) {
+	// Given an OGG that lasts 21 seconds with matching manifest fields
+	fields := _asset_check_test_audio_fields(22050, 1, 21.0, 0.01, AUDIO_PEAK_LOW, AUDIO_PEAK_HIGH)
+	data := _asset_check_test_ogg_bytes(1, 22050, 21 * 22050)
+	report := _asset_check_test_check_ogg(t, "robi2d_assetlib_check_ogg_long_*", data, fields)
+	defer report_destroy(&report)
+
+	// When it is checked
+	// Then the music duration limit is reported
+	testing.expect(
+		t,
+		_asset_check_test_has_message(&report, "OGG duration exceeds the music limit"),
+		"the long OGG is not reported",
 	)
 }
 

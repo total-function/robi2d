@@ -102,10 +102,14 @@ and the first example.
 - `docs/guides/architecture.md`: frame order, module graph, and arenas
 - `docs/guides/coding.md`: naming, pointers, allocation, errors, and tests
 - `docs/guides/assets.md`: asset loading, cache, and ownership
+- `docs/guides/asset_workflow.md`: build, check, preview, and repair loop
+- `docs/guides/vector_assets.md`: vector art, rigs, atlas, and pack format
+- `docs/guides/music.md`: tracker sources and SF2 instruments
 - `docs/guides/physics.md`: XPBD bodies, units, and contacts
 - `docs/guides/testing.md`: unit, game, headless, and scripted tests
+- `docs/schemas/`: JSON schemas for the asset sources
 - `docs/reference/api_index.md`: every public proc with a one-line intent
-- `docs/recipes/`: scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, and audio
+- `docs/recipes/`: scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, audio, vector asset, rig, and music track
 - `docs/README.md`: the full docs index
 
 ## Development
@@ -140,7 +144,7 @@ not used; the gate runs locally.
 | `make check-assets` | Checks the generated `assets/examples` pack |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |
 | `make check-tracks` | Checks every `.song.json` music source |
-| `make preview` | Writes sprite, rig pose, audio, and track preview images |
+| `make preview` | Writes sprite, rig pose, animation strip, audio, and track preview images |
 | `make build` | Builds the game to `bin/$(GAME)` |
 | `make clean` | Removes `bin/` |
 
