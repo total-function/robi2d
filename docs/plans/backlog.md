@@ -358,6 +358,34 @@ play SF2 presets, and no Python remains.
 - [x] **Asset contact sheet**: `make preview` writes `shots/assets/sprites.png`
   with every image and a palette strip.
 
+### Asset pipeline hardening (milestone 6)
+
+M6 starts with a short hardening slice, then the docs and schema work. See
+`docs/plans/asset_pipeline.md`, M6.1.
+
+- [ ] **SF2 parser hardening**: Reject duplicate generators for every operator,
+  require the final `pbag` and `ibag` terminator, reject a loop that starts
+  before the sample, reject `sample_rate == 0`, and apply the preset zone's
+  `scale_tuning`. Add synthetic-font tests for each case. Run the real
+  FluidR3_GM font and `make assets`.
+- [ ] **Tracker CLI flag validation**: Reject `--fallback-osc` with
+  `--require-soundfont`, `--soundfont` with `--fallback-osc`, and
+  `--soundfont-license` without `--soundfont`. Clone the `ROBI2D_SOUNDFONT`
+  base name with the caller's allocator in `tools/trackc/main.odin`. Add CLI
+  tests.
+- [ ] **Doctor hash-tool fallback**: `tools/doctor.sh` must report a missing
+  `sha256sum` or `shasum` as a missing hash tool, not a missing font. Fall back
+  to `openssl dgst -sha256` when available.
+- [ ] **SF2 feature gaps (trigger-based)**: Do not schedule these until a song
+  or font needs them.
+  - [ ] Modulators and filter generators: when a chosen preset relies on them.
+  - [ ] Stereo-linked samples: when a stereo font is used or the mix needs
+    width.
+  - [ ] Velocity: when the song format gains a velocity column.
+  - [ ] Polyphony: when a song needs chords on one channel, or a preset layers
+    more than 8 zones.
+  - [ ] Duration cap: when a song exceeds the memory budget.
+
 ---
 
 ## Demo and in-game tools

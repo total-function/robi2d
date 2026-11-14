@@ -536,6 +536,25 @@ and 2641 instrument zones.
 
 **Goal:** Make the pipeline easy to continue and hard to break.
 
+**Slices**
+
+M6.1 is pipeline hardening. Run it first, as one small commit. M6.2 is the docs,
+schemas, and previews work listed under Scope.
+
+1. **SF2 parser hardening**: reject duplicate generators for every operator,
+   require the final `pbag` and `ibag` terminator, reject a loop that starts
+   before the sample, reject `sample_rate == 0`, and apply the preset zone's
+   `scale_tuning`. Add synthetic-font tests, then run the real font and
+   `make assets`.
+2. **Tracker CLI flag validation**: reject contradictory flags and clone the
+   `ROBI2D_SOUNDFONT` base name with the caller's allocator.
+3. **Doctor hash-tool fallback**: report a missing hash tool instead of a
+   missing font.
+
+The backlog has one checkbox per item under "Asset pipeline hardening". The
+SF2 feature gaps stay trigger-based in the backlog and are not part of M6. Pick
+one only when a song or font needs it.
+
 **Scope**
 
 - JSON schemas for `.vec.json`, `.rig.json`, `.song.json`, and `pack.json`.
@@ -875,3 +894,7 @@ M6 makes the pipeline easy to continue and hard to break.
   plays one drum per row, because a channel is monophonic.
 - 2026-11-14: The launcher, factory, and RTS pad channels use program 94 (Halo
   Pad) instead of 89 (Warm Pad), because the 89 samples carry a DC offset.
+- 2026-11-14: M6 runs M6.1 pipeline hardening first, then M6.2 docs and
+  schemas. The backlog has one checkbox for the SF2 parser, one for tracker
+  CLI flags, and one for the doctor hash tool. SF2 feature gaps stay
+  trigger-based and are not part of M6.
