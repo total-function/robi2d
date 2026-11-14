@@ -16,7 +16,8 @@
 # A font is linked from a system soundfont directory when one is installed.
 # Otherwise the archive is downloaded, checked, and unpacked.
 #
-# Requirements: bash, curl, tar, and sha256sum or shasum.
+# Requirements: bash, curl, tar, and a SHA-256 tool: sha256sum, shasum, or
+# openssl.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -103,17 +104,43 @@ if [ "$#" -gt 0 ]; then
   want_id="$1"
 fi
 
-sha256_of() {
+# sha256_tool prints the name of the first SHA-256 tool that is installed. The
+# order matches tools/doctor.sh: sha256sum, shasum, then openssl. Every tool
+# prints "<hex> <separator><file>", so the digest is the first field.
+sha256_tool() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d' ' -f1
+    echo sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    echo shasum
+  elif command -v openssl >/dev/null 2>&1; then
+    echo openssl
   else
-    shasum -a 256 "$1" | cut -d' ' -f1
+    return 1
   fi
 }
 
+# sha256_of prints the SHA-256 of one file. It returns 1 when no hash tool is
+# installed and 2 when the chosen tool fails to read the file. The tool output
+# is captured and checked, so a failed read is not mistaken for a bad hash.
+sha256_of() {
+  local tool output
+  tool="$(sha256_tool)" || return 1
+  case "$tool" in
+  sha256sum) output="$(sha256sum "$1" 2>/dev/null)" || return 2 ;;
+  shasum) output="$(shasum -a 256 "$1" 2>/dev/null)" || return 2 ;;
+  openssl) output="$(openssl dgst -sha256 -r "$1" 2>/dev/null)" || return 2 ;;
+  *) return 1 ;;
+  esac
+  if [ -z "$output" ]; then
+    return 2
+  fi
+  # Every tool prints "<hex> <separator><file>"; keep the first field.
+  printf '%s\n' "${output%% *}"
+}
+
 require_sha_tool() {
-  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
-    echo "fetch_soundfonts: need sha256sum or shasum" >&2
+  if ! sha256_tool >/dev/null; then
+    echo "fetch_soundfonts: need sha256sum, shasum, or openssl" >&2
     exit 1
   fi
 }
@@ -206,7 +233,11 @@ fetch_one() {
   require_sha_tool
 
   if [ -f "$target" ] && [ "$force" -eq 0 ]; then
-    actual="$(sha256_of "$target")"
+    if ! actual="$(sha256_of "$target")"; then
+      echo "fetch_soundfonts: cannot hash $target; keeping the cached font" >&2
+      echo "fetch_soundfonts: check sha256sum, shasum, or openssl" >&2
+      exit 1
+    fi
     if [ "$actual" = "$sf2_sha" ]; then
       if [ ! -f "$target_dir/LICENSE" ]; then
         write_license "$license_file" "$target_dir"
@@ -226,7 +257,12 @@ fetch_one() {
   local system_font=""
   if system_font="$(system_font_for "$file")"; then
     ln -sf "$system_font" "$target"
-    actual="$(sha256_of "$target")"
+    if ! actual="$(sha256_of "$target")"; then
+      rm -f "$target"
+      echo "fetch_soundfonts: cannot hash $system_font" >&2
+      echo "fetch_soundfonts: check sha256sum, shasum, or openssl" >&2
+      exit 1
+    fi
     if [ "$actual" != "$sf2_sha" ]; then
       rm -f "$target"
       echo "fetch_soundfonts: $system_font: sha256 mismatch" >&2
@@ -248,9 +284,20 @@ fetch_one() {
   local partial="$downloads_dir/$id.tar.gz.part"
   mkdir -p "$downloads_dir"
 
-  if [ -f "$archive" ] && [ "$(sha256_of "$archive")" = "$archive_sha" ]; then
-    echo "archive: $archive (cached)"
-  else
+  local archive_cached=0
+  if [ -f "$archive" ]; then
+    if ! actual="$(sha256_of "$archive")"; then
+      echo "fetch_soundfonts: cannot hash $archive; keeping the cached archive" >&2
+      echo "fetch_soundfonts: check sha256sum, shasum, or openssl" >&2
+      exit 1
+    fi
+    if [ "$actual" = "$archive_sha" ]; then
+      archive_cached=1
+      echo "archive: $archive (cached)"
+    fi
+  fi
+
+  if [ "$archive_cached" -eq 0 ]; then
     rm -f "$partial"
     echo "download: $url"
     if ! curl -fL --retry 3 --connect-timeout 30 --output "$partial" "$url"; then
@@ -259,7 +306,12 @@ fetch_one() {
       echo "fetch_soundfonts: package hint: $hint" >&2
       exit 1
     fi
-    actual="$(sha256_of "$partial")"
+    if ! actual="$(sha256_of "$partial")"; then
+      rm -f "$partial"
+      echo "fetch_soundfonts: cannot hash the download for $id" >&2
+      echo "fetch_soundfonts: check sha256sum, shasum, or openssl" >&2
+      exit 1
+    fi
     if [ "$actual" != "$archive_sha" ]; then
       rm -f "$partial"
       echo "fetch_soundfonts: $id: archive sha256 mismatch" >&2
@@ -277,7 +329,12 @@ fetch_one() {
     echo "fetch_soundfonts: cannot extract $archive_member from $archive" >&2
     exit 1
   fi
-  actual="$(sha256_of "$unpacked")"
+  if ! actual="$(sha256_of "$unpacked")"; then
+    rm -f "$unpacked"
+    echo "fetch_soundfonts: cannot hash the unpacked $file for $id" >&2
+    echo "fetch_soundfonts: check sha256sum, shasum, or openssl" >&2
+    exit 1
+  fi
   if [ "$actual" != "$sf2_sha" ]; then
     rm -f "$unpacked" "$target"
     echo "fetch_soundfonts: $id: $file sha256 mismatch" >&2

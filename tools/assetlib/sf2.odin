@@ -304,10 +304,23 @@ _SF2_IGEN_SIZE :: 4
 @(private)
 _SF2_SHDR_SIZE :: 46
 
-// _SF2_GENERATOR_TRACK_LIMIT is the highest generator operator that the parser
-// tracks for duplicates and presence.
+// _SF2_GENERATOR_OPERATOR_COUNT is the number of u16 generator operators.
+//
+// A generator record stores its operator as u16, so this is the whole operator
+// space. The parser tracks every operator, not only the ones it reads.
 @(private)
-_SF2_GENERATOR_TRACK_LIMIT :: 64
+_SF2_GENERATOR_OPERATOR_COUNT :: 1 << 16
+
+// _SF2_GENERATOR_SET_WORDS is the number of u64 words in one generator set.
+@(private)
+_SF2_GENERATOR_SET_WORDS :: _SF2_GENERATOR_OPERATOR_COUNT / 64
+
+// _Sf2_Generator_Set records which generator operators a zone holds.
+//
+// It holds one bit per u16 operator, so a duplicate above operator 63 is
+// detected too. The parser uses it for duplicate and presence checks.
+@(private)
+_Sf2_Generator_Set :: [_SF2_GENERATOR_SET_WORDS]u64
 
 // _SF2_SAMPLE_TYPE_STEREO_MASK selects the right, left, and linked sample type
 // bits.
@@ -382,12 +395,37 @@ _Sf2_Pdta :: struct {
 
 // _Sf2_Raw_Zone is one zone before a global zone is merged into it.
 //
-// set records which generators the zone holds. It separates an unset
-// scale_tuning from an explicit one.
+// set records every generator operator the zone holds, for every u16 operator.
+// It serves duplicate detection and the presence checks the merge uses. It also
+// tells an unset generator from an explicit one.
 @(private)
 _Sf2_Raw_Zone :: struct {
 	zone: Sf2_Zone,
-	set:  [_SF2_GENERATOR_TRACK_LIMIT]bool,
+	set:  _Sf2_Generator_Set,
+}
+
+// _sf2_generator_set_add marks one operator and reports whether it was new.
+@(private)
+_sf2_generator_set_add :: proc(set: ^_Sf2_Generator_Set, oper: u16) -> bool {
+	word := int(oper) / 64
+	mask := u64(1) << (uint(oper) & 63)
+	if set[word] & mask != 0 {
+		return false
+	}
+	set[word] |= mask
+	return true
+}
+
+// _sf2_generator_set_has reports whether one operator is marked.
+@(private)
+_sf2_generator_set_has :: proc(set: ^_Sf2_Generator_Set, oper: u16) -> bool {
+	return set[int(oper) / 64] & (u64(1) << (uint(oper) & 63)) != 0
+}
+
+// _sf2_zone_sets reports whether a raw zone holds one generator operator.
+@(private)
+_sf2_zone_sets :: proc(raw: ^_Sf2_Raw_Zone, oper: _Sf2_Generator) -> bool {
+	return _sf2_generator_set_has(&raw.set, u16(oper))
 }
 
 // _Sf2_Zone_List names the records that one preset or instrument zone list
@@ -481,8 +519,9 @@ _sf2_clone_name :: proc(
 }
 
 // _sf2_record_count checks that a chunk holds whole records and returns the
-// record count. min_count is 1 for a list that needs a terminator record and 0
-// for a generator list that may be empty.
+// record count. min_count is 1 for a list that must hold a record and 0 for a
+// generator or modulator list, whose terminal record the bag terminator check
+// requires.
 @(private)
 _sf2_record_count :: proc(
 	ctx: ^_Sf2_Context,
@@ -781,6 +820,20 @@ _sf2_parse_into :: proc(
 		err = ctx.err
 		return {}, err
 	}
+	// The igen and imod lists each end with a terminal record, so the final
+	// ibag record points at those two records.
+	ibag_terminal := chunks.ibag.offset + (ibag_count - 1) * _SF2_IBAG_SIZE
+	if int(_sf2_u16(data, ibag_terminal)) != igen_count - 1 ||
+	   int(_sf2_u16(data, ibag_terminal + 2)) != imod_count - 1 {
+		_sf2_fail(
+			&ctx,
+			.Invalid_Structure,
+			"ibag",
+			"final ibag record does not hold the terminal generator and modulator indices",
+		)
+		err = ctx.err
+		return {}, err
+	}
 
 	instrument_count := inst_count - 1
 	instruments, instruments_err := make([]Sf2_Instrument, instrument_count, allocator)
@@ -875,6 +928,20 @@ _sf2_parse_into :: proc(
 		err = ctx.err
 		return {}, err
 	}
+	// The pgen and pmod lists each end with a terminal record, so the final
+	// pbag record points at those two records.
+	pbag_terminal := chunks.pbag.offset + (pbag_count - 1) * _SF2_PBAG_SIZE
+	if int(_sf2_u16(data, pbag_terminal)) != pgen_count - 1 ||
+	   int(_sf2_u16(data, pbag_terminal + 2)) != pmod_count - 1 {
+		_sf2_fail(
+			&ctx,
+			.Invalid_Structure,
+			"pbag",
+			"final pbag record does not hold the terminal generator and modulator indices",
+		)
+		err = ctx.err
+		return {}, err
+	}
 
 	preset_count := phdr_count - 1
 	presets, presets_err := make([]Sf2_Preset, preset_count, allocator)
@@ -936,7 +1003,9 @@ _sf2_parse_into :: proc(
 		}
 	}
 
-	if pmod_count > 0 || imod_count > 0 {
+	// Each modulator list holds one terminal record, so more than one record
+	// means the font carries real modulators.
+	if pmod_count > 1 || imod_count > 1 {
 		if report != nil {
 			report_add_warning(
 				report,
@@ -1203,6 +1272,9 @@ _sf2_parse_sample :: proc(
 	if sample.loop_end > sample.end {
 		return _sf2_fail(ctx, .Invalid_Structure, field, "sample loop end is past its sample end")
 	}
+	if sample.sample_rate == 0 {
+		return _sf2_fail(ctx, .Invalid_Structure, field, "sample rate is zero")
+	}
 	return true
 }
 
@@ -1225,6 +1297,14 @@ _sf2_check_zone_sample :: proc(
 		loop_end := sample.loop_end + zone.loop_end_offset
 		if loop_start < 0 || loop_start > loop_end || loop_end > end {
 			return _sf2_fail(ctx, .Invalid_Structure, field, "loop offset is outside the sample")
+		}
+		if loop_start < start {
+			return _sf2_fail(
+				ctx,
+				.Invalid_Structure,
+				field,
+				"sample loop starts before the sample start",
+			)
 		}
 	}
 	return true
@@ -1332,16 +1412,13 @@ _sf2_parse_zone_generators :: proc(
 		base := gens.offset + index * 4
 		oper := _sf2_u16(data, base)
 		amount := _sf2_u16(data, base + 2)
-		if int(oper) < _SF2_GENERATOR_TRACK_LIMIT {
-			if raw.set[int(oper)] {
-				return raw, _sf2_fail(
-					ctx,
-					.Invalid_Structure,
-					field,
-					fmt.tprintf("generator %d appears twice in one zone", oper),
-				)
-			}
-			raw.set[int(oper)] = true
+		if !_sf2_generator_set_add(&raw.set, oper) {
+			return raw, _sf2_fail(
+				ctx,
+				.Invalid_Structure,
+				field,
+				fmt.tprintf("generator %d appears twice in one zone", oper),
+			)
 		}
 		signed := int(_sf2_i16(data, base + 2))
 		switch _Sf2_Generator(oper) {
@@ -1480,86 +1557,86 @@ _sf2_zone_merge :: proc(global_zone, local_zone: ^_Sf2_Raw_Zone) -> Sf2_Zone {
 	result.vel_low = max(global_zone.zone.vel_low, local_zone.zone.vel_low)
 	result.vel_high = min(global_zone.zone.vel_high, local_zone.zone.vel_high)
 	result.pan = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Pan)],
+		_sf2_zone_sets(global_zone, .Pan),
 		global_zone.zone.pan,
-		local_zone.set[int(_Sf2_Generator.Pan)],
+		_sf2_zone_sets(local_zone, .Pan),
 		local_zone.zone.pan,
 		0,
 	)
 	result.attenuation = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Initial_Attenuation)],
+		_sf2_zone_sets(global_zone, .Initial_Attenuation),
 		global_zone.zone.attenuation,
-		local_zone.set[int(_Sf2_Generator.Initial_Attenuation)],
+		_sf2_zone_sets(local_zone, .Initial_Attenuation),
 		local_zone.zone.attenuation,
 		0,
 	)
 	result.coarse_tune = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Coarse_Tune)],
+		_sf2_zone_sets(global_zone, .Coarse_Tune),
 		global_zone.zone.coarse_tune,
-		local_zone.set[int(_Sf2_Generator.Coarse_Tune)],
+		_sf2_zone_sets(local_zone, .Coarse_Tune),
 		local_zone.zone.coarse_tune,
 		0,
 	)
 	result.fine_tune = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Fine_Tune)],
+		_sf2_zone_sets(global_zone, .Fine_Tune),
 		global_zone.zone.fine_tune,
-		local_zone.set[int(_Sf2_Generator.Fine_Tune)],
+		_sf2_zone_sets(local_zone, .Fine_Tune),
 		local_zone.zone.fine_tune,
 		0,
 	)
 	result.scale_tuning = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Scale_Tuning)],
+		_sf2_zone_sets(global_zone, .Scale_Tuning),
 		global_zone.zone.scale_tuning,
-		local_zone.set[int(_Sf2_Generator.Scale_Tuning)],
+		_sf2_zone_sets(local_zone, .Scale_Tuning),
 		local_zone.zone.scale_tuning,
 		100,
 	)
 	result.attack_tc = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Attack_Vol_Env)],
+		_sf2_zone_sets(global_zone, .Attack_Vol_Env),
 		global_zone.zone.attack_tc,
-		local_zone.set[int(_Sf2_Generator.Attack_Vol_Env)],
+		_sf2_zone_sets(local_zone, .Attack_Vol_Env),
 		local_zone.zone.attack_tc,
 		-12000,
 	)
 	result.hold_tc = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Hold_Vol_Env)],
+		_sf2_zone_sets(global_zone, .Hold_Vol_Env),
 		global_zone.zone.hold_tc,
-		local_zone.set[int(_Sf2_Generator.Hold_Vol_Env)],
+		_sf2_zone_sets(local_zone, .Hold_Vol_Env),
 		local_zone.zone.hold_tc,
 		-12000,
 	)
 	result.decay_tc = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Decay_Vol_Env)],
+		_sf2_zone_sets(global_zone, .Decay_Vol_Env),
 		global_zone.zone.decay_tc,
-		local_zone.set[int(_Sf2_Generator.Decay_Vol_Env)],
+		_sf2_zone_sets(local_zone, .Decay_Vol_Env),
 		local_zone.zone.decay_tc,
 		-12000,
 	)
 	result.release_tc = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Release_Vol_Env)],
+		_sf2_zone_sets(global_zone, .Release_Vol_Env),
 		global_zone.zone.release_tc,
-		local_zone.set[int(_Sf2_Generator.Release_Vol_Env)],
+		_sf2_zone_sets(local_zone, .Release_Vol_Env),
 		local_zone.zone.release_tc,
 		-12000,
 	)
 	result.sustain_cb = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Sustain_Vol_Env)],
+		_sf2_zone_sets(global_zone, .Sustain_Vol_Env),
 		global_zone.zone.sustain_cb,
-		local_zone.set[int(_Sf2_Generator.Sustain_Vol_Env)],
+		_sf2_zone_sets(local_zone, .Sustain_Vol_Env),
 		local_zone.zone.sustain_cb,
 		0,
 	)
 	result.keynum_to_hold = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Keynum_To_Vol_Env_Hold)],
+		_sf2_zone_sets(global_zone, .Keynum_To_Vol_Env_Hold),
 		global_zone.zone.keynum_to_hold,
-		local_zone.set[int(_Sf2_Generator.Keynum_To_Vol_Env_Hold)],
+		_sf2_zone_sets(local_zone, .Keynum_To_Vol_Env_Hold),
 		local_zone.zone.keynum_to_hold,
 		0,
 	)
 	result.keynum_to_decay = _sf2_merge_value(
-		global_zone.set[int(_Sf2_Generator.Keynum_To_Vol_Env_Decay)],
+		_sf2_zone_sets(global_zone, .Keynum_To_Vol_Env_Decay),
 		global_zone.zone.keynum_to_decay,
-		local_zone.set[int(_Sf2_Generator.Keynum_To_Vol_Env_Decay)],
+		_sf2_zone_sets(local_zone, .Keynum_To_Vol_Env_Decay),
 		local_zone.zone.keynum_to_decay,
 		0,
 	)
@@ -1567,19 +1644,19 @@ _sf2_zone_merge :: proc(global_zone, local_zone: ^_Sf2_Raw_Zone) -> Sf2_Zone {
 	result.end_offset += global_zone.zone.end_offset
 	result.loop_start_offset += global_zone.zone.loop_start_offset
 	result.loop_end_offset += global_zone.zone.loop_end_offset
-	if !local_zone.set[int(_Sf2_Generator.Overriding_Root_Key)] {
+	if !_sf2_zone_sets(local_zone, .Overriding_Root_Key) {
 		result.root_key = global_zone.zone.root_key
 	}
-	if !local_zone.set[int(_Sf2_Generator.Keynum)] {
+	if !_sf2_zone_sets(local_zone, .Keynum) {
 		result.keynum = global_zone.zone.keynum
 	}
-	if !local_zone.set[int(_Sf2_Generator.Velocity)] {
+	if !_sf2_zone_sets(local_zone, .Velocity) {
 		result.velocity = global_zone.zone.velocity
 	}
-	if !local_zone.set[int(_Sf2_Generator.Sample_Modes)] {
+	if !_sf2_zone_sets(local_zone, .Sample_Modes) {
 		result.sample_modes = global_zone.zone.sample_modes
 	}
-	if !local_zone.set[int(_Sf2_Generator.Exclusive_Class)] {
+	if !_sf2_zone_sets(local_zone, .Exclusive_Class) {
 		result.exclusive_class = global_zone.zone.exclusive_class
 	}
 	return result

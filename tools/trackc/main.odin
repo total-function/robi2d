@@ -269,6 +269,17 @@ _trackc_validate :: proc(
 	ok: bool,
 ) {
 	validated = parsed
+	if parsed.fallback_osc && parsed.require_soundfont {
+		fmt.fprintln(
+			error_output,
+			"trackc: --fallback-osc cannot be used with --require-soundfont",
+		)
+		return validated, false
+	}
+	if parsed.soundfont != "" && parsed.fallback_osc {
+		fmt.fprintln(error_output, "trackc: --soundfont cannot be used with --fallback-osc")
+		return validated, false
+	}
 	switch parsed.command {
 	case "build":
 		if parsed.song == "" {
@@ -494,6 +505,7 @@ _trackc_load :: proc(
 _Trackc_Soundfont :: struct {
 	font:   assetlib.Sf2_Font,
 	loaded: bool,
+	// name and sha256 are clones owned by the caller's allocator.
 	name:   string,
 	sha256: string,
 }
@@ -503,13 +515,15 @@ _Trackc_Soundfont :: struct {
 // The order is --fallback-osc, --soundfont, then ROBI2D_SOUNDFONT. A song that
 // uses sf2 with no font prints one warning and uses the oscillator fallback,
 // unless --require-soundfont is set. A loaded font is checked against every sf2
-// instrument preset. The caller owns the returned font and frees it with
-// sf2_destroy when loaded is true.
+// instrument preset. The returned name and sha256 are cloned with allocator.
+// The caller frees the result with _trackc_release_soundfont, and passes that
+// helper the same allocator.
 @(private = "file")
 _trackc_open_soundfont :: proc(
 	parsed: _Trackc_Arguments,
 	song: ^assetlib.Song,
 	output, error_output: ^os.File,
+	allocator := context.allocator,
 ) -> (
 	result: _Trackc_Soundfont,
 	ok: bool,
@@ -538,7 +552,7 @@ _trackc_open_soundfont :: proc(
 
 	report := assetlib.report_init(context.allocator)
 	defer assetlib.report_destroy(&report)
-	font, font_err := assetlib.sf2_load_file(path, &report)
+	font, font_err := assetlib.sf2_load_file(path, &report, allocator)
 	if font_err != .None {
 		_trackc_print_report(&report, output, error_output)
 		fmt.fprintf(
@@ -549,20 +563,45 @@ _trackc_open_soundfont :: proc(
 		)
 		return {}, false
 	}
-	font_ok := assetlib.song_render_font_check(song, &font, &report)
+	result = _Trackc_Soundfont {
+		font   = font,
+		loaded = true,
+	}
+	font_ok := assetlib.song_render_font_check(song, &result.font, &report)
 	_trackc_print_report(&report, output, error_output)
 	if !font_ok {
-		assetlib.sf2_destroy(&font)
+		_trackc_release_soundfont(&result, allocator)
 		return {}, false
 	}
-	digest, hash_err := assetlib.manifest_sha256_file(path, context.temp_allocator)
+	digest, hash_err := assetlib.manifest_sha256_file(path, allocator)
 	if hash_err != .None {
-		assetlib.sf2_destroy(&font)
+		_trackc_release_soundfont(&result, allocator)
 		fmt.fprintf(error_output, "trackc: cannot hash soundfont %s\n", path)
 		return {}, false
 	}
-	return _Trackc_Soundfont{font = font, loaded = true, name = os.base(path), sha256 = digest},
-		true
+	result.sha256 = digest
+	name, name_err := strings.clone(os.base(path), allocator)
+	if name_err != nil {
+		_trackc_release_soundfont(&result, allocator)
+		fmt.fprintln(error_output, "trackc: cannot allocate the soundfont name")
+		return {}, false
+	}
+	result.name = name
+	return result, true
+}
+
+// _trackc_release_soundfont frees the font and its metadata.
+//
+// It frees the name and sha256 with allocator and then destroys the font. The
+// call is safe on a zero value.
+@(private = "file")
+_trackc_release_soundfont :: proc(soundfont: ^_Trackc_Soundfont, allocator := context.allocator) {
+	delete(soundfont.name, allocator)
+	delete(soundfont.sha256, allocator)
+	if soundfont.loaded {
+		assetlib.sf2_destroy(&soundfont.font)
+	}
+	soundfont^ = {}
 }
 
 @(private = "file")
@@ -593,10 +632,14 @@ _trackc_run_build :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 		return EXIT_FAIL
 	}
 
-	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
-	defer if soundfont.loaded {
-		assetlib.sf2_destroy(&soundfont.font)
-	}
+	soundfont, soundfont_ok := _trackc_open_soundfont(
+		parsed,
+		&song,
+		output,
+		error_output,
+		context.allocator,
+	)
+	defer _trackc_release_soundfont(&soundfont, context.allocator)
 	if !soundfont_ok {
 		return EXIT_FAIL
 	}
@@ -705,10 +748,14 @@ _trackc_run_check :: proc(parsed: _Trackc_Arguments, output, error_output: ^os.F
 		return EXIT_FAIL
 	}
 
-	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
-	defer if soundfont.loaded {
-		assetlib.sf2_destroy(&soundfont.font)
-	}
+	soundfont, soundfont_ok := _trackc_open_soundfont(
+		parsed,
+		&song,
+		output,
+		error_output,
+		context.allocator,
+	)
+	defer _trackc_release_soundfont(&soundfont, context.allocator)
 	if !soundfont_ok {
 		return EXIT_FAIL
 	}
@@ -780,10 +827,14 @@ _trackc_run_preview :: proc(parsed: _Trackc_Arguments, output, error_output: ^os
 		return EXIT_FAIL
 	}
 
-	soundfont, soundfont_ok := _trackc_open_soundfont(parsed, &song, output, error_output)
-	defer if soundfont.loaded {
-		assetlib.sf2_destroy(&soundfont.font)
-	}
+	soundfont, soundfont_ok := _trackc_open_soundfont(
+		parsed,
+		&song,
+		output,
+		error_output,
+		context.allocator,
+	)
+	defer _trackc_release_soundfont(&soundfont, context.allocator)
 	if !soundfont_ok {
 		return EXIT_FAIL
 	}
@@ -942,17 +993,17 @@ _trackc_print_usage :: proc(file: ^os.File) {
 	)
 	fmt.fprintln(
 		file,
-		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+		"               [--soundfont <path>] [--fallback-osc | --require-soundfont]",
 	)
 	fmt.fprintln(file, "  trackc check --song <file> [--report <file>]")
 	fmt.fprintln(
 		file,
-		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+		"               [--soundfont <path>] [--fallback-osc | --require-soundfont]",
 	)
 	fmt.fprintln(file, "  trackc preview --song <file> --out <dir> [--name <stem>]")
 	fmt.fprintln(
 		file,
-		"               [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+		"               [--soundfont <path>] [--fallback-osc | --require-soundfont]",
 	)
 	fmt.fprintln(file, "  trackc --help")
 	fmt.fprintln(file, "  trackc <command> --help")
@@ -973,8 +1024,10 @@ _trackc_print_usage :: proc(file: ^os.File) {
 		"  --no-normalize   Write the raw render peak instead of normalizing to 0.6",
 	)
 	fmt.fprintln(file, "  --soundfont <path>  Load this SF2 and play sf2 instruments")
-	fmt.fprintln(file, "  --fallback-osc      Play sf2 instruments with the oscillator fallback")
-	fmt.fprintln(file, "  --require-soundfont Fail when a song needs a font and none is given")
+	fmt.fprintln(file, "  --fallback-osc      Play sf2 instruments with the oscillator fallback.")
+	fmt.fprintln(file, "                      Cannot be combined with --soundfont")
+	fmt.fprintln(file, "  --require-soundfont Fail when a song needs a font and none is given.")
+	fmt.fprintln(file, "                      Cannot be combined with --fallback-osc")
 	fmt.fprintln(file, "  -h, --help       Show help")
 	fmt.fprintln(file)
 	fmt.fprintln(file, "exit codes:")
@@ -991,7 +1044,7 @@ _trackc_print_command_usage :: proc(file: ^os.File, command: string) {
 			file,
 			"usage: trackc build --song <file> --out <file> [--format wav|ogg] [--report <file>] [--no-normalize]",
 		)
-		fmt.fprintln(file, "       [--soundfont <path> | --fallback-osc] [--require-soundfont]")
+		fmt.fprintln(file, "       [--soundfont <path>] [--fallback-osc | --require-soundfont]")
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Render <song> as stereo 44100 Hz audio and print the analysis report.")
 		fmt.fprintln(file, "The format comes from the --format flag or the .wav or .ogg output")
@@ -1009,7 +1062,7 @@ _trackc_print_command_usage :: proc(file: ^os.File, command: string) {
 	case "check":
 		fmt.fprintln(
 			file,
-			"usage: trackc check --song <file> [--report <file>] [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+			"usage: trackc check --song <file> [--report <file>] [--soundfont <path>] [--fallback-osc | --require-soundfont]",
 		)
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Render <song> and print the analysis report. The check fails on")
@@ -1023,7 +1076,7 @@ _trackc_print_command_usage :: proc(file: ^os.File, command: string) {
 	case "preview":
 		fmt.fprintln(
 			file,
-			"usage: trackc preview --song <file> --out <dir> [--name <stem>] [--soundfont <path> | --fallback-osc] [--require-soundfont]",
+			"usage: trackc preview --song <file> --out <dir> [--name <stem>] [--soundfont <path>] [--fallback-osc | --require-soundfont]",
 		)
 		fmt.fprintln(file)
 		fmt.fprintln(file, "Write <dir>/<stem>.wave.png and <dir>/<stem>.piano.png.")

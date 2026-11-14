@@ -363,19 +363,19 @@ play SF2 presets, and no Python remains.
 M6 starts with a short hardening slice, then the docs and schema work. See
 `docs/plans/asset_pipeline.md`, M6.1.
 
-- [ ] **SF2 parser hardening**: Reject duplicate generators for every operator,
+- [x] **SF2 parser hardening**: Reject duplicate generators for every operator,
   require the final `pbag` and `ibag` terminator, reject a loop that starts
-  before the sample, reject `sample_rate == 0`, and apply the preset zone's
-  `scale_tuning`. Add synthetic-font tests for each case. Run the real
-  FluidR3_GM font and `make assets`.
-- [ ] **Tracker CLI flag validation**: Reject `--fallback-osc` with
+  before the sample in a looping mode, reject `sample_rate == 0`, and apply the
+  preset zone's `scale_tuning`. Add synthetic-font tests for each case. Run the
+  real FluidR3_GM font and `make assets`.
+- [x] **Tracker CLI flag validation**: Reject `--fallback-osc` with
   `--require-soundfont`, `--soundfont` with `--fallback-osc`, and
   `--soundfont-license` without `--soundfont`. Clone the `ROBI2D_SOUNDFONT`
   base name with the caller's allocator in `tools/trackc/main.odin`. Add CLI
   tests.
-- [ ] **Doctor hash-tool fallback**: `tools/doctor.sh` must report a missing
-  `sha256sum` or `shasum` as a missing hash tool, not a missing font. Fall back
-  to `openssl dgst -sha256` when available.
+- [x] **Doctor hash-tool fallback**: `tools/doctor.sh` reports a missing
+  `sha256sum`, `shasum`, or `openssl` as a missing hash tool, not a missing
+  font. The probe stops with a hash-tool message when none is installed.
 - [ ] **SF2 feature gaps (trigger-based)**: Do not schedule these until a song
   or font needs them.
   - [ ] Modulators and filter generators: when a chosen preset relies on them.

@@ -57,6 +57,10 @@ The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
   and a piano roll PNG.
 - `assetc build` loads one SF2 font, checks every `sf2` preset, and records the
   font name and SHA-256 in the manifest.
+- The SF2 parser rejects duplicate generators for every operator, requires the
+  final `pbag` and `ibag` records and the terminal generator and modulator
+  records, rejects a loop before the sample start for a looping sample mode and
+  a zero sample rate, and applies the preset zone's scale tuning.
 - The nine music tracks play SF2 presets from FluidR3_GM. Six of them use the GM
   drum bank. Each instrument keeps its oscillator fallback fields.
 - `tools/fetch_soundfonts.sh` reads `tools/soundfonts.lock`, checks the archive
@@ -776,11 +780,8 @@ Run from the repository root.
 - There is no GUI editor.
 - The SF2 renderer ignores modulators and filter generators. A font that relies
   on them sounds simpler than in a full synth.
-- The SF2 parser rejects duplicate generators only below operator 64. It does
-  not require the final bag terminator, it accepts a loop that starts before
-  the sample, and it accepts a zero sample rate. These need hardening in M6.
-- The preset zone's scale tuning is ignored. Only the instrument zone's scale
-  tuning applies.
+- The parser cannot tell an absent preset scale tuning from an explicit 100, so
+  both add nothing. The approved font uses -50, so this does not affect it.
 - A stereo-linked SF2 sample plays as mono. The right half is not read.
 - SF2 velocity is fixed at 100, and a song channel is monophonic. One note
   starts at most 8 sampled voices.
@@ -809,20 +810,20 @@ Run from the repository root.
 - Large sheets render slowly in debug. A 1280x720 pack with 1000 shapes took
   about 0.8 seconds on the development machine.
 
-## Next step: start M6
+## Next step: M6.2
 
-M6 makes the pipeline easy to continue and hard to break.
+M6.1 is complete. M6.2 makes the pipeline easy to continue and hard to break.
 
-1. Read this plan, `AGENTS.md`, `docs/guides/coding.md`, and the asset guides.
-2. Run `make gate`, `make soundfonts`, `make assets`, and
-   `make check-assets-repro` to confirm the starting state.
-3. Add JSON schemas for `.vec.json`, `.rig.json`, `.song.json`, and
+1. Add JSON schemas for `.vec.json`, `.rig.json`, `.song.json`, and
    `pack.json`.
-4. Add short recipes for a vector asset, a rig, and a music track.
-5. Add budget checks for atlas size, pack size, web `#load` size, and audio
-   duration.
+2. Add short recipes for a vector asset, a rig, and a music track.
+3. Add one agent guide that covers build, check, preview, and repair.
+4. Add budget checks for web `#load` size and audio duration. Atlas and pack
+   size budgets already exist.
+5. Add animation strips and expose pivot data in the preview index.
 6. Remove stale legacy docs and Makefile targets. Update `roadmap.md` and
    `backlog.md`.
+7. Record the final test counts, performance numbers, and known limits.
 
 ## Decision log
 

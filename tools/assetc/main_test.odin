@@ -410,11 +410,19 @@ _assetc_test_font_bytes :: proc() -> []u8 {
 	_assetc_test_end_chunk(&data, pbag_size)
 
 	pmod_size := _assetc_test_begin_chunk(&data, "pmod")
+	// One zero terminal modulator record.
+	for _ in 0 ..< 10 {
+		_assetc_test_put_u8(&data, 0)
+	}
 	_assetc_test_end_chunk(&data, pmod_size)
 
 	pgen_size := _assetc_test_begin_chunk(&data, "pgen")
 	_assetc_test_put_u16(&data, 41)
 	_assetc_test_put_u16(&data, 0)
+	// One zero terminal generator record.
+	for _ in 0 ..< 4 {
+		_assetc_test_put_u8(&data, 0)
+	}
 	_assetc_test_end_chunk(&data, pgen_size)
 
 	inst_size := _assetc_test_begin_chunk(&data, "inst")
@@ -432,6 +440,10 @@ _assetc_test_font_bytes :: proc() -> []u8 {
 	_assetc_test_end_chunk(&data, ibag_size)
 
 	imod_size := _assetc_test_begin_chunk(&data, "imod")
+	// One zero terminal modulator record.
+	for _ in 0 ..< 10 {
+		_assetc_test_put_u8(&data, 0)
+	}
 	_assetc_test_end_chunk(&data, imod_size)
 
 	igen_size := _assetc_test_begin_chunk(&data, "igen")
@@ -439,6 +451,10 @@ _assetc_test_font_bytes :: proc() -> []u8 {
 	_assetc_test_put_u16(&data, 0)
 	_assetc_test_put_u16(&data, 54)
 	_assetc_test_put_u16(&data, 1)
+	// One zero terminal generator record.
+	for _ in 0 ..< 4 {
+		_assetc_test_put_u8(&data, 0)
+	}
 	_assetc_test_end_chunk(&data, igen_size)
 
 	shdr_size := _assetc_test_begin_chunk(&data, "shdr")
@@ -709,6 +725,40 @@ assetc_run_rejects_soundfont_flags_on_wrong_commands :: proc(t: ^testing.T) {
 	testing.expect_value(
 		t,
 		assetc_run([]string{"build", "--source", "source", "--out", "out", "--soundfont"}),
+		EXIT_USAGE,
+	)
+}
+
+@(test)
+assetc_run_rejects_contradictory_soundfont_flags :: proc(t: ^testing.T) {
+	// Given a build with a license and no font
+	// When it runs
+	// Then it is a usage error
+	testing.expect_value(
+		t,
+		assetc_run(
+			[]string{"build", "--source", "source", "--out", "out", "--soundfont-license", "MIT"},
+		),
+		EXIT_USAGE,
+	)
+
+	// Given a build with a font and the oscillator fallback
+	// When it runs
+	// Then it is a usage error
+	testing.expect_value(
+		t,
+		assetc_run(
+			[]string {
+				"build",
+				"--source",
+				"source",
+				"--out",
+				"out",
+				"--soundfont",
+				"font.sf2",
+				"--fallback-osc",
+			},
+		),
 		EXIT_USAGE,
 	)
 }

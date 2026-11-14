@@ -344,6 +344,19 @@ _song_render_preset_timecents :: proc(value: f64) -> f64 {
 	return value
 }
 
+// _song_render_preset_scale_tuning returns the offset a preset zone adds.
+//
+// SF2 adds a preset generator to the instrument generator. The parser stores an
+// unset preset generator as the SF2 default 100, so 100 is a sentinel that adds
+// nothing. Any other value, positive or negative, adds its exact amount.
+@(private = "file")
+_song_render_preset_scale_tuning :: proc(value: f64) -> f64 {
+	if value == 100 {
+		return 0
+	}
+	return value
+}
+
 // _song_render_sf2_voice builds one sampled voice from a preset zone and an
 // instrument zone.
 //
@@ -411,7 +424,11 @@ _song_render_sf2_voice :: proc(
 	}
 	coarse := preset_zone.coarse_tune + zone.coarse_tune
 	fine := preset_zone.fine_tune + zone.fine_tune + f64(sample.pitch_correction)
-	semitones := (f64(key) - f64(root)) * zone.scale_tuning / 100.0 + coarse
+	// SF2 adds the preset generator to the instrument generator. A preset value
+	// of 100 is the SF2 default sentinel and adds nothing; any other value adds
+	// its exact amount, so a negative preset value lowers the tracking.
+	scale_tuning := zone.scale_tuning + _song_render_preset_scale_tuning(preset_zone.scale_tuning)
+	semitones := (f64(key) - f64(root)) * scale_tuning / 100.0 + coarse
 	increment :=
 		(f64(sample.sample_rate) / output_rate) * math.pow(2.0, semitones / 12.0 + fine / 1200.0)
 

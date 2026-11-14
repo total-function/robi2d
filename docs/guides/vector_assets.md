@@ -351,7 +351,8 @@ The approved font is FluidR3_GM, MIT licensed, at
 `.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2`. Run `make soundfonts` to fetch
 it. The cache is ignored by git. `bin/assetc check --soundfont <path>` checks
 the file against the manifest hash. A song also keeps an oscillator fallback, so
-`--fallback-osc` builds the pack without a font.
+`--fallback-osc` builds the pack without a font. `--soundfont-license` needs
+`--soundfont`, and `--soundfont` cannot be combined with `--fallback-osc`.
 
 The `.song.json` format, the SF2 fields, the render rules, the `trackc`
 commands, and the repair loop are in `docs/guides/music.md`.

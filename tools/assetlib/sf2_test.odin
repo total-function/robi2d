@@ -90,38 +90,53 @@ _Sf2_Test_Sample :: struct {
 
 // _Sf2_Test_Font describes a synthetic SoundFont. The fixed arrays keep a
 // copy of the description safe to edit in one test.
+//
+// The builder appends the terminal generator and modulator records that SF2
+// requires, so the bag terminators written from the counts point at them.
 @(private)
 _Sf2_Test_Font :: struct {
-	info_name:             string,
-	form:                  string,
-	presets:               [_SF2_TEST_MAX_PRESETS]_Sf2_Test_Preset,
-	preset_count:          int,
-	pbag:                  [_SF2_TEST_MAX_BAGS]_Sf2_Test_Bag,
-	pbag_count:            int,
-	pmod:                  [_SF2_TEST_MAX_MODULATORS]_Sf2_Test_Modulator,
-	pmod_count:            int,
-	pgen:                  [_SF2_TEST_MAX_GENERATORS]_Sf2_Test_Generator,
-	pgen_count:            int,
-	instruments:           [_SF2_TEST_MAX_INSTRUMENTS]_Sf2_Test_Instrument,
-	instrument_count:      int,
-	ibag:                  [_SF2_TEST_MAX_BAGS]_Sf2_Test_Bag,
-	ibag_count:            int,
-	imod:                  [_SF2_TEST_MAX_MODULATORS]_Sf2_Test_Modulator,
-	imod_count:            int,
-	igen:                  [_SF2_TEST_MAX_GENERATORS]_Sf2_Test_Generator,
-	igen_count:            int,
-	samples:               [_SF2_TEST_MAX_SAMPLES]_Sf2_Test_Sample,
-	sample_count:          int,
-	pcm:                   []i16,
-	skip_info:             bool,
-	skip_sdta:             bool,
-	skip_pdta:             bool,
-	skip_smpl:             bool,
-	riff_size_delta:       int,
-	phdr_extra:            int,
-	preset_terminator:     string,
-	instrument_terminator: string,
-	sample_terminator:     string,
+	info_name:                 string,
+	form:                      string,
+	presets:                   [_SF2_TEST_MAX_PRESETS]_Sf2_Test_Preset,
+	preset_count:              int,
+	pbag:                      [_SF2_TEST_MAX_BAGS]_Sf2_Test_Bag,
+	pbag_count:                int,
+	pmod:                      [_SF2_TEST_MAX_MODULATORS]_Sf2_Test_Modulator,
+	pmod_count:                int,
+	pgen:                      [_SF2_TEST_MAX_GENERATORS]_Sf2_Test_Generator,
+	pgen_count:                int,
+	instruments:               [_SF2_TEST_MAX_INSTRUMENTS]_Sf2_Test_Instrument,
+	instrument_count:          int,
+	ibag:                      [_SF2_TEST_MAX_BAGS]_Sf2_Test_Bag,
+	ibag_count:                int,
+	imod:                      [_SF2_TEST_MAX_MODULATORS]_Sf2_Test_Modulator,
+	imod_count:                int,
+	igen:                      [_SF2_TEST_MAX_GENERATORS]_Sf2_Test_Generator,
+	igen_count:                int,
+	samples:                   [_SF2_TEST_MAX_SAMPLES]_Sf2_Test_Sample,
+	sample_count:              int,
+	pcm:                       []i16,
+	skip_info:                 bool,
+	skip_sdta:                 bool,
+	skip_pdta:                 bool,
+	skip_smpl:                 bool,
+	riff_size_delta:           int,
+	phdr_extra:                int,
+	preset_terminator:         string,
+	instrument_terminator:     string,
+	sample_terminator:         string,
+	// pbag_terminator_gen_delta offsets the generator count written in the
+	// final pbag record. The zero value writes the true count.
+	pbag_terminator_gen_delta: int,
+	// pbag_terminator_mod_delta offsets the modulator count written in the
+	// final pbag record. The zero value writes the true count.
+	pbag_terminator_mod_delta: int,
+	// ibag_terminator_gen_delta offsets the generator count written in the
+	// final ibag record. The zero value writes the true count.
+	ibag_terminator_gen_delta: int,
+	// ibag_terminator_mod_delta offsets the modulator count written in the
+	// final ibag record. The zero value writes the true count.
+	ibag_terminator_mod_delta: int,
 }
 
 // _Sf2_Test_Buffer builds a byte stream with a dynamic array.
@@ -334,8 +349,8 @@ _sf2_test_build :: proc(spec: ^_Sf2_Test_Font, allocator: runtime.Allocator) -> 
 			_sf2_test_put_u16(&buffer, spec.pbag[index].gen)
 			_sf2_test_put_u16(&buffer, spec.pbag[index].mod)
 		}
-		_sf2_test_put_u16(&buffer, u16(spec.pgen_count))
-		_sf2_test_put_u16(&buffer, u16(spec.pmod_count))
+		_sf2_test_put_u16(&buffer, u16(spec.pgen_count + spec.pbag_terminator_gen_delta))
+		_sf2_test_put_u16(&buffer, u16(spec.pmod_count + spec.pbag_terminator_mod_delta))
 		_sf2_test_end_chunk(&buffer, pbag_size)
 
 		pmod_size := _sf2_test_begin_chunk(&buffer, "pmod")
@@ -347,12 +362,18 @@ _sf2_test_build :: proc(spec: ^_Sf2_Test_Font, allocator: runtime.Allocator) -> 
 			_sf2_test_put_u16(&buffer, modulator.amount_src)
 			_sf2_test_put_u16(&buffer, modulator.transform)
 		}
+		for _ in 0 ..< _SF2_PMOD_SIZE {
+			_sf2_test_put_u8(&buffer, 0)
+		}
 		_sf2_test_end_chunk(&buffer, pmod_size)
 
 		pgen_size := _sf2_test_begin_chunk(&buffer, "pgen")
 		for index in 0 ..< spec.pgen_count {
 			_sf2_test_put_u16(&buffer, spec.pgen[index].oper)
 			_sf2_test_put_u16(&buffer, spec.pgen[index].amount)
+		}
+		for _ in 0 ..< _SF2_PGEN_SIZE {
+			_sf2_test_put_u8(&buffer, 0)
 		}
 		_sf2_test_end_chunk(&buffer, pgen_size)
 
@@ -369,8 +390,8 @@ _sf2_test_build :: proc(spec: ^_Sf2_Test_Font, allocator: runtime.Allocator) -> 
 			_sf2_test_put_u16(&buffer, spec.ibag[index].gen)
 			_sf2_test_put_u16(&buffer, spec.ibag[index].mod)
 		}
-		_sf2_test_put_u16(&buffer, u16(spec.igen_count))
-		_sf2_test_put_u16(&buffer, u16(spec.imod_count))
+		_sf2_test_put_u16(&buffer, u16(spec.igen_count + spec.ibag_terminator_gen_delta))
+		_sf2_test_put_u16(&buffer, u16(spec.imod_count + spec.ibag_terminator_mod_delta))
 		_sf2_test_end_chunk(&buffer, ibag_size)
 
 		imod_size := _sf2_test_begin_chunk(&buffer, "imod")
@@ -382,12 +403,18 @@ _sf2_test_build :: proc(spec: ^_Sf2_Test_Font, allocator: runtime.Allocator) -> 
 			_sf2_test_put_u16(&buffer, modulator.amount_src)
 			_sf2_test_put_u16(&buffer, modulator.transform)
 		}
+		for _ in 0 ..< _SF2_IMOD_SIZE {
+			_sf2_test_put_u8(&buffer, 0)
+		}
 		_sf2_test_end_chunk(&buffer, imod_size)
 
 		igen_size := _sf2_test_begin_chunk(&buffer, "igen")
 		for index in 0 ..< spec.igen_count {
 			_sf2_test_put_u16(&buffer, spec.igen[index].oper)
 			_sf2_test_put_u16(&buffer, spec.igen[index].amount)
+		}
+		for _ in 0 ..< _SF2_IGEN_SIZE {
+			_sf2_test_put_u8(&buffer, 0)
 		}
 		_sf2_test_end_chunk(&buffer, igen_size)
 
@@ -1169,6 +1196,50 @@ sf2_parse_rejects_a_missing_terminator :: proc(t: ^testing.T) {
 }
 
 @(test)
+sf2_parse_rejects_a_bad_preset_bag_terminator :: proc(t: ^testing.T) {
+	// Given a final pbag record that holds a generator count below the true one
+	spec := _sf2_test_valid_font()
+	spec.pbag_terminator_gen_delta = -1
+
+	// When it is parsed
+	// Then the wrong final record is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_bad_instrument_bag_terminator :: proc(t: ^testing.T) {
+	// Given a final ibag record that holds a generator count below the true one
+	spec := _sf2_test_valid_font()
+	spec.ibag_terminator_gen_delta = -1
+
+	// When it is parsed
+	// Then the wrong final record is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_bad_preset_bag_modulator_terminator :: proc(t: ^testing.T) {
+	// Given a final pbag record whose modulator index skips the terminal record
+	spec := _sf2_test_valid_font()
+	spec.pbag_terminator_mod_delta = 1
+
+	// When it is parsed
+	// Then the wrong final record is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_bad_instrument_bag_modulator_terminator :: proc(t: ^testing.T) {
+	// Given a final ibag record whose modulator index skips the terminal record
+	spec := _sf2_test_valid_font()
+	spec.ibag_terminator_mod_delta = 1
+
+	// When it is parsed
+	// Then the wrong final record is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
 sf2_parse_rejects_a_bad_preset_bag_index :: proc(t: ^testing.T) {
 	// Given a preset whose bag index is past the bag list
 	spec := _sf2_test_valid_font()
@@ -1245,6 +1316,61 @@ sf2_parse_rejects_a_duplicate_generator :: proc(t: ^testing.T) {
 }
 
 @(test)
+sf2_parse_rejects_a_duplicate_generator_above_63 :: proc(t: ^testing.T) {
+	// Given an instrument zone that repeats operator 64, which the parser reads
+	// as an unknown operator
+	spec := _sf2_test_valid_font()
+	spec.igen_count = 4
+	spec.igen[0] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	spec.igen[1] = _Sf2_Test_Generator {
+		oper   = 64,
+		amount = 1,
+	}
+	spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 64,
+		amount = 1,
+	}
+	spec.igen[3] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = 1,
+	}
+
+	// When it is parsed
+	// Then the duplicate is an error even though the operator is unknown
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_duplicate_generator_at_the_top_of_u16 :: proc(t: ^testing.T) {
+	// Given an instrument zone that repeats operator 65535
+	spec := _sf2_test_valid_font()
+	spec.igen_count = 4
+	spec.igen[0] = _Sf2_Test_Generator {
+		oper   = 53,
+		amount = 0,
+	}
+	spec.igen[1] = _Sf2_Test_Generator {
+		oper   = 65535,
+		amount = 1,
+	}
+	spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 65535,
+		amount = 1,
+	}
+	spec.igen[3] = _Sf2_Test_Generator {
+		oper   = 54,
+		amount = 1,
+	}
+
+	// When it is parsed
+	// Then the duplicate at the top of the u16 space is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
 sf2_parse_rejects_an_inverted_range :: proc(t: ^testing.T) {
 	// Given a key range whose low value is above its high value
 	spec := _sf2_test_valid_font()
@@ -1271,6 +1397,35 @@ sf2_parse_rejects_a_sample_offset_past_the_pcm :: proc(t: ^testing.T) {
 
 	// When it is parsed
 	// Then the sample offset is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_loop_before_the_sample_start :: proc(t: ^testing.T) {
+	// Given a sample whose loop starts at its start and a zone start offset
+	// that moves the sample start past the loop start
+	spec := _sf2_test_valid_font()
+	spec.samples[0].start = 4
+	spec.samples[0].loop_start = 4
+	spec.igen_count = 3
+	spec.igen[2] = _Sf2_Test_Generator {
+		oper   = 0,
+		amount = 1,
+	}
+
+	// When it is parsed
+	// Then the loop that starts before the sample is an error
+	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
+}
+
+@(test)
+sf2_parse_rejects_a_zero_sample_rate :: proc(t: ^testing.T) {
+	// Given a sample header with a zero rate
+	spec := _sf2_test_valid_font()
+	spec.samples[0].sample_rate = 0
+
+	// When it is parsed
+	// Then the zero rate is an error
 	_sf2_test_expect_error(t, &spec, .Invalid_Structure)
 }
 

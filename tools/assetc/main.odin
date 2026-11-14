@@ -214,6 +214,14 @@ _assetc_parse :: proc(arguments: []string) -> (parsed: _Assetc_Arguments, ok: bo
 			fmt.eprintln("assetc: build does not take --pack")
 			return parsed, false
 		}
+		if parsed.soundfont_license != "" && parsed.soundfont == "" {
+			fmt.eprintln("assetc: --soundfont-license needs --soundfont")
+			return parsed, false
+		}
+		if parsed.soundfont != "" && parsed.fallback_osc {
+			fmt.eprintln("assetc: --soundfont cannot be used with --fallback-osc")
+			return parsed, false
+		}
 	case "check":
 		if parsed.pack == "" {
 			fmt.eprintln("assetc: check needs --pack")
@@ -489,7 +497,7 @@ _assetc_print_usage :: proc(file: ^os.File) {
 	)
 	fmt.fprintln(
 		file,
-		"                [--soundfont <path>] [--soundfont-license <text>] [--fallback-osc]",
+		"                [--soundfont <path> [--soundfont-license <text>] | --fallback-osc]",
 	)
 	fmt.fprintln(file, "  assetc check --pack <pack_dir> [--soundfont <path>]")
 	fmt.fprintln(file, "  assetc preview --pack <pack_dir> --out <preview_dir>")
@@ -540,7 +548,7 @@ _assetc_print_command_usage :: proc(file: ^os.File, command: string) {
 		)
 		fmt.fprintln(
 			file,
-			"       [--soundfont <path>] [--soundfont-license <text>] [--fallback-osc]",
+			"       [--soundfont <path> [--soundfont-license <text>] | --fallback-osc]",
 		)
 		fmt.fprintln(file)
 		fmt.fprintln(

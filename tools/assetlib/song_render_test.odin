@@ -1419,6 +1419,89 @@ song_render_sf2_root_and_tuning_change_pitch :: proc(t: ^testing.T) {
 }
 
 @(test)
+song_render_sf2_preset_scale_tuning_changes_pitch :: proc(t: ^testing.T) {
+	// Given a 100 frame ramp whose root is an octave below C-4, plus preset
+	// scale tunings of -50 and 50
+	pcm: [100]i16
+	_song_render_test_fill_ramp(pcm[:], 300, 300)
+	plain_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	plain_spec.samples[0].original_pitch = 48
+	lower_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	lower_spec.samples[0].original_pitch = 48
+	lower_spec.pgen_count = 2
+	lower_spec.pgen[1] = _Sf2_Test_Generator {
+		oper   = 56,
+		amount = _sf2_test_amount(-50),
+	}
+	higher_spec := _song_render_test_font(pcm[:], 0, 100, 0, 0, 0)
+	higher_spec.samples[0].original_pitch = 48
+	higher_spec.pgen_count = 2
+	higher_spec.pgen[1] = _Sf2_Test_Generator {
+		oper   = 56,
+		amount = 50,
+	}
+	plain_font, plain_ok := _song_render_test_font_parse(t, &plain_spec)
+	defer sf2_destroy(&plain_font)
+	lower_font, lower_ok := _song_render_test_font_parse(t, &lower_spec)
+	defer sf2_destroy(&lower_font)
+	higher_font, higher_ok := _song_render_test_font_parse(t, &higher_spec)
+	defer sf2_destroy(&higher_font)
+	if !plain_ok || !lower_ok || !higher_ok {
+		return
+	}
+
+	// When C-4 plays each font
+	plain_song, plain, plain_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&plain_font,
+	)
+	defer song_destroy(&plain_song)
+	defer song_render_destroy(&plain)
+	lower_song, lower, lower_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&lower_font,
+	)
+	defer song_destroy(&lower_song)
+	defer song_render_destroy(&lower)
+	higher_song, higher, higher_rendered := _song_render_test_sf2_render(
+		t,
+		_SONG_RENDER_TEST_SF2,
+		&higher_font,
+	)
+	defer song_destroy(&higher_song)
+	defer song_render_destroy(&higher)
+	if !plain_rendered || !lower_rendered || !higher_rendered {
+		return
+	}
+
+	// Then the preset value adds to the instrument value. -50 gives 50, so the
+	// octave lasts about 70 frames. 50 gives 150, so it lasts about 35.
+	plain_last := _song_render_test_last_audible(&plain, 0)
+	lower_last := _song_render_test_last_audible(&lower, 0)
+	higher_last := _song_render_test_last_audible(&higher, 0)
+	testing.expectf(
+		t,
+		plain_last >= 45 && plain_last <= 55,
+		"the plain octave lasts %d frames",
+		plain_last,
+	)
+	testing.expectf(
+		t,
+		lower_last >= 66 && lower_last <= 75,
+		"the lower preset scale tuning lasts %d frames",
+		lower_last,
+	)
+	testing.expectf(
+		t,
+		higher_last >= 30 && higher_last <= 40,
+		"the higher preset scale tuning lasts %d frames",
+		higher_last,
+	)
+}
+
+@(test)
 song_render_sf2_interpolates_between_sample_frames :: proc(t: ^testing.T) {
 	// Given a voice halfway between two sample frames
 	pcm := [2]i16{0, 2000}

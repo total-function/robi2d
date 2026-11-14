@@ -947,11 +947,19 @@ _trackc_test_font_bytes :: proc() -> []u8 {
 	_trackc_test_end_chunk(&data, pbag_size)
 
 	pmod_size := _trackc_test_begin_chunk(&data, "pmod")
+	// One zero terminal modulator record.
+	for _ in 0 ..< 10 {
+		_trackc_test_put_u8(&data, 0)
+	}
 	_trackc_test_end_chunk(&data, pmod_size)
 
 	pgen_size := _trackc_test_begin_chunk(&data, "pgen")
 	_trackc_test_put_u16(&data, 41)
 	_trackc_test_put_u16(&data, 0)
+	// One zero terminal generator record.
+	for _ in 0 ..< 4 {
+		_trackc_test_put_u8(&data, 0)
+	}
 	_trackc_test_end_chunk(&data, pgen_size)
 
 	inst_size := _trackc_test_begin_chunk(&data, "inst")
@@ -969,6 +977,10 @@ _trackc_test_font_bytes :: proc() -> []u8 {
 	_trackc_test_end_chunk(&data, ibag_size)
 
 	imod_size := _trackc_test_begin_chunk(&data, "imod")
+	// One zero terminal modulator record.
+	for _ in 0 ..< 10 {
+		_trackc_test_put_u8(&data, 0)
+	}
 	_trackc_test_end_chunk(&data, imod_size)
 
 	igen_size := _trackc_test_begin_chunk(&data, "igen")
@@ -976,6 +988,10 @@ _trackc_test_font_bytes :: proc() -> []u8 {
 	_trackc_test_put_u16(&data, 0)
 	_trackc_test_put_u16(&data, 54)
 	_trackc_test_put_u16(&data, 1)
+	// One zero terminal generator record.
+	for _ in 0 ..< 4 {
+		_trackc_test_put_u8(&data, 0)
+	}
 	_trackc_test_end_chunk(&data, igen_size)
 
 	shdr_size := _trackc_test_begin_chunk(&data, "shdr")
@@ -1310,4 +1326,62 @@ trackc_run_rejects_bad_soundfont_usage :: proc(t: ^testing.T) {
 		[]string{"build", "--song", "song.song.json", "--out", "out.wav", "--soundfont"},
 	)
 	testing.expect_value(t, run.status, EXIT_USAGE)
+}
+
+@(test)
+trackc_rejects_contradictory_soundfont_flags :: proc(t: ^testing.T) {
+	// Given every command with --fallback-osc and --require-soundfont
+	// When each runs
+	// Then each is a usage error that names the contradiction
+	commands := []string{"build", "check", "preview"}
+	for command in commands {
+		run := _trackc_test_run(
+			t,
+			[]string{command, "--song", "song.song.json", "--fallback-osc", "--require-soundfont"},
+		)
+		testing.expectf(
+			t,
+			run.status == EXIT_USAGE,
+			"expected a usage error for %s, got %d",
+			command,
+			run.status,
+		)
+		testing.expect(
+			t,
+			strings.contains(
+				run.error_output,
+				"--fallback-osc cannot be used with --require-soundfont",
+			),
+			"the fallback and require conflict is not named",
+		)
+	}
+
+	// And every command with --soundfont and --fallback-osc
+	// When each runs
+	// Then each is a usage error that names the contradiction
+	for command in commands {
+		run := _trackc_test_run(
+			t,
+			[]string {
+				command,
+				"--song",
+				"song.song.json",
+				"--soundfont",
+				"font.sf2",
+				"--fallback-osc",
+			},
+		)
+		testing.expectf(
+			t,
+			run.status == EXIT_USAGE,
+			"expected a usage error for %s, got %d",
+			command,
+			run.status,
+		)
+		testing.expect(
+			t,
+			strings.contains(run.error_output, "--soundfont cannot be used with --fallback-osc"),
+			"the font and fallback conflict is not named",
+		)
+	}
 }

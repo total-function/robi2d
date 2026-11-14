@@ -196,9 +196,16 @@ Without a font, a song that uses `sf2` prints one warning and plays the
 fallback. `--require-soundfont` fails instead. With a font, a missing preset is
 an error.
 
+Two flag pairs contradict each other. `--fallback-osc` cannot be combined with
+`--require-soundfont`, because one asks for the fallback and the other rejects
+it. `--soundfont` cannot be combined with `--fallback-osc`, because one loads a
+font and the other skips it. `trackc` exits 2 with a usage message on either
+pair.
+
 `assetc build` takes `--soundfont <path>`, `--soundfont-license <text>`, and
-`--fallback-osc`. The build records the font name and SHA-256 in
-`manifest.json`:
+`--fallback-osc`. `--soundfont-license` needs `--soundfont`, and `--soundfont`
+cannot be combined with `--fallback-osc`. The build records the font name and
+SHA-256 in `manifest.json`:
 
 ```json
 "soundfont": {
@@ -316,9 +323,9 @@ bin/trackc build --help
 
 | Command | Flags | Result |
 |---|---|---|
-| `trackc build` | `--song <file> --out <file> [--format wav\|ogg] [--report <file>] [--no-normalize] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Renders and writes a file |
-| `trackc check` | `--song <file> [--report <file>] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Renders and checks the levels |
-| `trackc preview` | `--song <file> --out <dir> [--name <stem>] [--soundfont <path> \| --fallback-osc] [--require-soundfont]` | Writes two PNG files |
+| `trackc build` | `--song <file> --out <file> [--format wav\|ogg] [--report <file>] [--no-normalize] [--soundfont <path>] [--fallback-osc \| --require-soundfont]` | Renders and writes a file |
+| `trackc check` | `--song <file> [--report <file>] [--soundfont <path>] [--fallback-osc \| --require-soundfont]` | Renders and checks the levels |
+| `trackc preview` | `--song <file> --out <dir> [--name <stem>] [--soundfont <path>] [--fallback-osc \| --require-soundfont]` | Writes two PNG files |
 
 The font flags are described in [SF2 instruments](#sf2-instruments). Without a
 font, a song that uses `sf2` prints one warning and plays the oscillator
