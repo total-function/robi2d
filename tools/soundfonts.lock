@@ -1,3 +1,0 @@
-# Approved SoundFonts. Tab separated. Blank lines and lines starting with # are ignored.
-# id	file	url	archive_sha256	archive_member	sf2_sha256	license	license_file	package_hint
-fluid-r3-gm	FluidR3_GM.sf2	https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz	2621acaa1c78e4abdb24bdd163230cc577e61276936d6aa6e3180582142f0343	fluid-soundfont-3.1/FluidR3_GM.sf2	74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0	MIT	fluid-r3-gm.txt	Arch: soundfont-fluid; Debian: fluid-soundfont-gm

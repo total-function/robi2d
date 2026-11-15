@@ -80,10 +80,11 @@ at both before a commit.
 You can run the compiler directly after `make build-assetc`:
 
 ```sh
+# Use the path your system package installs.
+SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
 bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2 --soundfont-license MIT
-bin/assetc check --pack assets/examples \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --soundfont "$SOUNDFONT" --soundfont-license MIT
+bin/assetc check --pack assets/examples --soundfont "$SOUNDFONT"
 ```
 
 Use `--fallback-osc` instead of the two soundfont flags when the font is not

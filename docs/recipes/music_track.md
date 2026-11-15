@@ -82,7 +82,8 @@ Two kinds exist:
 
 `volume` and `pan` apply to both paths. The sampled path is often quieter, so a
 volume that suits the font can still clip the fallback. Tune the song so both
-paths pass the check. Fetch the approved font once with `make soundfonts`.
+paths pass the check. Install `soundfont-fluid` (Arch) or `fluid-soundfont-gm`
+(Debian) for the approved font.
 
 ## 4. Add the music entry
 
@@ -99,8 +100,10 @@ paths must stay inside the pack root.
 
 ```sh
 make build-trackc
+# Use the path your system package installs.
+SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
 bin/trackc check --song assets/src/examples/audio/songs/coin.song.json \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --soundfont "$SOUNDFONT"
 ```
 
 The check renders the song and prints the peak, RMS, DC offset, clipped sample
@@ -111,7 +114,7 @@ To hear the mix, render a WAV:
 
 ```sh
 bin/trackc build --song assets/src/examples/audio/songs/coin.song.json \
-  --out /tmp/coin.wav --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --out /tmp/coin.wav --soundfont "$SOUNDFONT"
 ```
 
 `build` takes the format from `--format` or the output suffix. It normalizes to

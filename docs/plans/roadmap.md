@@ -930,3 +930,5 @@ iteration, and the demo has one ECS scene.
 - 2026-11-14: M6 is complete. The pipeline has source schemas, recipes, an
   agent workflow guide, web load and audio duration budgets, pivot data, and
   animation strips. M6.1 hardened the SF2 parser and the asset CLI flags.
+- 2026-11-15: The asset pipeline uses a system SoundFont package. The repository
+  no longer fetches fonts or ships their license text.

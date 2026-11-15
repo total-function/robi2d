@@ -49,13 +49,16 @@ compiled rig.
 ## Build and check
 
 ```sh
-make soundfonts         # fetch FluidR3_GM into .tools/soundfonts
 make assets             # build this pack from assets/src/examples, then check it
 make check-assets       # check the checked-in pack only
 make check-assets-repro # build into a temp dir and diff the pack
 make check-tracks       # check every .song.json source
 make preview            # write review images under shots/assets
 ```
+
+The font is a system package: `soundfont-fluid` on Arch, or
+`fluid-soundfont-gm` on Debian. Set `SOUNDFONT=<path>` or
+`ROBI2D_SOUNDFONT=<path>` to use another file.
 
 `make assets` builds and checks a temp pack, then replaces this directory. A
 failed build or check leaves the old pack in place. The pack is reproducible on
@@ -64,8 +67,8 @@ version. The build writes the manifest from the same data that draws the art and
 renders the audio, so image size and audio duration cannot drift from the files.
 The build writes the fixed peak range `[0.5, 0.8]` and fixed tolerances, so they
 are not hand-set per asset. Alpha flags and color limits come from the rendered
-PNG. The music needs the font: `make assets` stops with
-`soundfont missing: run make soundfonts` when the file is absent.
+PNG. The music needs the font: `make assets` stops with an install hint when
+the file is absent.
 
 `make check-assets-repro` builds into a temporary directory with
 `--root assets/examples`, runs the check, and diffs every file except
@@ -167,16 +170,15 @@ The nine tracks render from FluidR3_GM, a General MIDI SoundFont.
 | Field | Value |
 |---|---|
 | Name | `FluidR3_GM.sf2` |
-| Version | Fluid R3, from the Debian `fluid-soundfont` 3.1 source package |
-| Source | <https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz> |
+| Version | Fluid R3, from the `fluid-soundfont` 3.1 source package |
+| Package | Arch: `soundfont-fluid`; Debian: `fluid-soundfont-gm` |
 | SHA-256 | `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0` |
-| License | MIT, by Frank Wen. Text in `tools/licenses/fluid-r3-gm.txt` |
-| Cache | `.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2` |
+| License | MIT, by Frank Wen |
 
-Run `make soundfonts` to fetch the font. It is not part of this pack and not in
-git. `manifest.json` records the same name, hash, and license in its
-`soundfont` object. Every song keeps an oscillator fallback, so a pack can be
-built with `--fallback-osc` when the font is missing.
+Install the system package. The font is not part of this pack and not in git.
+`manifest.json` records the same name, hash, and license in its `soundfont`
+object. Every song keeps an oscillator fallback, so a pack can be built with
+`--fallback-osc` when the font is missing.
 
 ## Provenance
 

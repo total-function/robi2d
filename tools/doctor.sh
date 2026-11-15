@@ -139,7 +139,20 @@ check_asset ffmpeg ffmpeg "install ffmpeg; optional for the gate, required for m
 if ! have ffmpeg; then
   ffmpeg_missing=1
 fi
-soundfont="$root/.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2"
+soundfont="${SOUNDFONT:-${ROBI2D_SOUNDFONT:-}}"
+if [ -z "$soundfont" ] || [ ! -f "$soundfont" ]; then
+  soundfont=""
+  for candidate in \
+    "/usr/share/soundfonts/FluidR3_GM.sf2" \
+    "/usr/share/sounds/sf2/FluidR3_GM.sf2" \
+    "${HOME:-/nonexistent}/.local/share/soundfonts/FluidR3_GM.sf2"; do
+    if [ -f "$candidate" ]; then
+      soundfont="$candidate"
+      break
+    fi
+  done
+fi
+soundfont_hint="install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian), or set SOUNDFONT"
 soundfont_sha256="74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0"
 if ! have sha256sum && ! have shasum && ! have openssl; then
   line hash missing "install sha256sum (coreutils), shasum (perl), or openssl"
@@ -151,7 +164,7 @@ if [ -f "$soundfont" ]; then
       if [ "$soundfont_actual" = "$soundfont_sha256" ]; then
         line soundfont ok "FluidR3_GM.sf2"
       else
-        line soundfont missing "run make soundfonts"
+        line soundfont missing "$soundfont_hint"
         assets_missing=1
         font_missing=1
       fi
@@ -162,7 +175,7 @@ if [ -f "$soundfont" ]; then
     fi
   fi
 else
-  line soundfont missing "run make soundfonts"
+  line soundfont missing "$soundfont_hint"
   assets_missing=1
   if [ "$hash_tool_missing" -eq 0 ]; then
     font_missing=1
@@ -203,11 +216,11 @@ if [ "$hash_tool_missing" -eq 1 ]; then
 elif [ "$hash_failed" -eq 1 ]; then
   echo "Assets not ready: the hash tool failed to read the font."
 elif [ "$ffmpeg_missing" -eq 1 ] && [ "$font_missing" -eq 1 ]; then
-  echo "Assets not ready: install ffmpeg for make assets, and run make soundfonts for the font."
+  echo "Assets not ready: install ffmpeg for make assets, and install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian) for the font."
 elif [ "$ffmpeg_missing" -eq 1 ]; then
   echo "Assets not ready: install ffmpeg for make assets."
 elif [ "$font_missing" -eq 1 ]; then
-  echo "Assets not ready: run make soundfonts for the font."
+  echo "Assets not ready: install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian) for the font."
 else
   echo "Assets ready."
 fi

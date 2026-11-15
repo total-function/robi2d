@@ -36,8 +36,8 @@ peaks for the check. Odin writes PNG, WAV, JSON, reports, and preview images.
 | M2 | `287a1f0` | Rig compiler, skeleton runtime, smooth-vector demo |
 | M3 | `cdb408d` | One Odin-built pack, audio source, games migrated, Python removed |
 | M4 | `56c3afc` | Tracker sources, stereo renderer, `trackc`, nine tracks |
-| M5 | `a09d612` | SF2 parser and playback, font fetch, nine sampled tracks |
-| M6.1 | `71d0abe` | SF2 and CLI hardening, doctor and fetch hash fallback |
+| M5 | `a09d612` | SF2 parser and playback, nine sampled tracks |
+| M6.1 | `71d0abe` | SF2 and CLI hardening, doctor hash fallback |
 | M6 | `a3c8a4c` | Docs, schemas, budgets, previews, cleanup |
 
 The M4 milestone commit is `56c3afc`. The M5 milestone commit is `a09d612`.
@@ -73,9 +73,9 @@ The M6.1 commit is `71d0abe`. The M6 milestone commit is `a3c8a4c`.
   a zero sample rate, and applies the preset zone's scale tuning.
 - The nine music tracks play SF2 presets from FluidR3_GM. Six of them use the GM
   drum bank. Each instrument keeps its oscillator fallback fields.
-- `tools/fetch_soundfonts.sh` reads `tools/soundfonts.lock`, checks the archive
-  and SF2 SHA-256 values, and writes the MIT license to the ignored
-  `.tools/soundfonts` cache.
+- FluidR3_GM is a system package: `soundfont-fluid` on Arch or
+  `fluid-soundfont-gm` on Debian. The Makefile searches the standard paths and
+  accepts `SOUNDFONT=<path>`. The repository does not download the font.
 - `trackc` resolves the font from `--fallback-osc` (no font), then
   `--soundfont`, then `ROBI2D_SOUNDFONT`. A missing preset is an error when a
   font is loaded.
@@ -153,10 +153,6 @@ tools/assetlib/          # build library
 engine/
   skeleton.odin          # compiled rig loader, pose, events, draw
   skeleton_animation.odin # track sampling and interpolation
-
-tools/fetch_soundfonts.sh    # approved-list fetch, SHA-256, license files
-tools/soundfonts.lock        # approved fonts, tab separated
-tools/licenses/fluid-r3-gm.txt # MIT license text for FluidR3_GM
 
 tools/assetc/            # pack CLI
   main.odin
@@ -497,7 +493,7 @@ sampled playback. The milestone commit is `56c3afc`.
 
 ## M5: SF2 instruments
 
-**Status:** Complete. The SF2 parser, sampled playback, font fetch, manifest
+**Status:** Complete. The SF2 parser, sampled playback, manifest
 hash, and the nine converted songs are in. `make gate`, `make assets`,
 `make check-assets`, `make check-assets-repro`, `make check-tracks`, and
 `make preview` pass with the font. The milestone commit is `a09d612`.
@@ -513,9 +509,6 @@ and 2641 instrument zones.
   playback beside the oscillator fallback.
 - `tools/assetlib/manifest.odin` and `manifest_test.odin`: the `soundfont`
   object with the font name, SHA-256, and license.
-- `tools/fetch_soundfonts.sh`, `tools/soundfonts.lock`, and
-  `tools/licenses/fluid-r3-gm.txt`: the approved list, the hash check, and the
-  MIT license text.
 - `assets/src/examples/audio/songs/*.song.json`: nine SF2 sources.
 - `docs/guides/music.md`: the SF2 section, commands, and limits.
 
@@ -527,9 +520,8 @@ and 2641 instrument zones.
 - Key and velocity ranges, loops, root key, tuning, pan, attenuation.
 - Envelopes and sample playback with linear interpolation.
 - Instrument mapping from `.song.json` to bank and program.
-- `tools/fetch_soundfonts.sh` with an approved free list, SHA-256 checks, and
-  license files.
-- Local path override for paid fonts.
+- System package install for free fonts, plus a local path override.
+- The manifest records the font name, SHA-256, and license label.
 - Built-in oscillator fallback when a font is missing.
 - Audio checks and previews.
 - Update the music guide.
@@ -539,14 +531,15 @@ and 2641 instrument zones.
 - Free SF2 presets render the nine tracks.
 - The manifest records the font hash.
 - A missing font fails with a clear message, or uses the fallback.
-- `make assets` needs only the cached font. `make gate` works without it.
+- `make assets` needs only the installed system font. `make gate` works
+  without it.
 - Checks cover format, peak, clipping, and silence.
 
 **Risks handled**
 
 - SF2 parsing and envelopes were the largest audio task. The parser and voice
   tests cover both, and the font plays.
-- Licenses are recorded in `tools/licenses/`, and the bank stays out of git.
+- The manifest records the license label, and the bank stays out of git.
 - OGG output still depends on the `ffmpeg` version.
 
 ---
@@ -815,8 +808,7 @@ Run from the repository root.
 - A stereo-linked SF2 sample plays as mono. The right half is not read.
 - SF2 velocity is fixed at 100, and a song channel is monophonic. One note
   starts at most 8 sampled voices.
-- The font fetch needs the network unless a standard system path already holds
-  the file. The bank is never committed.
+- The font is a system package. The bank is never committed.
 - The oscillator fallback shares `volume` with the sampled path. A volume that
   suits the font can clip the fallback, so the songs are tuned so both paths
   pass `trackc check`.
@@ -913,14 +905,13 @@ The asset pipeline plan is complete. Further work is trigger-based.
   effect rate in `audio/audio.json` does not apply to music.
 - 2026-11-14: M5 is complete. The nine songs play SF2 presets, and the sampled
   mix passes `trackc check` with the font. M5 commit `a09d612`. M6 is next.
-- 2026-11-14: FluidR3_GM is the approved MIT font. `tools/soundfonts.lock`
-  records the archive and SF2 SHA-256 values, and
-  `tools/licenses/fluid-r3-gm.txt` holds the license text.
-- 2026-11-14: The font is fetched to `.tools/soundfonts` and never committed.
-  `make soundfonts` links a standard system copy or downloads the Debian
-  archive.
-- 2026-11-14: The manifest records the font name, SHA-256, and license.
+- 2026-11-14: FluidR3_GM is the approved MIT font. The manifest records the
+  font name, SHA-256, and license label.
   `bin/assetc check --soundfont` verifies the file against that hash.
+- 2026-11-15: The repository does not fetch fonts. Install `soundfont-fluid`
+  (Arch) or `fluid-soundfont-gm` (Debian), or set `SOUNDFONT`. The Makefile
+  searches the standard system paths. `tools/fetch_soundfonts.sh`,
+  `tools/soundfonts.lock`, and `tools/licenses/` are removed.
 - 2026-11-14: The oscillator fallback stays. Every `sf2` instrument keeps its
   wave and envelope fields, and `--fallback-osc` builds a pack without a font.
 - 2026-11-14: Drum channels use bank 128 program 0 and GM drum keys. A channel

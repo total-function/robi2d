@@ -335,9 +335,10 @@ play SF2 presets, and no Python remains.
   with the fixed serial and CRCs.
 - [x] **Shared audio**: Six synthesized SFX and nine sampled tracks. The tracks
   play SF2 presets from FluidR3_GM, an MIT-licensed General MIDI font, and each
-  instrument keeps an oscillator fallback. The font is fetched to the ignored
-  `.tools/soundfonts` cache with `make soundfonts`, and the manifest records its
-  SHA-256. The launcher and the scenes that own a track have their own track.
+  instrument keeps an oscillator fallback. The font is a system package
+  (`soundfont-fluid` on Arch or `fluid-soundfont-gm` on Debian), and the
+  manifest records its SHA-256. The launcher and the scenes that own a track
+  have their own track.
   The Wave 4 scenes and `Skeleton_Demo` reuse the launcher track. The sources are
   `assets/src/examples/audio/songs/*.song.json`. `bin/trackc` renders them at
   44.1 kHz stereo, and `assetc build` writes the OGG. See

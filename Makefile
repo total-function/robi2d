@@ -64,7 +64,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play soundfonts assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
 
 all: run
 
@@ -223,19 +223,17 @@ ASSETC_TOOL := bin/assetc
 # trackc builds, checks, and previews .song.json tracker sources.
 TRACKC_TOOL := bin/trackc
 
-# The approved SoundFont lives in the ignored cache. Fetch it with make soundfonts.
-# The flags fall back to the oscillator when the font is absent, so the gate never
-# downloads it.
-SOUNDFONT ?= $(TOOLS_DIR)/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+# The example music uses FluidR3_GM from a system package. Set SOUNDFONT or
+# ROBI2D_SOUNDFONT to another file. The flags fall back to the oscillator when
+# the font is absent, so the gate works without it.
+SOUNDFONT ?= $(shell if [ -n "$$ROBI2D_SOUNDFONT" ] && [ -f "$$ROBI2D_SOUNDFONT" ]; then echo "$$ROBI2D_SOUNDFONT"; else for path in /usr/share/soundfonts/FluidR3_GM.sf2 /usr/share/sounds/sf2/FluidR3_GM.sf2 "$$HOME/.local/share/soundfonts/FluidR3_GM.sf2"; do if [ -f "$$path" ]; then echo "$$path"; break; fi; done; fi)
 SOUNDFONT_LICENSE ?= MIT
 # A wildcard also matches a directory, so test for a regular file.
 SOUNDFONT_PRESENT := $(shell test -f "$(SOUNDFONT)" && echo yes)
 TRACK_SOUNDFONT_FLAGS := $(if $(SOUNDFONT_PRESENT),--soundfont $(SOUNDFONT),--fallback-osc)
 CHECK_ASSET_SOUNDFONT_FLAGS := $(if $(SOUNDFONT_PRESENT),--soundfont $(SOUNDFONT),)
 
-# Fetch the approved SoundFonts into the ignored cache.
-soundfonts:
-	@tools/fetch_soundfonts.sh --dir "$(TOOLS_DIR)/soundfonts"
+SOUNDFONT_HINT := install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian), or set SOUNDFONT=<path>
 
 build-assetc: odin
 	mkdir -p bin
@@ -272,7 +270,7 @@ check-tracks: build-trackc
 # the restore also fails, the backup is kept beside the pack.
 assets: build-assetc
 	@if [ ! -f "$(SOUNDFONT)" ]; then \
-		echo "soundfont missing: run make soundfonts" >&2; \
+		echo "soundfont missing: $(SOUNDFONT_HINT)" >&2; \
 		exit 1; \
 	fi
 	@set -eu; \
@@ -314,7 +312,7 @@ check-assets: build-assetc
 # Build into a temp dir and fail when the committed pack differs.
 check-assets-repro: build-assetc
 	@if [ ! -f "$(SOUNDFONT)" ]; then \
-		echo "soundfont missing: run make soundfonts" >&2; \
+		echo "soundfont missing: $(SOUNDFONT_HINT)" >&2; \
 		exit 1; \
 	fi
 	@tmp="$$(mktemp -d)"; \

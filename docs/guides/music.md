@@ -10,8 +10,8 @@ built-in oscillator. The oscillator is also the fallback when no font is
 loaded.
 
 The renderer is Odin, so no Python is involved. `ffmpeg` is the only external
-binary in the render path, and it only encodes OGG. `curl` and `tar` fetch the
-font once, and the fetch script is the only code that downloads anything.
+binary in the render path, and it only encodes OGG. The font is a system
+package, not a repository download.
 
 The schema is `docs/schemas/song.schema.json`. The full build, check, preview,
 and repair loop is in `docs/guides/asset_workflow.md`.
@@ -170,22 +170,24 @@ a pitch. The examples use these keys:
 A channel is monophonic, so one drum sounds per row. Spread the kick, snare, and
 hat across rows instead of stacking them.
 
-#### Fetch the font
+#### Install the font
 
-The approved font is FluidR3_GM, MIT licensed. Fetch it into the ignored cache:
+The approved font is FluidR3_GM, MIT licensed. Install it with your system
+package manager:
 
-```sh
-make soundfonts
-```
+| System | Package |
+|---|---|
+| Arch | `soundfont-fluid` |
+| Debian, Ubuntu | `fluid-soundfont-gm` |
 
-That runs `tools/fetch_soundfonts.sh`, which reads `tools/soundfonts.lock`. The
-script links a copy from a standard system path when one exists, for example
-`/usr/share/soundfonts/`. Otherwise it downloads the Debian archive, checks the
-archive and SF2 SHA-256 values, and extracts one file. The cache is
-`.tools/soundfonts/<id>/<file>`, with `LICENSE` and `SOURCE` beside it.
+The package writes the file under a system SoundFont directory, for example
+`/usr/share/soundfonts/FluidR3_GM.sf2` or
+`/usr/share/sounds/sf2/FluidR3_GM.sf2`. The repository does not download or
+commit the font.
 
-The font is never committed. `.tools` is ignored by git. To use another font,
-pass its path to `--soundfont` or set `ROBI2D_SOUNDFONT`.
+The Makefile searches those two paths and `~/.local/share/soundfonts/`. To use
+another file, set `SOUNDFONT=<path>` for make or `ROBI2D_SOUNDFONT=<path>` for
+`trackc`. Pass `--soundfont <path>` to one command to override both.
 
 #### Point a command at a font
 
@@ -228,7 +230,7 @@ SHA-256 in `manifest.json`:
 - Velocity is fixed at 100. There is no velocity column.
 - A channel is monophonic, so one sampled note plays at a time per channel.
 - One note starts at most 8 sampled voices. Extra zones are skipped.
-- The font is fetched over the network unless a system copy exists.
+- The font is a system package. The repository does not download it.
 
 ### Orders and patterns
 
@@ -312,15 +314,16 @@ caps one music OGG at 20 s and one effect WAV at 1.0 s.
 ## Commands
 
 ```sh
-make soundfonts
 make build-trackc
+# Use the path your system package installs.
+SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
 bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --soundfont "$SOUNDFONT"
 bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --soundfont "$SOUNDFONT"
 bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json --fallback-osc
 bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks \
-  --soundfont .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2
+  --soundfont "$SOUNDFONT"
 bin/trackc --help
 bin/trackc build --help
 ```
@@ -397,19 +400,15 @@ silence, and silence wins over DC.
 
 | Command | What it does |
 |---|---|
-| `make soundfonts` | Fetches the approved SoundFonts into `.tools/soundfonts` |
 | `make build-trackc` | Builds `bin/trackc` |
-| `make check-tracks` | Runs `trackc check` on every song source in sorted order, with the font when it exists |
+| `make check-tracks` | Runs `trackc check` on every song source in sorted order, with the font when it is installed |
 | `make preview` | Writes sprite, rig, and audio previews, plus one waveform and one piano roll per song |
 | `make assets` | Builds and checks the pack, including every song, and records the font hash |
 
-`make soundfonts` runs `tools/fetch_soundfonts.sh`. It checks the standard system
-paths first and downloads only when no copy exists. It is safe to run twice.
-
-`make check-tracks` uses `--soundfont` when
-`.tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2` exists and `--fallback-osc` when
-it does not. So the gate passes without the font, but the sampled mix is only
-checked when the font is present.
+`make check-tracks` uses `--soundfont` when `SOUNDFONT` points at a file and
+`--fallback-osc` when it does not. So the gate passes without the font, but the
+sampled mix is only checked when the font is installed. `make assets` needs the
+font and prints an install hint when it is missing.
 
 `make check-tracks` stops on the first bad song, so the trackc diagnostics name
 the failing file and field. It prints one final line, for example
@@ -433,7 +432,8 @@ are identical on every run.
 
 ## Repair loop
 
-1. Run `make soundfonts` once. The sampled mix is only checked with the font.
+1. Install the `soundfont-fluid` or `fluid-soundfont-gm` package. The sampled
+   mix is only checked with the font.
 2. Run `make check-tracks`.
 3. Read the diagnostic. It names the file and a field path, for example
    `patterns.am.3.1` or `channels.0.instrument`.
@@ -449,7 +449,7 @@ wrong.
 
 If the diagnostic says the font has no preset, the bank or program is wrong.
 The message names the instrument id, the bank, and the program. The drum bank is
-128. Change the preset, or fetch a font that holds it.
+128. Change the preset, or install a font that holds it.
 
 If a sampled mix is fine but the oscillator fallback clips, the shared `volume`
 is too high for both paths. Lower it until both `trackc check --soundfont` and

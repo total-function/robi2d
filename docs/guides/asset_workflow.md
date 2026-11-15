@@ -29,7 +29,7 @@ Run `make doctor` first. It reports each tool and never installs anything.
 | `make`, `bash`, Odin | Build and check the tree. `make odin` fetches the pinned Odin |
 | `ffmpeg` | Encodes OGG. `make assets` and `make preview` need it |
 | A hash tool | `sha256sum`, `shasum`, or `openssl` checks the font hash |
-| FluidR3_GM | `make soundfonts` fetches it. It needs `curl` and `tar`, or a system copy |
+| FluidR3_GM | Install `soundfont-fluid` (Arch) or `fluid-soundfont-gm` (Debian), or set `SOUNDFONT` |
 
 `make gate` works without the font and checks every song with the oscillator
 fallback. `make assets` and `make check-assets-repro` stop when it is missing.
@@ -39,7 +39,6 @@ fallback. `make assets` and `make check-assets-repro` stop when it is missing.
 | Command | What it does | Needs the font |
 |---|---|---|
 | `make doctor` | Reports the tools, the font, and the display | No |
-| `make soundfonts` | Fetches the approved fonts. Safe to run twice | No |
 | `make assets` | Builds a temp pack, checks it, then replaces `assets/examples` | Yes |
 | `make check-assets` | Checks the checked-in pack against the manifest | No |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack | Yes |
@@ -83,7 +82,7 @@ assets/examples/
 ## Read a report
 
 ```text
-warning: .tools/soundfonts/fluid-r3-gm/FluidR3_GM.sf2: pdta: font uses modulators, which the parser ignores
+warning: /usr/share/soundfonts/FluidR3_GM.sf2: pdta: font uses modulators, which the parser ignores
 error: shared/atlas.vec.json: parts[2].shapes[0].fill: unknown color or palette reference (expected: palette:name, #RRGGBB, or #RRGGBBAA) (actual: palette:gold2)
 ```
 
@@ -158,7 +157,7 @@ except `README.md` and `report.json`. Run it on one machine, not across two.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `soundfont missing: run make soundfonts` | `make assets` ran without the font | Run `make soundfonts`, then `make assets` |
+| `soundfont missing: install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian), or set SOUNDFONT=<path>` | `make assets` ran without the font | Install the package, or set `SOUNDFONT`, then run `make assets` |
 | `path must be relative and stay inside the pack root` | A path starts with `/`, `..`, or leaves the pack | Use a pack-relative path |
 | `unknown field "foo"` | A key is misspelled or not in the schema | Remove the key or fix its spelling |
 | `soundfont has no preset for song instrument "bass", bank 0 program 38` | The bank or program is wrong, or the font lacks it | Change the preset, or use drum bank 128 |
