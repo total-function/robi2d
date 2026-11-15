@@ -1,8 +1,20 @@
 # Robi2D
 
 A small 2D game engine in Odin, built on [karl2d](https://github.com/karl-zylinski/karl2d).
-It gives a game a fixed-step loop, scenes, input actions, immediate-mode UI,
-assets, audio, tile maps, XPBD physics, and versioned saves.
+It gives a small game these pieces:
+
+| Feature | What you get | Docs |
+|---|---|---|
+| Scenes | init, update, fixed update, draw, and destroy callbacks; instant or delayed switches | `docs/start_here.md` |
+| Frame loop | fixed step, interpolation, runtime and platform hooks | `docs/guides/architecture.md` |
+| Input | actions, bindings, chords, keyboard, mouse, gamepad, and layers | `docs/recipes/input_action.md` |
+| UI | immediate-mode windows, widgets, themes, and toasts | `docs/recipes/ui_panel.md` |
+| Assets | textures, atlases, audio, a cache, and typed errors | `docs/guides/assets.md` |
+| Audio | buses, clips, streams, volume, pan, and pitch | `docs/recipes/audio_playback.md` |
+| Tile maps | chunked maps with layer load and unload | `docs/guides/architecture.md` |
+| Physics | XPBD rigid and soft bodies, contacts, joints, and sleeping | `docs/guides/physics.md` |
+| Saves | a versioned JSON envelope, one folder per app, and web localStorage | `docs/recipes/save_file.md` |
+| Web | a wasm build with localStorage saves | [Web build](#web-build) |
 
 The repository has an examples app, a demo game, and a starter template.
 
@@ -28,29 +40,8 @@ Optional tools:
 - `pkg-config` and SDL3 for the desktop wrapper
 - `wasm-ld` from LLVM lld for the web build
 - `ffmpeg` for music encoding and OGG peak checks
+- the FluidR3_GM SoundFont for the examples music: `soundfont-fluid` on Arch, or `fluid-soundfont-gm` on Debian
 - `patch` for the vendor sync script
-
-The examples music renders from the FluidR3_GM SoundFont. Install it as a
-system package: `soundfont-fluid` on Arch, or `fluid-soundfont-gm` on Debian.
-Set `SOUNDFONT=<path>` or `ROBI2D_SOUNDFONT=<path>` to use another file. The font
-is MIT licensed and is not committed. `make assets` and
-`make check-assets-repro` need it. `make gate` uses the oscillator fallback when
-it is absent.
-
-## Features
-
-| Feature | What you get | Docs |
-|---|---|---|
-| Scenes | init, update, fixed update, draw, and destroy callbacks; instant or delayed switches | `docs/start_here.md` |
-| Frame loop | fixed step, interpolation, runtime and platform hooks | `docs/guides/architecture.md` |
-| Input | actions, bindings, chords, keyboard, mouse, gamepad, and layers | `docs/recipes/input_action.md` |
-| UI | immediate-mode windows, widgets, themes, and toasts | `docs/recipes/ui_panel.md` |
-| Assets | textures, atlases, audio, a cache, and typed errors | `docs/guides/assets.md` |
-| Audio | buses, clips, streams, volume, pan, and pitch | `docs/recipes/audio_playback.md` |
-| Tile maps | chunked maps with layer load and unload | `docs/guides/architecture.md` |
-| Physics | XPBD rigid and soft bodies, contacts, joints, and sleeping | `docs/guides/physics.md` |
-| Saves | a versioned JSON envelope, one folder per app, and web localStorage | `docs/recipes/save_file.md` |
-| Web | a wasm build with localStorage saves | [Web build](#web-build) |
 
 ## Create a game
 
@@ -93,8 +84,8 @@ screenshots are desktop-only. See `docs/recipes/save_file.md` for the save
 behavior.
 
 Known gap: the examples web build stops with `core:os is unsupported on
-js/wasm` in `game/examples/main.odin` and `example_play.odin`. Those imports
-predate the asset migration. See `docs/plans/asset_pipeline.md`.
+js/wasm` in `game/examples/main.odin` and `example_play.odin`. The open item is
+in `docs/plans/backlog.md`.
 
 ## Documentation
 
@@ -110,6 +101,7 @@ and the first example.
 - `docs/guides/physics.md`: XPBD bodies, units, and contacts
 - `docs/guides/testing.md`: unit, game, headless, and scripted tests
 - `docs/schemas/`: JSON schemas for the asset sources
+- `docs/examples/`: one page per example
 - `docs/reference/api_index.md`: every public proc with a one-line intent
 - `docs/recipes/`: scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, audio, vector asset, rig, and music track
 - `docs/README.md`: the full docs index

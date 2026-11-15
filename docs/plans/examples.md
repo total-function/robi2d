@@ -18,7 +18,7 @@ One owner per file set:
 - Shell agent: `game/examples/main.odin`, `example_game.odin`,
   `example_shell_*.odin`
 - Example agent: one `*_scene.odin` and its rules files
-- Asset agent: `assets/src/examples/` and `assets/examples/`
+- Asset agent: `assets/examples/source/` and `assets/examples/pack/`
 - Reviewer: runs the gate and screenshots, does not edit
 
 Rules:
@@ -748,7 +748,7 @@ Until a slice hits a wall, keep the engine unchanged.
 | 7 | RTS | Selection, pathfinding, and minimap pass | Done |
 | 8 | Colony sim | One day runs without deadlock | Done |
 | 9 | 4X | Ten turns run and save | Done |
-| 10 | Review | Keep, promote, or park each example |
+| 10 | Review | Keep, promote, or park each example | Open |
 | 11 | Wave 4a: shell and launcher updates | Fade, crossfade, toast, and launcher tabs pass the gate | Done |
 | 12 | Wave 4a: platformer | Chunk edits persist and the scenario passes | Done |
 | 13 | Wave 4a: physics puzzle | Crate reaches the goal and reset works | Done |

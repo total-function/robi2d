@@ -19,8 +19,8 @@
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
-- The asset authoring plan is separate from phase 11. It lives in
-  `docs/plans/asset_pipeline.md`. M0 through M6 are complete.
+- The asset authoring plan is separate from phase 11. It is archived in
+  `docs/archive/asset_pipeline.md`. M0 through M6 are complete.
 
 ## Rules
 
@@ -521,7 +521,7 @@ resets the count. The integration fake proves the call.
 ## Phase 11: Asset pipeline (P2)
 
 This phase covers load stalls, hot reload, and packing at runtime. The authoring
-side is a separate plan in `docs/plans/asset_pipeline.md`.
+side is archived in `docs/archive/asset_pipeline.md`.
 
 **Problem:** Every load blocks the frame. There is no reload and no pack format.
 
@@ -826,7 +826,7 @@ iteration, and the demo has one ECS scene.
 - 2026-11-07: An XPBD rigid spike passed. It stacks six boxes, holds a revolute
   anchor, and turns wheel spin into rolling. The spike led to 9.5, which moves
   the rigid solver onto XPBD behind the `Physics_World` facade. The public API
-  did not change. See `docs/plans/xpbd_rigid_spike.md`.
+  did not change. See `docs/archive/xpbd_rigid_spike.md`.
 
 - 2026-11-07: 9.5 is complete. `engine/physics_rigid.odin` replaces sequential
   impulses with predicted poses, position constraints, and velocity recovery.
@@ -926,7 +926,7 @@ iteration, and the demo has one ECS scene.
   query. Prefabs depend on the scene graph and the save format.
 - 2026-11-10: The asset authoring pipeline uses Odin tools and text sources.
   M0 and M1 are complete. The plan and remaining milestones are in
-  `docs/plans/asset_pipeline.md`.
+  `docs/archive/asset_pipeline.md`.
 - 2026-11-14: M6 is complete. The pipeline has source schemas, recipes, an
   agent workflow guide, web load and audio duration budgets, pivot data, and
   animation strips. M6.1 hardened the SF2 parser and the asset CLI flags.

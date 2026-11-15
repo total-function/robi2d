@@ -1,7 +1,11 @@
 # Asset pipeline plan
 
-Status: M0 through M6 are complete. M3 has one recorded exception: the examples
-web build fails on pre-existing `core:os` imports.
+Status: M0 through M6 are complete. Archived on 2026-11-15. The open web-build
+defect now lives in `docs/plans/backlog.md`.
+
+Paths below use the layout from when the plan was written. The source tree moved
+from `assets/src/examples/` to `assets/examples/source/`, and the pack moved
+from `assets/examples/` to `assets/examples/pack/`.
 
 This plan replaces the Python asset generator with deterministic, agent-usable
 Odin tools. It covers 2D vector art, skeletal animation, and music.

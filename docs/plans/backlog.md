@@ -318,14 +318,15 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Asset pack (milestone 5)
 
-The authoring pipeline is in `docs/plans/asset_pipeline.md`. M0 through M5 are
+The authoring pipeline is archived in `docs/archive/asset_pipeline.md`. M0 through M5 are
 complete, so the Odin `assetc` pipeline builds the one pack, the nine tracks
 play SF2 presets, and no Python remains.
 
 - [x] **Shared palette**: One 16-color palette drives every pixel.
-  `assets/examples/palette.json` is a build output copied from
-  `assets/src/examples/palette.json`.
-- [x] **Manifest and checker**: `assets/examples/manifest.json` lists every file.
+  `assets/examples/pack/palette.json` is a build output copied from
+  `assets/examples/source/palette.json`.
+- [x] **Manifest and checker**: `assets/examples/pack/manifest.json` lists
+  every file.
   `bin/assetc check` checks both directions, PNG size/alpha/palette, WAV and OGG
   facts, OGG peak with `ffmpeg` when present, and atlas tile bounds. It needs
   only `ffmpeg` for the level check.
@@ -340,7 +341,7 @@ play SF2 presets, and no Python remains.
   manifest records its SHA-256. The launcher and the scenes that own a track
   have their own track.
   The Wave 4 scenes and `Skeleton_Demo` reuse the launcher track. The sources are
-  `assets/src/examples/audio/songs/*.song.json`. `bin/trackc` renders them at
+  `assets/examples/source/audio/music/*.song.json`. `bin/trackc` renders them at
   44.1 kHz stereo, and `assetc build` writes the OGG. See
   `docs/guides/music.md`. The temporary M3 synth is gone.
 - [x] **Pilot integration**: Bullet heaven sprites and sound, the bunnymark
@@ -361,7 +362,7 @@ play SF2 presets, and no Python remains.
 
 ### Asset pipeline hardening (milestone 6)
 
-M6 is complete. See `docs/plans/asset_pipeline.md`.
+M6 is complete. See `docs/archive/asset_pipeline.md`.
 
 - [x] **SF2 parser hardening**: Reject duplicate generators for every operator,
   require the final `pbag` and `ibag` terminator, reject a loop that starts
@@ -373,9 +374,9 @@ M6 is complete. See `docs/plans/asset_pipeline.md`.
   `--soundfont-license` without `--soundfont`. Clone the `ROBI2D_SOUNDFONT`
   base name with the caller's allocator in `tools/trackc/main.odin`. Add CLI
   tests.
-- [x] **Doctor hash-tool fallback**: `tools/doctor.sh` reports a missing
-  `sha256sum`, `shasum`, or `openssl` as a missing hash tool, not a missing
-  font. The probe stops with a hash-tool message when none is installed.
+- [x] **Doctor font check**: `tools/doctor.sh` reports whether a SoundFont is
+  present. The pack hash check stays in `bin/assetc check`, so doctor needs no
+  external hash tool and no pinned font hash.
 - [x] **Source schemas**: `docs/schemas/` holds draft 2020-12 schemas for
   `.vec.json`, `.rig.json`, `.song.json`, and `pack.json`. The parser stays the
   source of truth.

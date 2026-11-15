@@ -1,6 +1,7 @@
 # XPBD rigid body spike
 
-Status: passed on 2026-11-07. The migration landed as roadmap 9.5.
+Status: passed on 2026-11-07. The migration landed as roadmap 9.5. Archived on
+2026-11-15.
 
 ## Question
 

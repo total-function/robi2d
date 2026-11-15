@@ -169,13 +169,12 @@ The nine tracks render from FluidR3_GM, a General MIDI SoundFont.
 | Name | `FluidR3_GM.sf2` |
 | Version | Fluid R3, from the `fluid-soundfont` 3.1 source package |
 | Package | Arch: `soundfont-fluid`; Debian: `fluid-soundfont-gm` |
-| SHA-256 | `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0` |
 | License | MIT, by Frank Wen |
 
 Install the system package. The font is not part of this pack and not in git.
-`manifest.json` records the same name, hash, and license in its `soundfont`
-object. Every song keeps an oscillator fallback, so a pack can be built with
-`--fallback-osc` when the font is missing.
+`manifest.json` records the name, the SHA-256, and the license of the font this
+pack was built with. Every song keeps an oscillator fallback, so a pack can be
+built with `--fallback-osc` when the font is missing.
 
 ## Provenance
 
