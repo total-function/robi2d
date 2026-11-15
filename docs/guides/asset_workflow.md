@@ -2,8 +2,8 @@
 
 Goal: change one asset source and land a checked pack.
 
-Every generated file in `assets/examples/` comes from text under
-`assets/src/examples/`. You edit the text. The Odin tools build the pack, and
+Every generated file in `assets/examples/pack/` comes from text under
+`assets/examples/source/`. You edit the text. The Odin tools build the pack, and
 the check compares it with the manifest. This guide follows one path: build,
 check, preview, and repair. `ffmpeg` is the only external asset binary.
 
@@ -13,7 +13,7 @@ human edits it in place.
 ## Source to pack
 
 ```text
-assets/src/examples/  --make assets-->  assets/examples/
+assets/examples/source/  --make assets-->  assets/examples/pack/
 ```
 
 `pack.json` names the palette, the atlas, every sheet, every rig, and the audio
@@ -39,7 +39,7 @@ fallback. `make assets` and `make check-assets-repro` stop when it is missing.
 | Command | What it does | Needs the font |
 |---|---|---|
 | `make doctor` | Reports the tools, the font, and the display | No |
-| `make assets` | Builds a temp pack, checks it, then replaces `assets/examples` | Yes |
+| `make assets` | Builds a temp pack, checks it, then replaces `assets/examples/pack` | Yes |
 | `make check-assets` | Checks the checked-in pack against the manifest | No |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack | Yes |
 | `make check-tracks` | Checks every song, stops on the first failure | No, it falls back |
@@ -48,31 +48,35 @@ fallback. `make assets` and `make check-assets-repro` stop when it is missing.
 ## Layout
 
 ```text
-assets/src/examples/
-  pack.json                   palette, atlas, sheets, rigs, and audio
-  palette.json                colors, copied to the pack root
-  audio/audio.json            six SFX kinds and nine music entries
-  audio/songs/*.song.json     one tracker source per track
-  shared/atlas.vec.json       icons, badge, and hero parts
-  demo/hero.rig.json          bones, slots, and the wave animation
-  bunnymark/bunny.vec.json    one standalone image
+assets/examples/source/
+  pack.json                  palette, atlas, sheets, rigs, and audio
+  palette.json               colors, copied to the pack root
+  audio/audio.json           six SFX kinds and nine music entries
+  audio/music/*.song.json    one tracker source per track
+  sprites/*.vec.json         one sheet per scene or role
+  sprites/hero.rig.json      bones, slots, and the wave animation
 
-assets/examples/
-  manifest.json               every file with type and hash; images add dimensions, audio adds duration and peak
-  shared/atlas.png            one atlas for every sheet without output
-  shared/atlas.json           tile names, rects, and origins
-  shared/sfx/*.wav            22050 Hz mono effects
-  */music.ogg                 44100 Hz stereo music
-  demo/hero.rig.json          compiled rig
-  README.md                   checked in and preserved by the build
-  report.json                 local build log, ignored by git
+assets/examples/pack/
+  manifest.json              every file with type and hash; images add dimensions, audio adds duration and peak
+  sprites/atlas.png          one atlas for every sheet without output
+  sprites/atlas.json         tile names, rects, and origins
+  sprites/*.png              standalone images, such as the menu background
+  sprites/hero.rig.json      compiled rig
+  audio/sfx/*.wav            22050 Hz mono effects
+  audio/music/*.ogg          44100 Hz stereo music
+  README.md                  checked in and preserved by the build
+  report.json                local build log, ignored by git
 ```
+
+Both trees group by media type. Sound lives under `audio/` on each side, and
+art under `sprites/` on each side. A file name carries the scene, so the music
+is `audio/music/factory.ogg` and not `factory/music.ogg`.
 
 ## The loop
 
 1. Read the format guide: `docs/guides/vector_assets.md` for art,
    `docs/guides/music.md` for songs, and `docs/recipes/skeleton.md` for rigs.
-2. Edit the text source under `assets/src/examples/`. For a song, start with
+2. Edit the text source under `assets/examples/source/`. For a song, start with
    `bin/trackc check` before a full build.
 3. Run `make assets`, then `make check-assets`.
 4. Run `make preview`, then open the images in `shots/assets/`.
@@ -83,7 +87,7 @@ assets/examples/
 
 ```text
 warning: /usr/share/soundfonts/FluidR3_GM.sf2: pdta: font uses modulators, which the parser ignores
-error: shared/atlas.vec.json: parts[2].shapes[0].fill: unknown color or palette reference (expected: palette:name, #RRGGBB, or #RRGGBBAA) (actual: palette:gold2)
+error: sprites/ui.vec.json: parts[2].shapes[0].fill: unknown color or palette reference (expected: palette:name, #RRGGBB, or #RRGGBBAA) (actual: palette:gold2)
 ```
 
 The parts are severity, file, field, and message. Expected and actual appear
@@ -91,7 +95,7 @@ when the tool can name them. An error goes to stderr. A warning goes to stdout
 and does not fail the command. Exit codes are 0 for success, 1 for a failed
 build, check, or preview, and 2 for a usage error.
 
-`assets/examples/report.json` holds the same diagnostics as JSON. Git ignores
+`assets/examples/pack/report.json` holds the same diagnostics as JSON. Git ignores
 it. `manifest.json` is the durable record.
 
 `bin/trackc check` prints one audio block:
@@ -170,10 +174,10 @@ An atlas overflow can also report `atlas entry is larger than the usable atlas a
 
 ## Do not edit generated files
 
-`assets/examples/` is build output, with one exception: `README.md` is checked
+`assets/examples/pack/` is build output, with one exception: `README.md` is checked
 in and preserved. Do not edit `manifest.json`, the atlas, the PNG files, the
 audio files, the compiled rigs, or `report.json` by hand. Change the source
-under `assets/src/examples/` and run `make assets`.
+under `assets/examples/source/` and run `make assets`.
 
 ## See also
 

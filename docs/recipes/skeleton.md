@@ -12,17 +12,17 @@ binds to one bone.
 ## 1. Edit the source rig
 
 The source rig lives under the vector pack source,
-`assets/src/examples/demo/hero.rig.json`. Every path in it is pack-relative.
+`assets/examples/source/sprites/hero.rig.json`. Every path in it is pack-relative.
 
 The snippet below is a minimal rig. The demo uses the full
-`assets/src/examples/demo/hero.rig.json`, which has 7 bones and 6 slots.
+`assets/examples/source/sprites/hero.rig.json`, which has 7 bones and 6 slots.
 
 ```json
 {
   "version": 1,
   "name": "hero",
-  "art": "demo/hero.vec.json",
-  "output": "demo/hero.rig.json",
+  "art": "sprites/hero.vec.json",
+  "output": "sprites/hero.rig.json",
   "bones": [
     {"name": "root"},
     {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
@@ -69,7 +69,7 @@ make preview
 ```
 
 `make assets` builds `bin/assetc`, writes the pack, and checks it. The compiled
-rig lands at its source `output` path, here `assets/examples/demo/hero.rig.json`.
+rig lands at its source `output` path, here `assets/examples/pack/sprites/hero.rig.json`.
 The pack manifest lists it with `"type": "json"`.
 
 `make preview` writes `shots/assets/hero_poses.png` and
@@ -82,15 +82,15 @@ You can run the compiler directly after `make build-assetc`:
 ```sh
 # Use the path your system package installs.
 SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
-bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples \
+bin/assetc build --source assets/examples/source --out assets/examples/pack --root assets/examples/pack \
   --soundfont "$SOUNDFONT" --soundfont-license MIT
-bin/assetc check --pack assets/examples --soundfont "$SOUNDFONT"
+bin/assetc check --pack assets/examples/pack --soundfont "$SOUNDFONT"
 ```
 
 Use `--fallback-osc` instead of the two soundfont flags when the font is not
 available.
 
-Do not edit `assets/examples/` by hand. It is generated output.
+Do not edit `assets/examples/pack/` by hand. It is generated output.
 
 A compiled rig looks like this:
 
@@ -98,7 +98,7 @@ A compiled rig looks like this:
 {
   "version": 1,
   "name": "hero",
-  "atlas": "shared/atlas.png",
+  "atlas": "sprites/atlas.png",
   "bones": [
     {"name": "root", "parent": -1, "offset": [0.0, 0.0], "rotation": 0.0,
      "scale": [1.0, 1.0], "length": 0.0}
@@ -127,13 +127,13 @@ Web builds cannot read files at run time, so embed both the rig and its atlas
 with `#load`. Add the paths to the game asset switch:
 
 ```odin
-EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/shared/atlas.png"
-EXAMPLE_SKELETON_RIG :: "assets/examples/demo/hero.rig.json"
+EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/pack/sprites/atlas.png"
+EXAMPLE_SKELETON_RIG :: "assets/examples/pack/sprites/hero.rig.json"
 
 case EXAMPLE_SHARED_ATLAS_IMAGE:
-	return #load("../../assets/examples/shared/atlas.png"), true
+	return #load("../../assets/examples/pack/sprites/atlas.png"), true
 case EXAMPLE_SKELETON_RIG:
-	return #load("../../assets/examples/demo/hero.rig.json"), true
+	return #load("../../assets/examples/pack/sprites/hero.rig.json"), true
 ```
 
 `#load` returns `[]u8`. The caller owns the texture and the skeleton.
@@ -231,7 +231,7 @@ Draw order is fixed. The scene draws slots in compiled order, already sorted by
 ## 7. Run the demo
 
 The demo scene is `game/examples/skeleton_demo_scene.odin` and its id is
-`Skeleton_Demo`. It loads the shared atlas from `assets/examples` once in the
+`Skeleton_Demo`. It loads the shared atlas from `assets/examples/pack` once in the
 shared assets, loads the rig per scene, plays `wave`, clamps the delta, and
 counts events. Space or `R`
 restarts the clip. The HUD shows the clip name, time, slot count, event count,

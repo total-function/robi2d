@@ -108,4 +108,4 @@ at one player unit.
   second.
 - Selection and target search scan 40 units. A spatial query is not needed at
   this size. A larger battle would want one.
-- The scene has its own `rts/music.ogg` loop.
+- The scene has its own `audio/music/rts.ogg` loop.

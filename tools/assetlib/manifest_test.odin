@@ -501,7 +501,7 @@ manifest_marshals_a_seven_field_asset :: proc(t: ^testing.T) {
 	// entries
 	source := `{
 		"version": 1,
-		"root": "assets/examples",
+		"root": "assets/examples/pack",
 		"palette": "shared/palette.json",
 		"assets": [
 			{
@@ -546,7 +546,7 @@ manifest_marshals_a_seven_field_asset :: proc(t: ^testing.T) {
 manifest_marshals_the_example_pack :: proc(t: ^testing.T) {
 	// Given the committed example pack
 	pack_path, join_err := os.join_path(
-		{#directory, "..", "..", "assets", "examples", "manifest.json"},
+		{#directory, "..", "..", "assets", "examples", "pack", "manifest.json"},
 		context.temp_allocator,
 	)
 	if !testing.expect(t, join_err == nil, "cannot build the example pack path") {
@@ -757,7 +757,7 @@ manifest_round_trips_a_soundfont :: proc(t: ^testing.T) {
 	// Given a manifest with a soundfont object
 	source := `{
 		"version": 2,
-		"root": "assets/examples",
+		"root": "assets/examples/pack",
 		"palette": "palette.json",
 		"soundfont": {
 			"name": "FluidR3_GM.sf2",

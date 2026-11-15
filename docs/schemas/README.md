@@ -32,16 +32,16 @@ Add a schema mapping to your editor settings. In VS Code, put this in
 ```json
 {
   "json.schemas": [
-    {"fileMatch": ["assets/src/**/*.vec.json"], "url": "./docs/schemas/vec.schema.json"},
-    {"fileMatch": ["assets/src/**/*.rig.json"], "url": "./docs/schemas/rig.schema.json"},
-    {"fileMatch": ["assets/src/**/*.song.json"], "url": "./docs/schemas/song.schema.json"},
-    {"fileMatch": ["assets/src/**/pack.json"], "url": "./docs/schemas/pack.schema.json"}
+    {"fileMatch": ["assets/examples/source/**/*.vec.json"], "url": "./docs/schemas/vec.schema.json"},
+    {"fileMatch": ["assets/examples/source/**/*.rig.json"], "url": "./docs/schemas/rig.schema.json"},
+    {"fileMatch": ["assets/examples/source/**/*.song.json"], "url": "./docs/schemas/song.schema.json"},
+    {"fileMatch": ["assets/examples/source/**/pack.json"], "url": "./docs/schemas/pack.schema.json"}
   ]
 }
 ```
 
 The `url` is relative to the workspace folder. The patterns point at source
-paths only. `assets/examples/` is generated output, so do not validate it as
+paths only. `assets/examples/pack/` is generated output, so do not validate it as
 source; the compiled rigs there do not match the source schemas.
 
 Do not add a `$schema` key to a source file. The strict parsers reject an

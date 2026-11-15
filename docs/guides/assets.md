@@ -135,8 +135,8 @@ from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
 
 ## Examples asset pack
 
-`assets/examples/` is a small original pack for the examples app. `bin/assetc`
-builds it from the text sources in `assets/src/examples/`. The pack has a
+`assets/examples/pack/` is a small original pack for the examples app. `bin/assetc`
+builds it from the text sources in `assets/examples/source/`. The pack has a
 manifest, a palette at its root, one shared atlas, standalone images, WAV
 effects, and OGG music loops.
 
@@ -147,12 +147,12 @@ make check-assets-repro # build into a temp dir and diff the pack
 make preview            # write review images under shots/assets
 ```
 
-- `make assets` runs `assetc build` from `assets/src/examples` into a temporary
-  pack with `--root assets/examples`, runs `assetc check` on it, then replaces
-  `assets/examples`. A failed build or check leaves the old pack in place. The
+- `make assets` runs `assetc build` from `assets/examples/source` into a temporary
+  pack with `--root assets/examples/pack`, runs `assetc check` on it, then replaces
+  `assets/examples/pack`. A failed build or check leaves the old pack in place. The
   pack is reproducible on one machine with the same Odin tool and the same
   `ffmpeg`/libvorbis version.
-- `assets/examples/manifest.json` lists every file with its type and expected
+- `assets/examples/pack/manifest.json` lists every file with its type and expected
   size, duration, channels, and peak. The build fills size and duration from the
   data it just built, so a tempo change updates the manifest. The build writes
   the fixed peak range `[0.5, 0.8]` and fixed tolerances, so they are not
@@ -162,7 +162,7 @@ make preview            # write review images under shots/assets
   decoded peak with `ffmpeg` when present; atlas tile bounds; and every file
   hash.
 - `make check-assets-repro` builds into a temp dir with
-  `--root assets/examples`, runs the check, and diffs every file except
+  `--root assets/examples/pack`, runs the check, and diffs every file except
   `README.md` and `report.json`.
 - `make preview` writes `shots/assets/sprites.png`, `preview.json`,
   `hero_poses.png`, `hero_wave_strip.png`, `audio/<track>.wave.png` and
@@ -173,11 +173,11 @@ make preview            # write review images under shots/assets
   skips only the OGG peak check when `ffmpeg` is missing. The OGG bytes depend
   on the `ffmpeg`/libvorbis version even with the fixed serial and CRCs. There
   is no Python, ImageMagick, or `ffprobe` dependency.
-- `assets/examples/report.json` is a local build log. Git ignores it, the check
+- `assets/examples/pack/report.json` is a local build log. Git ignores it, the check
   ignores it, and the build preserves the checked-in `README.md`.
 - The shared atlas holds the icons, badge, hero, bullet heaven sprites, and the
-  tire. `bunnymark/bunny.png` is a standalone output image.
-  `demo/hero.rig.json` is the compiled rig.
+  tire. `sprites/bunny.png` is a standalone output image.
+  `sprites/hero.rig.json` is the compiled rig.
 - The check caps the atlas side, the total pack size, the web `#load` total,
   the music duration, and the effect duration. The values are in
   `docs/guides/asset_workflow.md`. The source schemas are in `docs/schemas/`.

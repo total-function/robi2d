@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "bunnymark",
-  "output": "bunnymark/bunny.png",
+  "output": "sprites/bunny.png",
   "style": {"mode": "pixel", "scale": 1},
   "parts": [
     {

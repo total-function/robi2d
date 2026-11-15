@@ -130,18 +130,18 @@ The test checks that every `Example_Id` has a registered scene with `scene_init`
 
 ## Assets
 
-The pack is in `assets/examples/`. `bin/assetc` builds it from the text sources
-in `assets/src/examples/`. It has one shared palette at the pack root, a shared
+The pack is in `assets/examples/pack/`. `bin/assetc` builds it from the text sources
+in `assets/examples/source/`. It has one shared palette at the pack root, a shared
 atlas, a 1280x720 arena background, six sound effects, nine music loops for the
 launcher and the Wave 1 to Wave 3 examples, a standalone bunnymark sprite, and a
 compiled hero rig.
 
-`assets/examples/shared/atlas.png` holds the UI icons, the badge, the hero
+`assets/examples/pack/sprites/atlas.png` holds the UI icons, the badge, the hero
 parts, the bullet heaven sprites, and the trials tire.
-`assets/examples/bunnymark/bunny.png` is a standalone output image.
-`assets/examples/demo/hero.rig.json` is the compiled rig for the skeleton demo.
-The skeleton demo loads `assets/examples/shared/atlas.png` and
-`assets/examples/demo/hero.rig.json` through `#load`, so it uses the same pack
+`assets/examples/pack/sprites/bunny.png` is a standalone output image.
+`assets/examples/pack/sprites/hero.rig.json` is the compiled rig for the skeleton demo.
+The skeleton demo loads `assets/examples/pack/sprites/atlas.png` and
+`assets/examples/pack/sprites/hero.rig.json` through `#load`, so it uses the same pack
 as every other example.
 
 The Wave 4 examples reuse the launcher loop until their own tracks land. The
@@ -149,7 +149,7 @@ skeleton demo reuses it too. The shell stops the previous track when the scene
 changes.
 
 ```sh
-make assets             # build the pack from assets/src/examples, then check it
+make assets             # build the pack from assets/examples/source, then check it
 make check-assets       # check the checked-in pack
 make check-assets-repro # build into a temp dir and diff the pack
 make preview            # write shots/assets previews

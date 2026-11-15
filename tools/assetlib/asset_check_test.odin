@@ -341,13 +341,13 @@ asset_check_accepts_a_version_1_manifest :: proc(t: ^testing.T) {
 @(test)
 asset_check_accepts_the_examples_pack :: proc(t: ^testing.T) {
 	// Given the shipped version 1 example pack
-	pack_dir := "assets/examples"
+	pack_dir := "assets/examples/pack"
 	if !os.is_directory(pack_dir) {
 		repo_root := _asset_build_repo_root()
 		if !testing.expect(t, repo_root != "", "cannot find the repo root") {
 			return
 		}
-		pack_dir = _asset_build_test_join(t, repo_root, "assets/examples")
+		pack_dir = _asset_build_test_join(t, repo_root, "assets/examples/pack")
 	}
 
 	// When it is checked

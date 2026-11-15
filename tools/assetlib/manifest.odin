@@ -38,7 +38,7 @@ Manifest_Soundfont :: struct {
 }
 
 // Manifest is an asset pack manifest with the same shape as
-// assets/examples/manifest.json.
+// assets/examples/pack/manifest.json.
 //
 // Every field is optional when parsing. A missing field keeps its zero value,
 // so a missing assets field is an empty asset list and a missing palette leaves

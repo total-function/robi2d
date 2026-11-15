@@ -75,7 +75,7 @@ compares the whole value.
   needed for this slice.
 - The fixed tick and pause come from the shared shell. The factory owns no
   pause code.
-- The scene has its own `factory/music.ogg` loop.
+- The scene has its own `audio/music/factory.ogg` loop.
 
 ## Wall
 

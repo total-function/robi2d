@@ -1,8 +1,8 @@
 {
   "version": 1,
   "name": "hero",
-  "art": "demo/hero.vec.json",
-  "output": "demo/hero.rig.json",
+  "art": "sprites/hero.vec.json",
+  "output": "sprites/hero.rig.json",
   "bones": [
     {"name": "root"},
     {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},

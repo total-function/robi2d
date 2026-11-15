@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "sample_rate": 22050,
+  "sfx": [
+    {
+      "path": "audio/sfx/click.wav",
+      "kind": "click"
+    },
+    {
+      "path": "audio/sfx/pickup.wav",
+      "kind": "pickup"
+    },
+    {
+      "path": "audio/sfx/hit.wav",
+      "kind": "hit"
+    },
+    {
+      "path": "audio/sfx/explosion.wav",
+      "kind": "explosion"
+    },
+    {
+      "path": "audio/sfx/build.wav",
+      "kind": "build"
+    },
+    {
+      "path": "audio/sfx/error.wav",
+      "kind": "error"
+    }
+  ],
+  "music": [
+    {
+      "path": "audio/music/launcher.ogg",
+      "song": "audio/music/launcher.song.json"
+    },
+    {
+      "path": "audio/music/factory.ogg",
+      "song": "audio/music/factory.song.json"
+    },
+    {
+      "path": "audio/music/rts.ogg",
+      "song": "audio/music/rts.song.json"
+    },
+    {
+      "path": "audio/music/colony.ogg",
+      "song": "audio/music/colony.song.json"
+    },
+    {
+      "path": "audio/music/four_x.ogg",
+      "song": "audio/music/four_x.song.json"
+    },
+    {
+      "path": "audio/music/bullet_heaven.ogg",
+      "song": "audio/music/bullet_heaven.song.json"
+    },
+    {
+      "path": "audio/music/auto_chess.ogg",
+      "song": "audio/music/auto_chess.song.json"
+    },
+    {
+      "path": "audio/music/trials.ogg",
+      "song": "audio/music/trials.song.json"
+    },
+    {
+      "path": "audio/music/bunnymark.ogg",
+      "song": "audio/music/bunnymark.song.json"
+    }
+  ]
+}

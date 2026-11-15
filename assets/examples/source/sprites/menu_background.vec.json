@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "menu_background",
-  "output": "shared/menu_background.png",
+  "output": "sprites/menu_background.png",
   "style": {"mode": "pixel", "scale": 1},
   "parts": [
     {

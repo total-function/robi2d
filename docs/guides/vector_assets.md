@@ -21,9 +21,9 @@ The build, check, preview, and repair loop is in
 |---|---|
 | `make build-assetc` | Builds the `bin/assetc` tool |
 | `make build-trackc` | Builds the `bin/trackc` tool |
-| `make assets` | Builds `bin/assetc`, builds `assets/src/examples` into a temp pack, checks it, then replaces `assets/examples` |
-| `make check-assets` | Builds `assetc`, then checks `assets/examples` |
-| `make check-assets-repro` | Builds into a temp dir with `--root assets/examples` and diffs every file except `README.md` and `report.json` |
+| `make assets` | Builds `bin/assetc`, builds `assets/examples/source` into a temp pack, checks it, then replaces `assets/examples/pack` |
+| `make check-assets` | Builds `assetc`, then checks `assets/examples/pack` |
+| `make check-assets-repro` | Builds into a temp dir with `--root assets/examples/pack` and diffs every file except `README.md` and `report.json` |
 | `make check-tracks` | Builds `trackc`, then checks every song source in sorted order |
 | `make preview` | Builds `assetc` and `trackc`, then writes sprite, rig pose, audio, and track previews under `shots/assets` |
 
@@ -34,19 +34,19 @@ The `make` targets build the tool. To use the CLI directly, run
 make build-assetc
 # Use the path your system package installs.
 SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
-bin/assetc build --source assets/src/examples --out assets/examples --root assets/examples \
+bin/assetc build --source assets/examples/source --out assets/examples/pack --root assets/examples/pack \
   --soundfont "$SOUNDFONT" --soundfont-license MIT
-bin/assetc check --pack assets/examples --soundfont "$SOUNDFONT"
-bin/assetc preview --pack assets/examples --out shots/assets
+bin/assetc check --pack assets/examples/pack --soundfont "$SOUNDFONT"
+bin/assetc preview --pack assets/examples/pack --out shots/assets
 bin/assetc --help
 bin/assetc build --help
 
 make build-trackc
-bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json \
+bin/trackc check --song assets/examples/source/audio/music/launcher.song.json \
   --soundfont "$SOUNDFONT"
-bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav \
+bin/trackc build --song assets/examples/source/audio/music/launcher.song.json --out /tmp/launcher.wav \
   --soundfont "$SOUNDFONT"
-bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks \
+bin/trackc preview --song assets/examples/source/audio/music/launcher.song.json --out shots/assets/tracks \
   --soundfont "$SOUNDFONT"
 bin/trackc --help
 ```
@@ -67,7 +67,7 @@ the command.
 
 Run the tool from the repo root. Without `--root`, the manifest `root` field is
 the output path relative to the working directory, or `.` when the output is
-outside it. The Makefile passes `--root assets/examples` so the field stays
+outside it. The Makefile passes `--root assets/examples/pack` so the field stays
 stable.
 
 ## Source layout
@@ -78,38 +78,34 @@ audio source is `audio/audio.json` plus one `.song.json` per music track. The
 real pack is:
 
 ```text
-assets/src/examples/
+assets/examples/source/
   pack.json                     # palette, atlas, sheets, rigs, and audio
   palette.json                  # colors, copied to the pack root
   audio/
     audio.json                  # six SFX kinds and nine music entries
-    songs/
+    music/
       launcher.song.json        # one tracker source per music track
       factory.song.json
       ...
-  shared/
-    atlas.vec.json              # eight icons and the badge
+  sprites/
+    ui.vec.json                 # eight icons and the badge
     menu_background.vec.json    # one 1280x720 image
-  bullet_heaven/
-    atlas.vec.json              # player, enemy, shot, gem, and particle
-  trials/
-    atlas.vec.json              # 32x32 tire
-  bunnymark/
-    bunny.vec.json              # standalone bunny output image
-  demo/
     hero.vec.json               # six smooth hero parts
     hero.rig.json               # hero bones, slots, and the wave animation
+    bullet_heaven.vec.json      # player, enemy, shot, gem, and particle
+    trials.vec.json             # 32x32 tire
+    bunny.vec.json              # standalone bunny output image
 ```
 
-`shared/atlas.vec.json` has no `output`, so its parts share the atlas. That file
+`sprites/ui.vec.json` has no `output`, so its parts share the atlas. That file
 holds only the eight 16x16 UI icons and the 48x48 badge. The shared atlas image
-also holds the six smooth hero parts from `demo/hero.vec.json`, the five bullet
-heaven sprites from `bullet_heaven/atlas.vec.json`, and the 32x32 trials tire
-from `trials/atlas.vec.json`.
-`shared/menu_background.vec.json` has one part and writes
-`shared/menu_background.png`. `bunnymark/bunny.vec.json` writes
-`bunnymark/bunny.png`. Both sheets use `pixel` mode at scale 1.
-`demo/hero.vec.json` uses smooth mode at scale 2. `assets/examples/` is the one
+also holds the six smooth hero parts from `sprites/hero.vec.json`, the five bullet
+heaven sprites from `sprites/bullet_heaven.vec.json`, and the 32x32 trials tire
+from `sprites/trials.vec.json`.
+`sprites/menu_background.vec.json` has one part and writes
+`sprites/menu_background.png`. `sprites/bunny.vec.json` writes
+`sprites/bunny.png`. Both sheets use `pixel` mode at scale 1.
+`sprites/hero.vec.json` uses smooth mode at scale 2. `assets/examples/pack/` is the one
 pack the examples load.
 
 The menu background sheet is long because the checkerboard is one 32x32 rect per
@@ -125,22 +121,22 @@ the audio source:
   "name": "examples",
   "palette": "palette.json",
   "atlas": {
-    "image": "shared/atlas.png",
-    "descriptor": "shared/atlas.json",
+    "image": "sprites/atlas.png",
+    "descriptor": "sprites/atlas.json",
     "max_width": 1024,
     "max_height": 1024,
     "padding": 2
   },
   "sheets": [
-    "shared/atlas.vec.json",
-    "shared/menu_background.vec.json",
-    "demo/hero.vec.json",
-    "bullet_heaven/atlas.vec.json",
-    "trials/atlas.vec.json",
-    "bunnymark/bunny.vec.json"
+    "sprites/ui.vec.json",
+    "sprites/menu_background.vec.json",
+    "sprites/hero.vec.json",
+    "sprites/bullet_heaven.vec.json",
+    "sprites/trials.vec.json",
+    "sprites/bunny.vec.json"
   ],
   "rigs": [
-    "demo/hero.rig.json"
+    "sprites/hero.rig.json"
   ],
   "audio": "audio/audio.json"
 }
@@ -216,8 +212,8 @@ errors. Every path is pack-relative.
 {
   "version": 1,
   "name": "hero",
-  "art": "demo/hero.vec.json",
-  "output": "demo/hero.rig.json",
+  "art": "sprites/hero.vec.json",
+  "output": "sprites/hero.rig.json",
   "bones": [
     {"name": "root"},
     {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
@@ -291,7 +287,7 @@ pretty-printed, and ends in one newline. The manifest lists it with
 {
   "version": 1,
   "name": "hero",
-  "atlas": "shared/atlas.png",
+  "atlas": "sprites/atlas.png",
   "bones": [
     {"name": "root", "parent": -1, "offset": [0.0, 0.0], "rotation": 0.0,
      "scale": [1.0, 1.0], "length": 0.0}
@@ -332,10 +328,10 @@ The audio source is `audio/audio.json`. It names six sound effects and nine
 music entries. A music entry holds an output path and a tracker source:
 
 ```json
-{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}
+{"path": "audio/music/launcher.ogg", "song": "audio/music/launcher.song.json"}
 ```
 
-The tracker sources live in `audio/songs/`. `bin/trackc` renders each one at
+The tracker sources live in `audio/music/`. `bin/trackc` renders each one at
 44100 Hz stereo. `assetc build` renders the same source, normalizes to peak 0.6,
 and writes the OGG. The sound effects come from the Odin SFX synth in
 `tools/assetlib/audio.odin` and stay 22050 Hz mono WAV.
@@ -497,24 +493,24 @@ change the shape.
 
 Edit these by hand:
 
-- `assets/src/examples/pack.json`, `palette.json`, `audio/audio.json`, every
+- `assets/examples/source/pack.json`, `palette.json`, `audio/audio.json`, every
   `.song.json` song, every `.vec.json` sheet, and every `.rig.json` rig.
 - `tools/assetc/main.odin` when the command itself must change.
 - `tools/trackc/main.odin` when the song command itself must change.
 - `docs/guides/music.md` when the song format or the render rules change.
 - This guide and the commands that point at it.
-- `assets/examples/README.md`: this file is checked in and preserved by the
+- `assets/examples/pack/README.md`: this file is checked in and preserved by the
   build. Edit this file and the next build keeps it. If it is deleted, restore
   it from git. Do not add a source copy.
 
 Do not edit these by hand:
 
-- `assets/examples/`, except `README.md`: generated output. Run `make assets`
+- `assets/examples/pack/`, except `README.md`: generated output. Run `make assets`
   instead.
 - `manifest.json`, `palette.json` in the pack, the atlas, the PNGs, the audio
   files, and the compiled rigs: all are build output.
 
-`assets/examples/report.json` is a local build log. The build writes it, the
+`assets/examples/pack/report.json` is a local build log. The build writes it, the
 check ignores it, and `.gitignore` keeps it out of the repository. The manifest
 holds the sha256 for every checked-in file, so the report adds nothing to a
 commit.
@@ -560,9 +556,9 @@ music track is 16 s and the longest effect is 0.4 s.
 
 ## The generated pack
 
-`assets/examples/` is the built pack from `assets/src/examples`. Every example
-loads it. The skeleton demo uses `shared/atlas.png` and
-`demo/hero.rig.json` from the same pack. `make gate` runs `make check-assets`
+`assets/examples/pack/` is the built pack from `assets/examples/source`. Every example
+loads it. The skeleton demo uses `sprites/atlas.png` and
+`sprites/hero.rig.json` from the same pack. `make gate` runs `make check-assets`
 and `make check-tracks`, so a missing or altered pack file fails the gate, and
 so does a song that clips, goes silent, or holds a bad row.
 
@@ -571,8 +567,8 @@ The build is reproducible on one machine with the same Odin tool and the same
 unchanged, including every compiled rig and every OGG. A song source renders the
 same samples on every run. The OGG bytes depend on the encoder version even with
 the fixed serial and CRCs.
-`assets/examples/manifest.json` records a sha256 for every committed file, and
-`bin/assetc check --pack assets/examples` verifies them.
+`assets/examples/pack/manifest.json` records a sha256 for every committed file, and
+`bin/assetc check --pack assets/examples/pack` verifies them.
 
 The checked-in source is the JSON. A temporary helper outside the repository
 produced the repeated rows. Do not add a generator script for it. Edit the

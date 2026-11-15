@@ -1150,7 +1150,7 @@ asset_build_rejects_the_working_and_repo_root :: proc(t: ^testing.T) {
 
 @(test)
 asset_build_rejects_the_source_directory_and_its_parents :: proc(t: ^testing.T) {
-	// Given a pack at <root>/assets/src/examples
+	// Given a pack at <root>/assets/examples/source
 	root := _asset_build_test_temp(t, "robi2d_assetlib_build_source_cover_*")
 	if root == "" {
 		return
@@ -1885,7 +1885,7 @@ asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
 	}
 	written, write_err := _asset_build_write_manifest(
 		out_dir,
-		"assets/examples",
+		"assets/examples/pack",
 		"",
 		Atlas_Config{},
 		false,
@@ -1906,7 +1906,7 @@ asset_build_lists_an_ogg_record :: proc(t: ^testing.T) {
 		return
 	}
 	defer manifest_destroy(&manifest)
-	testing.expect_value(t, manifest.root, "assets/examples")
+	testing.expect_value(t, manifest.root, "assets/examples/pack")
 	asset, found := _manifest_test_asset(&manifest, "shared/music/fake.ogg")
 	if !testing.expect(t, found, "the OGG is not in the manifest") {
 		return
@@ -1968,7 +1968,7 @@ asset_build_writes_the_explicit_manifest_root :: proc(t: ^testing.T) {
 	// When the build is given a manifest root
 	report, err := asset_build(
 		&pack,
-		Asset_Build_Options{out_dir = out_dir, copy_palette = true, root = "assets/examples"},
+		Asset_Build_Options{out_dir = out_dir, copy_palette = true, root = "assets/examples/pack"},
 	)
 	defer report_destroy(&report)
 	if !testing.expect_value(t, err, Asset_Build_Error.None) {
@@ -1981,7 +1981,7 @@ asset_build_writes_the_explicit_manifest_root :: proc(t: ^testing.T) {
 		return
 	}
 	defer manifest_destroy(&manifest)
-	testing.expect_value(t, manifest.root, "assets/examples")
+	testing.expect_value(t, manifest.root, "assets/examples/pack")
 }
 
 @(test)

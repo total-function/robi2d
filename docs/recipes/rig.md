@@ -4,7 +4,7 @@ Result: one compiled rig in the pack, with bones, slots, and a looping wave
 animation, checked and previewed before a commit.
 
 A rig binds parts from an atlas sheet to bones and adds animations. The source
-is `demo/hero.rig.json` under the pack source. `assetc` resolves names to
+is `sprites/hero.rig.json` under the pack source. `assetc` resolves names to
 indices and writes the compiled rig in the pack. The engine loads those bytes;
 it never reads the source file.
 
@@ -15,22 +15,22 @@ The rig `art` field names a sheet in the same pack. That sheet must have no
 image and has no tiles to bind.
 
 ```json
-"art": "demo/hero.vec.json"
+"art": "sprites/hero.vec.json"
 ```
 
-`demo/hero.vec.json` is listed in `sheets` in `pack.json` and has no `output`.
+`sprites/hero.vec.json` is listed in `sheets` in `pack.json` and has no `output`.
 If you add a new art sheet, list it in `sheets` first and run `make assets`.
 
 ## 2. Write the rig source
 
-Create `assets/src/examples/demo/hero.rig.json`. Every path is pack-relative.
+Create `assets/examples/source/sprites/hero.rig.json`. Every path is pack-relative.
 
 ```json
 {
   "version": 1,
   "name": "hero",
-  "art": "demo/hero.vec.json",
-  "output": "demo/hero.rig.json",
+  "art": "sprites/hero.vec.json",
+  "output": "sprites/hero.rig.json",
   "bones": [
     {"name": "root"},
     {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
@@ -76,11 +76,11 @@ deformation.
 
 ## 3. List the rig in the pack
 
-Add the source path to `rigs` in `assets/src/examples/pack.json`:
+Add the source path to `rigs` in `assets/examples/source/pack.json`:
 
 ```json
 "rigs": [
-  "demo/hero.rig.json"
+  "sprites/hero.rig.json"
 ]
 ```
 
@@ -92,11 +92,11 @@ Add the source path to `rigs` in `assets/src/examples/pack.json`:
 make assets
 ```
 
-The compiled rig lands at its `output` path, `assets/examples/demo/hero.rig.json`.
+The compiled rig lands at its `output` path, `assets/examples/pack/sprites/hero.rig.json`.
 `manifest.json` lists it with `"type": "json"`. The compiled file replaces names
 with indices and records each slot tile as an atlas rect plus an origin.
 
-Do not edit `assets/examples/demo/hero.rig.json`. It is generated output.
+Do not edit `assets/examples/pack/sprites/hero.rig.json`. It is generated output.
 
 ## 5. Preview the rig
 

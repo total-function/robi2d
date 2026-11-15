@@ -213,8 +213,8 @@ check: odin check-tests check-tools check-api-index check-template
 # The asset pack is generated from text sources by tools/assetc. The check
 # verifies the checked-in pack. Preview images go to shots/, which is ignored.
 PREVIEW_DIR ?= shots/assets
-ASSET_SOURCE := assets/src/examples
-ASSET_PACK := assets/examples
+ASSET_SOURCE := assets/examples/source
+ASSET_PACK := assets/examples/pack
 ASSET_PREVIEW_DIR := $(PREVIEW_DIR)
 
 # assetc builds a pack from .vec.json sheets, .rig.json rigs, and audio.json.
@@ -257,9 +257,9 @@ check-tracks: build-trackc
 			exit 1; \
 		fi; \
 		count=$$((count + 1)); \
-	done < <(find $(ASSET_SOURCE)/audio/songs -maxdepth 1 -name '*.song.json' -print0 | sort -z); \
+	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print0 | sort -z); \
 	if [ "$$count" -eq 0 ]; then \
-		echo "check-tracks: no songs under $(ASSET_SOURCE)/audio/songs" >&2; \
+		echo "check-tracks: no songs under $(ASSET_SOURCE)/audio/music" >&2; \
 		exit 1; \
 	fi; \
 	echo "check-tracks: $$count songs ok"
@@ -346,7 +346,7 @@ preview: build-assetc build-trackc
 	while IFS= read -r -d '' song; do \
 		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks" \
 			$(TRACK_SOUNDFONT_FLAGS); \
-	done < <(find $(ASSET_SOURCE)/audio/songs -maxdepth 1 -name '*.song.json' -print0 | sort -z)
+	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print0 | sort -z)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo

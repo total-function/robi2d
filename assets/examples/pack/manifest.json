@@ -3,7 +3,7 @@
     {
       "channels": 2,
       "duration": 16.0,
-      "path": "auto_chess/music.ogg",
+      "path": "audio/music/auto_chess.ogg",
       "peak": [
         0.5,
         0.8
@@ -16,7 +16,7 @@
     {
       "channels": 2,
       "duration": 12.8,
-      "path": "bullet_heaven/music.ogg",
+      "path": "audio/music/bullet_heaven.ogg",
       "peak": [
         0.5,
         0.8
@@ -27,18 +27,9 @@
       "type": "ogg"
     },
     {
-      "alpha": true,
-      "height": 16,
-      "max_colors": 4,
-      "path": "bunnymark/bunny.png",
-      "sha256": "12792812273b6f3a4d9e4bf60a3d889e02f6539a2e1e42af8d4f3ffc53dd035b",
-      "type": "png",
-      "width": 16
-    },
-    {
       "channels": 2,
       "duration": 12.0,
-      "path": "bunnymark/music.ogg",
+      "path": "audio/music/bunnymark.ogg",
       "peak": [
         0.5,
         0.8
@@ -51,7 +42,7 @@
     {
       "channels": 2,
       "duration": 13.333,
-      "path": "colony/music.ogg",
+      "path": "audio/music/colony.ogg",
       "peak": [
         0.5,
         0.8
@@ -62,14 +53,9 @@
       "type": "ogg"
     },
     {
-      "path": "demo/hero.rig.json",
-      "sha256": "188249b608e0cc31aeeeaf7e9f47e0df6c476d143d18e42ca3eb2ddca36ef1ea",
-      "type": "json"
-    },
-    {
       "channels": 2,
       "duration": 16.0,
-      "path": "factory/music.ogg",
+      "path": "audio/music/factory.ogg",
       "peak": [
         0.5,
         0.8
@@ -82,7 +68,7 @@
     {
       "channels": 2,
       "duration": 10.0,
-      "path": "four_x/music.ogg",
+      "path": "audio/music/four_x.ogg",
       "peak": [
         0.5,
         0.8
@@ -93,50 +79,9 @@
       "type": "ogg"
     },
     {
-      "path": "palette.json",
-      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
-      "type": "json"
-    },
-    {
-      "channels": 2,
-      "duration": 13.846,
-      "path": "rts/music.ogg",
-      "peak": [
-        0.5,
-        0.8
-      ],
-      "sample_rate": 44100,
-      "sha256": "755cee9d7f890200230e73ad72bf8ce5ba603e757bc01ba758a783a5f3316de0",
-      "tolerance": 0.1,
-      "type": "ogg"
-    },
-    {
-      "path": "shared/atlas.json",
-      "sha256": "c69cd281aa63f689c9b2604e46305fde6a4cef531d33701ef2e1a88f3ee44067",
-      "type": "json"
-    },
-    {
-      "alpha": true,
-      "height": 80,
-      "max_colors": 263,
-      "path": "shared/atlas.png",
-      "sha256": "b2e2499232c7235c1e04336b5f41779ade69ffa7cd43040954b6185ac570c96a",
-      "type": "png",
-      "width": 512
-    },
-    {
-      "alpha": false,
-      "height": 720,
-      "max_colors": 6,
-      "path": "shared/menu_background.png",
-      "sha256": "eb4e55e998a7bdee0a46305b8040f50e0f7c1de05513ec191166eb99c80cf6c5",
-      "type": "png",
-      "width": 1280
-    },
-    {
       "channels": 2,
       "duration": 10.667,
-      "path": "shared/music/launcher.ogg",
+      "path": "audio/music/launcher.ogg",
       "peak": [
         0.5,
         0.8
@@ -147,9 +92,35 @@
       "type": "ogg"
     },
     {
+      "channels": 2,
+      "duration": 13.846,
+      "path": "audio/music/rts.ogg",
+      "peak": [
+        0.5,
+        0.8
+      ],
+      "sample_rate": 44100,
+      "sha256": "755cee9d7f890200230e73ad72bf8ce5ba603e757bc01ba758a783a5f3316de0",
+      "tolerance": 0.1,
+      "type": "ogg"
+    },
+    {
+      "channels": 2,
+      "duration": 15.0,
+      "path": "audio/music/trials.ogg",
+      "peak": [
+        0.5,
+        0.8
+      ],
+      "sample_rate": 44100,
+      "sha256": "d180955925ec7ee6c1188a652a513f4f72de09781d16bf969e9a7377f2c144a8",
+      "tolerance": 0.1,
+      "type": "ogg"
+    },
+    {
       "channels": 1,
       "duration": 0.18,
-      "path": "shared/sfx/build.wav",
+      "path": "audio/sfx/build.wav",
       "peak": [
         0.5,
         0.8
@@ -162,7 +133,7 @@
     {
       "channels": 1,
       "duration": 0.06,
-      "path": "shared/sfx/click.wav",
+      "path": "audio/sfx/click.wav",
       "peak": [
         0.5,
         0.8
@@ -175,7 +146,7 @@
     {
       "channels": 1,
       "duration": 0.16,
-      "path": "shared/sfx/error.wav",
+      "path": "audio/sfx/error.wav",
       "peak": [
         0.5,
         0.8
@@ -188,7 +159,7 @@
     {
       "channels": 1,
       "duration": 0.4,
-      "path": "shared/sfx/explosion.wav",
+      "path": "audio/sfx/explosion.wav",
       "peak": [
         0.5,
         0.8
@@ -201,7 +172,7 @@
     {
       "channels": 1,
       "duration": 0.08,
-      "path": "shared/sfx/hit.wav",
+      "path": "audio/sfx/hit.wav",
       "peak": [
         0.5,
         0.8
@@ -214,7 +185,7 @@
     {
       "channels": 1,
       "duration": 0.12,
-      "path": "shared/sfx/pickup.wav",
+      "path": "audio/sfx/pickup.wav",
       "peak": [
         0.5,
         0.8
@@ -225,28 +196,57 @@
       "type": "wav"
     },
     {
-      "channels": 2,
-      "duration": 15.0,
-      "path": "trials/music.ogg",
-      "peak": [
-        0.5,
-        0.8
-      ],
-      "sample_rate": 44100,
-      "sha256": "d180955925ec7ee6c1188a652a513f4f72de09781d16bf969e9a7377f2c144a8",
-      "tolerance": 0.1,
-      "type": "ogg"
+      "path": "palette.json",
+      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
+      "type": "json"
+    },
+    {
+      "path": "sprites/atlas.json",
+      "sha256": "c69cd281aa63f689c9b2604e46305fde6a4cef531d33701ef2e1a88f3ee44067",
+      "type": "json"
+    },
+    {
+      "alpha": true,
+      "height": 80,
+      "max_colors": 263,
+      "path": "sprites/atlas.png",
+      "sha256": "b2e2499232c7235c1e04336b5f41779ade69ffa7cd43040954b6185ac570c96a",
+      "type": "png",
+      "width": 512
+    },
+    {
+      "alpha": true,
+      "height": 16,
+      "max_colors": 4,
+      "path": "sprites/bunny.png",
+      "sha256": "12792812273b6f3a4d9e4bf60a3d889e02f6539a2e1e42af8d4f3ffc53dd035b",
+      "type": "png",
+      "width": 16
+    },
+    {
+      "path": "sprites/hero.rig.json",
+      "sha256": "f2e7693901616993e77e35f6d5d6358808856f7a8eee644c89ce2cb341e650bc",
+      "type": "json"
+    },
+    {
+      "alpha": false,
+      "height": 720,
+      "max_colors": 6,
+      "path": "sprites/menu_background.png",
+      "sha256": "eb4e55e998a7bdee0a46305b8040f50e0f7c1de05513ec191166eb99c80cf6c5",
+      "type": "png",
+      "width": 1280
     }
   ],
   "atlas": {
-    "descriptor": "shared/atlas.json",
-    "image": "shared/atlas.png",
+    "descriptor": "sprites/atlas.json",
+    "image": "sprites/atlas.png",
     "max_height": 1024,
     "max_width": 1024,
     "padding": 2
   },
   "palette": "palette.json",
-  "root": "assets/examples",
+  "root": "assets/examples/pack",
   "soundfont": {
     "license": "MIT",
     "name": "FluidR3_GM.sf2",

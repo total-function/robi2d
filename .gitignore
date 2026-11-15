@@ -8,6 +8,6 @@ game/*/bin
 input_bindings.txt
 .saves
 shots
-assets/examples/report.json
-assets/.asset_stage.*
-assets/examples.backup
+assets/examples/pack/report.json
+assets/examples/.asset_stage.*
+assets/examples/pack.backup

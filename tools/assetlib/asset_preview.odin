@@ -1147,7 +1147,7 @@ _asset_preview_write_audio_views :: proc(
 //
 // It keeps the last path segment and removes a trailing ".ogg". A generic
 // "music" base name uses its parent directory instead. For example
-// "shared/music/launcher.ogg" becomes "launcher" and
+// "audio/music/launcher.ogg" becomes "launcher" and
 // "bullet_heaven/music.ogg" becomes "bullet_heaven".
 @(private)
 _asset_preview_audio_view_name :: proc(path: string) -> string {

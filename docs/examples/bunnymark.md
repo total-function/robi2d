@@ -41,9 +41,9 @@ The scene reads the frame totals in `scene_update`. The counters still hold the
 previous frame there. `screen_clear` resets them later in the step, so a read
 after that point would report a partial frame.
 
-The scene has its own `bunnymark/music.ogg` loop.
+The scene has its own `audio/music/bunnymark.ogg` loop.
 
-The sprite is `assets/examples/bunnymark/bunny.png`. When the pack is missing
+The sprite is `assets/examples/pack/sprites/bunny.png`. When the pack is missing
 or there is no GPU, the scene builds the same 16x16 image in code, and a
 headless run still draws rectangles in its fallback path.
 

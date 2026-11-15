@@ -654,11 +654,7 @@ asset_preview_audio_view_name_uses_the_file_stem :: proc(t: ^testing.T) {
 	// Given two OGG paths in different directories
 	// When the audio view name is derived
 	// Then the name drops ".ogg", and a "music" stem uses its parent directory
-	testing.expect_value(
-		t,
-		_asset_preview_audio_view_name("shared/music/launcher.ogg"),
-		"launcher",
-	)
+	testing.expect_value(t, _asset_preview_audio_view_name("audio/music/launcher.ogg"), "launcher")
 	testing.expect_value(
 		t,
 		_asset_preview_audio_view_name("bullet_heaven/music.ogg"),
@@ -669,7 +665,7 @@ asset_preview_audio_view_name_uses_the_file_stem :: proc(t: ^testing.T) {
 @(test)
 asset_preview_audio_commands_have_fixed_arguments :: proc(t: ^testing.T) {
 	// Given one OGG source and one output path per view
-	source := "assets/examples/shared/music/launcher.ogg"
+	source := "assets/examples/pack/audio/music/launcher.ogg"
 	wave_output := "/tmp/out/audio/launcher.wave.png"
 	spec_output := "/tmp/out/audio/launcher.spec.png"
 

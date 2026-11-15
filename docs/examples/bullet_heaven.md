@@ -43,11 +43,11 @@ a large swarm cannot grow the pool. The scene draws the pool with
 `particle_pool_draw` from the atlas `particle` tile. If the atlas or that tile is
 missing, it draws the same particles as shrinking circles.
 
-Sprites come from `assets/examples/shared/atlas.png` as the `player`, `enemy`,
+Sprites come from `assets/examples/pack/sprites/atlas.png` as the `player`, `enemy`,
 `shot`, `gem`, and `particle` tiles. The shared arena background is drawn first,
 then the atlas tiles. The scene plays `pickup.wav`,
 `hit.wav`, and `explosion.wav` at most one per frame, rate limited so a swarm
-cannot flood the mixer. It has its own `bullet_heaven/music.ogg` loop. Missing
+cannot flood the mixer. It has its own `audio/music/bullet_heaven.ogg` loop. Missing
 art or audio falls back to circles and silence.
 
 ## Files

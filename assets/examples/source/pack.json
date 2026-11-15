@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "examples",
+  "palette": "palette.json",
+  "atlas": {
+    "image": "sprites/atlas.png",
+    "descriptor": "sprites/atlas.json",
+    "max_width": 1024,
+    "max_height": 1024,
+    "padding": 2
+  },
+  "sheets": [
+    "sprites/ui.vec.json",
+    "sprites/menu_background.vec.json",
+    "sprites/hero.vec.json",
+    "sprites/bullet_heaven.vec.json",
+    "sprites/trials.vec.json",
+    "sprites/bunny.vec.json"
+  ],
+  "rigs": [
+    "sprites/hero.rig.json"
+  ],
+  "audio": "audio/audio.json"
+}

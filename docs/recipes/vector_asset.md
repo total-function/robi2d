@@ -13,7 +13,7 @@ Every step runs from the repo root.
 ## 1. Add the atlas sprite
 
 Add one part object inside `parts` in
-`assets/src/examples/shared/atlas.vec.json`. The sheet style is
+`assets/examples/source/sprites/ui.vec.json`. The sheet style is
 `{"mode": "pixel", "scale": 1}`, so the part snaps to palette colors.
 
 ```json
@@ -38,14 +38,14 @@ other entry. Do not add a second sheet for it.
 
 ## 2. Add the standalone image
 
-Create `assets/src/examples/shared/logo.vec.json`. A sheet with `output` writes
+Create `assets/examples/source/sprites/logo.vec.json`. A sheet with `output` writes
 one PNG and cannot share the atlas.
 
 ```json
 {
   "version": 1,
   "name": "logo",
-  "output": "shared/logo.png",
+  "output": "sprites/logo.png",
   "style": {"mode": "smooth", "scale": 2},
   "parts": [
     {
@@ -60,23 +60,23 @@ one PNG and cannot share the atlas.
 }
 ```
 
-`output` is pack-relative. The build writes `assets/examples/shared/logo.png`.
+`output` is pack-relative. The build writes `assets/examples/pack/sprites/logo.png`.
 `smooth` keeps anti-aliased alpha. `scale` 2 doubles the part before the
 rasterizer runs.
 
 ## 3. List the new sheet
 
-Add the standalone sheet to `sheets` in `assets/src/examples/pack.json`:
+Add the standalone sheet to `sheets` in `assets/examples/source/pack.json`:
 
 ```json
 "sheets": [
-  "shared/atlas.vec.json",
-  "shared/menu_background.vec.json",
-  "demo/hero.vec.json",
-  "bullet_heaven/atlas.vec.json",
-  "trials/atlas.vec.json",
-  "bunnymark/bunny.vec.json",
-  "shared/logo.vec.json"
+  "sprites/ui.vec.json",
+  "sprites/menu_background.vec.json",
+  "sprites/hero.vec.json",
+  "sprites/bullet_heaven.vec.json",
+  "sprites/trials.vec.json",
+  "sprites/bunny.vec.json",
+  "sprites/logo.vec.json"
 ]
 ```
 
@@ -90,7 +90,7 @@ make assets
 ```
 
 The target builds `bin/assetc`, writes a temp pack, checks it, then replaces
-`assets/examples/`. The atlas gains the `coin` tile. `shared/logo.png` appears
+`assets/examples/pack/`. The atlas gains the `coin` tile. `sprites/logo.png` appears
 as a new file.
 
 ## 5. Check the pack
@@ -100,7 +100,7 @@ make check-assets
 ```
 
 `make assets` parses the source and checks the new pack. `make check-assets`
-checks the built pack under `assets/examples/`; it does not read the source
+checks the built pack under `assets/examples/pack/`; it does not read the source
 tree. Run `make assets` to see a source edit, or `make check-assets-repro` to
 prove the built pack matches the source.
 
@@ -114,7 +114,7 @@ Open `shots/assets/sprites.png`. Look for these things:
 
 - The new `coin` cell sits on a checkerboard with a cross at its pivot.
 - The `coin` colors are palette colors, not blended in-between colors.
-- The new `shared/logo.png` cell shows the smooth image at its own size.
+- The new `sprites/logo.png` cell shows the smooth image at its own size.
 - The palette strip at the bottom still holds every color.
 
 Open `shots/assets/preview.json`. The entry for `coin` has four fields:
@@ -122,15 +122,15 @@ Open `shots/assets/preview.json`. The entry for `coin` has four fields:
 | Field | Meaning |
 |---|---|
 | `rect` | The cell rect in `sprites.png` |
-| `source` | The source image, here `shared/atlas.png` |
+| `source` | The source image, here `sprites/atlas.png` |
 | `source_rect` | The tile rect in the atlas |
 | `pivot` | The tile origin in atlas pixels. Only an atlas tile has it |
 
 Read `source_rect` when you need the atlas tile. The numbers come from the
 packer, so do not copy them from this page.
 
-The atlas image is `assets/examples/shared/atlas.png`. The standalone image is
-`assets/examples/shared/logo.png`. Do not edit either file.
+The atlas image is `assets/examples/pack/sprites/atlas.png`. The standalone image is
+`assets/examples/pack/sprites/logo.png`. Do not edit either file.
 
 ## Common errors
 

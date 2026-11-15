@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "hero",
-  "atlas": "shared/atlas.png",
+  "atlas": "sprites/atlas.png",
   "bones": [
     {
       "name": "root",

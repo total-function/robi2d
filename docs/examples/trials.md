@@ -42,7 +42,7 @@ with a spring zigzag on top.
   wheels follow the ground.
 - **Rider**: a visual attached to the chassis. It leans with the real body.
 
-The tire sprite is the `tire` tile in `assets/examples/shared/atlas.png`. Both
+The tire sprite is the `tire` tile in `assets/examples/pack/sprites/atlas.png`. Both
 tires are drawn at the wheel body position and rotation, so the spokes turn as
 the wheels roll.
 
@@ -104,7 +104,7 @@ least 0.5 px and stays inside the 10 to 38 px range.
 | Suspension | slider springs, 80 stiffness, 8 damping, 10 to 38 px travel |
 | Rest travel | about 27 px rear and 29 px front |
 | Course render | one 320-strip fill and one polyline per frame |
-| Music | own `trials/music.ogg` loop |
+| Music | own `audio/music/trials.ogg` loop |
 
 ## XPBD or rigid body?
 

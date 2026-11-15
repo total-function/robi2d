@@ -19,22 +19,23 @@ and repair loop is in `docs/guides/asset_workflow.md`.
 ## Where the files live
 
 ```text
-assets/src/examples/audio/
+assets/examples/source/audio/
   audio.json                 # six SFX kinds and nine music entries
-  songs/
+  music/
     launcher.song.json       # one tracker source per track
     factory.song.json
     ...
-assets/examples/
-  shared/music/launcher.ogg  # built from the song source
-  factory/music.ogg
+assets/examples/pack/
+  audio/sfx/*.wav            # six effects, built from audio.json
+  audio/music/launcher.ogg   # built from the song source
+  audio/music/factory.ogg
   ...
 ```
 
 `audio.json` names each output path and its song source:
 
 ```json
-{"path": "shared/music/launcher.ogg", "song": "audio/songs/launcher.song.json"}
+{"path": "audio/music/launcher.ogg", "song": "audio/music/launcher.song.json"}
 ```
 
 The `song` path is pack-relative and ends in `.song.json`. The effect
@@ -317,12 +318,12 @@ caps one music OGG at 20 s and one effect WAV at 1.0 s.
 make build-trackc
 # Use the path your system package installs.
 SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
-bin/trackc build --song assets/src/examples/audio/songs/launcher.song.json --out /tmp/launcher.wav \
+bin/trackc build --song assets/examples/source/audio/music/launcher.song.json --out /tmp/launcher.wav \
   --soundfont "$SOUNDFONT"
-bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json \
+bin/trackc check --song assets/examples/source/audio/music/launcher.song.json \
   --soundfont "$SOUNDFONT"
-bin/trackc check --song assets/src/examples/audio/songs/launcher.song.json --fallback-osc
-bin/trackc preview --song assets/src/examples/audio/songs/launcher.song.json --out shots/assets/tracks \
+bin/trackc check --song assets/examples/source/audio/music/launcher.song.json --fallback-osc
+bin/trackc preview --song assets/examples/source/audio/music/launcher.song.json --out shots/assets/tracks \
   --soundfont "$SOUNDFONT"
 bin/trackc --help
 bin/trackc build --help

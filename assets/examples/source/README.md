@@ -1,45 +1,46 @@
 # Examples asset source pack
 
-The source for `assets/examples`. `bin/assetc` renders the PNG files, compiles
-the rig, renders the music, synthesizes the effects, and writes the manifest from
-this text. Do not edit `assets/examples` by hand.
+The source for `assets/examples/pack`. `bin/assetc` renders the PNG files,
+compiles the rig, renders the music, synthesizes the effects, and writes the
+manifest from this text. Do not edit `assets/examples/pack` by hand.
 
 ## Layout
 
 ```text
-assets/src/examples/
+assets/examples/source/
   pack.json                   # palette, atlas, sheets, rigs, and audio
   palette.json                # the one color list
+  sprites/
+    ui.vec.json               # eight icons and the badge, into the atlas
+    menu_background.vec.json  # one 1280x720 arena image
+    hero.vec.json             # six smooth hero parts, into the atlas
+    hero.rig.json             # hero bones, slots, and the wave animation
+    bullet_heaven.vec.json    # player, enemy, shot, gem, and particle
+    trials.vec.json           # 32x32 tire
+    bunny.vec.json            # standalone bunny output image
   audio/
     audio.json                # six SFX kinds and nine music entries
-    songs/
+    music/
       launcher.song.json      # one SF2 tracker source per music track
       factory.song.json
       ...
-  shared/
-    atlas.vec.json            # eight icons and the badge
-    menu_background.vec.json  # one 1280x720 arena image
-  bullet_heaven/
-    atlas.vec.json            # player, enemy, shot, gem, and particle
-  trials/
-    atlas.vec.json            # 32x32 tire
-  bunnymark/
-    bunny.vec.json            # standalone bunny output image
-  demo/
-    hero.vec.json             # six smooth hero parts
-    hero.rig.json             # hero bones, slots, and the wave animation
 ```
 
-The built pack writes `shared/atlas.png` and `shared/atlas.json`,
-`shared/menu_background.png`, `bullet_heaven` tiles in the shared atlas,
-`trials` tile in the shared atlas, `bunnymark/bunny.png`,
-`demo/hero.rig.json`, the SFX and music files, `palette.json`,
-`manifest.json`, and `report.json`.
+Two rules:
+
+- Edit only this tree. `assets/examples/pack` is generated output.
+- Both media types use the same shape: a type folder, then a file name that
+  names the scene. Music is `audio/music/factory.ogg`, not `factory/music.ogg`.
+
+The built pack writes `sprites/atlas.png` and `sprites/atlas.json`,
+`sprites/menu_background.png`, `sprites/bunny.png`, `sprites/hero.rig.json`,
+`audio/sfx/*.wav`, `audio/music/*.ogg`, `palette.json`, `manifest.json`, and
+`report.json`.
 
 ## Build and check
 
 ```sh
-make assets             # build assets/examples from this source, then check it
+make assets             # build assets/examples/pack from this source, then check it
 make check-assets       # check the checked-in pack
 make check-assets-repro # build into a temp dir and diff the pack
 make check-tracks       # check every .song.json source
@@ -68,7 +69,7 @@ of its colors in `pixel` mode.
 ## Audio
 
 `audio/audio.json` names the six effects and the nine music entries. Each music
-entry points at a `.song.json` tracker source under `audio/songs/`.
+entry points at a `.song.json` tracker source under `audio/music/`.
 `bin/trackc` renders a song at 44.1 kHz stereo, and `assetc build` writes the
 OGG through `ffmpeg`. The effects are 22.05 kHz mono WAV.
 
@@ -82,7 +83,8 @@ format, the SF2 fields, and the `trackc` commands are in
 
 ## Generated files
 
-`assets/examples/manifest.json` records a sha256 for every checked-in file. The
-build also writes `assets/examples/report.json`, which is a local log and is
-ignored by git. The build preserves the checked-in `assets/examples/README.md`.
-If it is deleted, restore it from git. There is no source copy.
+`assets/examples/pack/manifest.json` records a sha256 for every checked-in file.
+The build also writes `assets/examples/pack/report.json`, which is a local log
+and is ignored by git. The build preserves the checked-in
+`assets/examples/pack/README.md`. If it is deleted, restore it from git. There
+is no source copy.

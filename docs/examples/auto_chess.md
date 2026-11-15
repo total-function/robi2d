@@ -60,7 +60,7 @@ count, winner, unit count, and every unit's HP and alive flag.
   suite, with two battles and five other tests, finishes in about 18 ms.
 - The scene uses the engine UI for the shop and bench, and shapes for the board.
   No sprite or atlas is needed yet.
-- The scene has its own `auto_chess/music.ogg` loop.
+- The scene has its own `audio/music/auto_chess.ogg` loop.
 
 ## Wall
 

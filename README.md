@@ -141,8 +141,8 @@ not used; the gate runs locally.
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
-| `make assets` | Builds and checks a temp pack, then replaces `assets/examples` |
-| `make check-assets` | Checks the generated `assets/examples` pack |
+| `make assets` | Builds and checks a temp pack, then replaces `assets/examples/pack` |
+| `make check-assets` | Checks the generated pack in `assets/examples/pack` |
 | `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |
 | `make check-tracks` | Checks every `.song.json` music source |
 | `make preview` | Writes sprite, rig pose, animation strip, audio, and track preview images |
@@ -150,7 +150,7 @@ not used; the gate runs locally.
 | `make clean` | Removes `bin/` |
 
 For the examples asset pack, run `make check-assets` and `make preview`. See
-`assets/examples/README.md`.
+`assets/examples/pack/README.md`.
 
 ## Repository layout
 
@@ -164,6 +164,8 @@ For the examples asset pack, run `make check-assets` and `make preview`. See
 | `game/game_test/` | The demo game and the engine's dogfood surface |
 | `game/_template/` | The starter game copied by `make new` |
 | `game/<game>/desktop/` | The SDL3 desktop wrapper built with `SDL3=1` |
+| `assets/examples/source/` | Hand-edited asset sources: sheets, rigs, songs, and `pack.json` |
+| `assets/examples/pack/` | Generated, checked-in asset pack that the examples load |
 | `tests/integration/` | Engine integration tests against a karl2d fake |
 | `tools/` | Toolchain setup, generators, doctor, API index, trace checker, vendor sync, patches |
 | `docs/` | Guides, recipes, generated API index, and plans |

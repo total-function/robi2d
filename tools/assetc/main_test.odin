@@ -899,7 +899,7 @@ assetc_run_build_accepts_a_manifest_root :: proc(t: ^testing.T) {
 				"--out",
 				pack_dir,
 				"--root",
-				"assets/examples",
+				"assets/examples/pack",
 			},
 		),
 		EXIT_OK,
@@ -911,7 +911,7 @@ assetc_run_build_accepts_a_manifest_root :: proc(t: ^testing.T) {
 		return
 	}
 	defer assetlib.manifest_destroy(&manifest)
-	testing.expect_value(t, manifest.root, "assets/examples")
+	testing.expect_value(t, manifest.root, "assets/examples/pack")
 }
 
 @(test)

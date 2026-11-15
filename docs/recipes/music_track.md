@@ -9,7 +9,7 @@ again, normalizes it to peak 0.6, and writes the OGG into the pack.
 
 ## 1. Write the song source
 
-Create `assets/src/examples/audio/songs/coin.song.json`:
+Create `assets/examples/source/audio/music/coin.song.json`:
 
 ```json
 {
@@ -87,10 +87,10 @@ paths pass the check. Install `soundfont-fluid` (Arch) or `fluid-soundfont-gm`
 
 ## 4. Add the music entry
 
-Add one entry to `music` in `assets/src/examples/audio/audio.json`:
+Add one entry to `music` in `assets/examples/source/audio/audio.json`:
 
 ```json
-{"path": "shared/music/coin.ogg", "song": "audio/songs/coin.song.json"}
+{"path": "audio/music/coin.ogg", "song": "audio/music/coin.song.json"}
 ```
 
 `path` is the output file in the pack. `song` is the pack-relative source. Both
@@ -102,7 +102,7 @@ paths must stay inside the pack root.
 make build-trackc
 # Use the path your system package installs.
 SOUNDFONT=/usr/share/soundfonts/FluidR3_GM.sf2
-bin/trackc check --song assets/src/examples/audio/songs/coin.song.json \
+bin/trackc check --song assets/examples/source/audio/music/coin.song.json \
   --soundfont "$SOUNDFONT"
 ```
 
@@ -113,7 +113,7 @@ silence, a DC offset, a parse error, or a render error.
 To hear the mix, render a WAV:
 
 ```sh
-bin/trackc build --song assets/src/examples/audio/songs/coin.song.json \
+bin/trackc build --song assets/examples/source/audio/music/coin.song.json \
   --out /tmp/coin.wav --soundfont "$SOUNDFONT"
 ```
 
@@ -137,7 +137,7 @@ make assets
 make preview
 ```
 
-`make assets` writes `assets/examples/shared/music/coin.ogg` and records its
+`make assets` writes `assets/examples/pack/audio/music/coin.ogg` and records its
 duration and peak in `manifest.json`. The pack check rejects an OGG longer than
 20 s, so a 30 s source that passes `trackc check` still fails the pack build.
 
@@ -172,7 +172,7 @@ If the fallback clips but the sampled mix is fine, lower the shared `volume`
 and check both paths:
 
 ```sh
-bin/trackc check --song assets/src/examples/audio/songs/coin.song.json --fallback-osc
+bin/trackc check --song assets/examples/source/audio/music/coin.song.json --fallback-osc
 ```
 
 ## See also

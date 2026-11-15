@@ -6,68 +6,68 @@ import "base:runtime"
 // One Odin-built pack is embedded at build time. An unknown path falls back to
 // the shapes each scene draws.
 //
-// shared/atlas.png holds every sprite: the menu icons, the badge, the bullet
+// sprites/atlas.png holds every sprite: the menu icons, the badge, the bullet
 // heaven sprites, the trials tire, and the hero parts. The scenes look up their
 // tiles by name, so they share one image and one descriptor.
-EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/shared/atlas.png"
-EXAMPLE_SHARED_ATLAS_DESCRIPTOR :: "assets/examples/shared/atlas.json"
-EXAMPLE_SHARED_BACKGROUND :: "assets/examples/shared/menu_background.png"
-EXAMPLE_LAUNCHER_MUSIC :: "assets/examples/shared/music/launcher.ogg"
-EXAMPLE_BULLET_HEAVEN_MUSIC :: "assets/examples/bullet_heaven/music.ogg"
-EXAMPLE_AUTO_CHESS_MUSIC :: "assets/examples/auto_chess/music.ogg"
-EXAMPLE_TRIALS_MUSIC :: "assets/examples/trials/music.ogg"
-EXAMPLE_FACTORY_MUSIC :: "assets/examples/factory/music.ogg"
-EXAMPLE_RTS_MUSIC :: "assets/examples/rts/music.ogg"
-EXAMPLE_COLONY_MUSIC :: "assets/examples/colony/music.ogg"
-EXAMPLE_FOUR_X_MUSIC :: "assets/examples/four_x/music.ogg"
-EXAMPLE_BUNNYMARK_MUSIC :: "assets/examples/bunnymark/music.ogg"
-EXAMPLE_SFX_CLICK :: "assets/examples/shared/sfx/click.wav"
-EXAMPLE_SFX_PICKUP :: "assets/examples/shared/sfx/pickup.wav"
-EXAMPLE_SFX_HIT :: "assets/examples/shared/sfx/hit.wav"
-EXAMPLE_SFX_EXPLOSION :: "assets/examples/shared/sfx/explosion.wav"
-EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/bunnymark/bunny.png"
-EXAMPLE_SKELETON_RIG :: "assets/examples/demo/hero.rig.json"
+EXAMPLE_SHARED_ATLAS_IMAGE :: "assets/examples/pack/sprites/atlas.png"
+EXAMPLE_SHARED_ATLAS_DESCRIPTOR :: "assets/examples/pack/sprites/atlas.json"
+EXAMPLE_SHARED_BACKGROUND :: "assets/examples/pack/sprites/menu_background.png"
+EXAMPLE_LAUNCHER_MUSIC :: "assets/examples/pack/audio/music/launcher.ogg"
+EXAMPLE_BULLET_HEAVEN_MUSIC :: "assets/examples/pack/audio/music/bullet_heaven.ogg"
+EXAMPLE_AUTO_CHESS_MUSIC :: "assets/examples/pack/audio/music/auto_chess.ogg"
+EXAMPLE_TRIALS_MUSIC :: "assets/examples/pack/audio/music/trials.ogg"
+EXAMPLE_FACTORY_MUSIC :: "assets/examples/pack/audio/music/factory.ogg"
+EXAMPLE_RTS_MUSIC :: "assets/examples/pack/audio/music/rts.ogg"
+EXAMPLE_COLONY_MUSIC :: "assets/examples/pack/audio/music/colony.ogg"
+EXAMPLE_FOUR_X_MUSIC :: "assets/examples/pack/audio/music/four_x.ogg"
+EXAMPLE_BUNNYMARK_MUSIC :: "assets/examples/pack/audio/music/bunnymark.ogg"
+EXAMPLE_SFX_CLICK :: "assets/examples/pack/audio/sfx/click.wav"
+EXAMPLE_SFX_PICKUP :: "assets/examples/pack/audio/sfx/pickup.wav"
+EXAMPLE_SFX_HIT :: "assets/examples/pack/audio/sfx/hit.wav"
+EXAMPLE_SFX_EXPLOSION :: "assets/examples/pack/audio/sfx/explosion.wav"
+EXAMPLE_BUNNYMARK_BUNNY :: "assets/examples/pack/sprites/bunny.png"
+EXAMPLE_SKELETON_RIG :: "assets/examples/pack/sprites/hero.rig.json"
 
 // example_asset_bytes returns the embedded bytes for one asset path.
 @(private)
 example_asset_bytes :: proc(path: string) -> ([]u8, bool) {
 	switch path {
 	case EXAMPLE_SHARED_ATLAS_IMAGE:
-		return #load("../../assets/examples/shared/atlas.png"), true
+		return #load("../../assets/examples/pack/sprites/atlas.png"), true
 	case EXAMPLE_SHARED_ATLAS_DESCRIPTOR:
-		return #load("../../assets/examples/shared/atlas.json"), true
+		return #load("../../assets/examples/pack/sprites/atlas.json"), true
 	case EXAMPLE_SHARED_BACKGROUND:
-		return #load("../../assets/examples/shared/menu_background.png"), true
+		return #load("../../assets/examples/pack/sprites/menu_background.png"), true
 	case EXAMPLE_LAUNCHER_MUSIC:
-		return #load("../../assets/examples/shared/music/launcher.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/launcher.ogg"), true
 	case EXAMPLE_BULLET_HEAVEN_MUSIC:
-		return #load("../../assets/examples/bullet_heaven/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/bullet_heaven.ogg"), true
 	case EXAMPLE_AUTO_CHESS_MUSIC:
-		return #load("../../assets/examples/auto_chess/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/auto_chess.ogg"), true
 	case EXAMPLE_TRIALS_MUSIC:
-		return #load("../../assets/examples/trials/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/trials.ogg"), true
 	case EXAMPLE_FACTORY_MUSIC:
-		return #load("../../assets/examples/factory/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/factory.ogg"), true
 	case EXAMPLE_RTS_MUSIC:
-		return #load("../../assets/examples/rts/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/rts.ogg"), true
 	case EXAMPLE_COLONY_MUSIC:
-		return #load("../../assets/examples/colony/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/colony.ogg"), true
 	case EXAMPLE_FOUR_X_MUSIC:
-		return #load("../../assets/examples/four_x/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/four_x.ogg"), true
 	case EXAMPLE_BUNNYMARK_MUSIC:
-		return #load("../../assets/examples/bunnymark/music.ogg"), true
+		return #load("../../assets/examples/pack/audio/music/bunnymark.ogg"), true
 	case EXAMPLE_SFX_CLICK:
-		return #load("../../assets/examples/shared/sfx/click.wav"), true
+		return #load("../../assets/examples/pack/audio/sfx/click.wav"), true
 	case EXAMPLE_SFX_PICKUP:
-		return #load("../../assets/examples/shared/sfx/pickup.wav"), true
+		return #load("../../assets/examples/pack/audio/sfx/pickup.wav"), true
 	case EXAMPLE_SFX_HIT:
-		return #load("../../assets/examples/shared/sfx/hit.wav"), true
+		return #load("../../assets/examples/pack/audio/sfx/hit.wav"), true
 	case EXAMPLE_SFX_EXPLOSION:
-		return #load("../../assets/examples/shared/sfx/explosion.wav"), true
+		return #load("../../assets/examples/pack/audio/sfx/explosion.wav"), true
 	case EXAMPLE_BUNNYMARK_BUNNY:
-		return #load("../../assets/examples/bunnymark/bunny.png"), true
+		return #load("../../assets/examples/pack/sprites/bunny.png"), true
 	case EXAMPLE_SKELETON_RIG:
-		return #load("../../assets/examples/demo/hero.rig.json"), true
+		return #load("../../assets/examples/pack/sprites/hero.rig.json"), true
 	}
 	return nil, false
 }
