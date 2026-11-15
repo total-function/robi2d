@@ -1,5 +1,5 @@
 // Package game is the Robi2D examples app. It holds the shared shell and one
-// scene per example. See docs/plans/examples.md.
+// scene per example. See docs/archive/examples.md.
 package game
 
 import "../../engine"

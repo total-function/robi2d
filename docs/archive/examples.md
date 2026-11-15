@@ -1,5 +1,10 @@
 # Game examples plan
 
+Status: complete. Archived on 2026-11-15. Every milestone is done, and milestone
+10 closed with the evidence pass near the end of this file. Do not implement this
+plan. The examples live in `game/examples/`, and their pages are in
+`docs/examples/`.
+
 ## Start here
 
 Read in this order:
@@ -7,7 +12,7 @@ Read in this order:
 1. `AGENTS.md`
 2. `docs/start_here.md`
 3. `docs/guides/architecture.md`
-4. `docs/plans/examples.md` (this file)
+4. `docs/archive/examples.md` (this file)
 5. `docs/plans/roadmap.md` and `docs/plans/backlog.md`
 
 Start with milestone 1, the shared shell. Do not start an example before the
@@ -39,7 +44,7 @@ Report back with:
 Example prompt for the next agent:
 
 ```text
-Read docs/plans/examples.md. Implement milestone 1 only. Do not start an
+Read docs/archive/examples.md. Implement milestone 1 only. Do not start an
 example. Run the gate and report the result.
 ```
 
@@ -679,7 +684,9 @@ source, commands, schemas, budgets, and repair loop are in
 - `make fmt`
 - `make SDL3=1 check`
 - `make test-game GAME=examples`
-- `make screenshot GAME=examples` for visual review
+- `make shots` for the 15 captures and the contact sheet
+- `make shots-ui` for the debug, settings, and paused panels
+- `make build TARGET=web` and a browser run for the web build
 - `make check-assets` for asset validation
 - A visible or headless bunnymark run for performance
 
@@ -748,7 +755,7 @@ Until a slice hits a wall, keep the engine unchanged.
 | 7 | RTS | Selection, pathfinding, and minimap pass | Done |
 | 8 | Colony sim | One day runs without deadlock | Done |
 | 9 | 4X | Ten turns run and save | Done |
-| 10 | Review | Keep, promote, or park each example | Open |
+| 10 | Review | Gate, scenarios, shots, budgets, and the web run pass | Done |
 | 11 | Wave 4a: shell and launcher updates | Fade, crossfade, toast, and launcher tabs pass the gate | Done |
 | 12 | Wave 4a: platformer | Chunk edits persist and the scenario passes | Done |
 | 13 | Wave 4a: physics puzzle | Crate reaches the goal and reset works | Done |
@@ -783,13 +790,12 @@ API work.
 | Particles | Bullet heaven; Platformer | `Particle_Pool` hits and deaths, dust and landing puffs |
 | Shaders and post-process | Stealth | Render texture, custom fragment shader, and a post-process pass |
 | Saves and migration | Factory; Colony sim; 4X; Roguelike | Versioned saves and version 1 to 2 migrations |
-| Web | Examples app | Embedded asset pack and desktop parity. The web build fails on a pre-existing `core:os` import, so this row is not confirmed. |
+| Web | Examples app | Embedded asset pack, a linked web build, and the Stealth shader run in a browser. |
 | Debug overlay | Shell (every scene) | Stats, events, input, and inspector tabs |
 
-Easing is the only area with no example. Nothing calls `animation_ease` or a
-tween helper yet. Add a small eased motion to a later slice before claiming
-coverage. The Web row stays unconfirmed until the pre-existing web build failure
-is fixed and the Stealth WebGL shader runs in a browser.
+Every area names an example. The launcher slides its window in with
+`ease_out_cubic`, and the web build links and renders the Stealth shader in a
+browser.
 
 ## Risks
 
@@ -808,19 +814,24 @@ is fixed and the Stealth WebGL shader runs in a browser.
 | Five new examples dilute the asset pack | Share the palette, UI, SFX, and music style. Keep tiles per example. |
 | Chunk persistence adds engine work before the example is playable | Add `on_chunk_unload` in the platformer milestone. Keep the test in the same commit. |
 
-## Open decisions
+## Evidence pass
 
-- Should the examples app be named `examples` or `sandbox`? Recommendation:
-  `examples`.
-- Should bunnymark stay in the examples app or become its own app? Recommendation:
-  keep it as a scene with a dedicated target.
-- Should assets be shared across examples or per example? Recommendation:
-  share palette, UI, SFX, and music; keep game art per example.
-- Should we add Pillow and numpy to the toolchain? Recommendation: add only if
-  ImageMagick and Python stdlib become too slow or awkward.
-- Should existing examples adopt new APIs in the same wave? Recommendation: yes,
-  but only where they duplicate the new API. The RTS minimap and flow field and
-  the bunnymark draw totals are the first candidates.
-- Should the platformer store chunk edits in the game or in the engine?
-  Recommendation: keep the edit store in the game. Add `on_chunk_unload` so the
-  game can save edits and despawn entities before a chunk is recycled.
+2026-11-15. `make gate` is green and `make test-game GAME=examples` runs 82
+tests. `make check-play` runs 14 scenarios: every scene except the launcher has
+one, and auto chess now covers its buy phase. `make shots` writes one capture
+per scene and a contact sheet.
+
+The examples web build links and lights up the launcher in a headless Chromium
+run. The Stealth scene renders its light radius and vision cones in the same
+run, so the WebGL shader works in a browser.
+
+The budgets stay green. Two new tests guard the scenes without a timed number
+before: one auto chess battle takes about 0.05 ms of the 16 ms budget, and one
+bullet heaven update with 1000 enemies takes about 0.4 ms of the 16.67 ms frame
+budget.
+
+Decisions from the earlier open list: the app stays `examples`, bunnymark stays
+a scene, assets stay shared with per-example game art, examples adopt new APIs
+only where they duplicate it, and the platformer keeps its chunk edits in the
+game with `on_chunk_unload`. The Pillow and numpy question is gone with the
+Python toolchain.

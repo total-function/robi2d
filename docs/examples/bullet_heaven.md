@@ -88,6 +88,7 @@ The world reads no input and draws nothing, so the headless test drives it.
 | Batch draw calls | 3 (background, atlas, arena outline) |
 | Batch vertices | about 6.5k with 1000 enemies |
 | Frame time | 16.1 to 16.9 ms, capped at 60 fps |
+| Update cost | about 0.4 ms for 1000 enemies in `bullet_heaven_thousand_enemies_update_under_budget` |
 
 The dev machine caps at 60 fps, so the frame time is a cap, not a headroom
 measure. The atlas path submits six vertices per enemy instead of the

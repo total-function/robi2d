@@ -176,7 +176,6 @@ build-play: odin
 		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
-PLAY_SCENARIOS := trials_finish bunnymark_load bullet_heaven_survive factory_production rts_attack colony_day four_x_ten_turns platformer_cross_chunk physics_puzzle_goal tower_defense_wave roguelike_floor stealth_exit skeleton_demo
 CHECK_TRACE_TOOL := bin/check_trace
 
 build-check-trace: odin
@@ -192,13 +191,20 @@ play: build-play build-check-trace
 
 check-play: build-play build-check-trace
 	@mkdir -p shots/traces
-	@for scenario in $(PLAY_SCENARIOS); do \
-		echo "play: $$scenario"; \
-		./$(PLAY_BIN) --scenario game/examples/scenarios/$$scenario.json \
-			--trace shots/traces/$$scenario.jsonl || exit 1; \
-		./$(CHECK_TRACE_TOOL) shots/traces/$$scenario.jsonl \
-			game/examples/scenarios/$$scenario.json || exit 1; \
-	done
+	@set -eu; \
+	count=0; \
+	while IFS= read -r -d '' scenario; do \
+		name="$$(basename "$$scenario" .json)"; \
+		echo "play: $$name"; \
+		./$(PLAY_BIN) --scenario "$$scenario" --trace "shots/traces/$$name.jsonl" || exit 1; \
+		./$(CHECK_TRACE_TOOL) "shots/traces/$$name.jsonl" "$$scenario" || exit 1; \
+		count=$$((count + 1)); \
+	done < <(find game/examples/scenarios -maxdepth 1 -name '*.json' -print0 | sort -z); \
+	if [ "$$count" -eq 0 ]; then \
+		echo "check-play: no scenarios under game/examples/scenarios" >&2; \
+		exit 1; \
+	fi; \
+	echo "check-play: $$count scenarios ok"
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.

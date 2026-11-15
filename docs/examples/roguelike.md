@@ -114,7 +114,7 @@ case .Roguelike:
     trace.Y = f32(world.player.position.y)
 ```
 
-`roguelike_floor` is in `PLAY_SCENARIOS` in the `Makefile`, so `make check-play`
+`roguelike_floor.json` sits in `game/examples/scenarios/`, so `make check-play`
 runs it. The scenario only needs `Finished`. `Score = 1` marks a win, so a later
 scenario can reject a lost run.
 

@@ -56,8 +56,12 @@ count, winner, unit count, and every unit's HP and alive flag.
 ## Pressure report
 
 - The rules are plain arrays. No allocation happens during a battle.
-- One battle in the test suite resolves well under the 16 ms budget. The whole
-  suite, with two battles and five other tests, finishes in about 18 ms.
+- One battle resolves in about 0.05 ms in
+  `auto_chess_battle_cost_is_under_budget`, against the 16 ms budget. The three
+  auto chess tests finish in a few milliseconds.
+- `auto_chess_buy.json` drives the scene with no input for 120 frames and checks
+  the starting gold, unit count, and buy phase. A battle needs mouse input, so
+  the battle itself stays in the rules tests.
 - The scene uses the engine UI for the shop and bench, and shapes for the board.
   No sprite or atlas is needed yet.
 - The scene has its own `audio/music/auto_chess.ogg` loop.

@@ -1,11 +1,10 @@
 // Package game is the Robi2D examples app. It has a launcher, one scene per
 // example, and a small shared shell: settings, pause, debug overlay, and save.
-// The examples own their rules. See docs/plans/examples.md.
+// The examples own their rules. See docs/archive/examples.md.
 package game
 
 import "../../engine"
 import "../../engine_runtime"
-import "core:os"
 import "core:reflect"
 import "core:strconv"
 
@@ -58,13 +57,13 @@ example_parse_start_scene :: proc() -> Example_Id {
 		}
 		if index + 1 >= len(args) {
 			engine.logger_error("--example needs a scene name")
-			os.exit(1)
+			example_exit(1)
 		}
 		if id, ok := reflect.enum_from_name(Example_Id, args[index + 1]); ok {
 			return id
 		}
 		engine.logger_errorf("unknown example: %s", args[index + 1])
-		os.exit(1)
+		example_exit(1)
 	}
 	return .Launcher
 }

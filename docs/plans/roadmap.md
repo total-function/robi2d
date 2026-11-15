@@ -13,9 +13,9 @@
   diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
   generators) are done.
 - Phase 10 is complete. Phases 9.4 to 9.20 are complete. Phase 14.1 is done.
-  The web-ready examples and demo are not: their web build fails on a
-  pre-existing `core:os` import. Phases 9.2 and 11 onward are otherwise not
-  started.
+  The examples and `game_test` link for js/wasm, and a browser run confirmed the
+  examples launcher and the Stealth shader. Phases 9.2 and 11 onward are
+  otherwise not started.
 - Phase 13 has no entry criterion. Its items are small and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.

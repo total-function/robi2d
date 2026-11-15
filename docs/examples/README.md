@@ -16,11 +16,9 @@ make check-play
 ```
 
 These targets default to `GAME=examples`. `make build TARGET=web` writes
-`bin/web` and embeds the asset pack. The examples web build currently fails on
-pre-existing `core:os` imports in `game/examples/main.odin` and
-`example_play.odin`; see the open web build item in `docs/plans/backlog.md`.
-The game arguments
-below apply to desktop builds.
+`bin/web` and embeds the asset pack. The examples web build links, and a
+headless Chromium run renders the launcher and the Stealth shader. Game
+arguments apply to desktop builds only.
 
 `game/examples` is not the starter template. Use `make new GAME=my_game` when
 you want a new game.

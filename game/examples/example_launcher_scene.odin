@@ -5,14 +5,22 @@ import "base:runtime"
 
 // LAUNCHER_GROUP_COUNT is the number of genre tabs on the launcher.
 LAUNCHER_GROUP_COUNT :: 5
+// LAUNCHER_SLIDE_SECONDS is the length of the launcher window slide-in.
+LAUNCHER_SLIDE_SECONDS :: 0.22
+// LAUNCHER_SLIDE_DISTANCE is how far the window starts below its resting place,
+// in screen pixels.
+LAUNCHER_SLIDE_DISTANCE :: 36
 
 // Launcher_Scene_Data is the launcher scene state.
 Launcher_Scene_Data :: struct {
 	// active_group is the selected genre tab index.
 	active_group: int,
+	// open_seconds counts the time since the scene switch, for the slide-in.
+	open_seconds: f32,
 }
 
-// launcher_scene_init resets the selected genre tab on every switch in.
+// launcher_scene_init resets the selected genre tab and the slide timer on every
+// switch in.
 launcher_scene_init :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
@@ -20,14 +28,18 @@ launcher_scene_init :: proc(
 ) {
 	launcher := &scene_data.(Launcher_Scene_Data)
 	launcher.active_group = 0
+	launcher.open_seconds = 0
 }
 
-// launcher_scene_update does nothing. The launcher reads its buttons in draw.
+// launcher_scene_update advances the slide-in timer.
 launcher_scene_update :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
-) {}
+) {
+	launcher := &scene_data.(Launcher_Scene_Data)
+	launcher.open_seconds += engine_state.time.delta
+}
 
 // launcher_scene_draw draws one genre tab with its example buttons.
 launcher_scene_draw :: proc(
@@ -44,6 +56,10 @@ launcher_scene_draw :: proc(
 		.Middle_Center,
 		EXAMPLE_PANEL_MARGIN,
 	)
+	// The window slides up into place with an eased motion on each switch in.
+	progress := clamp(launcher.open_seconds / LAUNCHER_SLIDE_SECONDS, 0, 1)
+	slide := i32((1 - engine.ease_out_cubic(progress)) * LAUNCHER_SLIDE_DISTANCE)
+	launcher_rect.y += slide
 	if engine.ui_hud_window(ctx, "Robi2D Examples", launcher_rect, {.RESPONSIVE}) {
 		engine.ui_layout_row(ctx, {32, -1}, 32)
 		if game_data.assets.has_atlas {

@@ -133,8 +133,9 @@ case .Stealth:
     trace.Y = world.player_position.y
 ```
 
-`stealth_exit` is in `PLAY_SCENARIOS` in the `Makefile`. The scenario only needs
-`Finished`. `Score = 1` marks a win, so a later scenario can reject a lost run.
+`stealth_exit.json` sits in `game/examples/scenarios/`, so `make check-play` runs
+it. The scenario only needs `Finished`. `Score = 1` marks a win, so a later
+scenario can reject a lost run.
 
 ## Tests
 

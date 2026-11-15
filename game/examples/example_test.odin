@@ -71,6 +71,25 @@ bullet_heaven_spawns_hits_and_culls :: proc(t: ^testing.T) {
 }
 
 @(test)
+bullet_heaven_thousand_enemies_update_under_budget :: proc(t: ^testing.T) {
+	// Given a fresh world with its 1000 starting enemies
+	world: Bullet_Heaven_World
+	bh_world_init(&world, context.allocator, 5)
+	defer bh_world_destroy(&world)
+	testing.expect_value(t, engine.object_pool_len(world.enemies), BH_INITIAL_ENEMIES)
+
+	// When one frame runs at the 60 fps step
+	start := time.tick_now()
+	bh_world_update(&world, 1.0 / 60.0)
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	update_ms := elapsed * 1000
+
+	// Then the update stays inside the 16.67 ms frame budget. Draw is separate.
+	fmt.printfln("bullet heaven 1000 enemies: %.4f ms", update_ms)
+	testing.expectf(t, update_ms < 16.67, "bullet heaven update: %.4f ms", update_ms)
+}
+
+@(test)
 auto_chess_same_seed_gives_same_battle :: proc(t: ^testing.T) {
 	first: Auto_Chess_Rules
 	second: Auto_Chess_Rules
@@ -97,6 +116,31 @@ auto_chess_same_seed_gives_same_battle :: proc(t: ^testing.T) {
 		testing.expect_value(t, first.units[index].hp, second.units[index].hp)
 		testing.expect_value(t, first.units[index].alive, second.units[index].alive)
 	}
+}
+
+@(test)
+auto_chess_battle_cost_is_under_budget :: proc(t: ^testing.T) {
+	// Given three units per side on the starting board
+	rules: Auto_Chess_Rules
+	ac_rules_init(&rules, 99)
+	for shop_index in 0 ..< 3 {
+		testing.expect(t, ac_rules_buy(&rules, shop_index), "buy must succeed")
+	}
+	for col in 4 ..= 6 {
+		rules.selected_bench = 0
+		testing.expect_value(t, ac_rules_place(&rules, 4, col), AC_Place_Error.Ok)
+	}
+
+	// When one battle resolves
+	ac_rules_start_battle(&rules)
+	start := time.tick_now()
+	ac_rules_resolve(&rules)
+	elapsed := time.duration_seconds(time.tick_diff(start, time.tick_now()))
+	battle_ms := elapsed * 1000
+
+	// Then it stays under the 16 ms battle budget
+	fmt.printfln("auto chess battle: %.4f ms", battle_ms)
+	testing.expectf(t, battle_ms < 16.0, "auto chess battle: %.4f ms", battle_ms)
 }
 
 @(test)

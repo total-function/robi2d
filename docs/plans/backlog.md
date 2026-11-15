@@ -32,8 +32,14 @@
 
 - [x] **Browser storage**: Web saves use localStorage under a `robi2d:` key. The value is a base64-encoded JSON envelope, and both the examples and game_test persist settings in the browser.
 - [ ] **Browser screenshots**: Screenshots return false because the engine has no backbuffer readback on js/wasm. Add a canvas readback if screenshots are needed.
-- [ ] **Examples web build**: The examples web build fails with `core:os is unsupported on js/wasm` from `game/examples/main.odin` and `game/examples/example_play.odin`. Split the file and process imports out of those files so the examples build for js/wasm. Headless works today, and M3 does not change this code.
-- [ ] **Web build**: `make build TARGET=web` does not build today. The examples and `game_test` both stop on `core:os is unsupported on js/wasm`. Once the imports are split out, it compiles and links when LLVM lld provides `wasm-ld`. File IO uses js stubs, test files carry `#+build !js`, and the Makefile replaces `bin/web` on every rebuild. Settings do not persist and screenshots are disabled on web.
+- [x] **Examples web build**: `make build TARGET=web` links the examples and
+  `game_test`. The scripted-run file IO and the exit call moved to
+  `#+build !js` files with web stubs, and the engine and game test files carry
+  `#+build !js`. A headless Chromium run renders the launcher and the Stealth
+  shader.
+- [x] **Web build**: File IO uses js stubs, settings persist through
+  localStorage, and the Makefile replaces `bin/web` on every rebuild.
+  Screenshots stay desktop-only; see the open item above.
 
 #### ECS / game object system
 
@@ -132,7 +138,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - **Per-frame draw totals**: `draw_get_frame_state` returns every draw call and vertex since the last `screen_clear`, including the batch that has not flushed. `draw_frame_reset` starts a new total without clearing the screen, and the queued batch still counts. Vendor patch 0008 adds `get_frame_batch_state` and `reset_frame_batch_state`: `draw_current_batch` adds each submitted batch and `clear` resets the totals. `draw_get_state` still reports only the queued batch. See `docs/vendor/karl2d_changes.md`.
 - **World_Map chunk unload callback**: `World_Map.on_chunk_unload` and `chunk_unload_data` run before a dropped chunk is cleared and recycled. The platformer saves its per-chunk edits there and reapplies them in `on_chunk_load`. A test drops and reloads a chunk, then checks the edit set.
 - **Soft-to-rigid joint**: `physics_joint_add_soft_rigid` pins one soft particle at a local anchor on a rigid body, and `physics_joint_remove_soft_rigid` releases it. The solver wakes both sides when one moves. The physics puzzle hangs its crate from the rope with it.
-- **Web-ready games**: The web build still fails on pre-existing `core:os` imports in `game_test` and the examples app; see the open item under Web build above. Game arguments are empty on web, and screenshots create their own output directory on desktop.
+- **Web-ready games**: The examples and `game_test` link for js/wasm, and the examples launcher and Stealth shader render in a browser. Game arguments are empty on web, and screenshots create their own output directory on desktop.
 - **Headless mode**: A null karl2d platform plus the nil render and audio backends run the frame loop with no window, GPU, or audio device. `make headless` builds it and stops after `HEADLESS_FRAMES`.
 - **Camera and screen size**: `Camera` holds its move, rotation, and zoom speeds, default zoom, zoom limits, follow speed, and visibility padding. Wheel zoom works in Interactive and Follow modes, and the default zoom range is 0.25 to 4. `screen_set_size` resizes the drawing area, and `camera_update` handles window resize and scale changes.
 - **Arenas**: Frame, scene, and gameplay arenas live on `Engine_State` (`engine/arena.odin`, `engine/engine_state.odin`). `context.temp_allocator` is freed every frame: do **not** allocate multi-frame data from it (toast text lives about 180 frames and would become a use-after-free). The scene arena resets on scene switch, so data that must outlive a reset uses the heap. The texture atlas uses the heap because it is process-lifetime data. Arena reset still invalidates an existing map.

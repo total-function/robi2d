@@ -81,11 +81,8 @@ make build TARGET=web
 The build writes `bin/web`. Serve that directory with any static file server.
 The web build embeds the examples asset pack. Web saves use localStorage, and
 screenshots are desktop-only. See `docs/recipes/save_file.md` for the save
-behavior.
-
-Known gap: the examples web build stops with `core:os is unsupported on
-js/wasm` in `game/examples/main.odin` and `example_play.odin`. The open item is
-in `docs/plans/backlog.md`.
+behavior. A headless Chromium run renders the examples launcher and the Stealth
+scene, so the WebGL path works in a browser.
 
 ## Documentation
 

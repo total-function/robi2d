@@ -1,0 +1,9 @@
+{
+  "scene": "Auto_Chess",
+  "seed": 1234,
+  "frames": 120,
+  "steps": [],
+  "expect": {
+    "final": { "score": 12, "count": 3, "finished": false }
+  }
+}
