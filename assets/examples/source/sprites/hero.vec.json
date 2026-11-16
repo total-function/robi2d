@@ -5,88 +5,144 @@
   "parts": [
     {
       "name": "body",
-      "size": [28, 38],
-      "pivot": [14, 20],
+      "size": [26, 36],
+      "pivot": [13, 18],
       "shapes": [
-        {"type": "polygon", "points": [[5, 2], [23, 2], [26, 12], [23, 30], [5, 30], [2, 12]], "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1, "join": "round"}},
-        {"type": "circle", "cx": 5, "cy": 8, "r": 4, "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "circle", "cx": 23, "cy": 8, "r": 4, "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "polygon", "points": [[5, 12], [10, 12], [8, 29], [5, 29]], "fill": "palette:cyan"},
-        {"type": "rect", "x": 2, "y": 27, "w": 24, "h": 5, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 12, "y": 28, "w": 4, "h": 3, "fill": "palette:yellow"},
-        {"type": "rect", "x": 10, "y": 2, "w": 8, "h": 3, "fill": "palette:ink"},
-        {"type": "circle", "cx": 14, "cy": 16, "r": 4, "fill": "palette:cyan", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "circle", "cx": 14, "cy": 16, "r": 1.5, "fill": "palette:white"}
+        {"type": "polygon", "points": [[7, 0], [19, 0], [24, 8], [21, 26], [16, 34], [10, 34], [5, 26], [2, 8]], "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1, "join": "round"}},
+        {"type": "circle", "cx": 3, "cy": 7, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "circle", "cx": 23, "cy": 7, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 9, "y": 0, "w": 8, "h": 4, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "polygon", "points": [[9, 6], [17, 6], [19, 14], [17, 22], [9, 22], [7, 14]], "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 8, "y": 10, "w": 10, "h": 2, "fill": "palette:deep"},
+        {"type": "rect", "x": 8, "y": 15, "w": 8, "h": 2, "fill": "palette:deep"},
+        {"type": "circle", "cx": 13, "cy": 12, "r": 2.5, "fill": "palette:cyan", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "polygon", "points": [[10, 22], [16, 22], [15, 34], [11, 34]], "fill": "palette:deep"},
+        {"type": "rect", "x": 5, "y": 27, "w": 16, "h": 4, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 11, "y": 27, "w": 4, "h": 4, "fill": "palette:yellow", "stroke": {"color": "palette:ink", "width": 1}}
       ]
     },
     {
       "name": "head",
-      "size": [20, 20],
-      "pivot": [10, 18],
+      "size": [24, 26],
+      "pivot": [12, 24],
       "shapes": [
-        {"type": "polygon", "points": [[9, 0], [12, 1], [11, 5], [8, 4]], "fill": "palette:red"},
-        {"type": "circle", "cx": 10, "cy": 9, "r": 9, "fill": "palette:ink"},
-        {"type": "circle", "cx": 10, "cy": 11, "r": 7, "fill": "palette:bone"},
-        {"type": "polygon", "points": [[4, 5], [16, 5], [14, 8], [6, 8]], "fill": "palette:ink"},
-        {"type": "rect", "x": 3, "y": 6, "w": 14, "h": 2, "fill": "palette:blue"},
-        {"type": "rect", "x": 6, "y": 10, "w": 2, "h": 2, "fill": "palette:ink"},
-        {"type": "rect", "x": 12, "y": 10, "w": 2, "h": 2, "fill": "palette:ink"},
-        {"type": "rect", "x": 9, "y": 13, "w": 2, "h": 1, "fill": "palette:stone"},
-        {"type": "path", "d": "M7 15 Q10 17 13 15", "stroke": {"color": "palette:ink", "width": 1, "cap": "round"}}
+        {"type": "rect", "x": 9, "y": 20, "w": 6, "h": 6, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "circle", "cx": 11, "cy": 10, "r": 9.5, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "polygon", "points": [[11, 2], [19, 3], [22, 10], [20, 17], [12, 18], [8, 14], [8, 6]], "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1, "join": "round"}},
+        {"type": "rect", "x": 12, "y": 6, "w": 8, "h": 2, "fill": "palette:ink"},
+        {"type": "rect", "x": 16, "y": 7, "w": 3, "h": 2, "fill": "palette:cyan"},
+        {"type": "rect", "x": 16, "y": 7, "w": 1, "h": 1, "fill": "palette:white"},
+        {"type": "polygon", "points": [[19, 9], [23, 12], [19, 14]], "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 12, "y": 14, "w": 6, "h": 3, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 13, "y": 15, "w": 4, "h": 1, "fill": "palette:ink"},
+        {"type": "polygon", "points": [[3, 6], [9, 1], [9, 18], [4, 16]], "fill": "palette:deep"},
+        {"type": "polygon", "points": [[8, 0], [14, 0], [12, 4], [7, 4]], "fill": "palette:red", "stroke": {"color": "palette:ink", "width": 1}}
       ]
     },
     {
-      "name": "arm",
-      "size": [10, 30],
+      "name": "arm_upper",
+      "size": [9, 17],
+      "pivot": [4.5, 3],
+      "shapes": [
+        {"type": "circle", "cx": 4.5, "cy": 3, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 3, "w": 5, "h": 9, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 6, "w": 5, "h": 2, "fill": "palette:blue"},
+        {"type": "circle", "cx": 4.5, "cy": 14, "r": 3, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "arm_lower",
+      "size": [9, 19],
+      "pivot": [4.5, 2],
+      "shapes": [
+        {"type": "rect", "x": 2, "y": 0, "w": 5, "h": 4, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 4, "w": 5, "h": 7, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 1.5, "y": 11, "w": 6, "h": 2, "fill": "palette:blue"},
+        {"type": "circle", "cx": 4.5, "cy": 15, "r": 3.5, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "arm_back_upper",
+      "size": [9, 17],
+      "pivot": [4.5, 3],
+      "shapes": [
+        {"type": "circle", "cx": 4.5, "cy": 3, "r": 4, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 3, "w": 5, "h": 9, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 6, "w": 5, "h": 2, "fill": "palette:slate"},
+        {"type": "circle", "cx": 4.5, "cy": 14, "r": 3, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "arm_back_lower",
+      "size": [9, 19],
+      "pivot": [4.5, 2],
+      "shapes": [
+        {"type": "rect", "x": 2, "y": 0, "w": 5, "h": 4, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 4, "w": 5, "h": 7, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 1.5, "y": 11, "w": 6, "h": 2, "fill": "palette:slate"},
+        {"type": "circle", "cx": 4.5, "cy": 15, "r": 3.5, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "leg_front_upper",
+      "size": [11, 19],
+      "pivot": [5.5, 3],
+      "shapes": [
+        {"type": "circle", "cx": 5.5, "cy": 3, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 3, "y": 3, "w": 5, "h": 12, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 8, "w": 7, "h": 2, "fill": "palette:blue"},
+        {"type": "circle", "cx": 5.5, "cy": 16, "r": 3, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "leg_front_lower",
+      "size": [10, 24],
+      "pivot": [5, 2],
+      "shapes": [
+        {"type": "rect", "x": 2.5, "y": 0, "w": 5, "h": 4, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 3, "y": 4, "w": 4, "h": 11, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 14, "w": 6, "h": 2, "fill": "palette:blue"},
+        {"type": "rect", "x": 1, "y": 16, "w": 9, "h": 4, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 8, "y": 17, "w": 2, "h": 3, "fill": "palette:ink"},
+        {"type": "rect", "x": 1, "y": 20, "w": 9, "h": 2, "fill": "palette:ink"}
+      ]
+    },
+    {
+      "name": "leg_back_upper",
+      "size": [11, 19],
+      "pivot": [5.5, 3],
+      "shapes": [
+        {"type": "circle", "cx": 5.5, "cy": 3, "r": 4, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 3, "y": 3, "w": 5, "h": 12, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 8, "w": 7, "h": 2, "fill": "palette:slate"},
+        {"type": "circle", "cx": 5.5, "cy": 16, "r": 3, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}}
+      ]
+    },
+    {
+      "name": "leg_back_lower",
+      "size": [10, 24],
+      "pivot": [5, 2],
+      "shapes": [
+        {"type": "rect", "x": 2.5, "y": 0, "w": 5, "h": 4, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 3, "y": 4, "w": 4, "h": 11, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 2, "y": 14, "w": 6, "h": 2, "fill": "palette:slate"},
+        {"type": "rect", "x": 1, "y": 16, "w": 9, "h": 4, "fill": "palette:stone", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 8, "y": 17, "w": 2, "h": 3, "fill": "palette:ink"},
+        {"type": "rect", "x": 1, "y": 20, "w": 9, "h": 2, "fill": "palette:ink"}
+      ]
+    },
+    {
+      "name": "sword",
+      "size": [10, 40],
       "pivot": [5, 4],
       "shapes": [
-        {"type": "circle", "cx": 5, "cy": 4, "r": 4, "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 1, "y": 2, "w": 8, "h": 8, "fill": "palette:blue", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 9, "w": 4, "h": 8, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 2, "y": 16, "w": 6, "h": 2, "fill": "palette:cyan"},
-        {"type": "rect", "x": 3, "y": 18, "w": 4, "h": 6, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "circle", "cx": 5, "cy": 26, "r": 3.5, "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1}}
-      ]
-    },
-    {
-      "name": "arm_back",
-      "size": [10, 30],
-      "pivot": [5, 4],
-      "shapes": [
-        {"type": "circle", "cx": 5, "cy": 4, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 1, "y": 2, "w": 8, "h": 8, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 9, "w": 4, "h": 8, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 2, "y": 16, "w": 6, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 3, "y": 18, "w": 4, "h": 6, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "circle", "cx": 5, "cy": 26, "r": 3.5, "fill": "palette:ash", "stroke": {"color": "palette:ink", "width": 1}}
-      ]
-    },
-    {
-      "name": "leg_left",
-      "size": [11, 32],
-      "pivot": [5.5, 4],
-      "shapes": [
-        {"type": "circle", "cx": 5.5, "cy": 4, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 4, "w": 5, "h": 12, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 15, "w": 5, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 3, "y": 17, "w": 5, "h": 8, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 2, "y": 25, "w": 7, "h": 4, "fill": "palette:ink"},
-        {"type": "rect", "x": 2, "y": 28, "w": 8, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 2, "y": 30, "w": 8, "h": 2, "fill": "palette:ink"}
-      ]
-    },
-    {
-      "name": "leg_right",
-      "size": [11, 32],
-      "pivot": [5.5, 4],
-      "shapes": [
-        {"type": "circle", "cx": 5.5, "cy": 4, "r": 4, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 4, "w": 5, "h": 12, "fill": "palette:slate", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 3, "y": 15, "w": 5, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 3, "y": 17, "w": 5, "h": 8, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 2, "y": 25, "w": 7, "h": 4, "fill": "palette:ink"},
-        {"type": "rect", "x": 2, "y": 28, "w": 8, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 2, "y": 30, "w": 8, "h": 2, "fill": "palette:ink"}
+        {"type": "circle", "cx": 5, "cy": 1, "r": 2, "fill": "palette:yellow", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 4, "y": 1, "w": 2, "h": 7, "fill": "palette:deep", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "rect", "x": 4, "y": 3, "w": 2, "h": 1, "fill": "palette:stone"},
+        {"type": "rect", "x": 4, "y": 5, "w": 2, "h": 1, "fill": "palette:stone"},
+        {"type": "rect", "x": 0, "y": 8, "w": 10, "h": 3, "fill": "palette:yellow", "stroke": {"color": "palette:ink", "width": 1}},
+        {"type": "polygon", "points": [[3, 11], [7, 11], [6, 34], [5, 38], [4, 34]], "fill": "palette:bone", "stroke": {"color": "palette:ink", "width": 1, "join": "round"}},
+        {"type": "rect", "x": 5, "y": 12, "w": 1, "h": 20, "fill": "palette:white"}
       ]
     }
   ]

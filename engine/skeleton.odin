@@ -62,6 +62,7 @@ Skeleton_Bone :: struct {
 	// scale is the local scale factor.
 	scale:    Vec2,
 	// length is the bone length in pixels. The runtime does not draw bones.
+	// skeleton_ik_two_bone uses it as the second segment length.
 	length:   f32,
 }
 
@@ -334,12 +335,14 @@ skeleton_update :: proc(skeleton: ^Skeleton, delta_time: f32) {
 
 // skeleton_draw draws every slot in compiled order with texture. position is
 // added to each slot world position, and tint multiplies the colors. A zero
-// texture draws nothing, and slots with a zero tile size are skipped.
+// texture draws nothing, and slots with a zero tile size are skipped. With
+// flip_x, the pose is mirrored around position, so the hero can face left.
 skeleton_draw :: proc(
 	skeleton: ^Skeleton,
 	texture: Texture,
 	position: Vec2 = {},
 	tint: Color = COLOR_WHITE,
+	flip_x: bool = false,
 ) {
 	if texture == {} {
 		return
@@ -349,8 +352,13 @@ skeleton_draw :: proc(
 			continue
 		}
 		world := _skeleton_slot_world_transform(skeleton, slot)
-		destination, origin := _skeleton_slot_draw_rect(slot, world, position)
-		texture_draw_fit(texture, slot.tile.source, destination, origin, world.rotation, tint)
+		destination, origin, source, rotation := _skeleton_slot_draw_rect(
+			slot,
+			world,
+			position,
+			flip_x,
+		)
+		texture_draw_fit(texture, source, destination, origin, rotation, tint)
 	}
 }
 
@@ -495,6 +503,18 @@ _skeleton_pose_rebuild :: proc(skeleton: ^Skeleton) {
 		}
 	}
 
+	_skeleton_pose_rebuild_world(skeleton)
+}
+
+@(private)
+_skeleton_pose_rebuild_world :: proc(skeleton: ^Skeleton) {
+	bone_count := len(skeleton.bones)
+	if len(skeleton.pose_local) != bone_count ||
+	   len(skeleton.pose_world) != bone_count ||
+	   len(skeleton.pose_resolved) != bone_count {
+		return
+	}
+
 	for &resolved in skeleton.pose_resolved {
 		resolved = false
 	}
@@ -564,9 +584,12 @@ _skeleton_slot_draw_rect :: proc(
 	slot: Skeleton_Slot,
 	world: _Skeleton_Transform,
 	position: Vec2,
+	flip_x: bool,
 ) -> (
 	destination: Rect,
 	origin: Vec2,
+	source: Rect,
+	rotation: f32,
 ) {
 	scale := Vec2{abs(world.scale.x), abs(world.scale.y)}
 	origin = Vec2{slot.tile.origin.x * scale.x, slot.tile.origin.y * scale.y}
@@ -576,7 +599,17 @@ _skeleton_slot_draw_rect :: proc(
 		w = slot.tile.source.w * scale.x,
 		h = slot.tile.source.h * scale.y,
 	}
-	return destination, origin
+	source = slot.tile.source
+	rotation = world.rotation
+	if flip_x {
+		// Mirror the slot around position. A negative source width flips the
+		// tile, and the mirrored pivot moves to the other side of the rect.
+		destination.x = position.x - world.position.x
+		origin.x = destination.w - origin.x
+		source.w = -source.w
+		rotation = -rotation
+	}
+	return destination, origin, source, rotation
 }
 
 @(private)

@@ -544,8 +544,9 @@ music track is 16 s and the longest effect is 0.4 s.
 - One atlas per pack. All sheets without `output` share it.
 - One style per sheet. A part cannot set its own mode or scale.
 - The palette holds at most 32 colors, and every color must be unique.
-- One rig can bind a part to one bone. There are no skins, IK, attachment
-  swapping, or mesh deformation.
+- One rig can bind a part to one bone. There are no skins, attachment swapping,
+  or mesh deformation. A scene can aim a two-bone chain with
+  `skeleton_ik_two_bone`; see `docs/recipes/skeleton.md`.
 - A rig part must come from one atlas sheet. A sheet with `output` has no atlas
   tiles.
 - An `sf2` song instrument reads a font preset. Modulators and filters are

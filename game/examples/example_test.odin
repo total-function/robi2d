@@ -1277,10 +1277,14 @@ skeleton_demo_rig_loads_and_plays :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect(t, engine.skeleton_play(&skeleton, "wave"), "the wave clip exists")
+	testing.expect(t, engine.skeleton_play(&skeleton, "idle"), "the idle clip exists")
+	testing.expect(t, engine.skeleton_play(&skeleton, "walk"), "the walk clip exists")
+	testing.expect(t, engine.skeleton_play(&skeleton, "slash"), "the slash clip exists")
+	testing.expect(t, engine.skeleton_play(&skeleton, "wave"), "the wave clip plays again")
 
 	// Then it has the demo bone and slot counts, and one update advances it
-	testing.expect_value(t, engine.skeleton_bone_count(&skeleton), 7)
-	testing.expect_value(t, engine.skeleton_slot_count(&skeleton), 6)
+	testing.expect_value(t, engine.skeleton_bone_count(&skeleton), 11)
+	testing.expect_value(t, engine.skeleton_slot_count(&skeleton), 11)
 	engine.skeleton_update(&skeleton, 0.25)
 	testing.expectf(
 		t,
@@ -1302,8 +1306,11 @@ skeleton_demo_scene_init_loads_the_rig :: proc(t: ^testing.T) {
 	defer engine.skeleton_destroy(&scene.skeleton)
 
 	// Then the rig plays and one update advances its time
-	testing.expect_value(t, engine.skeleton_slot_count(&scene.skeleton), 6)
-	testing.expect(t, engine.skeleton_is_playing(&scene.skeleton), "the wave clip must play")
+	testing.expect_value(t, engine.skeleton_slot_count(&scene.skeleton), 11)
+	testing.expect_value(t, scene.current_clip, Skeleton_Demo_Clip.Idle)
+	testing.expect(t, scene.upper_bone >= 0, "the sword arm bone is found")
+	testing.expect(t, scene.lower_bone >= 0, "the forearm bone is found")
+	testing.expect(t, engine.skeleton_is_playing(&scene.skeleton), "the idle clip must play")
 	engine.skeleton_update(&scene.skeleton, 0.25)
 	testing.expectf(
 		t,
@@ -1311,4 +1318,89 @@ skeleton_demo_scene_init_loads_the_rig :: proc(t: ^testing.T) {
 		"time after one update: %.3f",
 		engine.skeleton_time(&scene.skeleton),
 	)
+}
+
+@(test)
+skeleton_demo_direction_prefers_one_axis :: proc(t: ^testing.T) {
+	// Given the two held keys for each case
+	// When the scene turns them into a movement axis
+	// Then both keys or no keys stop the hero, and one key sets a side
+	testing.expect_value(t, _skeleton_demo_scene_direction(false, false), f32(0))
+	testing.expect_value(t, _skeleton_demo_scene_direction(true, true), f32(0))
+	testing.expect_value(t, _skeleton_demo_scene_direction(true, false), f32(-1))
+	testing.expect_value(t, _skeleton_demo_scene_direction(false, true), f32(1))
+}
+
+@(test)
+skeleton_demo_move_stays_on_the_stage :: proc(t: ^testing.T) {
+	// Given a hero one step from each stage edge
+	near_right := engine.Vec2{SKELETON_DEMO_MAX_X - 1, 150}
+	near_left := engine.Vec2{SKELETON_DEMO_MIN_X + 1, 150}
+
+	// When the hero walks one full second past the edge
+	right := _skeleton_demo_scene_move(near_right, 1, 1)
+	left := _skeleton_demo_scene_move(near_left, -1, 1)
+
+	// Then the position clamps to the stage and keeps its y
+	testing.expect_value(t, right.x, SKELETON_DEMO_MAX_X)
+	testing.expect_value(t, right.y, f32(150))
+	testing.expect_value(t, left.x, SKELETON_DEMO_MIN_X)
+	testing.expect_value(t, left.y, f32(150))
+}
+
+@(test)
+skeleton_demo_aim_target_pulls_back_by_the_blade :: proc(t: ^testing.T) {
+	// Given a shoulder and a mouse 100 pixels to its right
+	shoulder := engine.Vec2{0, 0}
+	mouse := engine.Vec2{100, 0}
+
+	// When the aim target is built
+	target := _skeleton_demo_scene_aim_target(shoulder, mouse)
+
+	// Then the wrist stops one blade length short of the cursor
+	testing.expect_value(t, target.x, f32(100) - SKELETON_DEMO_SWORD_REACH)
+	testing.expect_value(t, target.y, f32(0))
+
+	// Given a mouse inside the blade reach
+	// Then the wrist target stays on the cursor
+	close_target := _skeleton_demo_scene_aim_target(shoulder, {10, 0})
+	testing.expect_value(t, close_target, engine.Vec2{10, 0})
+}
+
+@(test)
+skeleton_demo_bone_index_finds_the_sword_arm :: proc(t: ^testing.T) {
+	// Given a scene with the rig
+	scene_data: Example_Scene_Data = Skeleton_Demo_Scene_Data{}
+	game_data: Example_Data
+	skeleton_demo_scene_init(&scene_data, &game_data, context.allocator)
+	scene := &scene_data.(Skeleton_Demo_Scene_Data)
+	defer engine.skeleton_destroy(&scene.skeleton)
+
+	// When the sword arm bones are looked up by name
+	upper := _skeleton_demo_scene_bone_index(&scene.skeleton, "arm_upper")
+	lower := _skeleton_demo_scene_bone_index(&scene.skeleton, "arm_lower")
+
+	// Then the scene stored the same indices, and a missing name returns -1
+	testing.expect_value(t, scene.upper_bone, upper)
+	testing.expect_value(t, scene.lower_bone, lower)
+	testing.expect(t, upper >= 0 && lower >= 0, "the sword arm bones exist")
+	testing.expect_value(t, _skeleton_demo_scene_bone_index(&scene.skeleton, "missing"), -1)
+}
+
+@(test)
+skeleton_demo_slash_returns_to_the_walk_clip :: proc(t: ^testing.T) {
+	// Given a scene with the rig and a slash in progress
+	scene_data: Example_Scene_Data = Skeleton_Demo_Scene_Data{}
+	game_data: Example_Data
+	skeleton_demo_scene_init(&scene_data, &game_data, context.allocator)
+	scene := &scene_data.(Skeleton_Demo_Scene_Data)
+	defer engine.skeleton_destroy(&scene.skeleton)
+	_skeleton_demo_scene_slash(scene, &game_data)
+
+	// When the slash timer runs out while the walk key is held
+	scene.slash_timer = 0
+	_skeleton_demo_scene_resume(scene, 1)
+
+	// Then the walk clip plays
+	testing.expect_value(t, scene.current_clip, Skeleton_Demo_Clip.Walk)
 }

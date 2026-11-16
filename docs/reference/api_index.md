@@ -627,8 +627,9 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `skeleton_bone_count :: proc(skeleton: ^Skeleton) -> int` | skeleton_bone_count returns how many bones the skeleton has. |
 | `skeleton_bone_world_transform :: proc( skeleton: ^Skeleton, index: int, ) -> ( position: Vec2, rotation: f32, scale: Vec2, )` | skeleton_bone_world_transform returns the current world transform of a bone. |
 | `skeleton_destroy :: proc(skeleton: ^Skeleton)` | skeleton_destroy frees every string and slice in skeleton. |
-| `skeleton_draw :: proc( skeleton: ^Skeleton, texture: Texture, position: Vec2 = {}, tint: Color = COLOR_WHITE, )` | skeleton_draw draws every slot in compiled order with texture. |
+| `skeleton_draw :: proc( skeleton: ^Skeleton, texture: Texture, position: Vec2 = {}, tint: Color = COLOR_WHITE, flip_x: bool = false, )` | skeleton_draw draws every slot in compiled order with texture. |
 | `skeleton_error_string :: proc(err: Skeleton_Error) -> string` | skeleton_error_string returns a short English description of err. |
+| `skeleton_ik_two_bone :: proc( skeleton: ^Skeleton, upper_bone: int, lower_bone: int, target: Vec2, bend_sign: f32 = 1, weight: f32 = 1, ) -> bool` | skeleton_ik_two_bone aims a two-bone chain at a target in skeleton space. |
 | `skeleton_is_finished :: proc(skeleton: ^Skeleton) -> bool` | skeleton_is_finished returns true after a non-loop clip reached its duration. |
 | `skeleton_is_playing :: proc(skeleton: ^Skeleton) -> bool` | skeleton_is_playing returns true while updates advance the active clip. |
 | `skeleton_load_from_bytes :: proc( data: []byte, allocator := context.allocator, ) -> ( skeleton: Skeleton, err: Skeleton_Error, )` | skeleton_load_from_bytes parses a compiled rig JSON document. |

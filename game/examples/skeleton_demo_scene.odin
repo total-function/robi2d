@@ -5,24 +5,73 @@ import "base:runtime"
 import "core:fmt"
 import "core:math"
 
-// SKELETON_DEMO_CLIP is the compiled clip that the scene plays.
-SKELETON_DEMO_CLIP :: "wave"
+// SKELETON_DEMO_CLIP_IDLE is the looping clip the scene plays while the hero
+// stands still.
+SKELETON_DEMO_CLIP_IDLE :: "idle"
+// SKELETON_DEMO_CLIP_WALK is the looping clip the scene plays while the hero
+// moves.
+SKELETON_DEMO_CLIP_WALK :: "walk"
+// SKELETON_DEMO_CLIP_SLASH is the one-shot clip the scene plays on a slash.
+SKELETON_DEMO_CLIP_SLASH :: "slash"
 // SKELETON_DEMO_CAMERA_TARGET centers the stage on screen.
 SKELETON_DEMO_CAMERA_TARGET :: engine.Vec2{0, 0}
-// SKELETON_DEMO_HERO_POSITION puts the hero root on the stage.
-SKELETON_DEMO_HERO_POSITION :: engine.Vec2{0, 150}
+// SKELETON_DEMO_HERO_POSITION puts the hero root on the stage, with the feet on
+// the floor line.
+SKELETON_DEMO_HERO_POSITION :: engine.Vec2{0, 172}
 // SKELETON_DEMO_FLOOR_Y is the world y of the floor line under the hero.
 SKELETON_DEMO_FLOOR_Y :: f32(210)
 // SKELETON_DEMO_MAX_DELTA caps one animation step in seconds.
 SKELETON_DEMO_MAX_DELTA :: f32(1.0 / 30.0)
+// SKELETON_DEMO_MOVE_SPEED is the hero walk speed in world pixels per second.
+SKELETON_DEMO_MOVE_SPEED :: f32(120)
+// SKELETON_DEMO_MIN_X and SKELETON_DEMO_MAX_X keep the hero on the stage.
+SKELETON_DEMO_MIN_X :: f32(-320)
+SKELETON_DEMO_MAX_X :: f32(320)
+// SKELETON_DEMO_SLASH_DURATION matches the slash clip length in the rig.
+SKELETON_DEMO_SLASH_DURATION :: f32(0.5)
+// SKELETON_DEMO_IK_RAMP is the time in seconds the sword arm takes to blend
+// from the clip pose to the mouse aim.
+SKELETON_DEMO_IK_RAMP :: f32(0.15)
+// SKELETON_DEMO_SWORD_REACH is the blade length from the wrist toward the tip.
+SKELETON_DEMO_SWORD_REACH :: f32(30)
+// SKELETON_DEMO_SLASH_IK_FADE is the time in seconds the aim blends out when a
+// slash starts, so the arm does not snap from the aim to the first slash pose.
+SKELETON_DEMO_SLASH_IK_FADE :: f32(0.1)
+// SKELETON_DEMO_IK_BEND picks the side the sword elbow bends toward.
+SKELETON_DEMO_IK_BEND :: f32(-1)
 
-// Skeleton_Demo_Scene_Data holds the loaded rig and the fallback clock.
+// Skeleton_Demo_Clip names the clip the scene asked the rig to play.
+Skeleton_Demo_Clip :: enum {
+	Idle,
+	Walk,
+	Slash,
+}
+
+// Skeleton_Demo_Scene_Data holds the loaded rig, the hero position, and the
+// fallback clock.
 Skeleton_Demo_Scene_Data :: struct {
 	// skeleton is the compiled hero rig. A zero value draws the shape fallback.
 	skeleton:           engine.Skeleton,
+	// hero_position is the world position of the hero root.
+	hero_position:      engine.Vec2,
+	// facing is 1 when the hero faces right and -1 when the hero faces left.
+	facing:             f32,
+	// current_clip is the clip the scene last asked the rig to play.
+	current_clip:       Skeleton_Demo_Clip,
+	// slash_timer counts down the one-shot slash clip in seconds.
+	slash_timer:        f32,
+	// upper_bone and lower_bone are the sword arm chain, or -1 when missing.
+	upper_bone:         int,
+	lower_bone:         int,
+	// ik_weight blends the clip pose (0) to the mouse aim (1).
+	ik_weight:          f32,
+	// slash_fade blends the aim out at the start of a slash.
+	slash_fade:         f32,
+	// aim_active turns on the mouse aim when the cursor is in the window.
+	aim_active:         bool,
 	// clock advances every update and drives the shape fallback.
 	clock:              f32,
-	// event_count counts the events polled since the last restart.
+	// event_count counts the events polled since the last reset.
 	event_count:        int,
 	// camera_initialized sets the camera once on the first update.
 	camera_initialized: bool,
@@ -36,6 +85,10 @@ skeleton_demo_scene_init :: proc(
 ) {
 	scene := &scene_data.(Skeleton_Demo_Scene_Data)
 	scene^ = {}
+	scene.hero_position = SKELETON_DEMO_HERO_POSITION
+	scene.facing = 1
+	scene.upper_bone = -1
+	scene.lower_bone = -1
 
 	bytes, found := example_asset_bytes(EXAMPLE_SKELETON_RIG)
 	if !found {
@@ -52,12 +105,12 @@ skeleton_demo_scene_init :: proc(
 		return
 	}
 	scene.skeleton = skeleton
-	if !engine.skeleton_play(&scene.skeleton, SKELETON_DEMO_CLIP) {
-		engine.logger_warnf("skeleton demo: clip %q is missing", SKELETON_DEMO_CLIP)
-	}
+	scene.upper_bone = _skeleton_demo_scene_bone_index(&scene.skeleton, "arm_upper")
+	scene.lower_bone = _skeleton_demo_scene_bone_index(&scene.skeleton, "arm_lower")
+	_skeleton_demo_scene_play(scene, .Idle)
 }
 
-// skeleton_demo_scene_update advances the clip and drains its events.
+// skeleton_demo_scene_update moves the hero, picks a clip, and drains events.
 skeleton_demo_scene_update :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
@@ -71,13 +124,44 @@ skeleton_demo_scene_update :: proc(
 		scene.camera_initialized = true
 	}
 
+	delta_time := min(engine_state.time.delta, SKELETON_DEMO_MAX_DELTA)
 	input := &engine_state.input_manager
-	if engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
-	   engine.keyboard_key_went_down(input, .Gameplay, .R) {
-		_skeleton_demo_scene_restart(scene, game_data)
+	left_held :=
+		engine.keyboard_key_is_held(input, .Gameplay, .A) ||
+		engine.keyboard_key_is_held(input, .Gameplay, .Left)
+	right_held :=
+		engine.keyboard_key_is_held(input, .Gameplay, .D) ||
+		engine.keyboard_key_is_held(input, .Gameplay, .Right)
+	direction := _skeleton_demo_scene_direction(left_held, right_held)
+
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+		_skeleton_demo_scene_reset(scene, game_data)
+	} else if engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
+	   engine.keyboard_key_went_down(input, .Gameplay, .J) {
+		_skeleton_demo_scene_slash(scene, game_data)
 	}
 
-	delta_time := min(engine_state.time.delta, SKELETON_DEMO_MAX_DELTA)
+	scene.hero_position = _skeleton_demo_scene_move(scene.hero_position, direction, delta_time)
+	if direction != 0 {
+		scene.facing = direction
+	}
+	if engine.mouse_get_position() != {} || engine.mouse_get_delta() != {} {
+		scene.aim_active = true
+	}
+	if scene.current_clip == .Slash {
+		scene.slash_timer -= delta_time
+		scene.slash_fade = max(scene.slash_fade - delta_time / SKELETON_DEMO_SLASH_IK_FADE, 0)
+		if scene.slash_timer <= 0 {
+			_skeleton_demo_scene_resume(scene, direction)
+		}
+	} else if direction != 0 {
+		if scene.current_clip != .Walk {
+			_skeleton_demo_scene_play(scene, .Walk)
+		}
+	} else if scene.current_clip != .Idle {
+		_skeleton_demo_scene_play(scene, .Idle)
+	}
+
 	if delta_time > 0 {
 		scene.clock += delta_time
 	}
@@ -88,7 +172,45 @@ skeleton_demo_scene_update :: proc(
 			break
 		}
 		scene.event_count += 1
+		switch event.name {
+		case "slash":
+			example_play_sfx(game_data, game_data.assets.hit, 0.6)
+		case "step":
+			example_play_sfx(game_data, game_data.assets.click, 0.35)
+		}
 		engine.logger_infof("skeleton demo: %q at %.2f s", event.name, event.time)
+	}
+
+	aim_weight := scene.ik_weight
+	if scene.current_clip == .Slash {
+		aim_weight *= scene.slash_fade
+	} else if scene.aim_active {
+		scene.ik_weight = min(scene.ik_weight + delta_time / SKELETON_DEMO_IK_RAMP, 1)
+		aim_weight = scene.ik_weight
+	} else {
+		scene.ik_weight = 0
+		aim_weight = 0
+	}
+
+	if scene.aim_active && scene.upper_bone >= 0 && scene.lower_bone >= 0 && aim_weight > 0 {
+		shoulder, _, _ := engine.skeleton_bone_world_transform(&scene.skeleton, scene.upper_bone)
+		mouse := engine.mouse_get_world_position(&engine_state.camera)
+		// The skeleton pose is in rig space, and skeleton_draw adds the hero
+		// position. Move the mouse into the same space.
+		mouse -= scene.hero_position
+		if scene.facing < 0 {
+			// The draw mirrors the pose around the hero, so mirror the aim into
+			// rig space and let the draw put it back on the cursor.
+			mouse.x = -mouse.x
+		}
+		_ = engine.skeleton_ik_two_bone(
+			&scene.skeleton,
+			scene.upper_bone,
+			scene.lower_bone,
+			_skeleton_demo_scene_aim_target(shoulder, mouse),
+			SKELETON_DEMO_IK_BEND,
+			aim_weight,
+		)
 	}
 
 	game_data.debug_stats.sprites = engine.skeleton_slot_count(&scene.skeleton)
@@ -103,11 +225,13 @@ skeleton_demo_scene_draw :: proc(
 	scene := &scene_data.(Skeleton_Demo_Scene_Data)
 	engine.camera_begin(engine_state.camera)
 	_skeleton_demo_scene_draw_stage()
+	_skeleton_demo_scene_draw_shadow(scene.hero_position.x)
 	if engine.skeleton_slot_count(&scene.skeleton) > 0 && game_data.assets.has_skeleton_atlas {
 		engine.skeleton_draw(
 			&scene.skeleton,
 			game_data.assets.skeleton_atlas,
-			SKELETON_DEMO_HERO_POSITION,
+			scene.hero_position,
+			flip_x = scene.facing < 0,
 		)
 	} else {
 		_skeleton_demo_scene_draw_fallback(scene)
@@ -133,13 +257,119 @@ skeleton_demo_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example
 	}
 }
 
-// _skeleton_demo_scene_restart rewinds the clip and clears the event count.
+// _skeleton_demo_scene_play selects a clip and restarts it at time 0.
 @(private)
-_skeleton_demo_scene_restart :: proc(scene: ^Skeleton_Demo_Scene_Data, game_data: ^Example_Data) {
+_skeleton_demo_scene_play :: proc(scene: ^Skeleton_Demo_Scene_Data, clip: Skeleton_Demo_Clip) {
+	scene.current_clip = clip
+	name := _skeleton_demo_scene_clip_name(clip)
+	if !engine.skeleton_play(&scene.skeleton, name) {
+		engine.logger_warnf("skeleton demo: clip %q is missing", name)
+	}
+}
+
+// _skeleton_demo_scene_resume returns to the clip that fits the current move.
+@(private)
+_skeleton_demo_scene_resume :: proc(scene: ^Skeleton_Demo_Scene_Data, direction: f32) {
+	scene.slash_timer = 0
+	scene.slash_fade = 0
+	scene.ik_weight = 0
+	if direction != 0 {
+		_skeleton_demo_scene_play(scene, .Walk)
+	} else {
+		_skeleton_demo_scene_play(scene, .Idle)
+	}
+}
+
+// _skeleton_demo_scene_slash starts the one-shot slash clip.
+@(private)
+_skeleton_demo_scene_slash :: proc(scene: ^Skeleton_Demo_Scene_Data, game_data: ^Example_Data) {
+	if scene.current_clip == .Slash {
+		return
+	}
+	_skeleton_demo_scene_play(scene, .Slash)
+	scene.slash_timer = SKELETON_DEMO_SLASH_DURATION
+	scene.slash_fade = 1
+	example_play_sfx(game_data, game_data.assets.click, 0.4)
+}
+
+// _skeleton_demo_scene_reset puts the hero back on the center mark.
+@(private)
+_skeleton_demo_scene_reset :: proc(scene: ^Skeleton_Demo_Scene_Data, game_data: ^Example_Data) {
+	scene.hero_position = SKELETON_DEMO_HERO_POSITION
+	scene.slash_timer = 0
+	scene.slash_fade = 0
+	scene.ik_weight = 0
 	scene.clock = 0
 	scene.event_count = 0
-	_ = engine.skeleton_play(&scene.skeleton, SKELETON_DEMO_CLIP)
+	_skeleton_demo_scene_play(scene, .Idle)
 	example_play_sfx(game_data, game_data.assets.click, 0.5)
+}
+
+// _skeleton_demo_scene_direction turns the two held keys into an axis value.
+@(private)
+_skeleton_demo_scene_direction :: proc(left_held: bool, right_held: bool) -> f32 {
+	if left_held == right_held {
+		return 0
+	}
+	if left_held {
+		return -1
+	}
+	return 1
+}
+
+// _skeleton_demo_scene_move applies one walk step and clamps the hero to the
+// stage.
+@(private)
+_skeleton_demo_scene_move :: proc(
+	position: engine.Vec2,
+	direction: f32,
+	delta_time: f32,
+) -> engine.Vec2 {
+	moved := position
+	moved.x = clamp(
+		moved.x + direction * SKELETON_DEMO_MOVE_SPEED * delta_time,
+		SKELETON_DEMO_MIN_X,
+		SKELETON_DEMO_MAX_X,
+	)
+	return moved
+}
+
+// _skeleton_demo_scene_clip_name returns the rig clip name for a scene clip.
+@(private)
+_skeleton_demo_scene_clip_name :: proc(clip: Skeleton_Demo_Clip) -> string {
+	switch clip {
+	case .Idle:
+		return SKELETON_DEMO_CLIP_IDLE
+	case .Walk:
+		return SKELETON_DEMO_CLIP_WALK
+	case .Slash:
+		return SKELETON_DEMO_CLIP_SLASH
+	}
+	return SKELETON_DEMO_CLIP_IDLE
+}
+
+// _skeleton_demo_scene_bone_index finds a bone by name, or -1 when it is
+// missing.
+@(private)
+_skeleton_demo_scene_bone_index :: proc(skeleton: ^engine.Skeleton, name: string) -> int {
+	for bone, index in skeleton.bones {
+		if bone.name == name {
+			return index
+		}
+	}
+	return -1
+}
+
+// _skeleton_demo_scene_aim_target pulls the wrist target back from the mouse by
+// the blade length, so the blade tip lands near the cursor.
+@(private)
+_skeleton_demo_scene_aim_target :: proc(shoulder, mouse: engine.Vec2) -> engine.Vec2 {
+	to_mouse := mouse - shoulder
+	distance := engine.vec_length(to_mouse)
+	if distance <= SKELETON_DEMO_SWORD_REACH {
+		return mouse
+	}
+	return mouse - to_mouse / distance * SKELETON_DEMO_SWORD_REACH
 }
 
 // _skeleton_demo_scene_draw_stage draws a backdrop, a floor, and two posts.
@@ -166,12 +396,28 @@ _skeleton_demo_scene_draw_stage :: proc() {
 	}
 }
 
+// _skeleton_demo_scene_draw_shadow draws a soft mark under the hero.
+@(private)
+_skeleton_demo_scene_draw_shadow :: proc(hero_x: f32) {
+	engine.shapes_draw_ellipse(
+		{hero_x, SKELETON_DEMO_FLOOR_Y - 2},
+		{34, 7},
+		engine.COLOR_DARK_GRAY,
+	)
+}
+
 // _skeleton_demo_scene_draw_fallback animates simple shapes when the rig or the
 // atlas is missing.
 @(private)
 _skeleton_demo_scene_draw_fallback :: proc(scene: ^Skeleton_Demo_Scene_Data) {
-	base := engine.Vec2{SKELETON_DEMO_HERO_POSITION.x, SKELETON_DEMO_FLOOR_Y - 36}
+	base := engine.Vec2{scene.hero_position.x, SKELETON_DEMO_FLOOR_Y - 36}
 	swing := math.sin(scene.clock * 2 * math.PI) * 0.7
+	leg_swing := f32(0)
+	if scene.current_clip == .Walk {
+		leg_swing = math.sin(scene.clock * 2 * math.PI / 0.6) * 0.5
+	} else if scene.current_clip == .Slash {
+		swing = -2.2 + (1 - scene.slash_timer / SKELETON_DEMO_SLASH_DURATION) * 2.8
+	}
 
 	body := engine.rect_from_center_size(base, {44, 72})
 	engine.shapes_draw_rectangle(body, engine.COLOR_LIGHT_BLUE)
@@ -179,13 +425,33 @@ _skeleton_demo_scene_draw_fallback :: proc(scene: ^Skeleton_Demo_Scene_Data) {
 	engine.shapes_draw_circle({base.x, base.y - 54}, 16, engine.COLOR_LIGHT_GRAY)
 	engine.shapes_draw_circle_outline({base.x, base.y - 54}, 16, 2, engine.COLOR_DARK_GRAY)
 
+	leg_start := engine.Vec2{base.x - 10, base.y + 30}
+	engine.shapes_draw_line(
+		leg_start,
+		leg_start + engine.vec_rotate({0, 34}, leg_swing),
+		8,
+		engine.COLOR_DARK_BLUE,
+	)
+	engine.shapes_draw_line(
+		leg_start + {20, 0},
+		leg_start + {20, 0} + engine.vec_rotate({0, 34}, -leg_swing),
+		8,
+		engine.COLOR_DARK_BLUE,
+	)
+
 	arm_start := engine.Vec2{base.x + 20, base.y - 24}
 	arm_end := arm_start + engine.vec_rotate({0, 44}, swing)
 	engine.shapes_draw_line(arm_start, arm_end, 8, engine.COLOR_LIGHT_BLUE)
 	engine.shapes_draw_circle(arm_end, 7, engine.COLOR_LIGHT_GRAY)
+
+	sword_end := arm_end + engine.vec_rotate({0, 34}, swing)
+	engine.shapes_draw_line(arm_end, sword_end, 5, engine.COLOR_LIGHT_GRAY)
+	guard := engine.vec_rotate({8, 0}, swing)
+	engine.shapes_draw_line(arm_end - guard, arm_end + guard, 4, engine.COLOR_YELLOW)
 }
 
-// _skeleton_demo_scene_draw_hud draws the clip name, time, counts, and buttons.
+// _skeleton_demo_scene_draw_hud draws the clip name, hero position, counts, and
+// buttons.
 @(private)
 _skeleton_demo_scene_draw_hud :: proc(
 	ctx: ^engine.UI_Context,
@@ -194,7 +460,7 @@ _skeleton_demo_scene_draw_hud :: proc(
 ) {
 	rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
-		{420, 250},
+		{420, 300},
 		.Top_Left,
 		EXAMPLE_PANEL_MARGIN,
 	)
@@ -204,7 +470,7 @@ _skeleton_demo_scene_draw_hud :: proc(
 			ctx,
 			fmt.tprintf(
 				"Clip %s   Time %.2f s",
-				SKELETON_DEMO_CLIP,
+				_skeleton_demo_scene_clip_name(scene.current_clip),
 				engine.skeleton_time(&scene.skeleton),
 			),
 		)
@@ -218,14 +484,25 @@ _skeleton_demo_scene_draw_hud :: proc(
 		case:
 			engine.ui_label(
 				ctx,
-				fmt.tprintf("Slots %d   Events %d", slot_count, scene.event_count),
+				fmt.tprintf(
+					"Slots %d   Events %d   X %.0f",
+					slot_count,
+					scene.event_count,
+					scene.hero_position.x,
+				),
 			)
 		}
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "Space or R restarts the clip.")
+		engine.ui_label(ctx, "A/D or arrows move. Mouse aims the sword.")
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Restart") {
-			_skeleton_demo_scene_restart(scene, game_data)
+		engine.ui_label(ctx, "Space or J slashes. R resets.")
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Slash") {
+			_skeleton_demo_scene_slash(scene, game_data)
+		}
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, "Reset") {
+			_skeleton_demo_scene_reset(scene, game_data)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {

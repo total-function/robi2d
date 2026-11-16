@@ -289,21 +289,52 @@ skeleton_slot_draw_rect_keeps_pivot_separate :: proc(t: ^testing.T) {
 	}
 
 	// When the draw rectangle is built at {100, 50}
-	destination, origin := _skeleton_slot_draw_rect(slot, world, {100, 50})
+	destination, origin, source, rotation := _skeleton_slot_draw_rect(
+		slot,
+		world,
+		{100, 50},
+		false,
+	)
 
 	// Then the destination keeps the slot position and the pivot stays separate
 	testing.expect_value(t, destination, Rect{100, 50, 36, 48})
 	testing.expect_value(t, origin, Vec2{18, 24})
+	testing.expect_value(t, source, Rect{2, 2, 36, 48})
+	testing.expect_value(t, rotation, f32(0))
 
 	// When the world scale is non-uniform and negative
 	world = _Skeleton_Transform {
 		scale = {-2, 3},
 	}
-	destination, origin = _skeleton_slot_draw_rect(slot, world, {0, 0})
+	destination, origin, source, rotation = _skeleton_slot_draw_rect(slot, world, {0, 0}, false)
 
 	// Then size and pivot use the absolute scale
 	testing.expect_value(t, destination, Rect{0, 0, 72, 144})
 	testing.expect_value(t, origin, Vec2{36, 72})
+	testing.expect_value(t, source, Rect{2, 2, 36, 48})
+}
+
+@(test)
+skeleton_slot_draw_rect_mirrors_around_position :: proc(t: ^testing.T) {
+	// Given a slot at x 40 with a 36 wide tile and a 10 wide pivot
+	slot := Skeleton_Slot {
+		tile = {source = Rect{2, 2, 36, 48}, origin = {10, 24}},
+	}
+	world := _Skeleton_Transform {
+		position = {40, 10},
+		rotation = 0.25,
+		scale    = {1, 1},
+	}
+
+	// When the draw rectangle is mirrored around the hero at x 100
+	destination, origin, source, rotation := _skeleton_slot_draw_rect(slot, world, {100, 0}, true)
+
+	// Then the slot moves to the other side, the pivot flips with the tile, and
+	// the rotation takes the opposite turn
+	testing.expect_value(t, destination, Rect{60, 10, 36, 48})
+	testing.expect_value(t, origin, Vec2{26, 24})
+	testing.expect_value(t, source, Rect{2, 2, -36, 48})
+	_skeleton_test_expect_near(t, "rotation", rotation, -0.25)
 }
 
 @(test)

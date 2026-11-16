@@ -6,38 +6,195 @@
   "bones": [
     {"name": "root"},
     {"name": "chest", "parent": "root", "offset": [0, -18], "length": 18},
-    {"name": "head", "parent": "chest", "offset": [0, -16], "length": 8},
-    {"name": "arm", "parent": "chest", "offset": [12, -4], "length": 24},
-    {"name": "arm_back", "parent": "chest", "offset": [-14, -4], "length": 24},
-    {"name": "leg_left", "parent": "root", "offset": [-7, -4], "length": 28},
-    {"name": "leg_right", "parent": "root", "offset": [7, -4], "length": 28}
+    {"name": "head", "parent": "chest", "offset": [0, -18], "length": 10},
+    {"name": "arm_upper", "parent": "chest", "offset": [14, -12], "length": 14},
+    {"name": "arm_lower", "parent": "arm_upper", "offset": [0, 14], "length": 15},
+    {"name": "arm_back_upper", "parent": "chest", "offset": [-14, -12], "length": 14},
+    {"name": "arm_back_lower", "parent": "arm_back_upper", "offset": [0, 14], "length": 15},
+    {"name": "leg_front_upper", "parent": "root", "offset": [5, 0], "length": 16},
+    {"name": "leg_front_lower", "parent": "leg_front_upper", "offset": [0, 16], "length": 22},
+    {"name": "leg_back_upper", "parent": "root", "offset": [-5, 0], "length": 16},
+    {"name": "leg_back_lower", "parent": "leg_back_upper", "offset": [0, 16], "length": 22}
   ],
   "slots": [
-    {"part": "arm_back", "bone": "arm_back", "z": 0},
-    {"part": "leg_left", "bone": "leg_left", "z": 1},
-    {"part": "leg_right", "bone": "leg_right", "z": 1},
+    {"part": "leg_back_upper", "bone": "leg_back_upper", "z": 0},
+    {"part": "leg_back_lower", "bone": "leg_back_lower", "z": 0},
+    {"part": "arm_back_upper", "bone": "arm_back_upper", "z": 0},
+    {"part": "arm_back_lower", "bone": "arm_back_lower", "z": 0},
+    {"part": "leg_front_upper", "bone": "leg_front_upper", "z": 1},
+    {"part": "leg_front_lower", "bone": "leg_front_lower", "z": 1},
     {"part": "body", "bone": "chest", "z": 2},
     {"part": "head", "bone": "head", "z": 3},
-    {"part": "arm", "bone": "arm", "z": 4}
+    {"part": "arm_upper", "bone": "arm_upper", "z": 4},
+    {"part": "arm_lower", "bone": "arm_lower", "z": 4},
+    {"part": "sword", "bone": "arm_lower", "offset": [0, 15], "z": 5}
   ],
   "animations": {
-    "wave": {
-      "duration": 1,
+    "idle": {
+      "duration": 2,
       "loop": true,
       "tracks": {
-        "arm": {
+        "chest": {
+          "translate": [
+            {"time": 0, "value": [0, 0]},
+            {"time": 1, "value": [0, -1]},
+            {"time": 2, "value": [0, 0]}
+          ],
           "rotate": [
             {"time": 0, "value": 0},
-            {"time": 0.5, "value": -40},
-            {"time": 1, "value": 0}
+            {"time": 1, "value": 1},
+            {"time": 2, "value": 0}
+          ]
+        },
+        "head": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 1, "value": 2},
+            {"time": 2, "value": 0}
+          ]
+        },
+        "arm_back_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 1, "value": 3},
+            {"time": 2, "value": 0}
+          ]
+        },
+        "arm_back_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 1, "value": 2},
+            {"time": 2, "value": 0}
+          ]
+        }
+      },
+      "events": []
+    },
+    "walk": {
+      "duration": 0.6,
+      "loop": true,
+      "tracks": {
+        "leg_front_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": -18},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 18},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "leg_front_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": 4},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 16},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "leg_back_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": 18},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": -18},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "leg_back_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": 16},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 4},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "arm_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": 8},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": -8},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "arm_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": -4},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 4},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "arm_back_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": -18},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 18},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "arm_back_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": -8},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 8},
+            {"time": 0.6, "value": 0}
           ]
         },
         "chest": {
           "translate": [
             {"time": 0, "value": [0, 0]},
-            {"time": 0.5, "value": [0, -2]},
-            {"time": 1, "value": [0, 0]}
+            {"time": 0.15, "value": [0, -2]},
+            {"time": 0.3, "value": [0, 0]},
+            {"time": 0.45, "value": [0, -2]},
+            {"time": 0.6, "value": [0, 0]}
           ],
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": 2},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": -2},
+            {"time": 0.6, "value": 0}
+          ]
+        },
+        "head": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.15, "value": -2},
+            {"time": 0.3, "value": 0},
+            {"time": 0.45, "value": 2},
+            {"time": 0.6, "value": 0}
+          ]
+        }
+      },
+      "events": []
+    },
+    "wave": {
+      "duration": 1,
+      "loop": true,
+      "tracks": {
+        "arm_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.4, "value": -120},
+            {"time": 0.6, "value": -100},
+            {"time": 1, "value": 0}
+          ]
+        },
+        "arm_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.4, "value": -20},
+            {"time": 0.6, "value": 10},
+            {"time": 1, "value": 0}
+          ]
+        },
+        "chest": {
           "rotate": [
             {"time": 0, "value": 0},
             {"time": 0.5, "value": 3},
@@ -54,6 +211,97 @@
       },
       "events": [
         {"time": 0.5, "name": "swish"}
+      ]
+    },
+    "slash": {
+      "duration": 0.5,
+      "loop": false,
+      "tracks": {
+        "arm_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.12, "value": -150},
+            {"time": 0.24, "value": -30},
+            {"time": 0.34, "value": 45},
+            {"time": 0.42, "value": 20},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "arm_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.12, "value": -25},
+            {"time": 0.24, "value": -10},
+            {"time": 0.34, "value": 15},
+            {"time": 0.42, "value": 5},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "arm_back_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": 20},
+            {"time": 0.34, "value": -5},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "arm_back_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": 10},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "chest": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.12, "value": 12},
+            {"time": 0.3, "value": -14},
+            {"time": 0.42, "value": -6},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "head": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.12, "value": -8},
+            {"time": 0.3, "value": 8},
+            {"time": 0.42, "value": 3},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "leg_front_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": -22},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "leg_front_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": 10},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "leg_back_upper": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": 10},
+            {"time": 0.5, "value": 0}
+          ]
+        },
+        "leg_back_lower": {
+          "rotate": [
+            {"time": 0, "value": 0},
+            {"time": 0.24, "value": 5},
+            {"time": 0.5, "value": 0}
+          ]
+        }
+      },
+      "events": [
+        {"time": 0.24, "name": "slash"},
+        {"time": 0.34, "name": "step"}
       ]
     }
   }

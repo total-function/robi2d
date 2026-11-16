@@ -6,8 +6,9 @@ A rig has three pieces. The source file `.rig.json` is text you edit. The
 compiler turns it into a compiled rig JSON in the pack. The engine runtime loads
 those bytes and draws the parts.
 
-The runtime has no mesh deformation, IK, skins, or attachment swapping. One part
-binds to one bone.
+The runtime has no mesh deformation, skins, or attachment swapping. One part
+binds to one bone. A scene can aim a two-bone chain at a target with
+`skeleton_ik_two_bone`; see section 7.
 
 ## 1. Edit the source rig
 
@@ -15,7 +16,7 @@ The source rig lives under the vector pack source,
 `assets/examples/source/sprites/hero.rig.json`. Every path in it is pack-relative.
 
 The snippet below is a minimal rig. The demo uses the full
-`assets/examples/source/sprites/hero.rig.json`, which has 7 bones and 6 slots.
+`assets/examples/source/sprites/hero.rig.json`, which has 11 bones and 11 slots.
 
 ```json
 {
@@ -222,21 +223,65 @@ engine.camera_end()
 `position` is added to every slot world position. The tile pivot is the rotation
 point. Tint multiplies the slot colors.
 
+Pass `flip_x = true` to mirror the pose around `position`. The demo sets it from
+the walk direction, so the hero faces the way it moves. The mirror flips each
+slot x, the pivot, the tile, and the rotation together.
+
 Set a `Linear` filter on a smooth atlas. Set `Point` on pixel art. A zero texture
 draws nothing, and a slot with a zero tile size is skipped.
 
 Draw order is fixed. The scene draws slots in compiled order, already sorted by
 `z`, then source order. Do not reorder slots in the scene.
 
-## 7. Run the demo
+## 7. Aim a two-bone chain
+
+`skeleton_ik_two_bone` aims a two-bone chain at a target in skeleton space. Add
+a child bone to the first bone, then call the solver after `skeleton_update` and
+before `skeleton_draw`:
+
+```odin
+if engine.skeleton_ik_two_bone(&skeleton, arm_bone, forearm_bone, target - draw_position) {
+	// the pose is now solved
+}
+```
+
+Skeleton space is the same space as the pose and the `skeleton_draw` position
+offset. To aim at a world point, subtract the draw position from it first.
+
+The solver measures the first segment from the upper bone origin to the lower
+bone origin. The lower bone `length` is the second segment. A bone points along
+local +y, so the part art should extend down from its pivot. A target beyond the
+chain reach clamps to the reach, and a target at the bone origin returns false
+without a change.
+
+Find the two bone indices by walking `skeleton.bones` and comparing `name`. The
+compiled rig keeps the source bone order.
+
+`bend_sign` picks the elbow side. `weight` blends from the sampled clip pose (0)
+to the solved pose (1), so a scene can fade IK in after a slash or a hit. For
+the sword arm, pass the blade length back from the mouse so the tip lands near
+the cursor.
+
+The next `skeleton_update` samples the clip again and replaces the IK rotations.
+Call the solver every frame after the update. The solver writes only the two
+bone rotations, so the other bones keep the clip pose.
+
+## 8. Run the demo
 
 The demo scene is `game/examples/skeleton_demo_scene.odin` and its id is
 `Skeleton_Demo`. It loads the shared atlas from `assets/examples/pack` once in the
-shared assets, loads the rig per scene, plays `wave`, clamps the delta, and
-counts events. Space or `R`
-restarts the clip. The HUD shows the clip name, time, slot count, event count,
-and the Restart and Back to launcher buttons. When the rig or atlas is missing,
-it shows a fallback marker instead of the slot count.
+shared assets and loads the rig per scene.
+
+The hero holds a sword. It has upper and lower arms and legs, and the head faces
+the way it moves. `A`/`D` or the left/right arrows move it across the stage, and
+the hero faces the way it moves. The scene plays `walk` while the hero moves and
+`idle` while it stands. The mouse aims the sword arm through
+`skeleton_ik_two_bone`, with the blade tip near the cursor. `Space` or `J` plays
+the one-shot `slash` clip, and `R` returns the hero to the center mark. The scene
+clamps the delta, counts events, and plays a sound on the `slash` event. The HUD
+shows the clip name, time, position, slot count, event count, and the Slash,
+Reset, and Back to launcher buttons. When the rig or atlas is missing, it shows a
+fallback marker instead of the slot count.
 
 If the rig or the atlas texture is missing, the scene draws a simple shape
 fallback that still animates. The demo never crashes on a missing pack.
@@ -254,7 +299,7 @@ make headless GAME=examples ARGS="--example Skeleton_Demo --frames 120"
 ```
 
 A headless run uses the null renderer, so draw calls are no-ops. The rig still
-parses, and the scripted play trace reports 6 slots.
+parses, and the scripted play trace reports 11 slots.
 
 Play the scenario and check the trace:
 
@@ -263,10 +308,11 @@ make play SCENARIO=skeleton_demo
 make check-play
 ```
 
-The scenario is `game/examples/scenarios/skeleton_demo.json`. It runs 120 frames
-and expects at least 6 slots and a clip time of 0.5 s. A trace line records
-`time` from `skeleton_time`, `count` from `skeleton_slot_count`, and `finished`
-from `skeleton_is_finished`.
+The scenario is `game/examples/scenarios/skeleton_demo.json`. It holds `D` for
+90 frames, releases it, then presses `Space`. It runs 120 frames and expects at
+least 11 slots, a clip time of 0.5 s, and an x of 40 or more. A trace line
+records `time` from `skeleton_time`, `count` from `skeleton_slot_count`,
+`finished` from `skeleton_is_finished`, and `x`/`y` from the hero position.
 
 Run the examples tests:
 

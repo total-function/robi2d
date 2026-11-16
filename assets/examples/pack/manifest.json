@@ -202,17 +202,17 @@
     },
     {
       "path": "sprites/atlas.json",
-      "sha256": "c69cd281aa63f689c9b2604e46305fde6a4cef531d33701ef2e1a88f3ee44067",
+      "sha256": "f903d4cf0902062f15c78d54b777f310a5d73b173b4959d216a5c4fa3825db79",
       "type": "json"
     },
     {
       "alpha": true,
-      "height": 80,
-      "max_colors": 263,
+      "height": 84,
+      "max_colors": 407,
       "path": "sprites/atlas.png",
-      "sha256": "b2e2499232c7235c1e04336b5f41779ade69ffa7cd43040954b6185ac570c96a",
+      "sha256": "05e064bd9b4d7ff6d6837753e10d73ac05081271b48f91ed8c08e62b95fdd8b5",
       "type": "png",
-      "width": 512
+      "width": 618
     },
     {
       "alpha": true,
@@ -225,7 +225,7 @@
     },
     {
       "path": "sprites/hero.rig.json",
-      "sha256": "f2e7693901616993e77e35f6d5d6358808856f7a8eee644c89ce2cb341e650bc",
+      "sha256": "512691b73e4ef9e8980c5cfd1f43997ae17413a59b1eaedfdf2f824c4464bc40",
       "type": "json"
     },
     {

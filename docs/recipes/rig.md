@@ -71,8 +71,9 @@ Key rules:
 - The rig may use the same pack-relative path for source and output, because
   the source tree and the built pack are separate.
 
-A part binds to one bone. There are no skins, IK, attachment swapping, or mesh
-deformation.
+A part binds to one bone. There are no skins, attachment swapping, or mesh
+deformation. A scene can aim a two-bone chain with `skeleton_ik_two_bone`; see
+[`skeleton.md`](skeleton.md).
 
 ## 3. List the rig in the pack
 
@@ -114,12 +115,17 @@ source file name.
 animation, so you can see the motion leave the start pose and return.
 
 The pose sheet is a strip of five poses from the first animation, left to right
-on a dark background. Look for these things:
+on a dark background. If the first animation moves a part, look for these
+things:
 
 - The arm rotates around the shoulder, not around the image center.
 - Every part is present at every pose, with no missing tile.
 - The body and arm keep the intended draw order.
-- The wave returns to its start pose at the last frame.
+- The animation returns to its start pose at the last frame.
+
+The per-animation strips show all the motion. For the hero rig, open
+`hero_idle_strip.png`, `hero_walk_strip.png`, `hero_slash_strip.png`, and
+`hero_wave_strip.png`.
 
 A missing atlas or a bad compiled rig becomes a report error. The sprite sheet
 and `preview.json` are written first. A bad rig stops the rig and audio
