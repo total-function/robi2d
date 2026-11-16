@@ -22,7 +22,9 @@
 
 - [ ] **Async / background loading**: All loads are blocking. No streaming or background asset loading.
 - [ ] **Asset hot-reload**: No file watcher or mechanism to reload textures/shaders/sounds on disk change.
-- [ ] **Asset manifest / packing**: No manifest file or archive format.
+- [ ] **Asset manifest / packing**: No runtime manifest or archive format.
+  `assets/examples/pack/manifest.json` is a build-time list for `assetc`;
+  `asset_cache` does not read it.
 
 #### Desktop input backend (SDL3)
 
@@ -120,7 +122,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 #### Testing
 
-- [~] **No mock/stub patterns**: Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d beta-4 keeps it in the package constant `pf`.
+- [~] **Partial backend stubs**: Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d `beta-4` keeps it in the package constant `pf`.
 
 #### Profiling / debugging
 
@@ -193,7 +195,6 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 - [x] **Large stack buffers**: `ui_slider` and `ui_number` format into `[UI_MAX_FMT]u8` instead of `[4096]byte`.
 - [x] **Per-frame ID formatting**: `ui_listbox` uses its address id directly, and `ui_tab_bar` hashes the label. Neither formats an id string each frame.
-- [~] **`UI_Real` vs `i32` casting**: `ui_types.odin:187` defines `UI_Real :: f32` as a plain alias, so the `distinct` type that forced constant casting is gone. UI layout still uses `i32`, so casts remain in layout math (for example in `ui_slider` and `ui_number`).
 
 #### Core UI
 
@@ -208,6 +209,10 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Done
 
+- **`UI_Real`**: `UI_Real` is a plain `f32` alias, so UI code no longer needs
+  casts for constants. The four remaining conversions in `ui_widgets.odin`
+  convert an `i32` or `f64` value at the boundary, which the layout rules
+  require.
 - **Widget set**: Progress bar, toggle, radio, toast, HUD window, grid layout, listbox, modal, dropdown, tab bar, tooltip, image, separator, groupbox, spinner, dummy spacer, same-line layout, font stack, context menu, and menu item. A row with several `-1` widths shares the remaining space, so modal buttons no longer collapse.
 - **Color roles and themes**: `UI_Color_Role` replaces `UI_Color_Type`, and `DARK_THEME` and `LIGHT_THEME` are package constants. `_ui_default_draw_frame` switches exhaustively, so a new role fails the build until handled.
 - **Disabled blocks and layout**: `ui_begin_disabled` and `ui_end_disabled` skip hover, focus, and submit while halving alpha. `ui_screen_size`, `ui_anchor_rect`, and the `.RESPONSIVE` window option keep panels inside a small window. DPI scaling uses logical units scaled by `window_get_scale()`.
@@ -245,17 +250,12 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 #### API signature reference in code
 
 - [~] **Type-annotated signatures**: The generic types say what they need (`Object_Pool` requires a `handle` field, `Scene` requires a data type). No `// Use:` example with a concrete instantiation exists yet.
-- [~] **Return value documentation**: Most procs that return `(T, bool)` name the condition in the doc comment, for example "returns found = false for a stale handle". A few wrappers still just say "returns true on success".
 - [~] **Allocator convention**: A proc that takes an allocator accepts it as the last parameter and documents who frees the result. `docs/guides/architecture.md` records the rule; a per-proc audit is still missing.
 
 #### Naming consistency
 
 - [ ] **Parameter order convention**: Ensure consistent ordering: `(ctx, input, output, options)` or `(target, source, params)`.
 - [ ] **Boolean parameter convention**: Replace bare `bool` params with named enums or struct options (for example `screen_set_blend_mode(.Alpha)` instead of `screen_set_blend_mode(true)`).
-
-#### Error handling for LLM feedback
-
-- [ ] **Panic-free defaults**: Where possible, return zero values + false instead of panicking on invalid input, so LLM-generated code fails gracefully.
 
 ### Low priority
 
@@ -268,11 +268,10 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 #### IDE / LSP improvements
 
 - [x] **`package.odin` files**: `engine/package.odin` and `engine_sdl3/package.odin` carry a package doc comment for LSP hover. `engine_runtime` keeps its package comment in `engine_runtime.odin`.
-- [ ] **Vet suppression**: Suppress known false positives from `odin check -vet -strict-style` to keep `make check` clean for LLM contributions.
 
 #### LLM context optimization
 
-- [~] **Import map**: `docs/guides/architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine package imports only `vendor/karl2d` and the core library.
+- [~] **Import map**: `docs/guides/architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine imports `vendor/karl2d`, `vendor:stb/image` for the screenshot writer, and the core library.
 
 #### Documentation format
 
@@ -287,13 +286,16 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
 - **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, arena rules, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
 - **Doc comments**: Every exported top-level name in `engine/` has a `//` comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
-- **Tests as documentation**: `engine/` has 56 `*_test.odin` files: 54 hold 751 `@(test)` cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 29 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Panic-free defaults**: No engine proc calls `panic` on bad input. A recoverable failure returns an error, a `found` flag, or `false`; an `assert` covers a programmer error. `logger_panic` exists but no engine proc calls it. The rule is in `docs/guides/coding.md` section 7.
+- **Return value docs**: The `(T, bool)` procs name the condition in the doc comment, for example "returns found = false for a stale handle". No wrapper says only "returns true on success".
+- **Vet gate**: `make check` vets the game, the integration tests, and the standalone tools with the vet flags, and needs no suppressions. The one omitted compiler flag is `-disallow-do`, because `vendor/karl2d` uses `do`; the exception is in `docs/guides/coding.md` section 9.
+- **Tests as documentation**: `engine/` has 60 `*_test.odin` files: 58 hold the unit cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. The Linux gate runs 805 cases; one macOS-only case is skipped there. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 41 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
 - **Visual harness**: `make shots` captures every example and builds a contact sheet. `make shots-ui` captures the debug, settings, and paused panels. Images stay in `shots/`.
 - **Scripted play and trace**: `make play SCENARIO=<name>` runs a JSON scenario with no window and checks a JSONL trace. `make check-play` runs every scenario. The format is in `docs/examples/README.md`.
-- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, the game tests, and `make check-assets`.
+- **Doctor and gate**: `make doctor` lists missing tools without installing them. `make gate` runs the check, the formatting check, the tests, the game tests, `make check-assets`, and `make check-tracks`.
 - **Review CLI**: `--example` is strict, `--list-examples` prints every scene name, and screenshot failures name the cause. The flags are in `docs/examples/README.md`.
 
 ---
@@ -320,7 +322,14 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 ### Wave 4
 
+- [x] **Wave 4 scenes**: Platformer, Physics Puzzle, Tower Defense, Roguelike,
+  and Stealth. Each page is in `docs/examples/`.
 - [x] **Save migrations**: The 4X world and the roguelike floor save at version 2. A version 1 fixture for each loads and fills the new field, `last_event` for 4X and `floor_seed` for the roguelike. See `docs/examples/four_x.md` and `docs/examples/roguelike.md`.
+
+### Wave 5
+
+- [x] **Skeleton demo**: A rigged hero with idle, walk, and slash clips, plus a
+  two-bone IK aim. See `docs/recipes/skeleton.md`.
 
 ### Asset pack (milestone 5)
 
@@ -415,7 +424,8 @@ M6 is complete. See `docs/archive/asset_pipeline.md`.
 
 #### Debug overlay
 
-- [ ] **World / hitbox visualizer**: Extend the "Show Hitboxes" toggle to a proper visualizer:
+- [ ] **World / hitbox visualizer**: The Settings "Show Hitboxes" toggle has no
+  drawing behind it today. Extend it to a proper visualizer:
   - [ ] Grid map cells, camera world rect, object-pool AABBs, collision pairs.
   - [ ] Draw-call / batch flush count exposed where the engine tracks it.
 

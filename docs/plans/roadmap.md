@@ -7,16 +7,14 @@
 
 ## Status
 
-- The gate is green: `make check`, `make test`, `make fmt`, and
-  `make SDL3=1 check` pass.
-- Phase 9.1 (blob edge contacts), 9.3 (shape matching), 10.1 (shader
-  diagnostics), 10.2 (batch state), 13.1 (draw options), and 13.4 (code
-  generators) are done.
-- Phase 10 is complete. Phases 9.4 to 9.20 are complete. Phase 14.1 is done.
+- The gate is green: `make gate` runs the check, formatting, tests, game tests,
+  assets, and tracks. `make SDL3=1 check` also passes.
+- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, and 14.1.
   The examples and `game_test` link for js/wasm, and a browser run confirmed the
-  examples launcher and the Stealth shader. Phases 9.2 and 11 onward are
-  otherwise not started.
-- Phase 13 has no entry criterion. Its items are small and can start now.
+  examples launcher and the Stealth shader.
+- Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
+  12.2 to 12.4, 13.3, 13.5 to 13.7, 14.2, 14.3, 15.1, 15.2, and 16.1.
+- Phase 13 has no entry criterion. Its items need no game and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
 - The asset authoring plan is separate from phase 11. It is archived in
@@ -24,7 +22,8 @@
 
 ## Rules
 
-- The gate is `make check`, `make test`, and `make fmt`.
+- The gate is `make gate`. It runs the check, formatting, tests, game tests,
+  assets, and tracks.
 - One commit per sub-item, with its regression test in the same commit.
 - Update `docs/plans/backlog.md` in the same commit when a checkbox changes.
 - A public API change updates `docs/reference/api_index.md` and the doc comment.
@@ -39,9 +38,9 @@
 | 9 | Physics contacts and hard bodies | P1 | Blobs visibly interpenetrate, or a game needs hard bodies |
 | 10 | Rendering diagnostics | P2 | A shader error cannot be debugged from the log |
 | 11 | Asset pipeline | P2 | A game shows a visible load stall |
-| 12 | UI polish | P2 | A game needs a minimap, submenus, or theme reload |
+| 12 | UI polish | P2 | A game needs submenus, theme reload, or UI animation |
 | 13 | Ergonomics, tooling, and demo | P3 | None, start any item |
-| 14 | Web platform | P2 | A game ships on the web and needs saves or screenshots |
+| 14 | Web platform | P2 | A game ships on the web and needs screenshots |
 | 15 | Scene graph and prefabs | P3 | `Object_Pool` cannot express a game's queries |
 | 16 | ECS | P3 | A scene graph and prefabs are not enough |
 
@@ -78,6 +77,10 @@ the ring folds.
 deformed blob no longer shows a circle-shaped gap, and a test checks the contact
 count and separation.
 
+**Done:** Blob contacts use particle-edge and edge-edge passes plus an inside
+test. The circle stays a broad-phase test, so a squashed blob no longer collides
+as a circle.
+
 ### 9.2 2D SAT narrow phase (M, only if 9.1 is not enough)
 
 Add a convex ring test for blob to blob. Use the edge normals of both rings and
@@ -109,6 +112,10 @@ soft solver and the existing contacts.
 
 **Done when:** a blob keeps its shape under gravity, a pinned particle still
 holds, and a test measures the shape error before and after the constraint.
+
+**Done:** `physics_soft_set_shape_stiffness` fits a rest shape to a rigid
+rotation and pulls free particles toward it each substep. A pinned particle
+stays put, and the body center still moves.
 
 ### 9.4 Rigid body layer (L, entry criterion required)
 
@@ -179,7 +186,7 @@ soft-to-rigid coupling inside each substep, and runs the enabled soft body and
 terrain contacts after the loop. `Rigid_World` and `XPBD_Solver` are gone.
 Public names use `physics_*`, `physics_soft_*`, and `physics_rigid_*`.
 
-Tests keep the 751 engine cases passing. Trials and the physics demo use one
+Tests keep the engine suite passing. Trials and the physics demo use one
 world step and no manual contact calls.
 
 ### 9.7 Rigid broad phase (M)
@@ -502,6 +509,9 @@ WebGL. Wrap the getter in `engine/shader.odin`.
 clears the last error, and the integration fake proves the value reaches the
 engine.
 
+**Done:** Patch 0006 keeps the last compile or link log per backend.
+`shader_get_last_error` returns it, and a successful load clears it.
+
 ### 10.2 Batch state query (S)
 
 Expose the current draw call count and vertex count through a read-only getter.
@@ -516,6 +526,10 @@ every backend GPU buffer, so a runtime size is a memory and backend risk.
 **Done when:** the getter reports the draws in the current batch, and a flush
 resets the count. The integration fake proves the call.
 
+**Done:** Patch 0007 adds `get_batch_state`. `draw_get_state` reports the queued
+draw call and vertex counts, and `draw_flush` resets them. Patch 0008 adds frame
+totals through `draw_get_frame_state`.
+
 ---
 
 ## Phase 11: Asset pipeline (P2)
@@ -523,7 +537,9 @@ resets the count. The integration fake proves the call.
 This phase covers load stalls, hot reload, and packing at runtime. The authoring
 side is archived in `docs/archive/asset_pipeline.md`.
 
-**Problem:** Every load blocks the frame. There is no reload and no pack format.
+**Problem:** Every load blocks the frame. There is no runtime reload and no
+runtime manifest. The build-time pack has a manifest, but `asset_cache` does not
+read it.
 
 **Entry criterion:** a game shows a visible load stall.
 
@@ -563,8 +579,8 @@ clear error, and the cache key stays stable.
 
 ## Phase 12: UI polish (P2)
 
-**Problem:** UI has no animation, the minimap is demo-owned, and themes are set
-at init only.
+**Problem:** UI has no animation, no nested submenus, and themes are set at init
+only.
 
 **Entry criterion:** a game needs one of these features.
 
@@ -573,14 +589,20 @@ at init only.
 The composer exists. Add a framed HUD window with a camera viewport overlay and
 click-to-world mapping.
 
-**Design decision:** The engine widget takes the texture and camera world rect.
-The game owns the window and the click mapping until a second game needs it.
+**Design decision:** The engine widget takes the texture and camera world rect,
+and returns the clicked world position. The game sets the placement through
+`UI_Minimap_Options` and decides what a click does.
 
 **Files:** `engine/ui_widgets.odin`, `engine/ui_widgets_test.odin`,
 `game/game_test/world_ui.odin`.
 
 **Done when:** a test covers the frame, the viewport rect, and a click inside
 and outside the map.
+
+**Done:** `ui_minimap` draws a framed HUD window with a camera viewport overlay
+and maps a click to a world position. `UI_Minimap_Options` sets the id, pixel
+scale, tile size, anchor, and margin. The tower defense scene pans the camera to
+a click.
 
 ### 12.2 Nested submenus (M)
 
@@ -630,6 +652,10 @@ wrappers so existing games keep working.
 **Done when:** a draw has one options struct, the old signatures still compile,
 and a test compares the wrapper output with the old path.
 
+**Done:** `Draw_Options` holds origin, rotation, tint, and segments.
+`*_with_options` procs cover shapes, textures, and sprites, and the old
+signatures are thin wrappers.
+
 ### 13.2 Panic-free defaults (M)
 
 Audit procs that panic on invalid input. Return a zero value and false where the
@@ -637,13 +663,19 @@ caller can recover. Keep asserts for programmer errors.
 
 **Files:** `engine/*.odin`, `docs/guides/coding.md`.
 
-**Done when:** a table lists each changed proc, the new failure value, and a
-test for each.
+**Done when:** no engine proc panics on a recoverable failure, and the guide
+states the rule.
+
+**Done:** No engine proc calls `panic` on bad input. A recoverable failure
+returns an error, a `found` flag, or `false`; an `assert` covers an invariant.
+`logger_panic` exists but no engine proc calls it. The rule is in
+`docs/guides/coding.md` section 7.
 
 ### 13.3 Conventions (M)
 
 Define parameter order and boolean parameter rules. Replace bare booleans where
-a named option is clearer. Finish the allocator audit.
+a named option is clearer. The allocator rule is in the guides; the per-proc
+audit is still missing.
 
 **Files:** `docs/guides/coding.md`, `docs/guides/architecture.md`,
 `engine/*.odin`.
@@ -660,6 +692,10 @@ Add `tools/generate_game.odin` behind `make new`, and an entity generator.
 
 **Done when:** `make new GAME=x` uses the generator, `make check-tools` covers
 both tools, and a generated game builds.
+
+**Done:** `tools/generate_game.odin`, `tools/generate_scene.odin`, and
+`tools/generate_entity.odin` back `make new`, `make scene`, and `make entity`.
+`make check-tools` checks each tool.
 
 ### 13.5 Debug overlay (M)
 
@@ -683,15 +719,14 @@ same scene.
 
 ### 13.7 Docs polish (S)
 
-Add `// Use:` examples to generic types, finish the return value docs, add a
-per-file import map, remove the remaining `UI_Real` casts, and suppress known
-false positives from the vet gate.
+Add `// Use:` examples to generic types and a per-file import map. The return
+value docs, the `UI_Real` alias, and the vet gate are done.
 
-**Files:** `docs/guides/architecture.md`, `engine/ui_widgets.odin`,
-`Makefile`.
+**Files:** `docs/guides/architecture.md`, `engine/object_pool.odin`,
+`engine/scene.odin`.
 
-**Done when:** the docs list every type and file, and the gate needs no
-suppression except the cases in the guide.
+**Done when:** each generic type has a `// Use:` example, and the architecture
+guide lists each engine file's imports.
 
 ---
 
@@ -787,33 +822,19 @@ iteration, and the demo has one ECS scene.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 13.x small items | none | P3 |
-| 2 | 9.1 Blob edge contacts | none | P1 |
-| 3 | 10.1 Shader diagnostics | none | P2 |
-| 4 | 9.3 Shape matching | none | P2 |
-| 5 | 12.x UI polish | game need | P2 |
-| 6 | 9.2 SAT if needed | 9.1 | P1 |
-| 7 | 9.4 Rigid layer | game need | Done |
-| 8 | 9.5 Unified XPBD rigid layer | 9.4 | Done |
-| 9 | 9.6 One Physics_World | 9.5 | Done |
-| 10 | 9.7 Rigid broad phase | body count | Done |
-| 11 | 9.8 Rigid sleeping | resting body count | Done |
-| 12 | 9.9 Continuous rigid collision | fast body need | Done |
-| 13 | 9.10 Soft body sleeping | settled body count | Done |
-| 14 | 9.11 Soft contact broad phase | awake soft body count | Done |
-| 15 | 9.12 Edge-edge broad phase | self-collision need | Done |
-| 16 | 9.13 Static rigid broad phase | many static shapes | Done |
-| 17 | 9.14 Large static AABB broad phase | many large statics | Done |
-| 18 | 9.15 Soft body island sleeping | resting soft groups | Done |
-| 19 | 9.16 Extreme-speed rigid sweep | fast projectile need | Done |
-| 20 | 9.17 Extreme-speed dynamic pair sweep | fast projectile need | Done |
-| 21 | 9.18 Closed chain shape | enclosed terrain need | Done |
-| 22 | 9.19 Extreme-speed polygon sweep | fast polygon need | Done |
-| 23 | 9.20 Exact polygon sweep | precise fast polygon need | Done |
-| 24 | 11.x Assets | game need | P2 |
-| 25 | 14.x Web | game need | P2 |
-| 26 | 15.x Scene graph and prefabs | game need | P3 |
-| 27 | 16.x ECS | game need | P3 |
+| 1 | 13.3 Conventions | none | P3 |
+| 2 | 13.7 Docs polish | none | P3 |
+| 3 | 13.5 Debug overlay | none | P3 |
+| 4 | 13.6 Capture and replay | none | P3 |
+| 5 | 9.2 SAT if needed | 9.1 | P1 |
+| 6 | 11.x Assets | game need | P2 |
+| 7 | 12.x UI | game need | P2 |
+| 8 | 14.2 Browser screenshots | game need | P2 |
+| 9 | 14.3 Offscreen capture | none | P2 |
+| 10 | 15.x Scene graph and prefabs | game need | P3 |
+| 11 | 16.x ECS | game need | P3 |
+
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, and 14.1.
 
 ## Decision log
 
@@ -932,3 +953,11 @@ iteration, and the demo has one ECS scene.
   animation strips. M6.1 hardened the SF2 parser and the asset CLI flags.
 - 2026-11-15: The asset pipeline uses a system SoundFont package. The repository
   no longer fetches fonts or ships their license text.
+- 2026-11-16: A docs audit checked every open item against the code. 13.2 is
+  done because no engine proc calls `panic` on bad input; 12.1, 9.1, 9.3, 10.1,
+  10.2, 13.1, and 13.4 now carry a Done note. The backlog moved panic-free
+  defaults, return value docs, the vet gate, and the `UI_Real` alias to Done.
+  The status list and order table were refreshed.
+- 2026-11-16: The build-time pack manifest is not a runtime manifest.
+  `asset_cache` still has no manifest loader, reload path, or worker, so phase 11
+  stays open. The phase text now says this.

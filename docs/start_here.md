@@ -142,3 +142,5 @@ struct.
 - `docs/guides/coding.md` covers naming, visibility, pointers, allocation,
   errors, units, style, formatting, and tests.
 - `docs/guides/testing.md` covers engine, game, and headless tests.
+- `docs/plans/roadmap.md` and `docs/plans/backlog.md` hold the open roadmap and
+  the backlog. Read them before you start new work.
