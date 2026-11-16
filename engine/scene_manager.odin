@@ -11,6 +11,18 @@ SCENE_MANAGER_MAX_FRAME_TIME :: 0.25
 // Scene_Id is the type used as the scene key. Scene_Data is shared by all scenes.
 // Game_Data is the game's shared state. The manager passes one pointer to every
 // callback and never reads it.
+//
+// Use:
+//
+//	Shop_Scene_Id :: enum {
+//		Shop,
+//	}
+//	manager: engine.Scene_Manager(Shop_Scene_Id, Shop_Scene_Data, Game_Data)
+//	engine.scene_manager_init(&manager, &game_data)
+//	engine.scene_manager_add_scene(&manager, .Shop, shop_scene_create())
+//	engine.scene_manager_switch_scene_instant(&manager, .Shop, &engine_state)
+//
+// See docs/recipes/scene.md for the scene value and its callbacks.
 Scene_Manager :: struct($Scene_Id, $Scene_Data, $Game_Data: typeid) {
 	// game_data is handed to every scene callback. It may be nil.
 	game_data:          ^Game_Data,

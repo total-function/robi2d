@@ -6,6 +6,27 @@ import "base:runtime"
 // Scene_Data is the type of scene_data and must match every callback.
 // Game_Data is the game's shared state type. The manager passes the same
 // pointer to every callback and never reads what it points at.
+//
+// Use:
+//
+//	Shop_Scene_Data :: struct {
+//		item_count: int,
+//	}
+//	shop_scene_update :: proc(
+//		scene_data:   ^Shop_Scene_Data,
+//		game_data:    ^Game_Data,
+//		engine_state: ^engine.Engine_State,
+//	) {}
+//
+//	shop_scene := engine.Scene(Shop_Scene_Data, Game_Data) {
+//		scene_data   = Shop_Scene_Data{},
+//		scene_update = shop_scene_update,
+//	}
+//	engine.scene_manager_add_scene(&manager, .Shop, shop_scene)
+//
+// The manager calls scene_init, scene_update, scene_draw, and scene_destroy
+// without a nil check. Only scene_fixed_update may be nil. See
+// docs/recipes/scene.md for the callbacks and the switch call.
 Scene :: struct($Scene_Data: typeid, $Game_Data: typeid) {
 	// scene_data holds the state for this scene.
 	scene_data:         Scene_Data,

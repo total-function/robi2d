@@ -7,6 +7,25 @@ import hm "core:container/handle_map"
 Object_Handle :: hm.Handle32
 // Object_Pool stores objects and hands out a handle for each one.
 // Object must be a struct with a `handle: Object_Handle` field.
+//
+// Use:
+//
+//	Bullet :: struct {
+//		handle:   engine.Object_Handle,
+//		position: engine.Vec2,
+//	}
+//	Bullet_Pool :: engine.Object_Pool(Bullet, engine.Object_Handle)
+//
+//	pool: Bullet_Pool
+//	engine.object_pool_init(&pool, context.allocator)
+//	defer engine.object_pool_destroy(&pool)
+//	bullet_handle, err := engine.object_pool_add(&pool, Bullet{position = {0, 0}})
+//	if err == .None {
+//		bullet, found := engine.object_pool_get(&pool, bullet_handle)
+//		if found {
+//			bullet.position = {10, 20}
+//		}
+//	}
 Object_Pool :: hm.Dynamic_Handle_Map
 // Object_Pool_Iterator walks the live objects in an Object_Pool.
 // Create one with object_pool_iterator_make.
