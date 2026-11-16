@@ -122,7 +122,7 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 
 #### Testing
 
-- [~] **Partial backend stubs**: Input, asset loading, and rendering are still coupled to global karl2d state, but `tests/integration/k2_fake.odin` stubs the render and audio backends. The platform backend cannot be stubbed: karl2d `beta-4` keeps it in the package constant `pf`.
+- [x] **Platform test coverage**: Integration tests build with karl2d's null platform and the nil render and audio backends. A test-owned `fake_platform_state` supplies the screen size and window mode. Tests cover `window_get_scale`, `screen_get_width`, `screen_get_height`, `screen_get_size`, `window_set_mode`, and a `ui_render` draw through the fake backend.
 
 #### Profiling / debugging
 
@@ -249,8 +249,8 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### API signature reference in code
 
-- [~] **Type-annotated signatures**: The generic types say what they need (`Object_Pool` requires a `handle` field, `Scene` requires a data type). No `// Use:` example with a concrete instantiation exists yet.
-- [~] **Allocator convention**: A proc that takes an allocator accepts it as the last parameter and documents who frees the result. `docs/guides/architecture.md` records the rule; a per-proc audit is still missing.
+- [x] **Type-annotated signatures**: `Object_Pool`, `Scene`, and `Scene_Manager` carry `// Use:` examples with a concrete instantiation and one typical call. The examples compile in a game package.
+- [x] **Allocator convention**: `docs/guides/architecture.md` has a complete allocator audit. It covers 66 proc definitions in 64 rows across 31 files, names the allocator and the owner for each, and records the three findings. The rule is in `docs/guides/coding.md` section 5.
 
 #### Naming consistency
 
@@ -271,7 +271,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### LLM context optimization
 
-- [~] **Import map**: `docs/guides/architecture.md` groups every engine file by role, which covers the package dependencies. Per-file imports are not listed. The engine imports `vendor/karl2d`, `vendor:stb/image` for the screenshot writer, and the core library.
+- [x] **Import map**: `docs/guides/architecture.md` lists the imports for all 95 non-test files in `engine/`, `engine_runtime/`, and `engine_sdl3/`. The engine imports `vendor/karl2d`, `vendor:stb/image` for the screenshot writer, and the core library.
 
 #### Documentation format
 
@@ -284,12 +284,12 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Generated API index**: `docs/reference/api_index.md` comes from `tools/generate_api_index.odin`. It groups procs by task and shows one-line signatures with a short intent. `make api-index` writes it and `make check` fails when it is stale.
 - **Task recipes and start guide**: `docs/recipes/` covers scene, sprite, UI panel, input action, asset load, physics body, save file, settings menu, pause menu, autosave, and audio playback. `docs/start_here.md` covers the gate commands, the frame loop, the scene lifecycle, the engine state and game state split, and the starter template.
 - **Starter template**: `game/_template/` compiles and runs, and `make new GAME=my_game` copies it, including `desktop/desktop.odin`. It has `Menu` and `Play` scenes, a settings panel, input bindings, audio buses, saved settings, a fullscreen toggle, and a rebind UI. `make check` also checks that the template still compiles.
-- **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, arena rules, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
+- **Architecture docs**: `docs/guides/architecture.md` covers the frame order, runtime and platform hooks, module graph, per-file import map, arena rules, allocator audit, input layers, fixed step, and save format. `engine/package.odin` and `engine_sdl3/package.odin` add package comments.
 - **Doc comments**: Every exported top-level name in `engine/` has a `//` comment, and non-obvious struct fields are documented. `odin doc engine` shows them.
 - **Panic-free defaults**: No engine proc calls `panic` on bad input. A recoverable failure returns an error, a `found` flag, or `false`; an `assert` covers a programmer error. `logger_panic` exists but no engine proc calls it. The rule is in `docs/guides/coding.md` section 7.
 - **Return value docs**: The `(T, bool)` procs name the condition in the doc comment, for example "returns found = false for a stale handle". No wrapper says only "returns true on success".
 - **Vet gate**: `make check` vets the game, the integration tests, and the standalone tools with the vet flags, and needs no suppressions. The one omitted compiler flag is `-disallow-do`, because `vendor/karl2d` uses `do`; the exception is in `docs/guides/coding.md` section 9.
-- **Tests as documentation**: `engine/` has 60 `*_test.odin` files: 58 hold the unit cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. The Linux gate runs 805 cases; one macOS-only case is skipped there. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 41 test cases that run with a karl2d fake for the render and audio backends. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Tests as documentation**: `engine/` has 60 `*_test.odin` files: 58 hold the unit cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. The Linux gate runs 805 cases; one macOS-only case is skipped there. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 45 test cases that run with a karl2d fake for the render and audio backends and the null platform for window calls. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.

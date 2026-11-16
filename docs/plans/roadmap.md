@@ -9,11 +9,11 @@
 
 - The gate is green: `make gate` runs the check, formatting, tests, game tests,
   assets, and tracks. `make SDL3=1 check` also passes.
-- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, and 14.1.
+- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, and 14.1.
   The examples and `game_test` link for js/wasm, and a browser run confirmed the
   examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 13.3, 13.5 to 13.7, 14.2, 14.3, 15.1, 15.2, and 16.1.
+  12.2 to 12.4, 13.3, 13.5 to 13.6, 13.8, 14.2, 14.3, 15.1, 15.2, and 16.1.
 - Phase 13 has no entry criterion. Its items need no game and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -674,14 +674,15 @@ returns an error, a `found` flag, or `false`; an `assert` covers an invariant.
 ### 13.3 Conventions (M)
 
 Define parameter order and boolean parameter rules. Replace bare booleans where
-a named option is clearer. The allocator rule is in the guides; the per-proc
-audit is still missing.
+a named option is clearer. The allocator audit is complete in
+`docs/guides/architecture.md`; parameter order and the boolean rule are still
+open.
 
 **Files:** `docs/guides/coding.md`, `docs/guides/architecture.md`,
 `engine/*.odin`.
 
-**Done when:** the guide states both rules, the API index shows the new enums,
-and the allocator audit table is complete.
+**Done when:** the guide states both rules and the API index shows the new
+enums.
 
 ### 13.4 Code generation (S)
 
@@ -727,6 +728,27 @@ value docs, the `UI_Real` alias, and the vet gate are done.
 
 **Done when:** each generic type has a `// Use:` example, and the architecture
 guide lists each engine file's imports.
+
+**Done:** `Object_Pool`, `Scene`, and `Scene_Manager` carry `// Use:` examples
+with a concrete instantiation and a typical call. The architecture guide lists
+the imports for all 95 non-test files in `engine/`, `engine_runtime/`, and
+`engine_sdl3/`.
+
+### 13.8 Allocator audit fixes (S)
+
+**Problem:** The allocator audit found two latent defects.
+`debug_tracker_create` allocates the tracker with `context.allocator`, but
+`debug_tracker_destroy` frees it with `tracker.backing`, so a custom backing is a
+bad free. `save_path` does not free the `ROBI2D_SAVE_ROOT` clone when the caller
+passes a heap allocator.
+
+**Files:** `engine/debug.odin`, `engine/save_path.odin`, tests,
+`docs/guides/architecture.md`.
+
+**Depends on:** none.
+
+**Done when:** a custom backing allocator creates and destroys a tracker without
+a bad free, and a heap-allocated save root is freed once.
 
 ---
 
@@ -823,7 +845,7 @@ iteration, and the demo has one ECS scene.
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
 | 1 | 13.3 Conventions | none | P3 |
-| 2 | 13.7 Docs polish | none | P3 |
+| 2 | 13.8 Allocator audit fixes | none | P3 |
 | 3 | 13.5 Debug overlay | none | P3 |
 | 4 | 13.6 Capture and replay | none | P3 |
 | 5 | 9.2 SAT if needed | 9.1 | P1 |
@@ -834,7 +856,7 @@ iteration, and the demo has one ECS scene.
 | 10 | 15.x Scene graph and prefabs | game need | P3 |
 | 11 | 16.x ECS | game need | P3 |
 
-Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, and 14.1.
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, and 14.1.
 
 ## Decision log
 
@@ -961,3 +983,13 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, and 14.1.
 - 2026-11-16: The build-time pack manifest is not a runtime manifest.
   `asset_cache` still has no manifest loader, reload path, or worker, so phase 11
   stays open. The phase text now says this.
+- 2026-11-16: 13.7 is complete. `Object_Pool`, `Scene`, and `Scene_Manager` carry
+  `// Use:` examples, and the architecture guide lists imports for all 95
+  non-test files. 13.3 is partly done: the allocator audit is complete, and the
+  parameter order and boolean rules remain.
+- 2026-11-16: Integration tests use `KARL2D_PLATFORM=null` with the nil render
+  and audio backends. A test-owned platform state covers the window and screen
+  calls, including a `ui_render` draw. They no longer need a display.
+- 2026-11-16: The allocator audit found two latent defects. The tracker is
+  freed with the wrong allocator for a custom backing, and `save_path` does not
+  free the env clone for a heap allocator. They are track 13.8.
