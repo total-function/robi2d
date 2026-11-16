@@ -413,6 +413,9 @@ entity: odin
 # not see them. This target keeps them under the same vet flags.
 check-tests: odin
 	$(ODIN) check tests/integration -no-entry-point \
+		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
@@ -470,7 +473,11 @@ test-unit: odin
 # single test thread. Unit stays parallel.
 test-integration: odin
 	mkdir -p bin
-	$(ODIN) test tests/integration -out:bin/test_integration $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
+	$(ODIN) test tests/integration -out:bin/test_integration \
+		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
+		$(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
 # The standalone tool packages have tests. Keep them in the gate with the
 # engine unit tests. Three trackc tests set the process-global

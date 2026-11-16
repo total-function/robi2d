@@ -8,6 +8,7 @@ fake_window_scale: f32
 fake_state: k2.State
 fake_render_backend_state: k2.Render_Backend_State
 fake_audio_backend_state: k2.Audio_Backend_State
+fake_platform_state: k2.Platform_State_Type
 fake_interfaces_ready := false
 // fake_draw_batch_count counts backend draw calls. karl2d makes one after
 // draw_current_batch sends a non-empty batch.
@@ -23,9 +24,12 @@ fake_shader_error: string
 // tests/integration), so no mutex guards it. The load-bearing invariant is: every test that
 // touches the fake must call setup_fake_k2 first, resetting the global before use.
 //
-// The platform backend is not faked. karl2d beta-4 stores it in the package constant `pf`, so a
-// test cannot inject one. Any test that calls a platform procedure, such as `get_window_scale`,
-// needs a real window.
+// The platform backend is the null platform, selected by `-define:KARL2D_PLATFORM=null`.
+// It supplies real window and screen procedures with no display server. karl2d stores the
+// backend in the package constant `pf`, but it reads the state from `State.pf_state`, so
+// `setup_fake_k2` points `pf_state` at `fake_platform_state`. Tests can then call procs such
+// as `get_screen_width` and `set_window_mode` without a window. Set the size and mode on
+// `fake_platform_state` before the call.
 fake_render_backend: k2.Render_Backend_Interface
 fake_audio_backend: k2.Audio_Backend_Interface
 
@@ -151,9 +155,14 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_shader_load_ok = false
 	fake_shader_error = ""
 	fake_render_backend_state = {}
+	fake_platform_state = {}
+	fake_platform_state.width = 1280
+	fake_platform_state.height = 720
+	fake_platform_state.window_mode = .Windowed
 	fake_state = {}
 	fake_state.allocator = context.allocator
 	fake_state.frame_allocator = context.temp_allocator
+	fake_state.pf_state = &fake_platform_state
 	fake_state.rb = fake_render_backend
 	fake_state.rb_state = &fake_render_backend_state
 	fake_state.ab = fake_audio_backend

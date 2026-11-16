@@ -1,11 +1,11 @@
 # Testing
 
-Robi2D has three test levels. Pick the lowest one that proves the behavior.
+Robi2D has four test levels. Pick the lowest one that proves the behavior.
 
 | Level | Runs | Needs a device | Command |
 |---|---|---|---|
 | Unit | Pure procs and state | No | `make test-unit` |
-| Integration | Engine drawing and input through a fake backend | No | `make test-integration` |
+| Integration | Drawing and input through a fake backend, window and screen through the null platform | No | `make test-integration` |
 | Game | Your game package | No, for pure logic | `make test-game GAME=my_game` |
 | Headless smoke | The full frame loop | No | `make headless GAME=my_game` |
 
@@ -26,7 +26,11 @@ world_map_set_rejects_a_position_outside_the_extent :: proc(t: ^testing.T) {
 
 `tests/integration/` covers the karl2d boundary. It replaces the render and
 audio backend with `tests/integration/k2_fake.odin`, so it needs no GPU or audio
-device. The platform backend cannot be faked this way.
+device. It builds with karl2d's null platform
+(`-define:KARL2D_PLATFORM=null`), which supplies the window and screen
+procedures with no display server. `setup_fake_k2` points karl2d at
+`fake_platform_state`, so a test can set `width`, `height`, and `window_mode`
+before the call.
 
 Run both with `make test`. Run one suite with `make test-unit` or
 `make test-integration`.
@@ -141,12 +145,11 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`,
-`make test-game`, and `make check-assets`. `make check` vets the game,
-integration tests, API index,
-template, and tool programs. `make test` runs the engine unit tests, the
-integration tests, and the tool package tests. `make check-fmt` reports a
-file that needs formatting. `make fmt` rewrites the source and must leave no
-diff.
+`make test-game`, `make check-assets`, and `make check-tracks`.
+`make check` vets the game, integration tests, API index, template, and tool
+programs. `make test` runs the engine unit tests, the integration tests, and
+the tool package tests. `make check-fmt` reports a file that needs formatting.
+`make fmt` rewrites the source and must leave no diff.
 
 ## Leaks
 
@@ -159,7 +162,9 @@ clips, streams, and arena-backed data.
 
 ## What still needs a device
 
-These modules have no automated coverage beyond the fake backend: `window`,
-`screen`, `texture`, `render_texture`, `shader` outside the fake, audio playback,
-`mouse`, `keyboard`, and `gamepad`. Check them by hand with `make run` and
-`make SDL3=1 run`.
+These modules have no automated coverage beyond the fake backend: `texture`,
+`render_texture`, `shader` outside the fake, audio playback, `mouse`, `keyboard`,
+and `gamepad`. Check them by hand with `make run` and `make SDL3=1 run`.
+Integration tests reach `window_get_scale`, `window_set_mode`, and the screen
+size getters through the null platform. The null platform returns a fixed scale
+of 1, and other window calls are no-ops.
