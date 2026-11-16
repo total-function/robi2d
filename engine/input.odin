@@ -1205,7 +1205,7 @@ Input_Camera_Action :: enum {
 }
 
 // Sets up a camera action map with the default bindings and the default gamepad
-// deadzone.
+// deadzone. Call `input_map_destroy` when done.
 input_camera_map_init :: proc(
 	camera_action_map: ^Input_Action_Map(Input_Camera_Action),
 	allocator := context.allocator,

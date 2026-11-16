@@ -8,6 +8,7 @@ import "core:mem"
 Arena :: mem.Dynamic_Arena
 
 // arena_init creates an arena with block_size bytes per block from allocator.
+// Call arena_destroy when done.
 arena_init :: proc(
 	arena: ^Arena,
 	block_size := mem.DYNAMIC_ARENA_BLOCK_SIZE_DEFAULT,

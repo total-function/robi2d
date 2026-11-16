@@ -8,7 +8,8 @@ import "core:path/filepath"
 
 // save_path returns the path for an app file under the configured save root.
 // The root comes from --save-dir, then ROBI2D_SAVE_ROOT, then .saves. The path
-// uses `allocator`, which defaults to the temp allocator.
+// uses `allocator`, which defaults to the temp allocator. The caller owns the
+// returned path.
 save_path :: proc(
 	app_name: string,
 	file_name: string,

@@ -144,6 +144,7 @@ texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8) {
 // It returns false when the descriptor cannot be parsed. An image load failure still returns true
 // and leaves a zero texture. Invalid animations are skipped with a warning.
 // Call it on a zero Texture_Atlas: it does not free entries from a previous load.
+// Call texture_atlas_destroy when done.
 texture_atlas_init_with_descriptor :: proc(
 	texture_atlas: ^Texture_Atlas,
 	image_bytes: []u8,

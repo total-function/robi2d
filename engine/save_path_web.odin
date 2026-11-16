@@ -4,7 +4,8 @@ package engine
 import "core:strings"
 
 // save_path builds the localStorage key path on web. The save root overrides
-// are desktop-only because the browser scopes storage to the page origin.
+// are desktop-only because the browser scopes storage to the page origin. The
+// caller owns the returned path.
 save_path :: proc(
 	app_name: string,
 	file_name: string,

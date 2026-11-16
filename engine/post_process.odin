@@ -62,7 +62,7 @@ Post_Process :: struct {
 
 // post_process_init creates the ping-pong render textures. It returns false
 // when the render backend cannot create them, for example the integration fake.
-// Call it on a zero Post_Process.
+// Call it on a zero Post_Process, and call post_process_destroy when done.
 post_process_init :: proc(
 	post_process: ^Post_Process,
 	width: int,

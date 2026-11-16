@@ -17,7 +17,8 @@ WEB_SAVE_BRIDGE_ID :: "robi2d-save-bridge"
 WEB_SAVE_KEY_PREFIX :: "robi2d:"
 
 // save_write_file encodes the value and stores it in browser localStorage.
-// Keys are WEB_SAVE_KEY_PREFIX followed by `path`.
+// Keys are WEB_SAVE_KEY_PREFIX followed by `path`. The bytes are freed before
+// returning, so the caller keeps nothing.
 save_write_file :: proc(
 	path: string,
 	data: $T,
@@ -43,7 +44,8 @@ save_write_file :: proc(
 }
 
 // save_read_file reads and decodes the value stored under `path`. A missing key
-// returns Not_Found and leaves `dst` at the zero value.
+// returns Not_Found and leaves `dst` at the zero value. The read buffer is freed
+// before returning.
 save_read_file :: proc(
 	path: string,
 	dst: ^$T,

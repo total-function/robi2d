@@ -125,10 +125,130 @@ ui_render
 | Persistence | `save.odin` | versioned JSON envelope and file helpers for game-owned data |
 
 The `engine` package does not import another engine package. Files share the
-`engine` namespace, so a name only needs its file prefix. karl2d is the only
-required engine dependency. `engine_sdl3` is optional and drives the gamepad
-and clipboard hooks on desktop. `engine_runtime` imports `engine` and calls the
-game's `init`, `step`, and `shutdown`.
+`engine` namespace, so a name only needs its file prefix. The engine imports
+karl2d for windowing, rendering, audio, and events. It imports
+`vendor:stb/image` for the desktop screenshot writer. The rest of its imports
+are Odin core packages from `base:` and `core:`. `engine_sdl3` is optional and
+drives the gamepad and clipboard hooks on desktop. `engine_runtime` imports
+`engine` and calls the game's `init`, `step`, and `shutdown`.
+
+## Import map
+
+These tables list every non-test file in `engine/`, `engine_runtime/`, and
+`engine_sdl3/` and the packages each file imports. A file's own package is not an
+import, so it never appears. karl2d is shown as `../vendor/karl2d`, stb as
+`vendor:stb/image`, and the core packages by name. `none` means the file imports
+no other package.
+
+**`engine/`**
+
+| File | Imports |
+|---|---|
+| `engine/animation.odin` | `core:math/linalg` |
+| `engine/arena.odin` | `base:runtime`, `core:mem` |
+| `engine/asset.odin` | `core:fmt` |
+| `engine/asset_cache.odin` | `base:runtime`, `core:strings` |
+| `engine/asset_file.odin` | `base:runtime`, `core:io`, `core:os` |
+| `engine/asset_file_web.odin` | none |
+| `engine/atlas.odin` | `base:runtime`, `core:slice` |
+| `engine/audio_bus.odin` | `../vendor/karl2d` |
+| `engine/audio_clip.odin` | `../vendor/karl2d` |
+| `engine/audio_effect.odin` | `../vendor/karl2d` |
+| `engine/audio_fade.odin` | none |
+| `engine/audio_sound.odin` | `../vendor/karl2d` |
+| `engine/audio_spatial.odin` | none |
+| `engine/audio_stream.odin` | `../vendor/karl2d` |
+| `engine/audio_stream_file.odin` | `core:os` |
+| `engine/audio_stream_file_web.odin` | none |
+| `engine/camera.odin` | `../vendor/karl2d`, `core:math`, `core:math/linalg` |
+| `engine/collision.odin` | `core:math` |
+| `engine/color.odin` | `../vendor/karl2d`, `core:fmt`, `core:math`, `core:strconv` |
+| `engine/cursor.odin` | `../vendor/karl2d` |
+| `engine/debug.odin` | `base:runtime`, `core:fmt`, `core:math`, `core:mem`, `core:sync` |
+| `engine/debug_posix.odin` | `core:sys/posix` |
+| `engine/debug_windows.odin` | `core:sys/windows` |
+| `engine/draw.odin` | `../vendor/karl2d` |
+| `engine/dual_grid.odin` | none |
+| `engine/ease.odin` | none |
+| `engine/effects.odin` | none |
+| `engine/engine.odin` | `../vendor/karl2d` |
+| `engine/engine_state.odin` | none |
+| `engine/event.odin` | `../vendor/karl2d` |
+| `engine/gamepad.odin` | `../vendor/karl2d` |
+| `engine/gamepad_vibration.odin` | none |
+| `engine/input.odin` | `base:runtime`, `core:fmt`, `core:math`, `core:reflect`, `core:strconv`, `core:strings` |
+| `engine/input_script.odin` | none |
+| `engine/input_settings.odin` | `core:fmt`, `core:strings` |
+| `engine/keyboard.odin` | `../vendor/karl2d` |
+| `engine/logger.odin` | `../vendor/karl2d/log` |
+| `engine/minimap.odin` | `base:runtime`, `core:mem` |
+| `engine/mouse.odin` | `../vendor/karl2d` |
+| `engine/noise.odin` | `core:math` |
+| `engine/object_pool.odin` | `base:runtime`, `core:container/handle_map` |
+| `engine/package.odin` | none |
+| `engine/particles.odin` | `core:math`, `core:math/rand` |
+| `engine/pathfinding.odin` | `base:runtime`, `core:math` |
+| `engine/physics.odin` | `base:runtime` |
+| `engine/physics_rigid.odin` | `core:math`, `core:sort` |
+| `engine/physics_soft.odin` | `core:math`, `core:sort` |
+| `engine/post_process.odin` | `base:runtime`, `../vendor/karl2d` |
+| `engine/process_args.odin` | `core:os` |
+| `engine/process_args_web.odin` | none |
+| `engine/rand.odin` | `core:math/rand` |
+| `engine/raycast.odin` | `core:math` |
+| `engine/rect.odin` | `../vendor/karl2d` |
+| `engine/render_texture.odin` | `../vendor/karl2d` |
+| `engine/save.odin` | `core:encoding/json`, `core:fmt` |
+| `engine/save_file.odin` | `base:runtime`, `core:fmt`, `core:io`, `core:os`, `core:path/filepath` |
+| `engine/save_file_web.odin` | `base:runtime`, `core:encoding/base64`, `core:strings`, `core:sys/wasm/js` |
+| `engine/save_path.odin` | `base:runtime`, `core:fmt`, `core:os`, `core:path/filepath` |
+| `engine/save_path_web.odin` | `core:strings` |
+| `engine/scene.odin` | `base:runtime` |
+| `engine/scene_manager.odin` | none |
+| `engine/screen.odin` | `../vendor/karl2d` |
+| `engine/screenshot.odin` | `core:strconv` |
+| `engine/screenshot_capture.odin` | `core:c`, `core:os`, `core:path/filepath`, `core:strings`, `vendor:stb/image` |
+| `engine/screenshot_capture_web.odin` | none |
+| `engine/screenshot_platform.odin` | none |
+| `engine/screenshot_platform_web.odin` | none |
+| `engine/shader.odin` | `../vendor/karl2d` |
+| `engine/shapes.odin` | `../vendor/karl2d`, `core:math` |
+| `engine/skeleton.odin` | `base:runtime`, `core:encoding/json`, `core:math`, `core:strings` |
+| `engine/skeleton_animation.odin` | `core:math` |
+| `engine/skeleton_ik.odin` | `core:math` |
+| `engine/spatial_hash.odin` | `base:runtime`, `core:math` |
+| `engine/sprite.odin` | none |
+| `engine/sprite_animation.odin` | `core:math` |
+| `engine/sprite_animation_state_machine.odin` | none |
+| `engine/text.odin` | `../vendor/karl2d` |
+| `engine/texture.odin` | `../vendor/karl2d` |
+| `engine/texture_atlas.odin` | `base:runtime`, `core:encoding/json`, `core:mem`, `core:slice`, `core:strings` |
+| `engine/timing.odin` | `core:time` |
+| `engine/touch.odin` | `../vendor/karl2d` |
+| `engine/ui_containers.odin` | none |
+| `engine/ui_core.odin` | `core:strings` |
+| `engine/ui_engine.odin` | `core:sort`, `core:strings` |
+| `engine/ui_layout.odin` | none |
+| `engine/ui_types.odin` | `core:strings`, `core:text/edit` |
+| `engine/ui_widgets.odin` | `core:fmt`, `core:math`, `core:strconv`, `core:strings`, `core:text/edit` |
+| `engine/vec.odin` | `../vendor/karl2d`, `core:math` |
+| `engine/window.odin` | `base:runtime`, `core:strings`, `../vendor/karl2d` |
+| `engine/world_map.odin` | `base:runtime`, `core:math`, `core:slice` |
+| `engine/world_map_asset.odin` | `base:runtime`, `core:encoding/json`, `core:mem` |
+| `engine/world_map_render.odin` | `base:intrinsics` |
+
+**`engine_runtime/`**
+
+| File | Imports |
+|---|---|
+| `engine_runtime/engine_runtime.odin` | `../engine` |
+
+**`engine_sdl3/`**
+
+| File | Imports |
+|---|---|
+| `engine_sdl3/engine_sdl3.odin` | `core:c`, `core:os`, `core:strings`, `vendor:sdl3`, `../engine` |
+| `engine_sdl3/package.odin` | none |
 
 ## Runtime and platform
 
@@ -223,6 +343,240 @@ every frame.
 A proc that takes an allocator puts it last and defaults to `context.allocator`
 when the caller has no reason to choose. The doc comment says who frees the
 result.
+
+## Allocator audit
+
+The tables below list every proc in `engine/` that takes an allocator or stores
+one in a struct field. Test files are excluded. Each row names the allocator the
+proc uses and the proc that frees the result. `caller` means the caller frees it,
+and the expected call follows.
+
+**`engine/arena.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `arena_init` | `allocator` (default `context.allocator`) | `arena_destroy` |
+
+**`engine/asset_cache.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `asset_cache_init` | `allocator` (default `context.allocator`) | `asset_cache_destroy` |
+| `_asset_cache_shader_path` | `allocator` (required) | caller: `delete(path, allocator)`; every call passes `context.temp_allocator`, so the frame frees it |
+
+**`engine/asset_file.odin`, `engine/asset_file_web.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `_asset_read_file` | `allocator` (default `context.temp_allocator`) | caller: `delete(data, allocator)`; every call uses the temp allocator |
+
+**`engine/atlas.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `atlas_pack` | `allocator` (default `context.allocator`) | `atlas_pack_destroy` |
+
+**`engine/color.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `color_to_hex` | `allocator` (default `context.temp_allocator`) | caller: `delete(text, allocator)` |
+
+**`engine/debug.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `debug_tracker_create` | `backing` (required); the tracker struct itself uses `context.allocator` | `debug_tracker_destroy`; the backing allocator stays caller-owned |
+| `debug_install_tracking_allocator` | `context.allocator` (implicit) | `debug_report_tracking_allocator` |
+
+**`engine/engine.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `engine_init` | `allocator` (default `context.allocator`) | `engine_shutdown` |
+| `engine_start` | `allocator` (default `context.allocator`) | `engine_shutdown`; the allocator goes to `engine_init`, and the arenas and UI have their own allocators |
+
+**`engine/input.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `input_map_init` | `allocator` (default `context.allocator`) | `input_map_destroy` |
+| `input_binding_to_string` | `allocator` (default `context.allocator`) | caller: `delete(text, allocator)` |
+| `input_camera_map_init` | `allocator` (default `context.allocator`) | `input_map_destroy` |
+
+**`engine/input_settings.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `input_map_encode` | `allocator` (default `context.allocator`) | `input_map_lines_destroy` |
+| `input_map_lines_destroy` | `allocator` (default `context.allocator`) | frees each line and `lines^` |
+
+**`engine/minimap.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `minimap_init` | `allocator` (default `context.allocator`) | `minimap_destroy` |
+
+**`engine/object_pool.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `object_pool_init` | `allocator` (required) | `object_pool_destroy` |
+
+**`engine/particles.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `particle_pool_init` | `allocator` (default `context.allocator`) | `particle_pool_destroy` |
+
+**`engine/pathfinding.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `pathfinding_flow_field_build` | `allocator` (default `context.allocator`) | `pathfinding_flow_field_destroy` |
+| `pathfinding_find_path` | `options.allocator` (zero means `context.allocator`) | caller: `delete(path, options.allocator)` |
+
+**`engine/physics.odin`, `engine/physics_rigid.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `physics_world_init` | `allocator` (default `context.allocator`) | `physics_world_destroy` |
+| `_rigid_xpbd_init` | `allocator` (default `context.allocator`) | `_rigid_xpbd_destroy`, called by `physics_world_destroy` |
+
+**`engine/post_process.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `post_process_init` | `allocator` (default `context.allocator`) | `post_process_destroy` |
+
+**`engine/save.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `save_encode` | `allocator` (default `context.allocator`) | caller: `delete(bytes, allocator)` |
+| `save_decode` | `allocator` (default `context.allocator`) | caller: `delete(field, allocator)` for each string and slice in `dst^` |
+
+**`engine/save_file.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `save_write_file` | `allocator` (default `context.allocator`) | itself: `delete(bytes, allocator)` before return |
+| `save_read_file` | `allocator` (default `context.allocator`) | itself frees the read buffer; the caller frees the decoded fields with `delete(field, allocator)` |
+
+**`engine/save_file_web.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `save_write_file` | `allocator` (default `context.allocator`) | itself: frees the bytes and the base64 text before return |
+| `save_read_file` | `allocator` (default `context.allocator`) | itself frees the stored and decoded buffers; the caller frees the decoded fields with `delete(field, allocator)` |
+| `_web_save_read` | `allocator` (required) | caller: `delete(bytes, allocator)` |
+
+**`engine/save_path.odin`, `engine/save_path_web.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `save_path` | `allocator` (default `context.temp_allocator`) | caller: `delete(path, allocator)` |
+| `_save_root_from_config` | `allocator` (required) | nothing explicit: the `--save-dir` value points into `os.args`, and the env value waits for the temp allocator to release it |
+| `_save_path_join` | `allocator` (required) | caller (`save_path`): `delete(path, allocator)` |
+
+**`engine/scene_manager.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `scene_manager_init` | `allocator` (default `context.allocator`) | `scene_manager_destroy` |
+
+**`engine/shapes.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `shapes_rounded_rect_points` | `allocator` (default `context.temp_allocator`) | caller: `delete(points, allocator)` |
+| `shapes_ellipse_points` | `allocator` (default `context.temp_allocator`) | caller: `delete(points, allocator)` |
+| `shapes_arc_points` | `allocator` (default `context.temp_allocator`) | caller: `delete(points, allocator)` |
+
+**`engine/skeleton.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `skeleton_load_from_bytes` | `allocator` (default `context.allocator`) | `skeleton_destroy` |
+| `_skeleton_parse_bone` | `allocator` (required) | `skeleton_destroy`, through the returned skeleton |
+| `_skeleton_parse_slot` | `allocator` (required) | `skeleton_destroy`, through the returned skeleton |
+| `_skeleton_parse_animation` | `allocator` (required) | `_skeleton_destroy_animation`, then `skeleton_destroy` |
+| `_skeleton_parse_track` | `allocator` (required) | `_skeleton_track_destroy`, then `skeleton_destroy` |
+| `_skeleton_parse_rotate_keys` | `allocator` (required) | `_skeleton_track_destroy`; on error it frees its partial slice |
+| `_skeleton_parse_vec2_keys` | `allocator` (required) | `_skeleton_track_destroy`; on error it frees its partial slice |
+| `_skeleton_parse_events` | `allocator` (required) | `_skeleton_destroy_animation`; on error it frees the partial slice |
+| `_skeleton_event_keys_destroy` | `allocator` (required) | frees the event names and the slice |
+| `_skeleton_destroy_animation` | `allocator` (required) | frees the tracks, the event names, and the name |
+| `_skeleton_track_destroy` | `allocator` (required) | frees the rotate, translate, and scale slices |
+| `_skeleton_make_slice` | `allocator` (required) | caller: `delete(slice, allocator)`; an error returns no slice |
+| `_skeleton_clone_string` | `allocator` (required) | caller: `delete(cloned, allocator)`; the skeleton destroy helpers free it |
+
+**`engine/spatial_hash.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `spatial_hash_init` | `allocator` (default `context.allocator`) | `spatial_hash_destroy` |
+
+**`engine/texture_atlas.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `texture_atlas_init_with_descriptor` | `allocator` (default `context.allocator`) | `texture_atlas_destroy` |
+| `_texture_atlas_build_tile_entries` | `allocator` (required) | `_texture_atlas_tile_entries_destroy`, called by `texture_atlas_destroy` |
+| `_texture_atlas_build_animation_entries` | `allocator` (required) | `_texture_atlas_animation_entries_destroy`, called by `texture_atlas_destroy` |
+| `_texture_atlas_make_origins` | `allocator` (required) | `_texture_atlas_animation_entries_destroy` |
+| `_texture_atlas_parse_descriptor` | `allocator` (default `context.allocator`) | the caller's arena; the only call passes a temp arena that `texture_atlas_init_with_descriptor` destroys |
+| `_texture_atlas_tile_entries_destroy` | `allocator` (required) | frees each name and the slice |
+| `_texture_atlas_animation_entries_destroy` | `allocator` (required) | frees the sources, origins, names, and the slice |
+
+**`engine/ui_engine.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `ui_new` | `allocator` (default `context.allocator`) | `ui_free` |
+| `ui_free` | `allocator` (default `context.allocator`) | frees `ui` |
+
+**`engine/window.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `window_init` | `allocator` (default `context.allocator`) | `window_destroy` |
+
+**`engine/world_map.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `_world_map_tile_layer_init` | `allocator` (required) | `_world_map_tile_layer_destroy`, called by `world_map_destroy` |
+| `world_map_init` | `World_Map_Config.allocator` (zero means `context.allocator`) | `world_map_destroy` |
+
+**`engine/world_map_asset.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `world_map_asset_load` | `World_Map_Asset_Config.allocator` (zero means `context.allocator`) | itself; the parse arena is destroyed on return |
+
+The audit covers 66 proc definitions across 31 files: 62 with an allocator
+parameter, 3 with an allocator in a config or options struct, and 1 that uses
+`context.allocator` directly. The desktop and web builds each define
+`_asset_read_file` and `save_path`, so the table has 64 rows.
+
+**Violations.**
+
+- `scene_manager_init` does not name `scene_manager_destroy` as the owner of the
+  scene map. This audit did not change that file.
+- `debug_tracker_create` allocates the tracker with `context.allocator`, but
+  `debug_tracker_destroy` frees it with `tracker.backing`. A custom backing is a
+  bad free. The only caller passes `context.allocator`.
+- `save_path` does not free the env string from `_save_root_from_config`. The
+  temp default releases it at the end of the frame, and a caller allocator keeps
+  it after the call.
+
+**Deliberate departures.** `object_pool_init` requires an allocator and has no
+default. The frame-lifetime helpers `color_to_hex`, `shapes_rounded_rect_points`,
+`shapes_ellipse_points`, `shapes_arc_points`, `save_path`, and `_asset_read_file`
+default to `context.temp_allocator` rather than `context.allocator`. Their doc
+comments say so. `engine_init` and `engine_start` keep `#caller_location` after
+the allocator, which is the Odin idiom.
 
 ## Input layers
 

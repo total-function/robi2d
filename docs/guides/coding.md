@@ -221,7 +221,10 @@ Rules:
 
 An explicit allocator is the last parameter and defaults to `context.allocator`
 when the caller has no reason to choose. The doc comment says who frees the
-result.
+result. A helper that returns frame data may default to `context.temp_allocator`
+instead; `color_to_hex` and `shapes_rounded_rect_points` do this, so the caller
+copies the result to keep it past the frame. `#caller_location` may follow the
+allocator, as `engine_init` and `engine_start` show.
 
 ```odin
 world_map_init(

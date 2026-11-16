@@ -301,7 +301,8 @@ _asset_cache_release_key :: proc(cache: ^Asset_Cache, key: Asset_Cache_Key) -> (
 }
 
 // Joins the two shader paths into one cache key. The NUL separator cannot
-// appear in a path, so two different pairs never share a key.
+// appear in a path, so two different pairs never share a key. The caller owns
+// the result through `allocator`.
 @(private)
 _asset_cache_shader_path :: proc(
 	vertex_path: string,
