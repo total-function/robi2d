@@ -8,7 +8,7 @@ texture.
 
 ```odin
 path_texture, path_texture_err := engine.texture_load_from_bytes(
-	#load("assets/tileset_path.png"),
+	#load("../../assets/game_test/pack/sprites/tileset_path.png"),
 )
 if !engine.asset_error_ok(path_texture_err) {
 	message_buf: [256]u8

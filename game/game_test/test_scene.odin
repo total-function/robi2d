@@ -74,20 +74,20 @@ test_scene_init :: proc(
 	door_tile = tile
 
 	animation: engine.Texture_Atlas_Animation
-	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "imp_blue_walk")
+	animation, found = game_test_animation(game_data.texture_atlas, "imp_blue_walk", allocator)
 	if !found {animation = placeholder_animation}
 	imp_animation = animation
 
 	spinner_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "spinner")
+	animation, found = game_test_animation(game_data.texture_atlas, "spinner", allocator)
 	if found {spinner_animation = animation}
 
 	flag_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "flag_red")
+	animation, found = game_test_animation(game_data.texture_atlas, "flag_red", allocator)
 	if found {flag_animation = animation}
 
 	drop_animation = nil
-	animation, found = engine.texture_atlas_get_animation(game_data.texture_atlas, "water_drop")
+	animation, found = game_test_animation(game_data.texture_atlas, "water_drop", allocator)
 	if found {drop_animation = animation}
 
 	bullet_pool_spawn_to_direction(

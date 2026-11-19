@@ -253,7 +253,7 @@ world_scene_init :: proc(
 	}
 
 	path_texture, path_texture_err := engine.texture_load_from_bytes(
-		#load("assets/tileset_path.png"),
+		#load("../../assets/game_test/pack/sprites/tileset_path.png"),
 	)
 	if !engine.asset_error_ok(path_texture_err) {
 		message_buf: [256]u8
@@ -277,10 +277,8 @@ world_scene_init :: proc(
 		world_tile_count(),
 		allocator,
 	)
-	if animation, found := engine.texture_atlas_get_animation(
-		game_data.texture_atlas,
-		"water_drop",
-	); found {
+	if animation, found := game_test_animation(game_data.texture_atlas, "water_drop", allocator);
+	   found {
 		world_scene_data.tile_animations[int(World_Tile.Water)] = animation
 	}
 
@@ -288,19 +286,22 @@ world_scene_init :: proc(
 	if !bullet_found {bullet_tile = placeholder_tile}
 	world_scene_data.bullet_tile = bullet_tile
 
-	idle_animation, idle_found := engine.texture_atlas_get_animation(
+	idle_animation, idle_found := game_test_animation(
 		game_data.texture_atlas,
 		"imp_blue_idle",
+		allocator,
 	)
 	if !idle_found {idle_animation = placeholder_animation}
-	walk_animation, walk_found := engine.texture_atlas_get_animation(
+	walk_animation, walk_found := game_test_animation(
 		game_data.texture_atlas,
 		"imp_blue_walk",
+		allocator,
 	)
 	if !walk_found {walk_animation = placeholder_animation}
-	attack_animation, attack_found := engine.texture_atlas_get_animation(
+	attack_animation, attack_found := game_test_animation(
 		game_data.texture_atlas,
 		"imp_blue_attack",
+		allocator,
 	)
 	if !attack_found {attack_animation = placeholder_animation}
 

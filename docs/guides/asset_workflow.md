@@ -13,12 +13,19 @@ human edits it in place.
 ## Source to pack
 
 ```text
-assets/examples/source/  --make assets-->  assets/examples/pack/
+assets/examples/source/   --make assets-->  assets/examples/pack/
+assets/game_test/source/  --make assets-->  assets/game_test/pack/
 ```
 
-`pack.json` names the palette, the atlas, every sheet, every rig, and the audio
-source. `assetc` reads that list and writes the pack. `trackc` renders one song
-for a quick check. `assetc build` renders every song into the pack.
+There are two independent packs. The examples pack holds the shared art, the
+hero rig, and the music. The game_test pack holds only demo sprites. `make
+assets` builds both, and `make check-assets` and `make check-assets-repro`
+cover both. The two packs do not share art.
+
+Each `pack.json` names the palette, the atlas, every sheet, every rig, and the
+audio source. `assetc` reads that list and writes the pack. `trackc` renders one
+song for a quick check. `assetc build` renders every song into the examples
+pack. The game_test pack has no audio, so it needs no SoundFont.
 
 ## Prerequisites
 
@@ -38,9 +45,9 @@ fallback. `make assets` and `make check-assets-repro` stop when it is missing.
 | Command | What it does | Needs the font |
 |---|---|---|
 | `make doctor` | Reports the tools, the font, and the display | No |
-| `make assets` | Builds a temp pack, checks it, then replaces `assets/examples/pack` | Yes |
-| `make check-assets` | Checks the checked-in pack against the manifest | No |
-| `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack | Yes |
+| `make assets` | Builds a temp pack for each of the two sources, checks it, then replaces its pack | Yes |
+| `make check-assets` | Checks both checked-in packs against their manifests | No |
+| `make check-assets-repro` | Rebuilds both packs into temp dirs and diffs them | Yes |
 | `make check-tracks` | Checks every song, stops on the first failure | No, it falls back |
 | `make preview` | Writes sprite, rig, and audio images under `shots/assets` | No, it falls back |
 

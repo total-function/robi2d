@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "game_test",
+  "palette": "palette.json",
+  "atlas": {
+    "image": "sprites/atlas.png",
+    "descriptor": "sprites/atlas.json",
+    "max_width": 1024,
+    "max_height": 1024,
+    "padding": 2
+  },
+  "sheets": [
+    "sprites/game_test.vec.json",
+    "sprites/tileset_path.vec.json"
+  ]
+}

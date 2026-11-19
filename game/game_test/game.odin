@@ -11,8 +11,8 @@ GAME_DEFAULT_SCREEN_CLEAR_COLOR :: engine.COLOR_DARK_GRAY
 GAME_DEFAULT_WINDOW_TITLE :: "Test Game!"
 GAME_DEFAULT_WINDOW_MODE :: engine.Window_Mode.Windowed_Resizable
 
-GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "assets/colored-transparent_packed.png"
-GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH :: "assets/colored-transparent_packed.json"
+GAME_TEXTURE_ATLAS_RELATIVE_FILE_PATH :: "../../assets/game_test/pack/sprites/atlas.png"
+GAME_TEXTURE_ATLAS_DESCRIPTOR_RELATIVE_FILE_PATH :: "../../assets/game_test/pack/sprites/atlas.json"
 
 Game_Scene_Id :: enum {
 	Start,

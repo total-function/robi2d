@@ -216,11 +216,14 @@ check: odin check-tests check-tools check-api-index check-template
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-# The asset pack is generated from text sources by tools/assetc. The check
-# verifies the checked-in pack. Preview images go to shots/, which is ignored.
+# Two asset packs, each with its own source and output folder under assets/.
+# The examples pack also owns the music sources used by check-tracks and preview.
+# make assets, check-assets, and check-assets-repro cover both packs.
 PREVIEW_DIR ?= shots/assets
+ASSET_PACKS := examples game_test
 ASSET_SOURCE := assets/examples/source
 ASSET_PACK := assets/examples/pack
+GAME_TEST_ASSET_PACK := assets/game_test/pack
 ASSET_PREVIEW_DIR := $(PREVIEW_DIR)
 
 # assetc builds a pack from .vec.json sheets, .rig.json rigs, and audio.json.
@@ -270,64 +273,83 @@ check-tracks: build-trackc
 	fi; \
 	echo "check-tracks: $$count songs ok"
 
-# Build into a staging directory beside the pack, check it, then swap it into
-# place. Staging beside the pack keeps the final move a rename. A failed build
-# or check leaves the old pack untouched. A failed swap restores the backup; if
-# the restore also fails, the backup is kept beside the pack.
+# Build each pack into a staging directory beside it, check it, then swap it
+# into place. Staging beside the pack keeps the final move a rename. A failed
+# build or check leaves the old pack untouched. A failed swap restores the
+# backup; if the restore also fails, the backup is kept beside the pack. Only
+# the examples pack has audio, so only it gets the SoundFont build flags.
 assets: build-assetc
 	@if [ ! -f "$(SOUNDFONT)" ]; then \
 		echo "soundfont missing: $(SOUNDFONT_HINT)" >&2; \
 		exit 1; \
 	fi
 	@set -eu; \
-	tmp="$$(mktemp -d "$(dir $(ASSET_PACK)).asset_stage.XXXXXX")"; \
-	backup="$(ASSET_PACK).backup"; \
-	trap 'status=$$?; if [ ! -e "$(ASSET_PACK)" ] && [ -e "$$backup" ]; then mv "$$backup" "$(ASSET_PACK)" || true; fi; rm -rf "$$tmp"; exit $$status' EXIT; \
-	stage="$$tmp/pack"; \
-	if [ -e "$$backup" ]; then \
-		echo "assetc: backup $$backup already exists; move it away first" >&2; \
-		exit 1; \
-	fi; \
-	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$stage" --root $(ASSET_PACK) \
-		--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)"; \
-	./$(ASSETC_TOOL) check --pack "$$stage" --soundfont "$(SOUNDFONT)"; \
-	if [ -f "$(ASSET_PACK)/README.md" ]; then \
-		cp "$(ASSET_PACK)/README.md" "$$stage/README.md"; \
-	fi; \
-	if [ -e "$(ASSET_PACK)" ]; then \
-		mv "$(ASSET_PACK)" "$$backup"; \
-	fi; \
-	if mv "$$stage" "$(ASSET_PACK)"; then \
-		rm -rf "$$backup"; \
-	else \
-		move_status=$$?; \
-		rm -rf "$(ASSET_PACK)"; \
-		if [ -e "$$backup" ]; then \
-			if mv "$$backup" "$(ASSET_PACK)"; then \
-				echo "assetc: restored the old pack" >&2; \
-			else \
-				echo "assetc: restore failed; backup kept at $$backup" >&2; \
-			fi; \
+	for pack_name in $(ASSET_PACKS); do ( \
+		set -eu; \
+		src="assets/$$pack_name/source"; \
+		pack="assets/$$pack_name/pack"; \
+		build_flags=(); \
+		if [ "$$pack_name" = "examples" ]; then \
+			build_flags=(--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)"); \
 		fi; \
-		exit $$move_status; \
-	fi
+		tmp="$$(mktemp -d "$$(dirname "$$pack")/.asset_stage.XXXXXX")"; \
+		backup="$$pack.backup"; \
+		trap 'status=$$?; if [ ! -e "$$pack" ] && [ -e "$$backup" ]; then mv "$$backup" "$$pack" || true; fi; rm -rf "$$tmp"; exit $$status' EXIT; \
+		stage="$$tmp/pack"; \
+		if [ -e "$$backup" ]; then \
+			echo "assetc: backup $$backup already exists; move it away first" >&2; \
+			exit 1; \
+		fi; \
+		./$(ASSETC_TOOL) build --source "$$src" --out "$$stage" --root "$$pack" "$${build_flags[@]}"; \
+		./$(ASSETC_TOOL) check --pack "$$stage" --soundfont "$(SOUNDFONT)"; \
+		if [ -f "$$pack/README.md" ]; then \
+			cp "$$pack/README.md" "$$stage/README.md"; \
+		fi; \
+		if [ -e "$$pack" ]; then \
+			mv "$$pack" "$$backup"; \
+		fi; \
+		if mv "$$stage" "$$pack"; then \
+			rm -rf "$$backup"; \
+		else \
+			move_status=$$?; \
+			rm -rf "$$pack"; \
+			if [ -e "$$backup" ]; then \
+				if mv "$$backup" "$$pack"; then \
+					echo "assetc: restored the old pack" >&2; \
+				else \
+					echo "assetc: restore failed; backup kept at $$backup" >&2; \
+				fi; \
+			fi; \
+			exit $$move_status; \
+		fi \
+	); done
 
 check-assets: build-assetc
 	./$(ASSETC_TOOL) check --pack $(ASSET_PACK) $(CHECK_ASSET_SOUNDFONT_FLAGS)
+	./$(ASSETC_TOOL) check --pack $(GAME_TEST_ASSET_PACK) $(CHECK_ASSET_SOUNDFONT_FLAGS)
 
-# Build into a temp dir and fail when the committed pack differs.
+# Build both packs into temp dirs and fail when a committed pack differs.
 check-assets-repro: build-assetc
 	@if [ ! -f "$(SOUNDFONT)" ]; then \
 		echo "soundfont missing: $(SOUNDFONT_HINT)" >&2; \
 		exit 1; \
 	fi
-	@tmp="$$(mktemp -d)"; \
-	trap 'rm -rf "$$tmp"' EXIT; \
-	./$(ASSETC_TOOL) build --source $(ASSET_SOURCE) --out "$$tmp" --root $(ASSET_PACK) \
-		--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)" >/dev/null || exit 1; \
-	./$(ASSETC_TOOL) check --pack "$$tmp" --soundfont "$(SOUNDFONT)" >/dev/null || exit 1; \
-	diff -r -x README.md -x report.json $(ASSET_PACK) "$$tmp" || exit 1
-	@echo "check-assets-repro: pack matches the source"
+	@set -eu; \
+	for pack_name in $(ASSET_PACKS); do ( \
+		set -eu; \
+		src="assets/$$pack_name/source"; \
+		pack="assets/$$pack_name/pack"; \
+		build_flags=(); \
+		if [ "$$pack_name" = "examples" ]; then \
+			build_flags=(--soundfont "$(SOUNDFONT)" --soundfont-license "$(SOUNDFONT_LICENSE)"); \
+		fi; \
+		tmp="$$(mktemp -d)"; \
+		trap 'rm -rf "$$tmp"' EXIT; \
+		./$(ASSETC_TOOL) build --source "$$src" --out "$$tmp" --root "$$pack" "$${build_flags[@]}" >/dev/null; \
+		./$(ASSETC_TOOL) check --pack "$$tmp" --soundfont "$(SOUNDFONT)" >/dev/null; \
+		diff -r -x README.md -x report.json "$$pack" "$$tmp" \
+	); done
+	@echo "check-assets-repro: both packs match the source"
 
 # Write a sprite contact sheet, rig pose sheets, waveform/spectrogram views, and
 # one waveform and piano roll per song. Remove old previews first so a deleted
@@ -348,6 +370,8 @@ preview: build-assetc build-trackc
 			\( -name '*_poses.png' -o -name '*_strip.png' \) -delete; \
 	fi
 	./$(ASSETC_TOOL) preview --pack $(ASSET_PACK) --out $(ASSET_PREVIEW_DIR)
+	@mkdir -p $(ASSET_PREVIEW_DIR)/game_test
+	./$(ASSETC_TOOL) preview --pack $(GAME_TEST_ASSET_PACK) --out $(ASSET_PREVIEW_DIR)/game_test
 	@set -eu; \
 	while IFS= read -r -d '' song; do \
 		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks" \

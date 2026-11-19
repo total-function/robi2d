@@ -138,7 +138,9 @@ from the `Audio_Bus` the game owns, not from a copy inside a sound or stream.
 `assets/examples/pack/` is a small original pack for the examples app. `bin/assetc`
 builds it from the text sources in `assets/examples/source/`. The pack has a
 manifest, a palette at its root, one shared atlas, standalone images, WAV
-effects, and OGG music loops.
+effects, and OGG music loops. The game_test demo keeps a second, sprite-only
+pack under `assets/game_test/`; the two packs do not share art. `make assets`
+and the checks below cover both. See `docs/guides/asset_workflow.md`.
 
 ```sh
 make assets             # build the pack, then check it

@@ -1,0 +1,42 @@
+{
+  "assets": [
+    {
+      "path": "palette.json",
+      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
+      "type": "json"
+    },
+    {
+      "path": "sprites/atlas.json",
+      "sha256": "e8edc17efa744ff37af46eefd278f4e5cb9d27d7af7a3899557a5ab5d3046312",
+      "type": "json"
+    },
+    {
+      "alpha": true,
+      "height": 20,
+      "max_colors": 15,
+      "path": "sprites/atlas.png",
+      "sha256": "ecc3ec707af72b901e4441ada231ede772581ae7c6561766e5d1f6231633a5e6",
+      "type": "png",
+      "width": 308
+    },
+    {
+      "alpha": true,
+      "height": 64,
+      "max_colors": 4,
+      "path": "sprites/tileset_path.png",
+      "sha256": "c8554be30dc5330a2fad1d84705c351786fa3fe2194b6fab0518b3d9cacc7bbe",
+      "type": "png",
+      "width": 64
+    }
+  ],
+  "atlas": {
+    "descriptor": "sprites/atlas.json",
+    "image": "sprites/atlas.png",
+    "max_height": 1024,
+    "max_width": 1024,
+    "padding": 2
+  },
+  "palette": "palette.json",
+  "root": "assets/game_test/pack",
+  "version": 2
+}

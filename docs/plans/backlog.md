@@ -334,8 +334,9 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 ### Asset pack (milestone 5)
 
 The authoring pipeline is archived in `docs/archive/asset_pipeline.md`. M0 through M5 are
-complete, so the Odin `assetc` pipeline builds the one pack, the nine tracks
-play SF2 presets, and no Python remains.
+complete, so the Odin `assetc` pipeline builds the examples pack, the nine tracks
+play SF2 presets, and no Python remains. The game_test demo later gained its own
+sprite-only pack.
 
 - [x] **Shared palette**: One 16-color palette drives every pixel.
   `assets/examples/pack/palette.json` is a build output copied from

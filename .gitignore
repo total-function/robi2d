@@ -11,3 +11,6 @@ shots
 assets/examples/pack/report.json
 assets/examples/.asset_stage.*
 assets/examples/pack.backup
+assets/game_test/pack/report.json
+assets/game_test/.asset_stage.*
+assets/game_test/pack.backup

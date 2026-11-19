@@ -130,16 +130,16 @@ not used; the gate runs locally.
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
-| `make assets` | Builds and checks a temp pack, then replaces `assets/examples/pack` |
-| `make check-assets` | Checks the generated pack in `assets/examples/pack` |
-| `make check-assets-repro` | Rebuilds into a temp dir and diffs the pack |
+| `make assets` | Builds and checks a temp pack per source, then replaces each pack |
+| `make check-assets` | Checks both generated packs |
+| `make check-assets-repro` | Rebuilds both packs into temp dirs and diffs them |
 | `make check-tracks` | Checks every `.song.json` music source |
 | `make preview` | Writes sprite, rig pose, animation strip, audio, and track preview images |
 | `make build` | Builds the game to `bin/$(GAME)` |
 | `make clean` | Removes `bin/` |
 
-For the examples asset pack, run `make check-assets` and `make preview`. See
-`assets/examples/pack/README.md`.
+For the asset packs, run `make check-assets` and `make preview`. See
+`assets/examples/pack/README.md` and `assets/game_test/pack/README.md`.
 
 ## Repository layout
 
@@ -155,6 +155,8 @@ For the examples asset pack, run `make check-assets` and `make preview`. See
 | `game/<game>/desktop/` | The SDL3 desktop wrapper built with `SDL3=1` |
 | `assets/examples/source/` | Hand-edited asset sources: sheets, rigs, songs, and `pack.json` |
 | `assets/examples/pack/` | Generated, checked-in asset pack that the examples load |
+| `assets/game_test/source/` | Hand-edited asset sources for the game_test demo |
+| `assets/game_test/pack/` | Generated, checked-in asset pack that the game_test demo loads |
 | `tests/integration/` | Engine integration tests against a karl2d fake |
 | `tools/` | Toolchain setup, generators, doctor, API index, trace checker, vendor sync, patches |
 | `docs/` | Guides, recipes, generated API index, and plans |
@@ -178,4 +180,3 @@ Bundled third-party work keeps its own terms:
 
 - karl2d: `vendor/karl2d/LICENSE`
 - microui port: `license/microui-license`
-- Kenney 1-Bit Pack, used by the demo: `license/kenney-license`

@@ -1,0 +1,70 @@
+{
+  "name": "robi2d_examples",
+  "colors": [
+    {
+      "name": "ink",
+      "hex": "#10101C"
+    },
+    {
+      "name": "deep",
+      "hex": "#1E1E30"
+    },
+    {
+      "name": "slate",
+      "hex": "#33334D"
+    },
+    {
+      "name": "stone",
+      "hex": "#555575"
+    },
+    {
+      "name": "ash",
+      "hex": "#8A8AA0"
+    },
+    {
+      "name": "bone",
+      "hex": "#C4C4D0"
+    },
+    {
+      "name": "white",
+      "hex": "#F4F4F8"
+    },
+    {
+      "name": "red",
+      "hex": "#C7444A"
+    },
+    {
+      "name": "dark_red",
+      "hex": "#7E2833"
+    },
+    {
+      "name": "orange",
+      "hex": "#D9823B"
+    },
+    {
+      "name": "yellow",
+      "hex": "#ECC94B"
+    },
+    {
+      "name": "green",
+      "hex": "#5AA64B"
+    },
+    {
+      "name": "dark_green",
+      "hex": "#356B39"
+    },
+    {
+      "name": "blue",
+      "hex": "#4A7FBD"
+    },
+    {
+      "name": "cyan",
+      "hex": "#62B9C4"
+    },
+    {
+      "name": "purple",
+      "hex": "#7D5AA6"
+    }
+  ],
+  "note": "RGBA output. Transparent pixels are alpha 0 and are not a palette color."
+}

@@ -21,11 +21,11 @@ The build, check, preview, and repair loop is in
 |---|---|
 | `make build-assetc` | Builds the `bin/assetc` tool |
 | `make build-trackc` | Builds the `bin/trackc` tool |
-| `make assets` | Builds `bin/assetc`, builds `assets/examples/source` into a temp pack, checks it, then replaces `assets/examples/pack` |
-| `make check-assets` | Builds `assetc`, then checks `assets/examples/pack` |
-| `make check-assets-repro` | Builds into a temp dir with `--root assets/examples/pack` and diffs every file except `README.md` and `report.json` |
+| `make assets` | Builds `bin/assetc`, builds both sources into temp packs, checks them, then replaces both packs |
+| `make check-assets` | Builds `assetc`, then checks both packs |
+| `make check-assets-repro` | Rebuilds both packs into temp dirs and diffs every file except `README.md` and `report.json` |
 | `make check-tracks` | Builds `trackc`, then checks every song source in sorted order |
-| `make preview` | Builds `assetc` and `trackc`, then writes sprite, rig pose, audio, and track previews under `shots/assets` |
+| `make preview` | Builds `assetc` and `trackc`, then writes previews for both packs under `shots/assets` |
 
 The `make` targets build the tool. To use the CLI directly, run
 `make build-assetc` and `make build-trackc` first:
@@ -105,8 +105,10 @@ from `sprites/trials.vec.json`.
 `sprites/menu_background.vec.json` has one part and writes
 `sprites/menu_background.png`. `sprites/bunny.vec.json` writes
 `sprites/bunny.png`. Both sheets use `pixel` mode at scale 1.
-`sprites/hero.vec.json` uses smooth mode at scale 2. `assets/examples/pack/` is the one
-pack the examples load.
+`sprites/hero.vec.json` uses smooth mode at scale 2. `assets/examples/pack/` is the
+pack the examples load. The game_test demo keeps a second pack under
+`assets/game_test/`, with its own `source/` and `pack/` folders and the same
+folder shape. The two packs do not share art.
 
 The menu background sheet is long because the checkerboard is one 32x32 rect per
 slate cell. The rest is a deep base, the arena circles and rings, eight slate
@@ -557,11 +559,14 @@ music track is 16 s and the longest effect is 0.4 s.
 
 ## The generated pack
 
-`assets/examples/pack/` is the built pack from `assets/examples/source`. Every example
-loads it. The skeleton demo uses `sprites/atlas.png` and
-`sprites/hero.rig.json` from the same pack. `make gate` runs `make check-assets`
-and `make check-tracks`, so a missing or altered pack file fails the gate, and
-so does a song that clips, goes silent, or holds a bad row.
+`assets/examples/pack/` is the built pack from `assets/examples/source`. Every
+example loads it. The skeleton demo uses `sprites/atlas.png` and
+`sprites/hero.rig.json` from the same pack. The game_test demo loads its own
+pack, `assets/game_test/pack/`, built from `assets/game_test/source`. `make
+assets` builds both packs, and `make check-assets` checks both. `make gate` runs
+`make check-assets` and `make check-tracks`, so a missing or altered file in
+either pack fails the gate, and so does a song that clips, goes silent, or holds
+a bad row.
 
 The build is reproducible on one machine with the same Odin tool and the same
 `ffmpeg`/libvorbis version. A second `make assets` then leaves the pack bytes
