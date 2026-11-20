@@ -123,8 +123,10 @@ stealth_scene_update :: proc(
 	case .Playing:
 		if world.alert == .Alert {
 			scene.message = "A guard saw you. Break line of sight."
+		} else if world.exposure == .Lit {
+			scene.message = "You are in the light. Guards see across the room."
 		} else {
-			scene.message = "Sneak to the green exit on the east wall."
+			scene.message = "Stay in shadow and sneak to the green exit."
 		}
 	case .Won:
 		scene.message = "You reached the exit."
@@ -145,12 +147,12 @@ stealth_scene_update :: proc(
 		}
 		draw_state := engine.draw_get_frame_state()
 		engine.logger_infof(
-			"stealth: state=%v alert=%v guards=%d rays=%d light=%.0f step=%.4f ms draws=%d vertices=%d",
+			"stealth: state=%v alert=%v exposure=%v guards=%d rays=%d step=%.4f ms draws=%d vertices=%d",
 			world.state,
 			world.alert,
+			world.exposure,
 			world.guard_count,
 			world.vision_rays,
-			world.player_light_radius,
 			average_ms,
 			draw_state.draw_count,
 			draw_state.vertex_count,
@@ -434,22 +436,27 @@ _stealth_scene_draw_room :: proc(scene: ^Stealth_Scene_Data) {
 @(private)
 _stealth_scene_draw_lights :: proc(scene: ^Stealth_Scene_Data) {
 	world := &scene.world
-	light := world.static_light
-	engine.shapes_draw_circle(light.position, light.radius, engine.Color{255, 220, 130, 18}, 48)
-	engine.shapes_draw_circle(light.position, 7, STEALTH_LIGHT_COLOR, 16)
-	engine.shapes_draw_circle_outline(light.position, 7, 2, engine.COLOR_WHITE, 16)
-	engine.shapes_draw_circle(
-		world.player_position,
-		world.player_light_radius,
-		engine.Color{255, 220, 130, 12},
-		40,
-	)
+	for index in 0 ..< world.light_count {
+		light := world.lights[index]
+		if light.radius <= 0 {
+			continue
+		}
+		engine.shapes_draw_circle(
+			light.position,
+			light.radius,
+			engine.Color{255, 220, 130, 18},
+			48,
+		)
+		engine.shapes_draw_circle(light.position, 7, STEALTH_LIGHT_COLOR, 16)
+		engine.shapes_draw_circle_outline(light.position, 7, 2, engine.COLOR_WHITE, 16)
+	}
 }
 
 @(private)
 _stealth_scene_draw_vision :: proc(scene: ^Stealth_Scene_Data) {
 	world := &scene.world
 	segments := 10
+	vision_range := stealth_world_vision_range_for_target(world, world.player_position)
 	for index in 0 ..< world.guard_count {
 		guard := world.guards[index]
 		color := STEALTH_CALM_VISION_COLOR
@@ -462,19 +469,14 @@ _stealth_scene_draw_vision :: proc(scene: ^Stealth_Scene_Data) {
 		previous :=
 			guard.position +
 			engine.vec_from_angle(previous_angle) *
-				_stealth_scene_ray_distance(
-					world,
-					guard.position,
-					previous_angle,
-					STEALTH_VISION_RANGE,
-				)
+				_stealth_scene_ray_distance(world, guard.position, previous_angle, vision_range)
 		for segment in 1 ..= segments {
 			t := f32(segment) / f32(segments)
 			angle := start_angle + (end_angle - start_angle) * t
 			current :=
 				guard.position +
 				engine.vec_from_angle(angle) *
-					_stealth_scene_ray_distance(world, guard.position, angle, STEALTH_VISION_RANGE)
+					_stealth_scene_ray_distance(world, guard.position, angle, vision_range)
 			engine.shapes_draw_triangle_vertices(guard.position, previous, current, color)
 			previous = current
 		}
@@ -566,20 +568,26 @@ _stealth_scene_update_light_uniforms :: proc(
 	}
 
 	world := &scene.world
-	player_light := _stealth_scene_light_uv(
-		engine_state.camera,
-		world.player_position,
-		world.player_light_radius,
-		physical,
-	)
-	static_light := _stealth_scene_light_uv(
-		engine_state.camera,
-		world.static_light.position,
-		world.static_light.radius,
-		physical,
-	)
-	_stealth_scene_set_shader_vec4(shader, "params0", player_light)
-	_stealth_scene_set_shader_vec4(shader, "params1", static_light)
+	west_light := engine.Vec4{}
+	if world.light_count > 0 {
+		west_light = _stealth_scene_light_uv(
+			engine_state.camera,
+			world.lights[0].position,
+			world.lights[0].radius,
+			physical,
+		)
+	}
+	east_light := engine.Vec4{}
+	if world.light_count > 1 {
+		east_light = _stealth_scene_light_uv(
+			engine_state.camera,
+			world.lights[1].position,
+			world.lights[1].radius,
+			physical,
+		)
+	}
+	_stealth_scene_set_shader_vec4(shader, "params0", west_light)
+	_stealth_scene_set_shader_vec4(shader, "params1", east_light)
 	_stealth_scene_set_shader_vec4(shader, "params2", {})
 	_stealth_scene_set_shader_vec4(
 		shader,
@@ -598,7 +606,7 @@ _stealth_scene_light_uv :: proc(
 	center := engine.camera_world_to_screen(camera, position)
 	edge := engine.camera_world_to_screen(camera, position + engine.Vec2{radius, 0})
 	radius_pixels := abs(edge.x - center.x)
-	return {center.x / physical.x, center.y / physical.y, radius_pixels / physical.x, 0}
+	return {center.x / physical.x, 1 - center.y / physical.y, radius_pixels / physical.x, 0}
 }
 
 @(private)
@@ -634,11 +642,16 @@ _stealth_scene_draw_hud :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Reach the green exit on the east wall.")
 		engine.ui_layout_row(ctx, {-1})
+		vision_range := stealth_world_vision_range_for_target(world, world.player_position)
+		exposure_label := "Shadow"
+		if world.exposure == .Lit {
+			exposure_label = "Lit"
+		}
 		engine.ui_progressbar(
 			ctx,
-			world.player_light_radius,
-			STEALTH_PLAYER_LIGHT_RADIUS + STEALTH_PLAYER_LIGHT_PULSE,
-			fmt.bprintf(buf[:], "Light radius %.0f px", world.player_light_radius),
+			vision_range,
+			STEALTH_VISION_RANGE,
+			fmt.bprintf(buf[:], "%s: guard sight %.0f px", exposure_label, vision_range),
 		)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, scene.message)

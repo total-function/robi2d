@@ -14,9 +14,9 @@ wall. A guard that sees you raises the alert, chases you, and catches you. Press
 | `P` or `Escape` | Pause from the shell |
 | `F3` | Toggle the shell debug overlay |
 
-The HUD shows the alert state, the exit hint, the current light radius, the
-vision ray count, the fixed-step time, and the room message. It also has
-`Reset (R)` and `Back to launcher` buttons.
+The HUD shows the alert state, the exit hint, the player's light exposure and
+guard sight range, the vision ray count, the fixed-step time, and the room
+message. It also has `Reset (R)` and `Back to launcher` buttons.
 
 ## Loop
 
@@ -24,35 +24,43 @@ vision ray count, the fixed-step time, and the room message. It also has
 
 1. Read the held movement keys into one direction vector.
 2. Move the player on each axis with a wall check at four circle corners.
-3. If the player is within `STEALTH_EXIT_RADIUS` of the exit, set the run to
+3. Update `world.exposure` (`Shadow` or `Lit`) from the room lights and walls.
+4. If the player is within `STEALTH_EXIT_RADIUS` of the exit, set the run to
    `Won`.
-4. Cast one vision ray for each guard that has the player inside its cone and
+5. Cast one vision ray for each guard that has the player inside its cone and
    range. A guard that sees the player sets `alerted` and the room alert rises
    to `Alert`.
-5. Move every alerted guard toward the player. A guard that reaches
+6. Move every alerted guard toward the player. A guard that reaches
    `STEALTH_CATCH_RADIUS` sets the run to `Lost`.
 
 The movement and the guard order are fixed. The same inputs always give the
 same result.
 
-## Vision
+## Vision and light
+
+`stealth_world_point_is_lit` checks whether the target sits inside any room
+light radius and `engine.ray_world_map` reaches the target from the light before
+a `Wall` tile. A wall between a light and the player casts a shadow.
 
 `stealth_world_guard_can_see` checks three facts in order:
 
-1. The player is within `STEALTH_VISION_RANGE` of the guard.
+1. The player is within `stealth_world_vision_range_for_target`:
+   `STEALTH_VISION_RANGE` (240 px) when lit, or `STEALTH_SHADOW_VISION_RANGE`
+   (112 px) when in shadow.
 2. The player direction is within `STEALTH_VISION_HALF_ANGLE` of the guard
    facing.
 3. `engine.ray_world_map` reaches the player before a `Wall` tile.
 
 `stealth_world_tile_blocks_sight` treats a wall and an unloaded tile as solid.
-The render draws each cone as a fan of short rays, so a wall clips the cone on
-screen. The fan is presentation only and does not change the alert.
+The render draws each cone as a fan of short rays using the current sight range,
+so stepping into a light pool expands the guard vision cones on screen and a
+wall clips the cone.
 
 The room has one wall at column 18 from row 2 to row 12. It blocks both guard
-cones. The safe route goes down the left side, along row 14 below the wall, and
-up the right side behind the second guard.
+cones and the east light. The safe route stays in shadow down the left side,
+along row 14 below the wall, and up the right side behind the second guard.
 
-## Light and shader
+## Light pass and shader
 
 The scene owns its own `engine.Post_Process`. `stealth_scene_draw` follows the
 engine order:
@@ -69,15 +77,15 @@ uniforms:
 
 | Uniform | Content |
 |---|---|
-| `params0` | Player light center in UV, radius in width units |
-| `params1` | Static light center in UV, radius in width units |
+| `params0` | West static light center in UV, radius in width units |
+| `params1` | East static light center in UV, radius in width units |
 | `params2` | Reserved third light, zero to disable |
 | `params3` | `x` darkness from 0 to 1, `y` height/width for round lights |
 
-The player light pulses between 112 and 128 px. A static light near the exit
-holds 156 px. Pixels outside both lights are tinted and darkened by
-`STEALTH_DARKNESS`. The pass calls `shader_get_last_error` and logs the text when
-the shader fails.
+The west light at tile `{14, 4}` holds 144 px and covers the upper patrol lane.
+The east light at tile `{24, 8}` holds 156 px near the exit. Pixels outside
+both lights are tinted and darkened by `STEALTH_DARKNESS`. The pass calls
+`shader_get_last_error` and logs the text when the shader fails.
 
 `stealth_scene_resize_post_process` checks the physical screen size every frame
 and calls `post_process_resize` on a change. A failed resize keeps the old
@@ -143,6 +151,7 @@ scenario can reject a lost run.
 |---|---|
 | `stealth_wall_blocks_guard_vision` | A wall hides the player, and an open tile shows it |
 | `stealth_guard_sees_player_and_raises_alert` | One fixed step sets the guard and the room alert |
+| `stealth_light_extends_guard_vision_and_wall_casts_shadow` | Room light extends guard sight range, and a wall between light and player restores shadow |
 | `stealth_player_reaches_exit_in_fixed_step_run` | The safe route wins without an alert |
 | `stealth_light_falls_back_without_render_target_or_shader` | A missing target or shader selects the shape vignette |
 | `stealth_fixed_step_stays_under_budget` | One step stays under the 4 ms budget |

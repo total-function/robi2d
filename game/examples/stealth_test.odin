@@ -18,7 +18,7 @@ stealth_wall_blocks_guard_vision :: proc(t: ^testing.T) {
 		position = stealth_world_tile_center({5, 5}),
 		facing   = 0,
 	}
-	world.player_position = stealth_world_tile_center({9, 5})
+	world.player_position = stealth_world_tile_center({8, 5})
 	world.state = .Playing
 	stealth_world_set_tile(&world, {7, 5}, .Wall)
 
@@ -59,6 +59,57 @@ stealth_guard_sees_player_and_raises_alert :: proc(t: ^testing.T) {
 	testing.expect(t, world.guards[0].alerted, "the guard must see the player in the open")
 	testing.expect_value(t, world.alert, Stealth_Alert_State.Alert)
 	testing.expect(t, world.vision_rays > 0, "the guard must cast a vision ray")
+}
+
+@(test)
+stealth_light_extends_guard_vision_and_wall_casts_shadow :: proc(t: ^testing.T) {
+	// Given a guard and a player beyond STEALTH_SHADOW_VISION_RANGE but inside STEALTH_VISION_RANGE
+	world: Stealth_World
+	stealth_world_init(&world, context.allocator)
+	defer stealth_world_destroy(&world)
+	_stealth_test_fill_floor(&world)
+	world.guard_count = 1
+	world.guards[0] = {
+		position = stealth_world_tile_center({5, 5}),
+		facing   = 0,
+	}
+	world.player_position = stealth_world_tile_center({10, 5})
+	world.light_count = 0
+	world.state = .Playing
+
+	// When no light covers the player
+	lit := stealth_world_point_is_lit(&world, world.player_position)
+	visible_in_shadow := stealth_world_guard_can_see(&world, 0, world.player_position)
+
+	// Then the shadow hides the distant player
+	testing.expect(t, !lit, "the player must be in shadow without a light")
+	testing.expect(t, !visible_in_shadow, "shadow must limit guard sight range")
+
+	// When a room light covers the player
+	world.light_count = 1
+	world.lights[0] = {
+		position = stealth_world_tile_center({10, 8}),
+		radius   = STEALTH_WEST_LIGHT_RADIUS,
+	}
+	lit = stealth_world_point_is_lit(&world, world.player_position)
+	visible_in_light := stealth_world_guard_can_see(&world, 0, world.player_position)
+
+	// Then the light exposes the player to the guard
+	testing.expect(t, lit, "the room light must illuminate the player")
+	testing.expect(t, visible_in_light, "a lit player must be visible across the room")
+
+	// When a wall blocks the light ray but not the guard's line of sight
+	stealth_world_set_tile(&world, {10, 7}, .Wall)
+	lit_behind_wall := stealth_world_point_is_lit(&world, world.player_position)
+	visible_behind_wall_shadow := stealth_world_guard_can_see(&world, 0, world.player_position)
+
+	// Then the wall casts a shadow that hides the player again
+	testing.expect(t, !lit_behind_wall, "a wall between the light and the player must cast shadow")
+	testing.expect(
+		t,
+		!visible_behind_wall_shadow,
+		"a player in a wall's shadow must drop back to shadow sight range",
+	)
 }
 
 @(test)

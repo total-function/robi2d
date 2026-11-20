@@ -18,15 +18,17 @@ STEALTH_PLAYER_SPEED :: 130
 STEALTH_GUARD_RADIUS :: 10
 STEALTH_GUARD_SPEED :: 84
 STEALTH_VISION_RANGE :: 240
+STEALTH_SHADOW_VISION_RANGE :: 112
 STEALTH_VISION_HALF_ANGLE :: 0.6
 STEALTH_CATCH_RADIUS :: 22
 STEALTH_EXIT_RADIUS :: 26
-STEALTH_PLAYER_LIGHT_RADIUS :: 120
-STEALTH_PLAYER_LIGHT_PULSE :: 8
-STEALTH_STATIC_LIGHT_RADIUS :: 156
+STEALTH_MAX_LIGHTS :: 2
+STEALTH_WEST_LIGHT_RADIUS :: 144
+STEALTH_EAST_LIGHT_RADIUS :: 156
 STEALTH_START_TILE :: engine.Tile_Position{3, 8}
 STEALTH_EXIT_TILE :: engine.Tile_Position{27, 8}
-STEALTH_STATIC_LIGHT_TILE :: engine.Tile_Position{24, 8}
+STEALTH_WEST_LIGHT_TILE :: engine.Tile_Position{14, 4}
+STEALTH_EAST_LIGHT_TILE :: engine.Tile_Position{24, 8}
 
 // Stealth_Tile is one room tile. Only a wall blocks movement and sight.
 Stealth_Tile :: enum {
@@ -39,6 +41,12 @@ Stealth_Tile :: enum {
 Stealth_Alert_State :: enum {
 	Hidden,
 	Alert,
+}
+
+// Stealth_Exposure_State reports whether a room light illuminates the player.
+Stealth_Exposure_State :: enum {
+	Shadow,
+	Lit,
 }
 
 // Stealth_State is the run result. A reset returns it to Playing.
@@ -64,18 +72,19 @@ Stealth_Light :: struct {
 // Stealth_World is the room state outside rendering. The world owns the
 // chunked tile map through allocator.
 Stealth_World :: struct {
-	tile_map:            engine.World_Map(Stealth_Tile),
-	player_position:     engine.Vec2,
-	guards:              [STEALTH_MAX_GUARDS]Stealth_Guard,
-	guard_count:         int,
-	exit_position:       engine.Vec2,
-	static_light:        Stealth_Light,
-	player_light_radius: f32,
-	state:               Stealth_State,
-	alert:               Stealth_Alert_State,
-	elapsed:             f32,
-	vision_rays:         int,
-	allocator:           runtime.Allocator,
+	tile_map:        engine.World_Map(Stealth_Tile),
+	player_position: engine.Vec2,
+	guards:          [STEALTH_MAX_GUARDS]Stealth_Guard,
+	guard_count:     int,
+	exit_position:   engine.Vec2,
+	lights:          [STEALTH_MAX_LIGHTS]Stealth_Light,
+	light_count:     int,
+	exposure:        Stealth_Exposure_State,
+	state:           Stealth_State,
+	alert:           Stealth_Alert_State,
+	elapsed:         f32,
+	vision_rays:     int,
+	allocator:       runtime.Allocator,
 }
 
 // stealth_world_init creates the room tile map and resets the run. Call
@@ -113,9 +122,14 @@ stealth_world_reset :: proc(world: ^Stealth_World) {
 	_stealth_world_build_layout(world)
 	world.player_position = stealth_world_tile_center(STEALTH_START_TILE)
 	world.exit_position = stealth_world_tile_center(STEALTH_EXIT_TILE)
-	world.static_light = {
-		position = stealth_world_tile_center(STEALTH_STATIC_LIGHT_TILE),
-		radius   = STEALTH_STATIC_LIGHT_RADIUS,
+	world.light_count = STEALTH_MAX_LIGHTS
+	world.lights[0] = {
+		position = stealth_world_tile_center(STEALTH_WEST_LIGHT_TILE),
+		radius   = STEALTH_WEST_LIGHT_RADIUS,
+	}
+	world.lights[1] = {
+		position = stealth_world_tile_center(STEALTH_EAST_LIGHT_TILE),
+		radius   = STEALTH_EAST_LIGHT_RADIUS,
 	}
 	world.guard_count = STEALTH_MAX_GUARDS
 	world.guards[0] = {
@@ -126,7 +140,7 @@ stealth_world_reset :: proc(world: ^Stealth_World) {
 		position = stealth_world_tile_center({22, 8}),
 		facing   = math.PI,
 	}
-	world.player_light_radius = STEALTH_PLAYER_LIGHT_RADIUS
+	world.exposure = stealth_world_point_is_lit(world, world.player_position) ? .Lit : .Shadow
 	world.state = .Playing
 	world.alert = .Hidden
 	world.elapsed = 0
@@ -169,8 +183,52 @@ stealth_world_tile_blocks_sight :: proc(
 	return !found || tile == .Wall
 }
 
+// stealth_world_point_is_lit reports whether `target` sits inside any room
+// light pool with an unblocked line of sight from that light.
+stealth_world_point_is_lit :: proc(world: ^Stealth_World, target: engine.Vec2) -> bool {
+	for index in 0 ..< world.light_count {
+		light := world.lights[index]
+		if light.radius <= 0 {
+			continue
+		}
+		to_target := target - light.position
+		distance := engine.vec_length(to_target)
+		if distance > light.radius {
+			continue
+		}
+		if distance <= 0.001 {
+			return true
+		}
+		ray := engine.Ray {
+			origin       = light.position,
+			direction    = to_target,
+			max_distance = distance,
+		}
+		hit, _, found := engine.ray_world_map(
+			&world.tile_map,
+			ray,
+			stealth_world_tile_blocks_sight,
+		)
+		if !found || hit.distance >= distance - 0.001 {
+			return true
+		}
+	}
+	return false
+}
+
+// stealth_world_vision_range_for_target returns the sight distance for `target`.
+// A lit target is visible at STEALTH_VISION_RANGE; a target in shadow is
+// visible only within STEALTH_SHADOW_VISION_RANGE.
+stealth_world_vision_range_for_target :: proc(world: ^Stealth_World, target: engine.Vec2) -> f32 {
+	if stealth_world_point_is_lit(world, target) {
+		return STEALTH_VISION_RANGE
+	}
+	return STEALTH_SHADOW_VISION_RANGE
+}
+
 // stealth_world_guard_can_see reports whether guard `index` sees `target`.
-// Range and cone angle are checked first, then a tile ray checks the walls.
+// Range (extended by room light) and cone angle are checked first, then a tile
+// ray checks the walls.
 stealth_world_guard_can_see :: proc(
 	world: ^Stealth_World,
 	index: int,
@@ -182,7 +240,8 @@ stealth_world_guard_can_see :: proc(
 	guard := world.guards[index]
 	to_target := target - guard.position
 	distance := engine.vec_length(to_target)
-	if distance <= 0 || distance > STEALTH_VISION_RANGE {
+	vision_range := stealth_world_vision_range_for_target(world, target)
+	if distance <= 0 || distance > vision_range {
 		return false
 	}
 
@@ -205,19 +264,17 @@ stealth_world_guard_can_see :: proc(
 	return true
 }
 
-// stealth_world_step advances the player, the guard vision, the alerts, and
-// the guard chase by delta_time seconds. move is a direction in the range -1 to
-// 1 on each axis.
+// stealth_world_step advances the player, the light exposure, the guard vision,
+// the alerts, and the guard chase by delta_time seconds. move is a direction in
+// the range -1 to 1 on each axis.
 stealth_world_step :: proc(world: ^Stealth_World, move: engine.Vec2, delta_time: f32) {
 	if world.state != .Playing || delta_time <= 0 {
 		return
 	}
 
 	world.elapsed += delta_time
-	world.player_light_radius =
-		STEALTH_PLAYER_LIGHT_RADIUS +
-		math.sin_f32(world.elapsed * 2.1) * STEALTH_PLAYER_LIGHT_PULSE
 	_stealth_world_move_player(world, move, delta_time)
+	world.exposure = stealth_world_point_is_lit(world, world.player_position) ? .Lit : .Shadow
 
 	if engine.vec_distance(world.player_position, world.exit_position) <= STEALTH_EXIT_RADIUS {
 		world.state = .Won
