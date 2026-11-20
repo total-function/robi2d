@@ -7,16 +7,22 @@ It gives a small game these pieces:
 |---|---|---|
 | Scenes | init, update, fixed update, draw, and destroy callbacks; instant or delayed switches | `docs/start_here.md` |
 | Frame loop | fixed step, interpolation, runtime and platform hooks | `docs/guides/architecture.md` |
-| Input | actions, bindings, chords, keyboard, mouse, gamepad, and layers | `docs/recipes/input_action.md` |
-| UI | immediate-mode windows, widgets, themes, and toasts | `docs/recipes/ui_panel.md` |
-| Assets | textures, atlases, audio, a cache, and typed errors | `docs/guides/assets.md` |
-| Audio | buses, clips, streams, volume, pan, and pitch | `docs/recipes/audio_playback.md` |
-| Tile maps | chunked maps with layer load and unload | `docs/guides/architecture.md` |
-| Physics | XPBD rigid and soft bodies, contacts, joints, and sleeping | `docs/guides/physics.md` |
-| Saves | a versioned JSON envelope, one folder per app, and web localStorage | `docs/recipes/save_file.md` |
-| Web | a wasm build with localStorage saves | [Web build](#web-build) |
+| Rendering and camera | sprites, batching, camera follow/shake/zoom, custom shaders, post-processing passes, screen fades, and screenshots | `docs/recipes/sprite.md` |
+| Animation and skeletons | sprite state machines, value and color tweening, 2D bone rigs, keyframed clips, events, and two-bone IK | `docs/recipes/skeleton.md` |
+| Input | action maps, text rebinding, key chords, input layers, keyboard, mouse, touch, and SDL3 gamepad and clipboard | `docs/recipes/input_action.md` |
+| UI | immediate-mode windows, responsive anchoring, widgets, themes, toasts, tooltips, and a framed minimap | `docs/recipes/ui_panel.md` |
+| Assets | textures, runtime and prebuilt atlases, fonts, audio, a reference-counted cache, and typed errors | `docs/guides/assets.md` |
+| Assets as code | JSON vector art (`.vec.json`), 2D rigs (`.rig.json`), tracker music (`.song.json`) with SF2 and oscillator synth, deterministic pack builds, schemas, and image/audio previews | `docs/guides/asset_workflow.md` |
+| Audio | buses, clips, streams, volume, pan, pitch, fades, gain effects, and 2D spatial attenuation | `docs/recipes/audio_playback.md` |
+| Tile maps and navigation | chunked world maps with streaming callbacks, dual-grid rendering, minimap composer, A* pathfinding, and BFS flow fields | `docs/guides/architecture.md` |
+| Physics and collision | XPBD rigid and soft bodies (cloth, blobs, ropes), joints, sleeping, sweeps, SAT collision, raycasts, spatial hash, and particles | `docs/guides/physics.md` |
+| Memory and objects | scene and gameplay arenas, handle-based `Object_Pool`, rolling frame stats, scoped timers, SIGINT handler, and leak reports | `docs/guides/architecture.md` |
+| Saves | a versioned JSON envelope, atomic desktop writes, version migration, saved bindings, and web localStorage | `docs/recipes/save_file.md` |
+| Headless and scripted play | zero-window/GPU/audio execution (`make headless`), deterministic JSON scenarios, scripted input, and JSONL trace checks | `docs/guides/testing.md` |
+| Codegen and tooling | Odin generators for new games, scenes, and pooled entities (`make new`, `make scene`, `make entity`), plus `make doctor` and a generated API index | `docs/start_here.md` |
+| Web | a `js_wasm32` WebGL and Web Audio build with embedded assets and localStorage saves | [Web build](#web-build) |
 
-The repository has an examples app, a demo game, and a starter template.
+The repository has a 14-scene examples app, a demo game, and a starter template.
 
 ## Quick start
 
@@ -84,12 +90,88 @@ screenshots are desktop-only. See `docs/recipes/save_file.md` for the save
 behavior. A headless Chromium run renders the examples launcher and the Stealth
 scene, so the WebGL path works in a browser.
 
+## Assets as code
+
+You write sprites, 2D skeletal rigs, sound effects, and music tracks as JSON
+under `assets/<pack>/source/`. `bin/assetc` and `bin/trackc` compile them into
+`assets/<pack>/pack/`.
+
+- **Vector sheets (`.vec.json`)**: paths, rects, circles, ellipses, polygons,
+  groups, transforms, gradients, and strokes. Each sheet rasterizes in `pixel`
+  (palette-snapped) or `smooth` (anti-aliased) mode. Output goes into the shared
+  atlas or a standalone PNG.
+- **2D rigs (`.rig.json`)**: bone trees, part slots with draw order, keyframed
+  animation tracks, and frame events. They compile to JSON skeletons. At
+  runtime, `engine.skeleton_load_from_bytes` loads the skeleton and
+  `engine.skeleton_ik_two_bone` aims two-bone chains.
+- **Music tracks (`.song.json`) and SFX (`audio.json`)**: pattern-and-row
+  tracker files render at 44.1 kHz stereo. They use SoundFont (`.sf2`) presets
+  with oscillator fallbacks. Sound effects render at 22.05 kHz mono from the
+  built-in synthesizer.
+- **Checks and previews**: `make assets` builds into a staging folder and
+  checks every SHA-256 hash, audio peak, duration, and size budget in
+  `manifest.json`. It replaces the pack only when the check passes.
+  `make preview` writes contact sheets, rig pose and animation strips,
+  waveforms, spectrograms, and piano rolls to `shots/assets/`. Editor schemas
+  live in `docs/schemas/`.
+
+```sh
+make assets             # build and check both asset packs
+make check-assets       # check checked-in packs against their manifests
+make check-assets-repro # rebuild into temp dirs and diff against checked-in packs
+make check-tracks       # check every .song.json tracker source
+make preview            # render sprite, rig, audio, and piano-roll previews
+```
+
+See `docs/guides/asset_workflow.md`, `docs/guides/vector_assets.md`, and
+`docs/guides/music.md`.
+
+## Headless mode, scripted play, and screenshots
+
+The engine runs and checks scenes without a display server, GPU, or audio
+device. When a window is available, it captures rendered frames to PNG.
+
+- **Headless smoke run**: `make headless GAME=my_game` compiles with karl2d's
+  null platform and nil render and audio backends. It runs the frame loop for
+  `HEADLESS_FRAMES` frames to check that startup, update, and shutdown finish
+  without crashes or memory leaks.
+- **Scripted play and traces**: `make play SCENARIO=trials_finish` runs a scene
+  with no window from `game/examples/scenarios/<name>.json`. It uses a fixed
+  frame step and seeded RNG, and injects `held`, `pressed`, and `released` keys
+  per frame. It writes a JSONL trace to `shots/traces/` and checks the `expect`
+  rules (`final`, `min`, `max`, `reached`) with `bin/check_trace`.
+  `make check-play` runs every scenario.
+- **Screenshots and contact sheets**: any game built from the template reads
+  `--shot <path>` and `--shot-frame <n>`. `make screenshot GAME=my_game`
+  captures one PNG. `make shots` captures every example scene and builds
+  `shots/examples/contact.png`. `make shots-ui` captures the debug, settings,
+  and pause panels.
+
+See `docs/guides/testing.md` and `docs/examples/README.md`.
+
+## Examples app
+
+`game/examples/` ships 14 playable scenes behind a genre launcher, a pause
+overlay, a settings panel, and an `F3` debug overlay:
+
+| Group | Scenes |
+|---|---|
+| Action | Bullet heaven, Platformer, Stealth, Bunnymark, Skeleton demo |
+| Strategy | Auto chess, RTS, Tower defense, 4X |
+| Sim | Factory, Colony sim |
+| Physics | Trials physics, Physics puzzle |
+| Roguelikes | Roguelike |
+
+Run one scene directly with `./bin/examples --example Bullet_Heaven`, or list
+every scene with `./bin/examples --list-examples`. Each scene has a guide in
+`docs/examples/`.
+
 ## Documentation
 
 Start with `docs/start_here.md`. It covers the scene lifecycle, the state split,
 and the first example.
 
-- `docs/guides/architecture.md`: frame order, module graph, and arenas
+- `docs/guides/architecture.md`: frame order, module graph, import map, arenas, and allocator audit
 - `docs/guides/coding.md`: naming, pointers, allocation, errors, and tests
 - `docs/guides/assets.md`: asset loading, cache, and ownership
 - `docs/guides/asset_workflow.md`: build, check, preview, and repair loop
@@ -100,7 +182,7 @@ and the first example.
 - `docs/schemas/`: JSON schemas for the asset sources
 - `docs/examples/`: one page per example
 - `docs/reference/api_index.md`: every public proc with a one-line intent
-- `docs/recipes/`: scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, audio, vector asset, rig, and music track
+- `docs/recipes/`: scene, sprite, UI, input, assets, physics, save, settings, pause, autosave, audio, skeleton, vector asset, rig, and music track
 - `docs/README.md`: the full docs index
 
 ## Development
@@ -121,12 +203,17 @@ not used; the gate runs locally.
 | Command | What it does |
 |---|---|
 | `make doctor` | Lists the tools this machine has and the ones it lacks |
-| `make check` | Vets the game, integration tests, API index, and template |
-| `make test` | Runs unit and integration tests |
+| `make check` | Vets the game, integration tests, tools, API index, and template |
+| `make test` | Runs unit, integration, and tool package tests |
 | `make test-game GAME=my_game` | Runs the game package's tests |
 | `make headless GAME=my_game` | Runs the frame loop with no window, GPU, or audio |
 | `make play SCENARIO=trials_finish` | Runs a scripted scenario and checks its trace |
+| `make check-play` | Runs every scenario under `game/examples/scenarios/` |
+| `make screenshot GAME=my_game` | Captures one window screenshot after `SCREENSHOT_FRAME` frames |
 | `make shots` | Captures every example and a contact sheet |
+| `make shots-ui` | Captures the debug, settings, and paused panels |
+| `make check-leaks` | Runs a debug build, sends SIGINT, and reports unfreed memory |
+| `make new GAME=my_game` | Copies `game/_template/` to `game/my_game/` |
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
@@ -158,8 +245,8 @@ For the asset packs, run `make check-assets` and `make preview`. See
 | `assets/game_test/source/` | Hand-edited asset sources for the game_test demo |
 | `assets/game_test/pack/` | Generated, checked-in asset pack that the game_test demo loads |
 | `tests/integration/` | Engine integration tests against a karl2d fake |
-| `tools/` | Toolchain setup, generators, doctor, API index, trace checker, vendor sync, patches |
-| `docs/` | Guides, recipes, generated API index, and plans |
+| `tools/` | Toolchain setup, `assetc`, `trackc`, `assetlib`, `check_trace`, generators, doctor, API index, vendor sync, patches |
+| `docs/` | Guides, recipes, schemas, generated API index, and plans |
 | `vendor/karl2d/` | The pinned karl2d source. Do not edit it directly |
 
 ## For agents
