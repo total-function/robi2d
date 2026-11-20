@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 572 144" width="572" height="144">
+  <title>Robi2D Bot Face + Wordmark (Warm Gold)</title>
+  <!-- Outer frame -->
+  <rect x="4" y="4" width="564" height="136" rx="22" fill="#0F111A" stroke="#1E2233" stroke-width="4" />
+
+  <!-- Left Icon: Minimalist Bot Face (Warm Gold eyes with white highlight) -->
+  <g transform="translate(18, 8)">
+    <circle cx="64" cy="20" r="5" fill="#EAB308" />
+    <rect x="62" y="25" width="4" height="9" fill="#525B76" />
+    <rect x="24" y="34" width="80" height="68" rx="16" fill="#3B82F6" />
+    <rect x="34" y="48" width="60" height="26" rx="8" fill="#0F111A" />
+    <rect x="43" y="55" width="14" height="12" rx="3" fill="#EAB308" />
+    <rect x="71" y="55" width="14" height="12" rx="3" fill="#EAB308" />
+    <rect x="51" y="57" width="4" height="4" rx="1" fill="#F2F4F8" />
+    <rect x="79" y="57" width="4" height="4" rx="1" fill="#F2F4F8" />
+    <rect x="52" y="86" width="24" height="4" rx="2" fill="#0F111A" />
+  </g>
+
+  <!-- Geometric Wordmark: all characters share 56px width, 70px height, 15px stroke -->
+  <!-- R (x: 146..202) -->
+  <path d="M 146 38 H 186 A 16 16 0 0 1 202 54 V 63 A 16 16 0 0 1 186 79 L 202 108 H 185 L 170 79 H 161 V 108 H 146 Z M 161 52 V 65 H 182 A 5 5 0 0 0 187 60 V 57 A 5 5 0 0 0 182 52 Z" fill="#F2F4F8" />
+
+  <!-- O (x: 216..272) -->
+  <rect x="216" y="38" width="56" height="70" rx="16" fill="#F2F4F8" />
+  <rect x="231" y="52" width="26" height="42" rx="6" fill="#0F111A" />
+
+  <!-- B (x: 286..342) -->
+  <path d="M 286 38 H 326 A 16 16 0 0 1 342 54 V 59 A 13 13 0 0 1 332 72 A 15 15 0 0 1 342 86 V 92 A 16 16 0 0 1 326 108 H 286 Z M 301 52 V 65 H 322 A 5 5 0 0 0 327 60 V 57 A 5 5 0 0 0 322 52 Z M 301 79 V 94 H 322 A 5 5 0 0 0 327 89 V 84 A 5 5 0 0 0 322 79 Z" fill="#F2F4F8" />
+
+  <!-- I (x: 356..371) -->
+  <rect x="356" y="38" width="15" height="70" rx="3" fill="#F2F4F8" />
+
+  <!-- 2 (x: 392..448) -->
+  <path d="M 392 38 H 432 A 16 16 0 0 1 448 54 V 63 A 16 16 0 0 1 432 79 H 407 V 94 H 448 V 108 H 392 V 79 A 14 14 0 0 1 406 65 H 428 A 5 5 0 0 0 433 60 V 57 A 5 5 0 0 0 428 52 H 392 Z" fill="#3B82F6" />
+
+  <!-- D (x: 462..518) -->
+  <path d="M 462 38 H 496 A 22 22 0 0 1 518 60 V 86 A 22 22 0 0 1 496 108 H 462 Z M 477 52 V 94 H 493 A 10 10 0 0 0 503 84 V 62 A 10 10 0 0 0 493 52 Z" fill="#3B82F6" />
+
+  <!-- Accent dot -->
+  <rect x="528" y="38" width="10" height="10" rx="3" fill="#EAB308" />
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Robi2D Bot Face Icon (Warm Gold)</title>
+  <!-- Background badge -->
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#0F111A" stroke="#1E2233" stroke-width="4" />
+
+  <!-- Antenna node -->
+  <circle cx="64" cy="20" r="5" fill="#EAB308" />
+  <rect x="62" y="25" width="4" height="9" fill="#525B76" />
+
+  <!-- Main robot head chassis -->
+  <rect x="24" y="34" width="80" height="68" rx="16" fill="#3B82F6" />
+
+  <!-- Inner visor screen -->
+  <rect x="34" y="48" width="60" height="26" rx="8" fill="#0F111A" />
+
+  <!-- Warm Gold eyes with crisp white highlight -->
+  <rect x="43" y="55" width="14" height="12" rx="3" fill="#EAB308" />
+  <rect x="71" y="55" width="14" height="12" rx="3" fill="#EAB308" />
+  <rect x="51" y="57" width="4" height="4" rx="1" fill="#F2F4F8" />
+  <rect x="79" y="57" width="4" height="4" rx="1" fill="#F2F4F8" />
+
+  <!-- Minimalist mouth slot -->
+  <rect x="52" y="86" width="24" height="4" rx="2" fill="#0F111A" />
+</svg>

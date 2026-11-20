@@ -27,6 +27,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `archive/asset_lessons.md` | Maintainer | History |
 | `archive/xpbd_rigid_spike.md` | Engine developer | History |
 | `vendor/karl2d_changes.md` | Engine developer | Current |
+| `brand/README.md` | Designer, developer | Current |
 
 ## Recipes
 

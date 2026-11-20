@@ -1,5 +1,7 @@
 # Robi2D
 
+![Robi2D](docs/brand/logo_bot_wordmark.svg)
+
 A small 2D game engine in Odin, built on [karl2d](https://github.com/karl-zylinski/karl2d).
 It gives a small game these pieces:
 
