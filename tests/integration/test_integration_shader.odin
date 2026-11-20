@@ -87,22 +87,23 @@ shader_set_color_writes_normalized_channels :: proc(t: ^testing.T) {
 shader_set_texture_writes_the_handle_at_the_bindpoint :: proc(t: ^testing.T) {
 	// Given
 	setup_fake_k2(1, {0, 0})
-	bindpoints := make([]k2.Texture_Handle, 2)
+	bindpoints := make([]under_test.Texture, 2)
 	defer delete(bindpoints)
 	shader := under_test.Shader {
 		handle = k2.Shader_Handle{idx = 1},
 		texture_bindpoints = bindpoints,
 	}
 	texture := under_test.Texture {
-		handle = k2.Texture_Handle{idx = 7},
+		idx = 7,
+		gen = 1,
 	}
 
 	// When
 	under_test.shader_set_texture(shader, 1, texture)
 
 	// Then
-	testing.expect_value(t, bindpoints[0], k2.Texture_Handle{})
-	testing.expect_value(t, bindpoints[1], k2.Texture_Handle{idx = 7})
+	testing.expect_value(t, bindpoints[0], under_test.TEXTURE_NONE)
+	testing.expect_value(t, bindpoints[1], texture)
 }
 
 // shader_set_constant is a generic proc. An unsupported type hits a compile-time

@@ -6,17 +6,20 @@ import k2 "../vendor/karl2d"
 // Its texture field can be drawn like any other texture.
 Render_Texture :: k2.Render_Texture
 
-// render_texture_create allocates a render texture with the given size.
+// render_texture_create allocates a render texture with the given size and mip level count.
+// mip_levels must be between 1 and texture_get_max_mip_levels(width, height).
+// Call texture_generate_mipmap on render_texture.texture after drawing to fill the extra levels.
 // On failure it returns a zero Render_Texture and .Create_Failed.
 @(require_results)
 render_texture_create :: proc(
 	width: int,
 	height: int,
+	mip_levels := 1,
 ) -> (
 	render_texture: Render_Texture,
 	err: Asset_Error,
 ) {
-	created, ok := k2.create_render_texture(width, height)
+	created, ok := k2.create_render_texture(width, height, mip_levels)
 	if !ok {
 		return {}, Asset_Error{kind = .Create_Failed}
 	}

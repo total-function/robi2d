@@ -642,7 +642,7 @@ world_scene_editor_paint :: proc(data: ^World_Scene_Data, engine_state: ^engine.
 }
 
 world_scene_minimap_update :: proc(data: ^World_Scene_Data, delta_time: f32) {
-	if data.minimap.texture.handle == engine.TEXTURE_NONE {
+	if data.minimap.texture == engine.TEXTURE_NONE {
 		return
 	}
 	tile := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)

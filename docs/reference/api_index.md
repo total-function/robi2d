@@ -185,7 +185,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `fade_finished :: proc(fade: Fade) -> bool` | fade_finished reports whether the fade reached its end value. |
 | `fade_start :: proc(fade: ^Fade, color: Color, from_alpha: f32, to_alpha: f32, duration: f32)` | fade_start sets up a fade of color from from_alpha to to_alpha over duration seconds. |
 | `fade_update :: proc(fade: ^Fade, delta_time: f32)` | fade_update advances the fade by delta_time seconds and marks it finished at the end. |
-| `render_texture_create :: proc( width: int, height: int, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size. |
+| `render_texture_create :: proc( width: int, height: int, mip_levels := 1, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size and mip level count. |
 | `render_texture_destroy :: proc(render_texture: Render_Texture)` | render_texture_destroy frees the GPU texture and render target. |
 | `render_texture_set :: proc(render_texture: Maybe(Render_Texture))` | render_texture_set directs later draws into render_texture. |
 | `shader_destroy :: proc(shader: Shader)` | shader_destroy frees the shader and its CPU-side buffers. |
@@ -267,7 +267,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `texture_atlas_get_tile :: proc( texture_atlas: Texture_Atlas, name: string, ) -> ( tile: Texture_Atlas_Tile, found: bool, )` | texture_atlas_get_tile looks up a tile by name. |
 | `texture_atlas_init :: proc(texture_atlas: ^Texture_Atlas, image_bytes: []u8)` | texture_atlas_init loads only the atlas image. |
 | `texture_atlas_init_with_descriptor :: proc( texture_atlas: ^Texture_Atlas, image_bytes: []u8, descriptor_bytes: []u8, allocator: runtime.Allocator = context.allocator, ) -> bool` | texture_atlas_init_with_descriptor loads an atlas image and its JSON descriptor. |
-| `texture_create :: proc( width: int, height: int, format: Pixel_Format, ) -> ( texture: Texture, err: Asset_Error, )` | texture_create allocates an empty texture with the given size and pixel format. |
+| `texture_create :: proc( width: int, height: int, format: Pixel_Format, mip_levels := 1, ) -> ( texture: Texture, err: Asset_Error, )` | texture_create allocates an empty texture with the given size, pixel format, and mip level count. |
 | `texture_destroy :: proc(texture: Texture)` | texture_destroy frees the GPU memory used by the texture. |
 | `texture_draw :: proc( texture: Texture, position: Vec2, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw draws the whole texture at position. |
 | `texture_draw_fit :: proc( texture: Texture, source: Rect, destination: Rect, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw_fit draws the source pixel rectangle into destination and stretches it to fit. |
@@ -275,13 +275,27 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `texture_draw_rect :: proc( texture: Texture, source: Rect, position: Vec2, origin: Vec2 = {}, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | texture_draw_rect draws the source pixel rectangle at position without scaling. |
 | `texture_draw_rect_with_options :: proc( texture: Texture, source: Rect, position: Vec2, options: Draw_Options, )` | texture_draw_rect_with_options draws a source rectangle at position. |
 | `texture_draw_with_options :: proc(texture: Texture, position: Vec2, options: Draw_Options)` | texture_draw_with_options draws the whole texture at position. |
+| `texture_generate_mipmap :: proc(texture: Texture) -> bool` | texture_generate_mipmap builds the mipmap chain for a texture created with at least 2 mip levels. |
+| `texture_get_default_sampler :: proc() -> Texture_Sampler` | texture_get_default_sampler returns the fallback sampler used by textures without overrides. |
+| `texture_get_height :: proc(texture: Texture) -> int` | texture_get_height returns the texture height in pixels, or 0 for an invalid texture. |
+| `texture_get_max_mip_levels :: proc(width: int, height: int) -> int` | texture_get_max_mip_levels returns the number of mip levels in a full chain for width and height. |
+| `texture_get_mip_level_height :: proc(level_0_height: int, mip_level: int) -> int` | texture_get_mip_level_height returns the height in pixels of mip_level for a texture whose level 0 height is level_0_height. |
+| `texture_get_mip_level_width :: proc(level_0_width: int, mip_level: int) -> int` | texture_get_mip_level_width returns the width in pixels of mip_level for a texture whose level 0 width is level_0_width. |
+| `texture_get_mip_levels :: proc(texture: Texture) -> int` | texture_get_mip_levels returns how many mip levels texture was created with, or 0 for an invalid texture. |
 | `texture_get_rect :: proc(texture: Texture) -> Rect` | texture_get_rect returns the full texture rectangle at {0, 0} with the texture size. |
+| `texture_get_sampler :: proc(texture: Texture) -> Texture_Sampler` | texture_get_sampler returns the effective sampler that texture uses when drawn. |
+| `texture_get_size :: proc(texture: Texture) -> Vec2` | texture_get_size returns the texture width and height in pixels as a Vec2, or {0, 0} for an invalid texture. |
+| `texture_get_width :: proc(texture: Texture) -> int` | texture_get_width returns the texture width in pixels, or 0 for an invalid texture. |
+| `texture_is_valid :: proc(texture: Texture) -> bool` | texture_is_valid returns true when texture is alive and can be drawn. |
 | `texture_load_from_bytes :: proc( bytes: []u8, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_bytes decodes image bytes and uploads the image to the GPU. |
-| `texture_load_from_bytes_raw :: proc( bytes: []u8, width: int, height: int, format: k2.Pixel_Format, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_bytes_raw uploads raw pixels with no decoding. |
+| `texture_load_from_bytes_raw :: proc( bytes: []u8, width: int, height: int, format: Pixel_Format, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_bytes_raw uploads raw pixels with no decoding. |
 | `texture_load_from_file :: proc( filename: string, options: Texture_Load_Options = {}, ) -> ( texture: Texture, err: Asset_Error, )` | texture_load_from_file reads a file, decodes the image, and uploads it to the GPU. |
+| `texture_set_default_sampler :: proc(sampler: Texture_Sampler)` | texture_set_default_sampler sets the fallback sampler used by textures without overrides. |
 | `texture_set_filter :: proc(texture: Texture, filter: Texture_Filter)` | texture_set_filter sets one filter for scaling down, scaling up, and mipmaps. |
 | `texture_set_filter_ex :: proc( texture: Texture, scale_down_filter: Texture_Filter, scale_up_filter: Texture_Filter, mip_filter: Texture_Filter, )` | texture_set_filter_ex sets separate filters for scaling down, scaling up, and mipmap sampling. |
-| `texture_update :: proc(texture: Texture, bytes: []u8, rect: Rect) -> bool` | texture_update replaces the pixels inside rect with bytes. |
+| `texture_set_sampler :: proc(texture: Texture, sampler: Maybe(Texture_Sampler))` | texture_set_sampler sets the full sampler for texture. |
+| `texture_set_wrap :: proc(texture: Texture, wrap: Texture_Wrap)` | texture_set_wrap sets the wrap mode on both axes of the texture. |
+| `texture_update :: proc( texture: Texture, bytes: []u8, rect: Rect, pitch := 0, mip_level := 0, ) -> bool` | texture_update replaces the pixels inside rect with bytes. |
 
 ## UI
 

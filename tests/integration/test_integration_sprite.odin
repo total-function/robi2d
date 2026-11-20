@@ -17,8 +17,8 @@ sprite_draw_queues_vertices_and_flushes_with_the_fake :: proc(t: ^testing.T) {
 	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
 	defer delete(fake_state.batch_draw_calls)
 	sprite := under_test.Sprite {
-		texture = under_test.Texture{handle = k2.Texture_Handle{idx = 1}, width = 8, height = 8},
-		source = {0, 0, 8, 8},
+		texture = register_fake_texture(8, 8),
+		source  = {0, 0, 8, 8},
 	}
 
 	// When the sprite is drawn

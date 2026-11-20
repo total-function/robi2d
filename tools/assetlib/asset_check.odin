@@ -1849,7 +1849,7 @@ _asset_check_image_stats :: proc(decoded: ^image.Image) -> (alpha: bool, colors:
 	if decoded.width <= 0 || decoded.height <= 0 {
 		return false, 0, false
 	}
-	if len(decoded.pixels.buf) != decoded.width * decoded.height * 4 {
+	if len(decoded.pixels) != decoded.width * decoded.height * 4 {
 		return false, 0, false
 	}
 	seen, seen_err := make(map[RGBA_Pixel]bool, 16, context.temp_allocator)
@@ -1857,12 +1857,12 @@ _asset_check_image_stats :: proc(decoded: ^image.Image) -> (alpha: bool, colors:
 		return false, 0, false
 	}
 	defer delete(seen)
-	for index := 0; index + 3 < len(decoded.pixels.buf); index += 4 {
+	for index := 0; index + 3 < len(decoded.pixels); index += 4 {
 		pixel := RGBA_Pixel {
-			decoded.pixels.buf[index + 0],
-			decoded.pixels.buf[index + 1],
-			decoded.pixels.buf[index + 2],
-			decoded.pixels.buf[index + 3],
+			decoded.pixels[index + 0],
+			decoded.pixels[index + 1],
+			decoded.pixels[index + 2],
+			decoded.pixels[index + 3],
 		}
 		if pixel[3] != 255 {
 			alpha = true

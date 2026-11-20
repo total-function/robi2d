@@ -1,6 +1,7 @@
 package tests_integration
 
 import "base:runtime"
+import hm "core:container/handle_map"
 
 import k2 "../../vendor/karl2d"
 
@@ -18,6 +19,9 @@ fake_draw_batch_count: int
 // engine getter.
 fake_shader_load_ok: bool
 fake_shader_error: string
+// fake_texture_load_ok makes the fake texture creation and update procs succeed.
+fake_texture_load_ok: bool
+fake_next_handle_idx: u32
 
 // The fake karl2d state is a single package-global that overwrites the internal karl2d state.
 // This package always runs single-threaded (Makefile pins ODIN_TEST_THREADS=1 for
@@ -32,6 +36,16 @@ fake_shader_error: string
 // `fake_platform_state` before the call.
 fake_render_backend: k2.Render_Backend_Interface
 fake_audio_backend: k2.Audio_Backend_Interface
+
+@(private)
+_fake_next_backend_texture :: proc() -> k2.Render_Backend_Texture {
+	handle := k2.Render_Backend_Texture {
+		idx = fake_next_handle_idx,
+		gen = 1,
+	}
+	fake_next_handle_idx += 1
+	return handle
+}
 
 @(private)
 _init_fake_k2_interfaces :: proc() {
@@ -60,49 +74,67 @@ _init_fake_k2_interfaces :: proc() {
 			_: int,
 			_: int,
 			_: k2.Pixel_Format,
+			_: int,
 		) -> (
-			k2.Texture_Handle,
+			k2.Render_Backend_Texture,
 			bool,
-		) {return {}, false},
+		) {
+			if !fake_texture_load_ok {
+				return {}, false
+			}
+			return _fake_next_backend_texture(), true
+		},
 		load_texture = proc(
 			_: ^k2.Render_Backend_State,
-			_: []u8,
+			_: [][]u8,
 			_: int,
 			_: int,
 			_: k2.Pixel_Format,
 		) -> (
-			k2.Texture_Handle,
+			k2.Render_Backend_Texture,
 			bool,
-		) {return {}, false},
+		) {
+			if !fake_texture_load_ok {
+				return {}, false
+			}
+			return _fake_next_backend_texture(), true
+		},
 		update_texture = proc(
 			_: ^k2.Render_Backend_State,
-			_: k2.Texture_Handle,
+			_: k2.Render_Backend_Texture,
 			_: []u8,
 			_: k2.Rect,
 			_: int,
-		) -> bool {return false},
-		destroy_texture = proc(_: ^k2.Render_Backend_State, _: k2.Texture_Handle) {},
-		texture_needs_vertical_flip = proc(
-			_: ^k2.Render_Backend_State,
-			_: k2.Texture_Handle,
-		) -> bool {return false},
+			_: int,
+		) -> bool {
+			return fake_texture_load_ok
+		},
+		generate_mipmap = proc(_: ^k2.Render_Backend_State, _: k2.Render_Backend_Texture) -> bool {
+			return fake_texture_load_ok
+		},
+		destroy_texture = proc(_: ^k2.Render_Backend_State, _: k2.Render_Backend_Texture) {},
+		flip_render_textures = false,
 		create_render_texture = proc(
 			_: ^k2.Render_Backend_State,
 			_: int,
 			_: int,
+			_: int,
 		) -> (
-			k2.Texture_Handle,
+			k2.Render_Backend_Texture,
 			k2.Render_Target_Handle,
 			bool,
-		) {return {}, {}, false},
+		) {
+			if !fake_texture_load_ok {
+				return {}, {}, false
+			}
+			target := k2.Render_Target_Handle {
+				idx = fake_next_handle_idx,
+				gen = 1,
+			}
+			fake_next_handle_idx += 1
+			return _fake_next_backend_texture(), target, true
+		},
 		destroy_render_target = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle) {},
-		set_texture_filter = proc(
-			_: ^k2.Render_Backend_State,
-			_: k2.Texture_Handle,
-			_: k2.Texture_Filter,
-			_: k2.Texture_Filter,
-			_: k2.Texture_Filter,
-		) {},
 		load_shader = proc(
 			state: ^k2.Render_Backend_State,
 			_: []byte,
@@ -146,6 +178,28 @@ _init_fake_k2_interfaces :: proc() {
 	fake_interfaces_ready = true
 }
 
+// register_fake_texture inserts a texture object into fake_state.textures so
+// karl2d drawing and query procedures treat it as a valid texture.
+register_fake_texture :: proc(
+	width: int,
+	height: int,
+	format: k2.Pixel_Format = .RGBA_8_Norm,
+	mip_levels := 1,
+) -> k2.Texture {
+	handle, err := hm.add(
+		&fake_state.textures,
+		k2.Texture_Object {
+			rb_texture = _fake_next_backend_texture(),
+			width = width,
+			height = height,
+			format = format,
+			mip_levels = mip_levels,
+		},
+	)
+	assert(err == nil, "register_fake_texture: failed to add texture to handle map")
+	return handle
+}
+
 setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) {
 	if !fake_interfaces_ready {
 		_init_fake_k2_interfaces()
@@ -154,6 +208,8 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_draw_batch_count = 0
 	fake_shader_load_ok = false
 	fake_shader_error = ""
+	fake_texture_load_ok = false
+	fake_next_handle_idx = 1
 	fake_render_backend_state = {}
 	fake_platform_state = {}
 	fake_platform_state.width = 1280
@@ -170,5 +226,7 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_state.mouse_position = mouse_position
 	fake_state.mouse_delta = {}
 	fake_state.key_is_held[.Left_Shift] = shift_held
+	hm.dynamic_init(&fake_state.textures, context.temp_allocator)
+	fake_state.shape_drawing_texture = register_fake_texture(16, 16)
 	k2.set_internal_state(&fake_state)
 }

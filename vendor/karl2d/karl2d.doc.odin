@@ -505,7 +505,12 @@ draw_text :: proc(
 // TEXTURE MANAGEMENT //
 //--------------------//
 
-// Create an empty texture.
+// Create a blank texture of some size. `format` is the format the texture will have on the GPU.
+//
+// `mip_levels` must be in the range between `1` and `get_max_mip_levels(width, height)`. Each mip
+// level is a smaller and smaller version of the texture. It helps with avoiding artifacts when
+// drawing the texture scaled down. `mip_levels := 1` means that no extra levels except the "full
+// size texture" are created.
 //
 // The second return value is `true` if the texture was created correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -514,12 +519,14 @@ create_texture :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
+	mip_levels := 1,
 ) -> (Texture, bool) #optional_ok
 
 // Load a texture from disk and upload it to the GPU so you can draw it to the screen.
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
 //
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -532,7 +539,8 @@ load_texture_from_file :: proc(
 // Load a texture from a byte slice and upload it to the GPU so you can draw it to the screen.
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
 //
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -546,6 +554,9 @@ load_texture_from_bytes :: proc(
 // This assumes that there is no header in the data. If your data has a header (you read the data
 // from a file on disk), then please use `load_texture_from_bytes` instead.
 //
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
+//
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
 // possible to use, but it won't draw anything.
@@ -554,15 +565,28 @@ load_texture_from_bytes_raw :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
+	options: Load_Texture_Options = {},
 ) -> (Texture, bool) #optional_ok
 
 // Create a GPU texture from an image stored in RAM. There are currently no procedures to manipulate
 // the image. However, you can create an `Image` struct manually and fill out the data as needed.
 //
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
+//
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
 // possible to use, but it won't draw anything.
-load_texture_from_image :: proc(image: Image) -> (Texture, bool) #optional_ok
+load_texture_from_image :: proc(
+	image: Image,
+	options: Load_Texture_Options = {},
+) -> (Texture, bool) #optional_ok
+
+// Create a texture with a mipmap from a series of images. The first image in the slice is the full
+// size of the texture. That texture is referred to as "mip level 0". Each image provided after that
+// is smaller than the previous, and must have a specific size. The size is given by
+// `get_mip_level_width`/`get_mip_level_height`.
+load_texture_from_mipmap_images :: proc(images: []Image) -> (Texture, bool) #optional_ok
 
 // Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
 // image is always RGBA8 with straight (non-premultiplied) alpha.
@@ -588,34 +612,114 @@ load_image_from_bytes :: proc(bytes: []u8) -> (Image, bool) #optional_ok
 // Destroy an image previously loaded using `load_image_from_file` or `load_image_from_bytes`.
 destroy_image :: proc(img: Image)
 
+// Returns true if the texture is alive and possible to use. `TEXTURE_NONE` or a destroyed texture
+// will return `false`.
+is_texture_valid :: proc(texture: Texture) -> bool
+
 // Get a rectangle that spans the whole texture. Coordinates will be (x, y) = (0, 0) and size
-// (w, h) = (texture_width, texture_height)
-get_texture_rect :: proc(t: Texture) -> Rect
+// (w, h) = (texture_width, texture_height).
+//
+// Returns a zeroed rect for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_rect :: proc(texture: Texture) -> Rect
+
+// Get the pixel width of a texture.
+//
+// Returns a zero width for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_width :: proc(texture: Texture) -> int
+
+// Get the pixel height of a texture.
+//
+// Returns a zero height for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_height :: proc(texture: Texture) -> int
+
+// Get the (width, height) of a texture, as a Vec2.
+//
+// Note that while `get_texture_width/height` returns `int`, while this procedure returns `Vec2`,
+// which is `[2]f32`. In other words, this procedure gives floats instead of ints.
+//
+// Returns a zero Vec2 for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_size :: proc(texture: Texture) -> Vec2
 
 // Update a texture with new pixels. `bytes` is the new pixel data. `rect` is the rectangle in
-// `tex` where the new pixels should end up. `pitch` is the number of bytes between the start of two
-// rows, the default of `0` means that the rows are tightly packed.
-update_texture :: proc(tex: Texture, bytes: []u8, rect: Rect, pitch := 0) -> bool
+// `texture` where the new pixels should end up. `pitch` is the number of bytes between the start of
+// two rows, the default of `0` means that the rows are tightly packed.
+//
+// `mip_level` is only relevant if you've created the texture with more than one mip level. In that
+// case it is the index of the mip level you want to update. Note that the `rect` needs to be
+// smaller for higher mip levels. Get the size for a specific mip level using `get_mip_level_width`
+// and `get_mip_level_height`.
+update_texture :: proc(
+	texture: Texture,
+	bytes: []u8,
+	rect: Rect,
+	pitch := 0,
+	mip_level := 0,
+) -> bool
+
+// Generate mipmap for a texture. This requires that the texture was created with at least 2 mip
+// levels. See the `mip_levels` parameter of `create_texture` and the `mip_levels` option in
+// `Load_Texture_Options`.
+generate_mipmap :: proc(texture: Texture) -> bool
+
+// Given the width of the first mip level, get the width of a smaller one. The first mip level is
+// equivalent to the full width of the texture.
+get_mip_level_width :: proc(level_0_width: int, mip_level: int) -> int
+
+// Given the height of the first mip level, get the height of a smaller one. The first mip level is
+// equivalent to the full height of the texture.
+get_mip_level_height :: proc(level_0_height: int, mip_level: int) -> int
+
+// Tells you how many images a full mipmap chain can maximally contain.
+get_max_mip_levels :: proc(width: int, height: int) -> int
+
+// How many mipmap levels a texture was created with.
+get_texture_mip_levels :: proc(texture: Texture) -> int
 
 // Destroy a texture, freeing up any memory it has used on the GPU.
-destroy_texture :: proc(tex: Texture)
+destroy_texture :: proc(texture: Texture)
 
 // Controls how a texture should be filtered. You can choose "point" or "linear" filtering. Which
-// means "pixly" or "smooth". This filter will be used for up and down-scaling as well as for
-// mipmap sampling. Use `set_texture_filter_ex` if you need to control these settings separately.
+// means "pixly" or "smooth". This filter will be used for up and down-scaling as well as for mipmap
+// scaling. If you want to control up-, down- and mipmap-scaling separately, then use
+// `set_texture_sampler`.
 set_texture_filter :: proc(t: Texture, filter: Texture_Filter)
 
-// Controls how a texture should be filtered. `scale_down_filter` and `scale_up_filter` controls how
-// the texture is filtered when we render the texture at a smaller or larger size.
-// `mip_filter` controls how the texture is filtered when it is sampled using _mipmapping_.
+// The the texture wrap mode of the texture. This controls what happens if you try to draw pixels
+// from an area that falls outside the texture. For example, if you supply a `source` rect to the
+// `draw_texture_rect` procedure that is bigger than the texture, then the wrapping mode decides how
+// that is handled.
 //
-// TODO: Add mipmapping generation controls for texture and refer to it from here.
-set_texture_filter_ex :: proc(
-	t: Texture,
-	scale_down_filter: Texture_Filter,
-	scale_up_filter: Texture_Filter,
-	mip_filter: Texture_Filter,
-)
+// This sets the same texture wrap mode in both the X and Y direction of the texture. If you use the
+// more advanced `set_texture_sampler` procedure, then you can control the directions separately.
+set_texture_wrap :: proc(texture: Texture, wrap: Texture_Wrap)
+
+// Set the sampler to use for this texture. The sampler contains information about how to filter and
+// wrap the texture. Any `draw_texture_*` calls after this will use these settings. You can change
+// the settings after a `draw_texture_*` call, the sampler is copied into the queued draw call.
+//
+// This is an "advanced" version of `set_texture_filter` and `set_texture_wrap`. Using it you can
+// set wrap settings in x and y direction separately. You can also set filtering options for both
+// scaling up and scaling down.
+//
+// Pass `nil` to make the texture use the default sampler, see `set_default_texture_sampler`.
+set_texture_sampler :: proc(texture: Texture, sampler: Maybe(Texture_Sampler))
+
+// Returns the sampler a texture would use if it was drawn right now.
+get_texture_sampler :: proc(texture: Texture) -> Texture_Sampler
+
+// Set the default texture sampler that is used when the sampler of a texture hasn't been overridden
+// using `set_texture_filter`, `set_texture_wrap` or `set_texture_sampler`.
+//
+// If you run `set_texture_sampler(tex, nil)`, then the texture will use this sampler.
+set_default_texture_sampler :: proc(sampler: Texture_Sampler)
+
+// Return the default texture sampler. It gets a default value during `init`, but may after that
+// have been changed using `set_default_texture_sampler`.
+get_default_texture_sampler :: proc() -> Texture_Sampler
 
 //-------//
 // AUDIO //
@@ -958,10 +1062,20 @@ update_audio :: proc()
 // Create a texture that you can render into. Meaning that you can draw into it instead of drawing
 // onto the screen. Use `set_render_texture` to enable this Render Texture for drawing.
 //
+// `mip_levels` must be in the range between `1` and `get_max_mip_levels(width, height)`. Each mip
+// level is a smaller and smaller version of the texture. It helps with avoiding artifacts when
+// drawing the texture scaled down. `mip_levels := 1` means that no extra levels except the "full
+// size texture" are created. Note that the mip levels are not filled automatically, you need to
+// call `generate_mipmap` to do that.
+//
 // The second return value is `true` if the render texture was created correctly. It's optional to
 // handle this error, it will also be logged. In case of failure, the returned `Render_Texture`
 // will still be possible to use, but setting it does nothing, so drawing stays where it was.
-create_render_texture :: proc(width: int, height: int) -> (Render_Texture, bool) #optional_ok
+create_render_texture :: proc(
+	width: int,
+	height: int,
+	mip_levels := 1,
+) -> (Render_Texture, bool) #optional_ok
 
 // Destroy a Render_Texture previously created using `create_render_texture`.
 destroy_render_texture :: proc(render_texture: Render_Texture)
@@ -1213,8 +1327,8 @@ set_shader_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 // Set a shader to use a specific texture. Look up the bindpoint using the `texture_lookup` field
 // inside the `Shader` object.
 //
-// You don't need to call this when drawing normal textures, it's for advanced usage where you have
-// multiple textures as inputs to a shader.
+// You don't need to call this when drawing normal textures. It's for advanced usage where you have
+// multiple textures as inputs to a shader. For normal texture drawing, use `draw_texture_*`.
 set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture)
 
 // Sets the value of a shader input (also known as a shader attribute). There are three default
@@ -1427,30 +1541,29 @@ RL_RAYWHITE   :: Color { 245, 245, 245, 255 }
 
 color_alpha :: proc(c: Color, a: u8) -> Color
 
-Texture :: struct {
-	// The render-backend specific texture identifier.
-	handle: Texture_Handle,
+Texture :: distinct Handle
 
-	// The horizontal size of the texture, measured in pixels.
-	width: int,
-
-	// The vertical size of the texture, measure in pixels.
-	height: int,
-}
-
-Load_Texture_Option :: enum {
+Load_Texture_Options :: struct {
 	// Will multiply the alpha value of the each pixel into the its RGB values. Useful if you want
 	// to use `set_blend_mode(.Premultiplied_Alpha)`
-	Premultiply_Alpha,
-}
+	premultiply_alpha: bool,
 
-Load_Texture_Options :: bit_set[Load_Texture_Option]
+	// If true, then a mipmap will be generated (a chain of smaller versions for scaling down the
+	// texture in a nicer way). A full mipmap chain will be generated if this is `true` and
+	// `mip_levels` is `0`.
+	generate_mipmap: bool,
+
+	// Only to be used when `generate_mipmap` is true. If zero, then a full mipmap chain will be
+	// generated. If greater than zero, then only that many mip levels will be generated. Maximum
+	// value is given by `get_max_mip_levels(width, height)`.
+	mip_levels: int,
+}
 
 Blend_Mode :: enum {
 	Alpha,
 
 	// Requires the alpha-channel to be multiplied into texture RGB channels. You can automatically
-	// do this using the `Premultiply_Alpha` option when loading a texture.
+	// do this using the `premultiply_alpha` option when loading a texture.
 	Premultiplied_Alpha,
 
 	// Adds the source color, multiplied by its alpha, to the color already drawn.
@@ -1470,8 +1583,77 @@ Render_Texture :: struct {
 }
 
 Texture_Filter :: enum {
-	Point,  // Similar to "nearest neighbor". Pixly texture scaling.
+	Point, // Similar to "nearest neighbor". Pixly texture scaling.
 	Linear, // Smoothed texture scaling.
+}
+
+// Controls what happens when the `source` rect of `draw_texture_rect` and `draw_texture_fit`
+// contains pixel coordinates that extend outside the texture.
+Texture_Wrap :: enum {
+	// The color at the border is repeated.
+	Clamp,
+
+	// The texture is repeated, or "wraps around".
+	Repeat,
+
+	// The texture is repeated, but the repeated image is flipped.
+	Mirrored_Repeat,
+
+	// A color is drawn for all pixels that fall outside the texture. The color is decided by
+	// `wrap_border_color: Texture_Wrap_Border_Color` of `Texture_Sampler`.
+	//
+	// WEB: Not supported. If you use this on web then Clamp is used instead.
+	Border,
+}
+
+// The color to use when `wrap_x/y` of `Texture_Sampler` has the `Border` value.
+Texture_Wrap_Border_Color :: enum {
+	Transparent_Black, // Color {0, 0, 0, 0}
+	Black, // Color {0, 0, 0, 255}
+	White, // Color {255, 255, 255, 255}
+}
+
+// Settings for how textures are sampled, which affects how they are rendered.
+Texture_Sampler :: struct {
+	// How the texture is filtered when it is scaled down.
+	scale_down_filter: Texture_Filter,
+
+	// How the texture is filtered when it is scaled up.
+	scale_up_filter: Texture_Filter,
+
+	// Decides how to pick between mip levels. `Point` uses the nearest mip level. `Linear` blends
+	// between the two nearest mip levels.
+	mip_filter: Texture_Filter,
+
+	// The wrapping mode along the horizontal axis of the texture.
+	wrap_x: Texture_Wrap,
+
+	// The wrapping mode along the vertical axis of the texture.
+	wrap_y: Texture_Wrap,
+
+	// The color to use when `wrap_x` or `wrap_y` is `Border`.
+	wrap_border_color: Texture_Wrap_Border_Color,
+}
+
+Texture_Object :: struct {
+	handle: Texture,
+	rb_texture: Render_Backend_Texture,
+	width: int,
+	height: int,
+	format: Pixel_Format,
+	mip_levels: int,
+	flip_y: bool,
+	sampler: Texture_Sampler,
+	sampler_overrides: bit_set[Texture_Sampler_Field],
+}
+
+Texture_Sampler_Field :: enum {
+	Scale_Down_Filter,
+	Scale_Up_Filter,
+	Mip_Filter,
+	Wrap_X,
+	Wrap_Y,
+	Wrap_Border_Color,
 }
 
 // An image kept in RAM, you can fill this out and pass it to `load_texture_from_image` in order
@@ -1620,7 +1802,7 @@ Shader :: struct {
 	// Maps built in constant types such as "model view projection matrix" to a location.
 	constant_builtin_locations: [Shader_Builtin_Constant]Maybe(Shader_Constant_Location),
 
-	texture_bindpoints: []Texture_Handle,
+	texture_bindpoints: []Texture,
 
 	// Used to lookup bindpoints of textures. You can then set the texture by calling
 	// `set_shader_texture and supplying it with the bindpoint you looked up.
@@ -1732,7 +1914,7 @@ Font_Data :: struct {
 }
 
 Handle :: hm.Handle64
-Texture_Handle :: distinct Handle
+Render_Backend_Texture :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
 DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
@@ -1792,7 +1974,8 @@ Font_Baked_Glyph :: struct {
 // the default font.
 FONT_DEFAULT :: Font(0)
 
-TEXTURE_NONE :: Texture_Handle {}
+TEXTURE_NONE :: Texture {}
+RENDER_BACKEND_TEXTURE_NONE :: Render_Backend_Texture {}
 RENDER_TARGET_NONE :: Render_Target_Handle {}
 
 AUDIO_MIX_SAMPLE_RATE :: 44100
@@ -2097,8 +2280,7 @@ State :: struct {
 	fonts: [dynamic]Font_Data,
 	font_cache: fc.Cache,
 	font_atlas_texture: Texture,
-	font_atlas_filter: Texture_Filter,
-	shape_drawing_texture: Texture_Handle,
+	shape_drawing_texture: Texture,
 
 	// These `current_` are set when procs like `set_shader` etc run. When you draw more stuff, then
 	// they are compared against what `current_draw_call` says. If there is a difference, then a new
@@ -2106,7 +2288,9 @@ State :: struct {
 	current_camera: Maybe(Camera),
 	current_shader: Shader,
 	current_scissor: Maybe(Rect),
-	current_texture: Texture_Handle,
+	current_texture: Texture,
+	textures: hm.Dynamic_Handle_Map(Texture_Object, Texture),
+	default_texture_sampler: Texture_Sampler,
 	current_render_target: Render_Target_Handle,
 
 	// Size of `current_render_target`, or 0 when drawing to the window. Needed to build the

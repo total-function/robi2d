@@ -24,11 +24,11 @@ RENDER_BACKEND_WEBGL :: Render_Backend_Interface {
 	create_texture = webgl_create_texture,
 	load_texture = webgl_load_texture,
 	update_texture = webgl_update_texture,
+	generate_mipmap = webgl_generate_mipmap,
 	destroy_texture = webgl_destroy_texture,
-	texture_needs_vertical_flip = webgl_texture_needs_vertical_flip,
+	flip_render_textures = true,
 	create_render_texture = webgl_create_render_texture,
 	destroy_render_target = webgl_destroy_render_target,
-	set_texture_filter = webgl_set_texture_filter,
 	load_shader = webgl_load_shader,
 	destroy_shader = webgl_destroy_shader,
 
@@ -45,9 +45,11 @@ WebGL_State :: struct {
 	allocator: runtime.Allocator,
 	shaders: hm.Dynamic_Handle_Map(WebGL_Shader, Shader_Handle),
 	vertex_buffer_gpu: gl.Buffer,
-	textures: hm.Dynamic_Handle_Map(WebGL_Texture, Texture_Handle),
+	textures: hm.Dynamic_Handle_Map(WebGL_Texture, Render_Backend_Texture),
 	render_targets: hm.Dynamic_Handle_Map(WebGL_Render_Target, Render_Target_Handle),
 	depth_test: bool,
+	border_wrap_warning_shown: bool,
+	texture_samplers: map[Texture_Sampler]gl.Sampler,
 }
 
 WebGL_Shader_Constant_Buffer :: struct {
@@ -78,10 +80,9 @@ WebGL_Shader_Constant :: struct {
 }
 
 WebGL_Texture :: struct {
-	handle: Texture_Handle,
+	handle: Render_Backend_Texture,
 	id: gl.Texture,
 	format: Pixel_Format,
-	needs_vertical_flip: bool,
 }
 
 WebGL_Texture_Binding :: struct {
@@ -126,6 +127,7 @@ webgl_init :: proc(
 	s.width = swapchain_width
 	s.height = swapchain_height
 	s.allocator = allocator
+	s.texture_samplers = make(map[Texture_Sampler]gl.Sampler, allocator)
 	s.depth_test = options.depth_test
 
 	hm.dynamic_init(&s.shaders, allocator)
@@ -161,6 +163,9 @@ webgl_init :: proc(
 
 	gl.Disable(gl.CULL_FACE)
 	gl.Enable(gl.BLEND)
+	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+	gl.GetExtension("EXT_color_buffer_float")
+	gl.GetExtension("OES_texture_float_linear")
 
 	if s.depth_test {
 		gl.Enable(gl.DEPTH_TEST)
@@ -180,6 +185,11 @@ webgl_init :: proc(
 
 webgl_shutdown :: proc(s: ^WebGL_State) {
 	gl.DeleteBuffer(s.vertex_buffer_gpu)
+	for _, smp in s.texture_samplers {
+		gl.DeleteSampler(smp)
+	}
+
+	delete(s.texture_samplers)
 	hm.dynamic_destroy(&s.shaders)
 	hm.dynamic_destroy(&s.textures)
 	hm.dynamic_destroy(&s.render_targets)
@@ -398,7 +408,7 @@ webgl_set_constants :: proc(
 	}
 }
 
-webgl_bind_textures :: proc(s: ^WebGL_State, textures: []Texture_Handle, gl_shd: WebGL_Shader) {
+webgl_bind_textures :: proc(s: ^WebGL_State, textures: []Draw_Call_Texture, gl_shd: WebGL_Shader) {
 	if len(textures) != len(gl_shd.texture_bindings) {
 		return
 	}
@@ -407,8 +417,10 @@ webgl_bind_textures :: proc(s: ^WebGL_State, textures: []Texture_Handle, gl_shd:
 		gl_t := gl_shd.texture_bindings[t_idx]
 		gl.ActiveTexture(gl.TEXTURE0 + gl.Enum(t_idx))
 
-		if t := hm.get(&s.textures, t); t != nil {
-			gl.BindTexture(gl.TEXTURE_2D, t.id)
+		gl.BindSampler(gl.Enum(t_idx), webgl_get_texture_sampler(s, t.sampler))
+
+		if tex := hm.get(&s.textures, t.handle); tex != nil {
+			gl.BindTexture(gl.TEXTURE_2D, tex.id)
 		} else {
 			gl.BindTexture(gl.TEXTURE_2D, 0)
 		}
@@ -448,22 +460,25 @@ _webgl_create_texture :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
-	data: rawptr,
+	data: [][]u8,
 ) -> (WebGL_Texture, bool) {
 	id := gl.CreateTexture()
 	gl.BindTexture(gl.TEXTURE_2D, id)
 
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, i32(gl.CLAMP_TO_EDGE))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, i32(gl.CLAMP_TO_EDGE))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i32(gl.NEAREST))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, i32(gl.NEAREST))
-
-	pf := webgl_translate_pixel_format(format)
+	internal_format, pixel_format, pixel_type := webgl_translate_pixel_format(format)
 
 	webgl_drain_errors()
 
-	data_size := width*height*pixel_format_size(format)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, pf, i32(width), i32(height), 0, gl.RGBA, gl.UNSIGNED_BYTE, data_size, data)
+	level_width := width
+	level_height := height
+
+	for level_data, level in data {
+		gl.TexImage2D(gl.TEXTURE_2D, i32(level), internal_format, i32(level_width), i32(level_height), 0, pixel_format, pixel_type, len(level_data), raw_data(level_data))
+		level_width = max(level_width / 2, 1)
+		level_height = max(level_height / 2, 1)
+	}
+
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, i32(len(data) - 1))
 
 	// This is where a texture that is too big for the GPU, or one the GPU has no memory left for,
 	// gets caught. Without the check it would become a texture that silently draws nothing.
@@ -484,11 +499,13 @@ webgl_create_texture :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
-) -> (Texture_Handle, bool) {
-	texture, texture_ok := _webgl_create_texture(width, height, format, nil)
+	mip_levels: int,
+) -> (Render_Backend_Texture, bool) {
+	@(static, rodata) empty_data: [MAX_MIP_LEVELS][]u8
+	texture, texture_ok := _webgl_create_texture(width, height, format, empty_data[:mip_levels])
 
 	if !texture_ok {
-		return TEXTURE_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, false
 	}
 
 	texture_handle, texture_handle_err := hm.add(&s.textures, texture)
@@ -496,7 +513,7 @@ webgl_create_texture :: proc(
 	if texture_handle_err != nil {
 		log.errorf("Failed adding texture to handle map: %v", texture_handle_err)
 		gl.DeleteTexture(texture.id)
-		return TEXTURE_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, false
 	}
 
 	return texture_handle, true
@@ -504,15 +521,15 @@ webgl_create_texture :: proc(
 
 webgl_load_texture :: proc(
 	s: ^WebGL_State,
-	data: []u8,
+	data: [][]u8,
 	width: int,
 	height: int,
 	format: Pixel_Format,
-) -> (Texture_Handle, bool) {
-	texture, texture_ok := _webgl_create_texture(width, height, format, raw_data(data))
+) -> (Render_Backend_Texture, bool) {
+	texture, texture_ok := _webgl_create_texture(width, height, format, data)
 
 	if !texture_ok {
-		return TEXTURE_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, false
 	}
 
 	texture_handle, texture_handle_err := hm.add(&s.textures, texture)
@@ -520,7 +537,7 @@ webgl_load_texture :: proc(
 	if texture_handle_err != nil {
 		log.errorf("Failed adding texture to handle map: %v", texture_handle_err)
 		gl.DeleteTexture(texture.id)
-		return TEXTURE_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, false
 	}
 
 	return texture_handle, true
@@ -528,10 +545,11 @@ webgl_load_texture :: proc(
 
 webgl_update_texture :: proc(
 	s: ^WebGL_State,
-	th: Texture_Handle,
+	th: Render_Backend_Texture,
 	data: []u8,
 	rect: Rect,
 	pitch: int,
+	mip_level: int,
 ) -> bool {
 	tex := hm.get(&s.textures, th)
 
@@ -539,14 +557,35 @@ webgl_update_texture :: proc(
 		return false
 	}
 
+	_, pixel_format, pixel_type := webgl_translate_pixel_format(tex.format)
 	gl.BindTexture(gl.TEXTURE_2D, tex.id)
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, i32(pitch / pixel_format_size(tex.format)))
-	gl.TexSubImage2D(gl.TEXTURE_2D, 0, i32(rect.x), i32(rect.y), i32(rect.w), i32(rect.h), gl.RGBA, gl.UNSIGNED_BYTE, len(data), raw_data(data))
+	gl.TexSubImage2D(gl.TEXTURE_2D, i32(mip_level), i32(rect.x), i32(rect.y), i32(rect.w), i32(rect.h), pixel_format, pixel_type, len(data), raw_data(data))
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
 	return true
 }
 
-webgl_destroy_texture :: proc(s: ^WebGL_State, th: Texture_Handle) {
+webgl_generate_mipmap :: proc(s: ^WebGL_State, th: Render_Backend_Texture) -> bool {
+	tex := hm.get(&s.textures, th)
+
+	if tex == nil {
+		log.errorf("Trying to generate mipmap for texture %v, but it is invalid.", th)
+		return false
+	}
+
+	gl.BindTexture(gl.TEXTURE_2D, tex.id)
+	webgl_drain_errors()
+	gl.GenerateMipmap(gl.TEXTURE_2D)
+
+	if err := gl.GetError(); err != gl.NO_ERROR {
+		log.errorf("Failed generating mipmap. GL error: %v", err)
+		return false
+	}
+
+	return true
+}
+
+webgl_destroy_texture :: proc(s: ^WebGL_State, th: Render_Backend_Texture) {
 	tex := hm.get(&s.textures, th)
 
 	if tex == nil {
@@ -557,29 +596,19 @@ webgl_destroy_texture :: proc(s: ^WebGL_State, th: Texture_Handle) {
 	hm.remove(&s.textures, th)
 }
 
-webgl_texture_needs_vertical_flip :: proc(s: ^WebGL_State, th: Texture_Handle) -> bool {
-	tex := hm.get(&s.textures, th)
-
-	if tex == nil {
-		return false
-	}
-
-	return tex.needs_vertical_flip
-}
-
 webgl_create_render_texture :: proc(
 	s: ^WebGL_State,
 	width: int,
 	height: int,
-) -> (Texture_Handle, Render_Target_Handle, bool) {
-	texture, texture_ok := _webgl_create_texture(width, height, .RGBA_32_Float, nil)
+	mip_levels: int,
+) -> (Render_Backend_Texture, Render_Target_Handle, bool) {
+	@(static, rodata) empty_data: [MAX_MIP_LEVELS][]u8
+	texture, texture_ok := _webgl_create_texture(width, height, .RGBA_32_Float, empty_data[:mip_levels])
 
 	if !texture_ok {
-		return TEXTURE_NONE, RENDER_TARGET_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, RENDER_TARGET_NONE, false
 	}
 
-	texture.needs_vertical_flip = true
-	
 	framebuffer := gl.CreateFramebuffer()
 	gl.BindFramebuffer(gl.FRAMEBUFFER, framebuffer)
 
@@ -609,7 +638,7 @@ webgl_create_render_texture :: proc(
 			gl.DeleteRenderbuffer(depth_renderbuffer)
 		}
 
-		return TEXTURE_NONE, RENDER_TARGET_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, RENDER_TARGET_NONE, false
 	}
 
 	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
@@ -633,7 +662,7 @@ webgl_create_render_texture :: proc(
 			gl.DeleteRenderbuffer(depth_renderbuffer)
 		}
 
-		return TEXTURE_NONE, RENDER_TARGET_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, RENDER_TARGET_NONE, false
 	}
 
 	render_target_handle, render_target_handle_err := hm.add(&s.render_targets, rt)
@@ -648,7 +677,7 @@ webgl_create_render_texture :: proc(
 			gl.DeleteRenderbuffer(depth_renderbuffer)
 		}
 
-		return TEXTURE_NONE, RENDER_TARGET_NONE, false
+		return RENDER_BACKEND_TEXTURE_NONE, RENDER_TARGET_NONE, false
 	}
 
 	return texture_handle, render_target_handle, true
@@ -664,27 +693,46 @@ webgl_destroy_render_target :: proc(s: ^WebGL_State, render_target: Render_Targe
 	}
 }
 
-webgl_set_texture_filter :: proc(
-	s: ^WebGL_State,
-	th: Texture_Handle,
-	scale_down_filter: Texture_Filter,
-	scale_up_filter: Texture_Filter,
-	mip_filter: Texture_Filter,
-) {
-	t := hm.get(&s.textures, th)
-
-	if t == nil {
-		log.error("Trying to set texture filter for invalid texture %v", th)
-		return
+webgl_get_texture_sampler :: proc(s: ^WebGL_State, sampler: Texture_Sampler) -> gl.Sampler {
+	if smp, has_smp := s.texture_samplers[sampler]; has_smp {
+		return smp
 	}
 
-	gl.BindTexture(gl.TEXTURE_2D, t.id)
+	if (sampler.wrap_x == .Border || sampler.wrap_y == .Border) && !s.border_wrap_warning_shown {
+		log.warn("WebGL does not support the Border texture wrap mode. Using Clamp instead.")
+		s.border_wrap_warning_shown = true
+	}
 
-	min_filter := scale_down_filter == .Point ? gl.NEAREST : gl.LINEAR
-	mag_filter := scale_up_filter == .Point ? gl.NEAREST : gl.LINEAR
+	smp := gl.CreateSampler()
 
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i32(min_filter))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, i32(mag_filter))
+	min_filter: gl.Enum
+
+	switch sampler.scale_down_filter {
+	case .Point: min_filter = sampler.mip_filter == .Point ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_LINEAR
+	case .Linear: min_filter = sampler.mip_filter == .Point ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR
+	}
+
+	mag_filter := sampler.scale_up_filter == .Point ? gl.NEAREST : gl.LINEAR
+
+	gl.SamplerParameteri(smp, gl.TEXTURE_MIN_FILTER, i32(min_filter))
+	gl.SamplerParameteri(smp, gl.TEXTURE_MAG_FILTER, i32(mag_filter))
+
+	webgl_translate_texture_wrap :: proc(wrap: Texture_Wrap) -> i32 {
+		switch wrap {
+		case .Clamp: return i32(gl.CLAMP_TO_EDGE)
+		case .Repeat: return i32(gl.REPEAT)
+		case .Mirrored_Repeat: return i32(gl.MIRRORED_REPEAT)
+		case .Border: return i32(gl.CLAMP_TO_EDGE)
+		}
+
+		return i32(gl.CLAMP_TO_EDGE)
+	}
+
+	gl.SamplerParameteri(smp, gl.TEXTURE_WRAP_S, webgl_translate_texture_wrap(sampler.wrap_x))
+	gl.SamplerParameteri(smp, gl.TEXTURE_WRAP_T, webgl_translate_texture_wrap(sampler.wrap_y))
+
+	s.texture_samplers[sampler] = smp
+	return smp
 }
 
 webgl_compile_shader_from_source :: proc(shader_data: []byte, shader_type: gl.Enum, err_buf: []u8, err_msg: ^string) -> (shader_id: gl.Shader, ok: bool) {
@@ -989,25 +1037,23 @@ webgl_uniform_size :: proc(t: gl.Enum) -> int {
 	return sz
 }
 
-webgl_translate_pixel_format :: proc(f: Pixel_Format) -> gl.Enum {
+webgl_translate_pixel_format :: proc(f: Pixel_Format) -> (internal_format: gl.Enum, format: gl.Enum, type: gl.Enum) {
 	switch f {
-	case .RGBA_32_Float: return gl.RGBA
-	case .RGB_32_Float: return gl.RGB
-	case .RG_32_Float: return gl.RG
-	case .R_32_Float: return gl.RED
+	case .RGBA_32_Float: return gl.RGBA32F, gl.RGBA, gl.FLOAT
+	case .RGB_32_Float: return gl.RGB32F, gl.RGB, gl.FLOAT
+	case .RG_32_Float: return gl.RG32F, gl.RG, gl.FLOAT
+	case .R_32_Float: return gl.R32F, gl.RED, gl.FLOAT
 
-	// IS THIS STUFF CORRECT? Compare to GL backend
-	// Do we need float textures? What is happening...
-	case .RGBA_8_Norm: return gl.RGBA
-	case .RG_8_Norm: return gl.RG
-	case .R_8_Norm: return gl.RED
-	case .R_8_UInt: return gl.RED
+	case .RGBA_8_Norm: return gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE
+	case .RG_8_Norm: return gl.RG8, gl.RG, gl.UNSIGNED_BYTE
+	case .R_8_Norm: return gl.R8, gl.RED, gl.UNSIGNED_BYTE
+	case .R_8_UInt: return gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE
 
 	case .Unknown: fallthrough
-	case: log.error("Unhandled pixel format %v", f) 
+	case: log.error("Unhandled pixel format %v", f)
 	}
-	
-	return 0
+
+	return 0, 0, 0
 }
 
 

@@ -66,7 +66,7 @@ minimap_init :: proc(
 
 // minimap_destroy frees the texture and the pixel buffer. A zero Minimap is safe.
 minimap_destroy :: proc(minimap: ^Minimap) {
-	if minimap.texture.handle != TEXTURE_NONE {
+	if minimap.texture != TEXTURE_NONE {
 		texture_destroy(minimap.texture)
 	}
 	delete(minimap.pixels, minimap.allocator)
@@ -129,7 +129,7 @@ minimap_build :: proc(
 // minimap_upload sends the pixel buffer to the texture. Call it after
 // minimap_build. It returns false when the backend rejects the update.
 minimap_upload :: proc(minimap: ^Minimap) -> bool {
-	if minimap.texture.handle == TEXTURE_NONE {
+	if minimap.texture == TEXTURE_NONE {
 		return false
 	}
 	bytes := mem.slice_to_bytes(minimap.pixels)

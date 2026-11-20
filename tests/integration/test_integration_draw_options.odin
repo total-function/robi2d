@@ -82,11 +82,7 @@ texture_draw_with_options_matches_the_old_path :: proc(t: ^testing.T) {
 	_setup_draw_options_fake()
 	defer _free_draw_options_fake()
 	defer under_test.draw_flush()
-	texture := under_test.Texture {
-		handle = k2.Texture_Handle{idx = 1},
-		width = 8,
-		height = 8,
-	}
+	texture := register_fake_texture(8, 8)
 	position := under_test.Vec2{10, 20}
 	origin := under_test.Vec2{2, 3}
 	rotation := f32(0.25)
@@ -118,8 +114,8 @@ sprite_draw_with_options_matches_the_old_path :: proc(t: ^testing.T) {
 	defer _free_draw_options_fake()
 	defer under_test.draw_flush()
 	sprite := under_test.Sprite {
-		texture = under_test.Texture{handle = k2.Texture_Handle{idx = 1}, width = 8, height = 8},
-		source = {0, 0, 8, 8},
+		texture = register_fake_texture(8, 8),
+		source  = {0, 0, 8, 8},
 	}
 	position := under_test.Vec2{10, 20}
 	scale := f32(2)

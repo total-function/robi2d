@@ -47,7 +47,7 @@ png_encode_round_trips_pixels_and_is_deterministic :: proc(t: ^testing.T) {
 	testing.expect_value(t, decoded.channels, 4)
 	testing.expect(
 		t,
-		slice.equal(decoded.pixels.buf[:], image.pixels),
+		slice.equal(decoded.pixels[:], image.pixels),
 		"decoded pixels differ from the source pixels",
 	)
 }
@@ -109,7 +109,7 @@ png_write_encode_round_trips_a_single_pixel :: proc(t: ^testing.T) {
 
 	testing.expect_value(t, decoded.width, 1)
 	testing.expect_value(t, decoded.height, 1)
-	testing.expect(t, slice.equal(decoded.pixels.buf[:], image.pixels))
+	testing.expect(t, slice.equal(decoded.pixels[:], image.pixels))
 }
 
 @(test)
@@ -153,7 +153,7 @@ png_write_encode_handles_a_long_match_at_a_far_distance :: proc(t: ^testing.T) {
 		return
 	}
 	defer png.destroy(decoded)
-	testing.expect(t, slice.equal(decoded.pixels.buf[:], image.pixels))
+	testing.expect(t, slice.equal(decoded.pixels[:], image.pixels))
 }
 @(test)
 png_write_file_writes_the_encoded_bytes :: proc(t: ^testing.T) {

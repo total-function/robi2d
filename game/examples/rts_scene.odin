@@ -109,7 +109,7 @@ rts_scene_update :: proc(
 	scene.minimap_timer += engine_state.time.delta
 	if scene.minimap_timer >= RTS_MINIMAP_REFRESH_SECONDS {
 		scene.minimap_timer = 0
-		if scene.has_minimap && scene.minimap.texture.handle != engine.TEXTURE_NONE {
+		if scene.has_minimap && scene.minimap.texture != engine.TEXTURE_NONE {
 			rts_world_fill_minimap(&scene.world, &scene.minimap, {})
 			engine.minimap_upload(&scene.minimap)
 		}
@@ -319,7 +319,7 @@ rts_scene_draw_paths :: proc(world: ^Rts_World) {
 // on a click.
 @(private)
 rts_scene_draw_minimap :: proc(scene: ^Rts_Scene_Data, engine_state: ^engine.Engine_State) {
-	if !scene.has_minimap || scene.minimap.texture.handle == engine.TEXTURE_NONE {
+	if !scene.has_minimap || scene.minimap.texture == engine.TEXTURE_NONE {
 		return
 	}
 	view := rts_scene_camera_view(engine_state)

@@ -716,7 +716,7 @@ _asset_preview_load_image :: proc(
 		report_add_error(report, relative_path, "png", "PNG has no pixels")
 		return {}, false
 	}
-	if len(decoded.pixels.buf) != decoded.width * decoded.height * 4 {
+	if len(decoded.pixels) != decoded.width * decoded.height * 4 {
 		report_add_error(report, relative_path, "png", "PNG pixel data has the wrong size")
 		return {}, false
 	}
@@ -725,7 +725,7 @@ _asset_preview_load_image :: proc(
 		report_add_error(report, relative_path, "png", png_write_error_string(create_err))
 		return {}, false
 	}
-	copy(converted.pixels, decoded.pixels.buf[:])
+	copy(converted.pixels, decoded.pixels[:])
 	return converted, true
 }
 

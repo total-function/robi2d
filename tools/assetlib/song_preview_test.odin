@@ -147,10 +147,10 @@ _song_preview_test_color_x_range_in_rows :: proc(
 	for y in max(0, y_first) ..= min(decoded.height - 1, y_last) {
 		for x in 0 ..< decoded.width {
 			offset := (y * decoded.width + x) * 4
-			if decoded.pixels.buf[offset] != color[0] ||
-			   decoded.pixels.buf[offset + 1] != color[1] ||
-			   decoded.pixels.buf[offset + 2] != color[2] ||
-			   decoded.pixels.buf[offset + 3] != color[3] {
+			if decoded.pixels[offset] != color[0] ||
+			   decoded.pixels[offset + 1] != color[1] ||
+			   decoded.pixels[offset + 2] != color[2] ||
+			   decoded.pixels[offset + 3] != color[3] {
 				continue
 			}
 			first = min(first, x)
@@ -181,10 +181,10 @@ _song_preview_test_first_wave_x :: proc(
 				continue
 			}
 			offset := (y * decoded.width + x) * 4
-			if decoded.pixels.buf[offset] != _SONG_PREVIEW_WAVE[0] ||
-			   decoded.pixels.buf[offset + 1] != _SONG_PREVIEW_WAVE[1] ||
-			   decoded.pixels.buf[offset + 2] != _SONG_PREVIEW_WAVE[2] ||
-			   decoded.pixels.buf[offset + 3] != _SONG_PREVIEW_WAVE[3] {
+			if decoded.pixels[offset] != _SONG_PREVIEW_WAVE[0] ||
+			   decoded.pixels[offset + 1] != _SONG_PREVIEW_WAVE[1] ||
+			   decoded.pixels[offset + 2] != _SONG_PREVIEW_WAVE[2] ||
+			   decoded.pixels[offset + 3] != _SONG_PREVIEW_WAVE[3] {
 				continue
 			}
 			return x, true

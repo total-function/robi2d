@@ -3,12 +3,12 @@
 # Downloads the GitHub archive, so vendor/ never holds a nested .git.
 #
 # Usage:
-#   ./tools/sync_vendor.sh                    # beta-4
-#   KARL2D_TAG=beta-3 ./tools/sync_vendor.sh  # any karl2d tag
+#   ./tools/sync_vendor.sh                          # beta-2026-11
+#   KARL2D_TAG=beta-4 ./tools/sync_vendor.sh        # any karl2d tag
 set -euo pipefail
 
 REPO="karl-zylinski/karl2d"
-TAG="${KARL2D_TAG:-beta-4}"
+TAG="${KARL2D_TAG:-beta-2026-11}"
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -30,7 +30,7 @@ patches=(tools/patches/*.patch)
 shopt -u nullglob
 for patch_file in "${patches[@]}"; do
   echo "Applying $patch_file..."
-  patch -p1 --forward --batch < "$patch_file"
+  patch -p1 --no-backup-if-mismatch --forward --batch < "$patch_file"
 done
 
 echo "vendor/karl2d is now karl2d $TAG with ${#patches[@]} local patch(es)"

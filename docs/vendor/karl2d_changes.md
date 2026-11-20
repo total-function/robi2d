@@ -1,16 +1,16 @@
 # Karl2D Vendored Sources
 
-`vendor/karl2d/` holds the sources of the karl2d `beta-4` tag. `tools/sync_vendor.sh`
+`vendor/karl2d/` holds the sources of the karl2d `beta-2026-11` tag. `tools/sync_vendor.sh`
 downloads the tag archive and extracts it, so `vendor/` never gets a nested `.git`
 directory. To move to another tag, run:
 
 ```
-KARL2D_TAG=beta-5 ./tools/sync_vendor.sh
+KARL2D_TAG=beta-2026-12 ./tools/sync_vendor.sh
 ```
 
 ## Local changes
 
-Eight local changes are needed on top of `beta-4`.
+Seven local changes are needed on top of `beta-2026-11`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -22,17 +22,6 @@ Eight local changes are needed on top of `beta-4`.
   the whole program, so the gate fails on Linux with a syntax error. Remove the
   two commas. This is the only change needed to make `make check` pass with the
   pinned toolchain.
-- `karl2d.odin` shutdown destroys every font in `s.fonts`, including the
-  default font. `destroy_font` refuses to destroy `FONT_DEFAULT`, and
-  `delete(s.fonts)` frees only the dynamic array, not the `fc.Font` data in
-  each `Font_Data`. Without the change, the default font's cloned TTF data
-  (158,604 bytes) and its kerning map (1,408 bytes) leaked on every run.
-  Shutdown calls a private helper for each font index before
-  `fc.destroy_cache` and `delete(s.fonts)`. The public `destroy_font` keeps
-  its guard, so game code still cannot destroy the default font.
-  The automated gate cannot catch this leak: the unit and integration tests
-  use the fake karl2d state and never create the real font cache. The debug
-  build's tracking allocator is the detector, for example `make check-leaks`.
 - `render_backend_interface.odin`, `render_backend_gl.odin`, and `karl2d.odin`
   add `read_backbuffer_pixels`. It flushes the current batch, reads the default
   framebuffer with `gl.ReadPixels`, and flips rows top-down. The nil, WebGL, and
@@ -67,12 +56,15 @@ Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script fails when a patch does not apply, so a
 vendor sync keeps every patch.
 
-Both patches below were needed for the older `karl2d-jam-hotfix-1` sources.
-`beta-4` fixes them upstream, so do not re-apply them.
+The patches below were needed for older tags and are fixed upstream, so do not
+re-apply them.
 
-- `set_screen_size` now sizes the swapchain from the physical screen size
+- `beta-2026-11`: `shutdown` calls `_destroy_font(FONT_DEFAULT)` directly, so
+  the default font shutdown leak patch (`0003-font-shutdown-leak.patch`) is gone.
+- `beta-4`: `set_screen_size` sizes the swapchain from the physical screen size
   (`pf.get_screen_width(s.pf_state)`), so the HiDPI patch is gone.
-- X11 `x11_get_window_scale` returns `s.window_scale` instead of a hardcoded `1`.
+- `beta-4`: X11 `x11_get_window_scale` returns `s.window_scale` instead of a
+  hardcoded `1`.
 
 If a new local change becomes necessary, keep it small and record it here.
 

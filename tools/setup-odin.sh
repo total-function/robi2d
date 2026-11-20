@@ -47,12 +47,11 @@
 #   - Each git worktree has its own root, so .tools/ is downloaded per worktree
 #   - Odin dev releases are monthly; bump ODIN_VERSION here
 #   - On Apple Silicon under Rosetta the arm64 build is downloaded, not amd64
-#   - karl2d beta-4 needs the `vendor:darwin/AppKit` bindings, which Odin first
-#     shipped in master on 2026-10-15. A commit is pinned until dev-2026-11 lands
+#   - karl2d beta-2026-11 needs Odin dev-2026-11a (Image.pixels changed to []u8).
 
 set -euo pipefail
 
-DEFAULT_ODIN_VERSION="93c7cbe66071674d9d4b999b6dbc5ef9b1bdea13"
+DEFAULT_ODIN_VERSION="dev-2026-11a"
 DEFAULT_OLS_VERSION="dev-2026-08"
 ODIN_REPO="odin-lang/Odin"
 OLS_REPO="DanielGavin/ols"

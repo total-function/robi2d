@@ -147,6 +147,7 @@ init :: proc(
 
 	s.view_matrix = 1
 	_update_projection_matrix()
+	hm.dynamic_init(&s.textures, s.allocator)
 
 	// Boot up the render backend. It will render into our previously created window.
 	s.rb.init(
@@ -177,14 +178,17 @@ init :: proc(
 	// shader for textured drawing and shape drawing. It's just a white box.
 	white_rect: [16*16*4]u8
 	slice.fill(white_rect[:], 255)
-	shape_drawing_texture, shape_drawing_texture_ok := s.rb.load_texture(
-		s.rb_state,
+	shape_drawing_texture, shape_drawing_texture_ok := load_texture_from_bytes_raw(
 		white_rect[:],
 		16,
 		16,
 		.RGBA_8_Norm,
 	)
 	log.assertf(shape_drawing_texture_ok, "Failed loading shape drawing texture")
+	set_texture_sampler(
+		shape_drawing_texture,
+		{ scale_up_filter = .Point, scale_down_filter = .Point },
+	) 
 	s.shape_drawing_texture = shape_drawing_texture
 
 	// The default shader will arrive in a different format depending on backend. GLSL for GL,
@@ -346,15 +350,10 @@ shutdown :: proc() {
 	}
 
 	delete(s.events)
-	// Destroy every font, including the default font that `destroy_font`
-	// refuses to destroy. `delete(s.fonts)` only frees the dynamic array, not
-	// the data owned by each `Font_Data`.
-	for font_index in 0..<len(s.fonts) {
-		_destroy_font_at_shutdown(Font(font_index))
-	}
-	s.rb.destroy_texture(s.rb_state, s.font_atlas_texture.handle)
+	_destroy_font(FONT_DEFAULT)
+	destroy_texture(s.font_atlas_texture)
 	fc.destroy_cache(&s.font_cache)
-	s.rb.destroy_texture(s.rb_state, s.shape_drawing_texture)
+	destroy_texture(s.shape_drawing_texture)
 	destroy_shader(s.default_shader)
 	s.rb.shutdown(s.rb_state)
 	delete(s.vertex_buffer_cpu, s.allocator)
@@ -366,6 +365,7 @@ shutdown :: proc() {
 	delete(s.fonts)
 
 	delete(s.typed_runes)
+	hm.dynamic_destroy(&s.textures)
 
 	a := s.allocator
 	free(s.pf_state, a)
@@ -1263,7 +1263,7 @@ set_gamepad_vibration :: proc(gamepad: Gamepad_Index, left: f32, right: f32) {
 //   `(rect.w/2, rect.h/2)` then the rectangle rotates around its center.
 // - rotation: The rotation to apply, in radians
 draw_rect :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0) {
-	_prepare_draw(s.shape_drawing_texture, 6)
+	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 6)
 	tl, tr, bl, br: Vec2
 
 	// Rotation adapted from Raylib's "DrawTexturePro"
@@ -1377,7 +1377,7 @@ draw_rect_outline :: proc(r: Rect, thickness: f32, color: Color) {
 // Draw a circle with a certain center and radius. Note the `segments` parameter: This circle is not
 // perfect! It is drawn using a number of "cake segments".
 draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16) {
-	_prepare_draw(s.shape_drawing_texture, 3*segments)
+	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 3*segments)
 
 	prev := center + {radius, 0}
 	for s in 1..=segments {
@@ -1421,8 +1421,7 @@ draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color) {
 // Draws a triangle using three vertices. The order of the vertices does not matter: Clockwise and
 // counter-clockwise triangles will give the same result.
 draw_triangle :: proc(vertices: [3]Vec2, c: Color) {
-	_prepare_draw(s.shape_drawing_texture, 3)
-
+	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 3)
 	batch_vertex(vertices[0], {0, 0}, c)
 	batch_vertex(vertices[1], {1, 1}, c)
 	batch_vertex(vertices[2], {0, 1}, c)
@@ -1450,19 +1449,28 @@ draw_texture :: proc(
 	rotation: f32 = 0,
 	tint := WHITE,
 ) {
-	if texture.handle == TEXTURE_NONE || texture.width == 0 || texture.height == 0 {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to draw invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
 		return
 	}
 
-	source := get_texture_rect(texture)
+	source := Rect {
+		0, 0,
+		f32(tex.width), f32(tex.height),
+	}
 
 	dest := Rect {
 		position.x, position.y,
 		source.w, source.h,
 	}
 
-	draw_texture_fit(
-		texture,
+	_draw_texture_fit(
+		tex,
 		source,
 		dest,
 		origin,
@@ -1487,13 +1495,23 @@ draw_texture_rect :: proc(
 	rotation: f32 = 0,
 	tint := WHITE,
 ) {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to draw invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return
+	}
+
 	dest := Rect {
 		position.x, position.y,
 		source.w, source.h,
 	}
 
-	draw_texture_fit(
-		texture,
+	_draw_texture_fit(
+		tex,
 		source,
 		dest,
 		origin,
@@ -1518,11 +1536,34 @@ draw_texture_fit :: proc(
 	rotation: f32 = 0,
 	tint := WHITE,
 ) {
-	if texture.handle == TEXTURE_NONE || texture.width == 0 || texture.height == 0 {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to draw invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
 		return
 	}
 
-	_prepare_draw(texture.handle, 6)
+	_draw_texture_fit(tex, source, dest, origin, rotation, tint)
+}
+
+_draw_texture_fit :: proc(
+	tex: ^Texture_Object,
+	source: Rect,
+	dest: Rect,
+	origin: Vec2,
+	rotation: f32,
+	tint: Color,
+) {
+	if tex == nil {
+		return
+	}
+
+	if !_begin_textured_draw(tex, 6) {
+		return
+	}
 
 	flip_x: bool
 
@@ -1542,18 +1583,10 @@ draw_texture_fit :: proc(
 		flip_y = !flip_y
 		source.h = -source.h
 	}
-
-	// HACK: We ask the render backend if this texture needs flipping. The idea is that GL will
-	// flip render textures, so we need to automatically unflip them.
-	//
-	// Could we do something with the projection matrix while drawing into those render textures
-	// instead? I tried that, but couldn't get it to work.
-	if s.rb.texture_needs_vertical_flip(s.rb_state, texture.handle) {
+	
+	if tex.flip_y {
 		flip_y = !flip_y
-
-		if source.h != f32(texture.height) {
-			source.y = f32(texture.height) - source.h - source.y
-		}
+		source.y = f32(tex.height) - source.h - source.y
 	}
 
 	if dest.w < 0 {
@@ -1603,7 +1636,7 @@ draw_texture_fit :: proc(
 		}
 	}
 	
-	ts := Vec2{f32(texture.width), f32(texture.height)}
+	ts := Vec2{f32(tex.width), f32(tex.height)}
 
 	up := Vec2{source.x, source.y} / ts
 	us := Vec2{source.w, source.h} / ts
@@ -1917,9 +1950,9 @@ draw_text :: proc(
 					font_object.static_atlas,
 					src,
 					dst,
-					tint = color,
-					origin = char_origin,
-					rotation = rotation,
+					char_origin,
+					rotation,
+					color,
 				)
 
 				char_offset.x += g.advance*scl
@@ -1968,13 +2001,7 @@ draw_text :: proc(
 		render_size := _font_render_size(font_size)
 		inv_render_scale := font_size / f32(render_size)
 		_sync_font_atlas_texture()
-
-		// This is a temporary hack that may be removed later if we can put filtering options into
-		// draw calls more easily.
-		if font_object.options.filter != s.font_atlas_filter {
-			s.font_atlas_filter = font_object.options.filter
-			set_texture_filter(s.font_atlas_texture, s.font_atlas_filter)
-		}
+		set_texture_filter(s.font_atlas_texture, font_object.options.filter)
 
 		y_up := _camera_flip_y()
 		block_top := position.y
@@ -2057,7 +2084,12 @@ draw_text_ex :: proc(font_handle: Font, text: string, pos: Vec2, font_size: f32,
 // TEXTURE MANAGEMENT //
 //--------------------//
 
-// Create an empty texture.
+// Create a blank texture of some size. `format` is the format the texture will have on the GPU.
+//
+// `mip_levels` must be in the range between `1` and `get_max_mip_levels(width, height)`. Each mip
+// level is a smaller and smaller version of the texture. It helps with avoiding artifacts when
+// drawing the texture scaled down. `mip_levels := 1` means that no extra levels except the "full
+// size texture" are created.
 //
 // The second return value is `true` if the texture was created correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -2066,8 +2098,28 @@ create_texture :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
+	mip_levels := 1,
 ) -> (Texture, bool) #optional_ok {
-	h, h_ok := s.rb.create_texture(s.rb_state, width, height, format)
+	max_mip_levels := get_max_mip_levels(width, height)
+
+	if mip_levels < 1 || mip_levels > max_mip_levels {
+		log.errorf(
+			"Invalid mip level count %v for a %v x %v texture, it must be between 1 and %v",
+			mip_levels,
+			width,
+			height,
+			max_mip_levels,
+		)
+
+		return TEXTURE_NONE, false
+	}
+
+	if mip_levels > MAX_MIP_LEVELS {
+		log.errorf("Too many mip levels: %v, the maximum is %v", mip_levels, MAX_MIP_LEVELS)
+		return TEXTURE_NONE, false
+	}
+
+	h, h_ok := s.rb.create_texture(s.rb_state, width, height, format, mip_levels)
 
 	if !h_ok {
 		log.errorf(
@@ -2077,20 +2129,31 @@ create_texture :: proc(
 			format,
 		)
 
-		return {}, false
+		return TEXTURE_NONE, false
 	}
 
-	return {
-		handle = h,
+	texture, add_err := hm.add(&s.textures, {
+		rb_texture = h,
 		width = width,
 		height = height,
-	}, true
+		format = format,
+		mip_levels = mip_levels,
+	})
+
+	if add_err != nil {
+		log.errorf("Failed creating texture. Error: %v", add_err)
+		s.rb.destroy_texture(s.rb_state, h)
+		return TEXTURE_NONE, false
+	}
+
+	return texture, true
 }
 
 // Load a texture from disk and upload it to the GPU so you can draw it to the screen.
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
 //
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -2110,7 +2173,7 @@ load_texture_from_file :: proc(
 		.alpha_add_if_missing,
 	}
 
-	if .Premultiply_Alpha in options {
+	if options.premultiply_alpha {
 		load_options += { .alpha_premultiply }
 	}
 
@@ -2121,13 +2184,16 @@ load_texture_from_file :: proc(
 		return {}, false
 	}
 
-	return load_texture_from_bytes_raw(img.pixels.buf[:], img.width, img.height, .RGBA_8_Norm)
+	raw_options := options
+	raw_options.premultiply_alpha = false
+	return load_texture_from_bytes_raw(img.pixels[:], img.width, img.height, .RGBA_8_Norm, raw_options)
 }
 
 // Load a texture from a byte slice and upload it to the GPU so you can draw it to the screen.
 // Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
 //
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -2140,7 +2206,7 @@ load_texture_from_bytes :: proc(
 		.alpha_add_if_missing,
 	}
 
-	if .Premultiply_Alpha in options {
+	if options.premultiply_alpha {
 		load_options += { .alpha_premultiply }
 	}
 
@@ -2151,12 +2217,17 @@ load_texture_from_bytes :: proc(
 		return {}, false
 	}
 
-	return load_texture_from_bytes_raw(img.pixels.buf[:], img.width, img.height, .RGBA_8_Norm)
+	raw_options := options
+	raw_options.premultiply_alpha = false
+	return load_texture_from_bytes_raw(img.pixels[:], img.width, img.height, .RGBA_8_Norm, raw_options)
 }
 
 // Load raw texture data. You need to specify the data, size and format of the texture yourself.
 // This assumes that there is no header in the data. If your data has a header (you read the data
 // from a file on disk), then please use `load_texture_from_bytes` instead.
+//
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
 //
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
@@ -2166,10 +2237,89 @@ load_texture_from_bytes_raw :: proc(
 	width: int,
 	height: int,
 	format: Pixel_Format,
+	options: Load_Texture_Options = {},
 ) -> (Texture, bool) #optional_ok {
+	expected_size := width * height * pixel_format_size(format)
+
+	if len(bytes) != expected_size {
+		log.errorf(
+			"Expected %v bytes for a %v x %v texture with pixel format %v, got %v",
+			expected_size,
+			width,
+			height,
+			format,
+			len(bytes),
+		)
+
+		return TEXTURE_NONE, false
+	}
+
+	pixel_bytes := bytes
+
+	if options.premultiply_alpha {
+		#partial switch format {
+		case .RGBA_8_Norm:
+			pixel_bytes = slice.clone(bytes, frame_allocator)
+
+			for i := 0; i + 3 < len(pixel_bytes); i += 4 {
+				alpha := u32(pixel_bytes[i + 3])
+				pixel_bytes[i] = u8((u32(pixel_bytes[i]) * alpha + 127) / 255)
+				pixel_bytes[i + 1] = u8((u32(pixel_bytes[i + 1]) * alpha + 127) / 255)
+				pixel_bytes[i + 2] = u8((u32(pixel_bytes[i + 2]) * alpha + 127) / 255)
+			}
+
+		case .RGBA_32_Float:
+			pixel_bytes = slice.clone(bytes, frame_allocator)
+			pixel_floats := slice.reinterpret([]f32, pixel_bytes)
+
+			for i := 0; i + 3 < len(pixel_floats); i += 4 {
+				alpha := pixel_floats[i + 3]
+				pixel_floats[i] *= alpha
+				pixel_floats[i + 1] *= alpha
+				pixel_floats[i + 2] *= alpha
+			}
+
+		case:
+			log.errorf("The premultiply_alpha option requires a pixel format with alpha, got %v", format)
+			return TEXTURE_NONE, false
+		}
+	}
+
+	if options.mip_levels != 0 && !options.generate_mipmap {
+		log.errorf("mip_levels is %v, but generate_mipmap is false", options.mip_levels)
+		return TEXTURE_NONE, false
+	}
+
+	mip_levels := 1
+
+	if options.generate_mipmap {
+		max_mip_levels := get_max_mip_levels(width, height)
+		mip_levels = options.mip_levels == 0 ? max_mip_levels : options.mip_levels
+
+		if mip_levels < 1 || mip_levels > max_mip_levels {
+			log.errorf(
+				"Invalid mip level count %v for a %v x %v texture, it must be between 1 and %v",
+				mip_levels,
+				width,
+				height,
+				max_mip_levels,
+			)
+
+			return TEXTURE_NONE, false
+		}
+	}
+
+	if mip_levels > MAX_MIP_LEVELS {
+		log.errorf("Too many mip levels: %v, the maximum is %v", mip_levels, MAX_MIP_LEVELS)
+		return TEXTURE_NONE, false
+	}
+
+	levels: [MAX_MIP_LEVELS][]u8
+	levels[0] = pixel_bytes
+
 	backend_tex, backend_tex_ok := s.rb.load_texture(
 		s.rb_state,
-		bytes[:],
+		levels[:mip_levels],
 		width,
 		height,
 		format,
@@ -2183,23 +2333,44 @@ load_texture_from_bytes_raw :: proc(
 			format,
 		)
 
-		return {}, false
+		return TEXTURE_NONE, false
 	}
 
-	return {
-		handle = backend_tex,
+	if mip_levels > 1 && !s.rb.generate_mipmap(s.rb_state, backend_tex) {
+		s.rb.destroy_texture(s.rb_state, backend_tex)
+		return TEXTURE_NONE, false
+	}
+
+	texture, add_err := hm.add(&s.textures, {
+		rb_texture = backend_tex,
 		width = width,
 		height = height,
-	}, true
+		format = format,
+		mip_levels = mip_levels,
+	})
+
+	if add_err != nil {
+		log.errorf("Failed loading texture. Error: %v", add_err)
+		s.rb.destroy_texture(s.rb_state, backend_tex)
+		return TEXTURE_NONE, false
+	}
+
+	return texture, true
 }
 
 // Create a GPU texture from an image stored in RAM. There are currently no procedures to manipulate
 // the image. However, you can create an `Image` struct manually and fill out the data as needed.
 //
+// The `options` parameter can be used to specify things such as premultiplication of alpha and
+// mipmap options.
+//
 // The second return value is `true` if the texture was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Texture` will still be
 // possible to use, but it won't draw anything.
-load_texture_from_image :: proc(image: Image) -> (Texture, bool) #optional_ok {
+load_texture_from_image :: proc(
+	image: Image,
+	options: Load_Texture_Options = {},
+) -> (Texture, bool) #optional_ok {
 	if image.width == 0 || image.height == 0 {
 		log.error("Invalid image: Height or width is zero")
 		return {}, false
@@ -2207,26 +2378,113 @@ load_texture_from_image :: proc(image: Image) -> (Texture, bool) #optional_ok {
 
 	if len(image.pixels) != (image.width*image.height) {
 		log.error("Invalid image: the pixels array is not of size image.width*image.height")
-		return {}, false
+		return TEXTURE_NONE, false
 	}
 
-	backend_tex, backend_tex_ok := s.rb.load_texture(
-		s.rb_state,
+	return load_texture_from_bytes_raw(
 		slice.reinterpret([]u8, image.pixels[:]),
 		image.width,
 		image.height,
 		.RGBA_8_Norm,
+		options,
+	)
+}
+
+// Create a texture with a mipmap from a series of images. The first image in the slice is the full
+// size of the texture. That texture is referred to as "mip level 0". Each image provided after that
+// is smaller than the previous, and must have a specific size. The size is given by
+// `get_mip_level_width`/`get_mip_level_height`.
+load_texture_from_mipmap_images :: proc(images: []Image) -> (Texture, bool) #optional_ok {
+	if len(images) == 0 {
+		log.error("Invalid mipmap images: The slice is empty")
+		return TEXTURE_NONE, false
+	}
+
+	for img, level in images {
+		if img.width == 0 || img.height == 0 {
+			log.errorf("Invalid mipmap image at level %v: Height or width is zero", level)
+			return TEXTURE_NONE, false
+		}
+
+		if len(img.pixels) != (img.width*img.height) {
+			log.errorf(
+				"Invalid mipmap image at level %v: the pixels array is not of size image.width*image.height",
+				level,
+			)
+
+			return TEXTURE_NONE, false
+		}
+
+		if level == 0 {
+			continue
+		}
+
+		prev := images[level - 1]
+
+		if prev.width == 1 && prev.height == 1 {
+			log.errorf("Invalid mipmap image at level %v: The previous level is already 1 x 1", level)
+			return TEXTURE_NONE, false
+		}
+
+		expected_width := max(prev.width / 2, 1)
+		expected_height := max(prev.height / 2, 1)
+
+		if img.width != expected_width || img.height != expected_height {
+			log.errorf(
+				"Invalid mipmap image at level %v: Size is %v x %v, expected %v x %v",
+				level,
+				img.width,
+				img.height,
+				expected_width,
+				expected_height,
+			)
+
+			return TEXTURE_NONE, false
+		}
+	}
+
+	if len(images) > MAX_MIP_LEVELS {
+		log.errorf("Too many mip levels: %v, the maximum is %v", len(images), MAX_MIP_LEVELS)
+		return TEXTURE_NONE, false
+	}
+
+	width := images[0].width
+	height := images[0].height
+	mip_levels := len(images)
+	levels: [MAX_MIP_LEVELS][]u8
+
+	for img, level in images {
+		levels[level] = slice.reinterpret([]u8, img.pixels)
+	}
+
+	backend_tex, backend_tex_ok := s.rb.load_texture(
+		s.rb_state,
+		levels[:mip_levels],
+		width,
+		height,
+		.RGBA_8_Norm,
 	)
 
 	if !backend_tex_ok {
-		return {}, false
+		log.errorf("Failed loading texture with dimensions %v x %v", width, height)
+		return TEXTURE_NONE, false
 	}
 
-	return {
-		handle = backend_tex,
-		width = image.width,
-		height = image.height,
-	}, true
+	texture, add_err := hm.add(&s.textures, {
+		rb_texture = backend_tex,
+		width = width,
+		height = height,
+		format = .RGBA_8_Norm,
+		mip_levels = mip_levels,
+	})
+
+	if add_err != nil {
+		log.errorf("Failed loading texture. Error: %v", add_err)
+		s.rb.destroy_texture(s.rb_state, backend_tex)
+		return TEXTURE_NONE, false
+	}
+
+	return texture, true
 }
 
 // Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
@@ -2279,7 +2537,7 @@ load_image_from_bytes :: proc(bytes: []u8) -> (Image, bool) #optional_ok {
 	}
 
 	pixels := make([]Color, img.width*img.height, s.allocator)
-	copy(pixels, slice.reinterpret([]Color, img.pixels.buf[:]))
+	copy(pixels, slice.reinterpret([]Color, img.pixels[:]))
 
 	res := Image {
 		pixels = pixels,
@@ -2301,57 +2559,484 @@ destroy_image :: proc(img: Image) {
 	delete(img.pixels, s.allocator)
 }
 
+// Returns true if the texture is alive and possible to use. `TEXTURE_NONE` or a destroyed texture
+// will return `false`.
+is_texture_valid :: proc(texture: Texture) -> bool {
+	return hm.is_valid(&s.textures, texture)
+}
+
 // Get a rectangle that spans the whole texture. Coordinates will be (x, y) = (0, 0) and size
-// (w, h) = (texture_width, texture_height)
-get_texture_rect :: proc(t: Texture) -> Rect {
+// (w, h) = (texture_width, texture_height).
+//
+// Returns a zeroed rect for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_rect :: proc(texture: Texture) -> Rect {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to fetch rect of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return {}
+	}
+
 	return {
 		0, 0,
-		f32(t.width), f32(t.height),
+		f32(tex.width), f32(tex.height),
 	}
 }
 
+// Get the pixel width of a texture.
+//
+// Returns a zero width for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_width :: proc(texture: Texture) -> int {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to fetch width of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return 0
+	}
+
+	return tex.width
+}
+
+// Get the pixel height of a texture.
+//
+// Returns a zero height for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_height :: proc(texture: Texture) -> int {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to fetch height of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return 0
+	}
+
+	return tex.height
+}
+
+// Get the (width, height) of a texture, as a Vec2.
+//
+// Note that while `get_texture_width/height` returns `int`, while this procedure returns `Vec2`,
+// which is `[2]f32`. In other words, this procedure gives floats instead of ints.
+//
+// Returns a zero Vec2 for invalid textures. For invalid textures that are not TEXTURE_NONE, an
+// error is logged.
+get_texture_size :: proc(texture: Texture) -> Vec2 {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to fetch size of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return {}
+	}
+
+	return { f32(tex.width), f32(tex.height) }
+}
+
 // Update a texture with new pixels. `bytes` is the new pixel data. `rect` is the rectangle in
-// `tex` where the new pixels should end up. `pitch` is the number of bytes between the start of two
-// rows, the default of `0` means that the rows are tightly packed.
-update_texture :: proc(tex: Texture, bytes: []u8, rect: Rect, pitch := 0) -> bool {
+// `texture` where the new pixels should end up. `pitch` is the number of bytes between the start of
+// two rows, the default of `0` means that the rows are tightly packed.
+//
+// `mip_level` is only relevant if you've created the texture with more than one mip level. In that
+// case it is the index of the mip level you want to update. Note that the `rect` needs to be
+// smaller for higher mip levels. Get the size for a specific mip level using `get_mip_level_width`
+// and `get_mip_level_height`.
+update_texture :: proc(
+	texture: Texture,
+	bytes: []u8,
+	rect: Rect,
+	pitch := 0,
+	mip_level := 0,
+) -> bool {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to update invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return false
+	}
+
+	if mip_level < 0 || mip_level >= tex.mip_levels {
+		log.errorf(
+			"Trying to update mip level %v of texture %v, which has %v mip levels",
+			mip_level,
+			texture,
+			tex.mip_levels,
+		)
+
+		return false
+	}
+
+	level_width := get_mip_level_width(tex.width, mip_level)
+	level_height := get_mip_level_height(tex.height, mip_level)
+	x := int(rect.x)
+	y := int(rect.y)
+	w := int(rect.w)
+	h := int(rect.h)
+
+	if x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > level_width || y + h > level_height {
+		log.errorf(
+			"Trying to update texture %v with rect %v, which does not fit inside mip level %v of size %v x %v",
+			texture,
+			rect,
+			mip_level,
+			level_width,
+			level_height,
+		)
+
+		return false
+	}
+
+	pixel_size := pixel_format_size(tex.format)
+	row_size := w * pixel_size
+	row_pitch := pitch == 0 ? row_size : pitch
+
+	if row_pitch < row_size {
+		log.errorf("Trying to update texture %v with pitch %v, which is less than the row size %v", texture, pitch, row_size)
+		return false
+	}
+
+	required_size := row_pitch * (h - 1) + row_size
+
+	if len(bytes) < required_size {
+		log.errorf(
+			"Trying to update texture %v with %v bytes, but the rect and pitch require %v bytes",
+			texture,
+			len(bytes),
+			required_size,
+		)
+
+		return false
+	}
+
 	// Recorded draw calls may still be waiting to use the old pixels.
-	_flush_if_batch_uses_texture(tex.handle)
-	return s.rb.update_texture(s.rb_state, tex.handle, bytes, rect, pitch)
+	if _is_texture_used_in_batch(tex) {
+		draw_current_batch()
+	}
+
+	return s.rb.update_texture(s.rb_state, tex.rb_texture, bytes, rect, pitch, mip_level)
+}
+
+// Generate mipmap for a texture. This requires that the texture was created with at least 2 mip
+// levels. See the `mip_levels` parameter of `create_texture` and the `mip_levels` option in
+// `Load_Texture_Options`.
+generate_mipmap :: proc(texture: Texture) -> bool {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to generate mipmap for invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return false
+	}
+
+	if tex.mip_levels < 2 {
+		log.errorf("Trying to generate mipmap for texture %v, which has no mip levels", texture)
+		return false
+	}
+
+	needs_draw_batch := _is_texture_used_in_batch(tex)
+
+	// We can't check if this texture is related to a render target because the render target set
+	// has no texture to check against. Perhaps we can change render targets in the draw call so
+	// that they have a texture. Or put render textures behind a handle and use that.
+	if s.current_draw_call.render_target != RENDER_TARGET_NONE {
+		needs_draw_batch = true
+	}
+	for &dc in s.batch_draw_calls {
+		if dc.render_target != RENDER_TARGET_NONE {
+			needs_draw_batch = true
+		}
+	}
+
+	if needs_draw_batch {
+		draw_current_batch()
+	}
+
+	return s.rb.generate_mipmap(s.rb_state, tex.rb_texture)
+}
+
+// Given the width of the first mip level, get the width of a smaller one. The first mip level is
+// equivalent to the full width of the texture.
+get_mip_level_width :: proc(level_0_width: int, mip_level: int) -> int {
+	return max(level_0_width >> uint(mip_level), 1)
+}
+
+// Given the height of the first mip level, get the height of a smaller one. The first mip level is
+// equivalent to the full height of the texture.
+get_mip_level_height :: proc(level_0_height: int, mip_level: int) -> int {
+	return max(level_0_height >> uint(mip_level), 1)
+}
+
+// Tells you how many images a full mipmap chain can maximally contain.
+get_max_mip_levels :: proc(width: int, height: int) -> int {
+	levels := 1
+	size := max(width, height)
+
+	for size > 1 {
+		size /= 2
+		levels += 1
+	}
+
+	return levels
+}
+
+// How many mipmap levels a texture was created with.
+get_texture_mip_levels :: proc(texture: Texture) -> int {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to get mip levels of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return 0
+	}
+
+	return tex.mip_levels
 }
 
 // Destroy a texture, freeing up any memory it has used on the GPU.
-destroy_texture :: proc(tex: Texture) {
-	_flush_if_batch_uses_texture(tex.handle)
-	s.rb.destroy_texture(s.rb_state, tex.handle)
+destroy_texture :: proc(texture: Texture) {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to destroy invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return
+	}
+
+	if _is_texture_used_in_batch(tex) {
+		draw_current_batch()
+	}
+
+	s.rb.destroy_texture(s.rb_state, tex.rb_texture)
+	hm.remove(&s.textures, texture)
 }
 
 // Controls how a texture should be filtered. You can choose "point" or "linear" filtering. Which
-// means "pixly" or "smooth". This filter will be used for up and down-scaling as well as for
-// mipmap sampling. Use `set_texture_filter_ex` if you need to control these settings separately.
+// means "pixly" or "smooth". This filter will be used for up and down-scaling as well as for mipmap
+// scaling. If you want to control up-, down- and mipmap-scaling separately, then use
+// `set_texture_sampler`.
 set_texture_filter :: proc(t: Texture, filter: Texture_Filter) {
-	set_texture_filter_ex(t, filter, filter, filter)
+	tex := _get_texture_or_error(
+		t,
+		"Trying to set filter of invalid texture with handle %v",
+		t,
+	)
+
+	if tex == nil {
+		return
+	}
+
+	prev_sampler := tex.sampler
+	prev_sampler_overrides := tex.sampler_overrides
+	tex.sampler.scale_up_filter = filter
+	tex.sampler.scale_down_filter = filter
+	tex.sampler.mip_filter = filter
+	tex.sampler_overrides += { .Scale_Up_Filter, .Scale_Down_Filter, .Mip_Filter }
+
+	if tex.sampler != prev_sampler || tex.sampler_overrides != prev_sampler_overrides {
+		s.draw_call_changes += { .Textures }
+	}
 }
 
-// Controls how a texture should be filtered. `scale_down_filter` and `scale_up_filter` controls how
-// the texture is filtered when we render the texture at a smaller or larger size.
-// `mip_filter` controls how the texture is filtered when it is sampled using _mipmapping_.
-//
-// TODO: Add mipmapping generation controls for texture and refer to it from here.
+@(deprecated="Use set_texture_sampler instead")
 set_texture_filter_ex :: proc(
-	t: Texture,
+	texture: Texture,
 	scale_down_filter: Texture_Filter,
 	scale_up_filter: Texture_Filter,
 	mip_filter: Texture_Filter,
 ) {
-	// Recorded draw calls may still be waiting to sample this texture with the old filter.
-	_flush_if_batch_uses_texture(t.handle)
-	s.rb.set_texture_filter(
-		s.rb_state,
-		t.handle,
-		scale_down_filter,
-		scale_up_filter,
-		mip_filter,
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to set filter of invalid texture with handle %v",
+		texture,
 	)
+
+	if tex == nil {
+		return
+	}
+
+	prev_sampler := tex.sampler
+	prev_sampler_overrides := tex.sampler_overrides
+	tex.sampler.scale_down_filter = scale_down_filter
+	tex.sampler.scale_up_filter = scale_up_filter
+	tex.sampler.mip_filter = mip_filter
+	tex.sampler_overrides += { .Scale_Down_Filter, .Scale_Up_Filter, .Mip_Filter }
+
+	if tex.sampler != prev_sampler || tex.sampler_overrides != prev_sampler_overrides {
+		s.draw_call_changes += { .Textures }
+	}
+}
+
+// The the texture wrap mode of the texture. This controls what happens if you try to draw pixels
+// from an area that falls outside the texture. For example, if you supply a `source` rect to the
+// `draw_texture_rect` procedure that is bigger than the texture, then the wrapping mode decides how
+// that is handled.
+//
+// This sets the same texture wrap mode in both the X and Y direction of the texture. If you use the
+// more advanced `set_texture_sampler` procedure, then you can control the directions separately.
+set_texture_wrap :: proc(texture: Texture, wrap: Texture_Wrap) {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to set wrap of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return
+	}
+
+	prev_sampler := tex.sampler
+	prev_sampler_overrides := tex.sampler_overrides
+	tex.sampler.wrap_x = wrap
+	tex.sampler.wrap_y = wrap
+	tex.sampler_overrides += { .Wrap_X, .Wrap_Y }
+
+	if tex.sampler != prev_sampler || tex.sampler_overrides != prev_sampler_overrides {
+		s.draw_call_changes += { .Textures }
+	}
+}
+
+// Set the sampler to use for this texture. The sampler contains information about how to filter and
+// wrap the texture. Any `draw_texture_*` calls after this will use these settings. You can change
+// the settings after a `draw_texture_*` call, the sampler is copied into the queued draw call.
+//
+// This is an "advanced" version of `set_texture_filter` and `set_texture_wrap`. Using it you can
+// set wrap settings in x and y direction separately. You can also set filtering options for both
+// scaling up and scaling down.
+//
+// Pass `nil` to make the texture use the default sampler, see `set_default_texture_sampler`.
+set_texture_sampler :: proc(texture: Texture, sampler: Maybe(Texture_Sampler)) {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to set sampler of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return
+	}
+
+	prev_sampler := tex.sampler
+	prev_sampler_overrides := tex.sampler_overrides
+
+	if smp, smp_ok := sampler.?; smp_ok {
+		tex.sampler = smp
+		tex.sampler_overrides = {
+			.Scale_Down_Filter,
+			.Scale_Up_Filter,
+			.Mip_Filter,
+			.Wrap_X,
+			.Wrap_Y,
+			.Wrap_Border_Color,
+		}
+	} else {
+		tex.sampler = {}
+		tex.sampler_overrides = {}
+	}
+
+	if tex.sampler != prev_sampler || tex.sampler_overrides != prev_sampler_overrides {
+		s.draw_call_changes += { .Textures }
+	}
+}
+
+// Returns the sampler a texture would use if it was drawn right now.
+get_texture_sampler :: proc(texture: Texture) -> Texture_Sampler {
+	tex := _get_texture_or_error(
+		texture,
+		"Trying to get sampler of invalid texture with handle %v",
+		texture,
+	)
+
+	if tex == nil {
+		return s.default_texture_sampler
+	}
+
+	return _get_texture_sampler(tex)
+}
+
+_get_texture_sampler :: proc(tex: ^Texture_Object) -> Texture_Sampler {
+	sampler := s.default_texture_sampler
+
+	if .Scale_Down_Filter in tex.sampler_overrides {
+		sampler.scale_down_filter = tex.sampler.scale_down_filter
+	}
+
+	if .Scale_Up_Filter in tex.sampler_overrides {
+		sampler.scale_up_filter = tex.sampler.scale_up_filter
+	}
+
+	if .Mip_Filter in tex.sampler_overrides {
+		sampler.mip_filter = tex.sampler.mip_filter
+	}
+
+	if .Wrap_X in tex.sampler_overrides {
+		sampler.wrap_x = tex.sampler.wrap_x
+	}
+
+	if .Wrap_Y in tex.sampler_overrides {
+		sampler.wrap_y = tex.sampler.wrap_y
+	}
+
+	if .Wrap_Border_Color in tex.sampler_overrides {
+		sampler.wrap_border_color = tex.sampler.wrap_border_color
+	}
+
+	return sampler
+}
+
+// Set the default texture sampler that is used when the sampler of a texture hasn't been overridden
+// using `set_texture_filter`, `set_texture_wrap` or `set_texture_sampler`.
+//
+// If you run `set_texture_sampler(tex, nil)`, then the texture will use this sampler.
+set_default_texture_sampler :: proc(sampler: Texture_Sampler) {
+	if sampler != s.default_texture_sampler {
+		s.default_texture_sampler = sampler
+		s.draw_call_changes += { .Textures }
+	}
+}
+
+// Return the default texture sampler. It gets a default value during `init`, but may after that
+// have been changed using `set_default_texture_sampler`.
+get_default_texture_sampler :: proc() -> Texture_Sampler {
+	return s.default_texture_sampler
+}
+
+_get_texture_or_error :: proc(
+	texture: Texture,
+	$error_fmt: string,
+	error_args: ..any,
+	loc := #caller_location,
+) -> ^Texture_Object {
+	tex := hm.get(&s.textures, texture)
+
+	if tex == nil {
+		if texture != TEXTURE_NONE {
+			log.errorf(error_fmt, ..error_args, location = loc)
+		}
+
+		return nil
+	}
+
+	return tex
 }
 
 //-------//
@@ -4997,14 +5682,44 @@ _audio_thread_context :: proc() -> runtime.Context {
 // Create a texture that you can render into. Meaning that you can draw into it instead of drawing
 // onto the screen. Use `set_render_texture` to enable this Render Texture for drawing.
 //
+// `mip_levels` must be in the range between `1` and `get_max_mip_levels(width, height)`. Each mip
+// level is a smaller and smaller version of the texture. It helps with avoiding artifacts when
+// drawing the texture scaled down. `mip_levels := 1` means that no extra levels except the "full
+// size texture" are created. Note that the mip levels are not filled automatically, you need to
+// call `generate_mipmap` to do that.
+//
 // The second return value is `true` if the render texture was created correctly. It's optional to
 // handle this error, it will also be logged. In case of failure, the returned `Render_Texture`
 // will still be possible to use, but setting it does nothing, so drawing stays where it was.
-create_render_texture :: proc(width: int, height: int) -> (Render_Texture, bool) #optional_ok {
-	texture, render_target, render_texture_ok := s.rb.create_render_texture(
+create_render_texture :: proc(
+	width: int,
+	height: int,
+	mip_levels := 1,
+) -> (Render_Texture, bool) #optional_ok {
+	max_mip_levels := get_max_mip_levels(width, height)
+
+	if mip_levels < 1 || mip_levels > max_mip_levels {
+		log.errorf(
+			"Invalid mip level count %v for a %v x %v render texture, it must be between 1 and %v",
+			mip_levels,
+			width,
+			height,
+			max_mip_levels,
+		)
+
+		return {}, false
+	}
+
+	if mip_levels > MAX_MIP_LEVELS {
+		log.errorf("Too many mip levels: %v, the maximum is %v", mip_levels, MAX_MIP_LEVELS)
+		return {}, false
+	}
+
+	rb_texture, render_target, render_texture_ok := s.rb.create_render_texture(
 		s.rb_state,
 		width,
 		height,
+		mip_levels,
 	)
 
 	if !render_texture_ok {
@@ -5012,12 +5727,24 @@ create_render_texture :: proc(width: int, height: int) -> (Render_Texture, bool)
 		return {}, false
 	}
 
+	texture, add_err := hm.add(&s.textures, {
+		rb_texture = rb_texture,
+		width = width,
+		height = height,
+		format = .RGBA_32_Float,
+		mip_levels = mip_levels,
+		flip_y = s.rb.flip_render_textures,
+	})
+
+	if add_err != nil {
+		log.errorf("Failed creating render texture. Error: %v", add_err)
+		s.rb.destroy_texture(s.rb_state, rb_texture)
+		s.rb.destroy_render_target(s.rb_state, render_target)
+		return {}, false
+	}
+
 	return {
-		texture = { 
-			handle = texture,
-			width = width,
-			height = height,
-		},
+		texture = texture,
 		render_target = render_target,
 	}, true
 }
@@ -5034,8 +5761,7 @@ destroy_render_texture :: proc(render_texture: Render_Texture) {
 		}
 	}
 
-	_flush_if_batch_uses_texture(render_texture.texture.handle)
-	s.rb.destroy_texture(s.rb_state, render_texture.texture.handle)
+	destroy_texture(render_texture.texture)
 	s.rb.destroy_render_target(s.rb_state, render_texture.render_target)
 }
 
@@ -5043,8 +5769,13 @@ destroy_render_texture :: proc(render_texture: Render_Texture) {
 // `create_render_texture`. Pass `nil` to resume drawing onto the screen.
 set_render_texture :: proc(render_texture: Maybe(Render_Texture)) {
 	if rt, rt_ok := render_texture.?; rt_ok {
+		if rt.texture == TEXTURE_NONE {
+			log.errorf("Invalid texture: %v", rt.texture)
+			return
+		}
+
 		if rt.render_target == RENDER_TARGET_NONE {
-			log.errorf("Invalid render texture: %v", rt)
+			log.errorf("Invalid render target: %v", rt)
 			return
 		}
 
@@ -5052,9 +5783,19 @@ set_render_texture :: proc(render_texture: Maybe(Render_Texture)) {
 			return
 		}
 
+		tex := _get_texture_or_error(
+			rt.texture,
+			"Trying to set render texture that has an invalid texture with handle %v",
+			rt.texture,
+		)
+
+		if tex == nil {
+			return
+		}
+
 		s.current_render_target = rt.render_target
-		s.current_render_target_width = rt.texture.width
-		s.current_render_target_height = rt.texture.height
+		s.current_render_target_width = tex.width
+		s.current_render_target_height = tex.height
 	} else {
 		if s.current_render_target == RENDER_TARGET_NONE {
 			return
@@ -5689,23 +6430,21 @@ load_font_from_bytes :: proc(data: []u8, options: Font_Options = {}) -> (Font, b
 
 // Destroy a font previously loaded using `load_font_from_file` or `load_font_from_bytes`.
 destroy_font :: proc(font: Font) {
-	if font <= FONT_DEFAULT || int(font) >= len(s.fonts) {
+	// FONT_DEFAULT == 0... We don't want people to destroy that one. So we do the check including
+	// `0`. The default font is destroyed using `_destroy_font` directly, which is unguarded.
+	if font <= 0 || int(font) >= len(s.fonts) {
 		return
 	}
 
-	_destroy_font_at_shutdown(font)
+	_destroy_font(font)
 }
 
-// Shared by `destroy_font` and `shutdown`. `shutdown` also destroys the
-// default font, which `destroy_font` refuses to touch.
-_destroy_font_at_shutdown :: proc(font: Font) {
+_destroy_font :: proc(font: Font) {
 	f := &s.fonts[font]
 
 	switch f.type {
 	case .Static:
-		// Recorded draw calls may still be waiting to sample this font's atlas.
-		_flush_if_batch_uses_texture(f.static_atlas.handle)
-		s.rb.destroy_texture(s.rb_state, f.static_atlas.handle)
+		destroy_texture(f.static_atlas)
 		f.static_atlas = {}
 		delete(f.static_glyphs, s.allocator)
 		delete(f.static_glyph_ranges, s.allocator)
@@ -5863,7 +6602,7 @@ load_shader_from_bytes :: proc(
 		constant_lookup = make(map[string]Shader_Constant_Location, s.allocator),
 		inputs = slice.clone(desc.inputs, s.allocator),
 		input_overrides = make([]Shader_Input_Value_Override, len(desc.inputs), s.allocator),
-		texture_bindpoints = make([]Texture_Handle, len(desc.texture_bindpoints), s.allocator),
+		texture_bindpoints = make([]Texture, len(desc.texture_bindpoints), s.allocator),
 		texture_lookup = make(map[string]int, s.allocator),
 	}
 
@@ -6037,8 +6776,8 @@ set_shader_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 // Set a shader to use a specific texture. Look up the bindpoint using the `texture_lookup` field
 // inside the `Shader` object.
 //
-// You don't need to call this when drawing normal textures, it's for advanced usage where you have
-// multiple textures as inputs to a shader.
+// You don't need to call this when drawing normal textures. It's for advanced usage where you have
+// multiple textures as inputs to a shader. For normal texture drawing, use `draw_texture_*`.
 set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture) {
 	if shd.handle == SHADER_NONE {
 		log.error("Invalid shader")
@@ -6054,7 +6793,7 @@ set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture) {
 		return
 	}
 
-	shd.texture_bindpoints[bindpoint] = texture.handle
+	shd.texture_bindpoints[bindpoint] = texture
 	s.draw_call_changes += { .Textures }
 }
 
@@ -6091,7 +6830,7 @@ pixel_format_size :: proc(f: Pixel_Format) -> int {
 	switch f {
 	case .Unknown: return 0
 
-	case .RGBA_32_Float: return 32
+	case .RGBA_32_Float: return 16
 	case .RGB_32_Float: return 12
 	case .RG_32_Float: return 8
 	case .R_32_Float: return 4
@@ -6550,30 +7289,29 @@ color_alpha :: proc(c: Color, a: u8) -> Color {
 	return {c.r, c.g, c.b, a}
 }
 
-Texture :: struct {
-	// The render-backend specific texture identifier.
-	handle: Texture_Handle,
+Texture :: distinct Handle
 
-	// The horizontal size of the texture, measured in pixels.
-	width: int,
-
-	// The vertical size of the texture, measure in pixels.
-	height: int,
-}
-
-Load_Texture_Option :: enum {
+Load_Texture_Options :: struct {
 	// Will multiply the alpha value of the each pixel into the its RGB values. Useful if you want
 	// to use `set_blend_mode(.Premultiplied_Alpha)`
-	Premultiply_Alpha,
-}
+	premultiply_alpha: bool,
 
-Load_Texture_Options :: bit_set[Load_Texture_Option]
+	// If true, then a mipmap will be generated (a chain of smaller versions for scaling down the
+	// texture in a nicer way). A full mipmap chain will be generated if this is `true` and
+	// `mip_levels` is `0`.
+	generate_mipmap: bool,
+
+	// Only to be used when `generate_mipmap` is true. If zero, then a full mipmap chain will be
+	// generated. If greater than zero, then only that many mip levels will be generated. Maximum
+	// value is given by `get_max_mip_levels(width, height)`.
+	mip_levels: int,
+}
 
 Blend_Mode :: enum {
 	Alpha,
 
 	// Requires the alpha-channel to be multiplied into texture RGB channels. You can automatically
-	// do this using the `Premultiply_Alpha` option when loading a texture.
+	// do this using the `premultiply_alpha` option when loading a texture.
 	Premultiplied_Alpha,
 
 	// Adds the source color, multiplied by its alpha, to the color already drawn.
@@ -6593,8 +7331,77 @@ Render_Texture :: struct {
 }
 
 Texture_Filter :: enum {
-	Point,  // Similar to "nearest neighbor". Pixly texture scaling.
+	Point, // Similar to "nearest neighbor". Pixly texture scaling.
 	Linear, // Smoothed texture scaling.
+}
+
+// Controls what happens when the `source` rect of `draw_texture_rect` and `draw_texture_fit`
+// contains pixel coordinates that extend outside the texture.
+Texture_Wrap :: enum {
+	// The color at the border is repeated.
+	Clamp,
+
+	// The texture is repeated, or "wraps around".
+	Repeat,
+
+	// The texture is repeated, but the repeated image is flipped.
+	Mirrored_Repeat,
+
+	// A color is drawn for all pixels that fall outside the texture. The color is decided by
+	// `wrap_border_color: Texture_Wrap_Border_Color` of `Texture_Sampler`.
+	//
+	// WEB: Not supported. If you use this on web then Clamp is used instead.
+	Border,
+}
+
+// The color to use when `wrap_x/y` of `Texture_Sampler` has the `Border` value.
+Texture_Wrap_Border_Color :: enum {
+	Transparent_Black, // Color {0, 0, 0, 0}
+	Black, // Color {0, 0, 0, 255}
+	White, // Color {255, 255, 255, 255}
+}
+
+// Settings for how textures are sampled, which affects how they are rendered.
+Texture_Sampler :: struct {
+	// How the texture is filtered when it is scaled down.
+	scale_down_filter: Texture_Filter,
+
+	// How the texture is filtered when it is scaled up.
+	scale_up_filter: Texture_Filter,
+
+	// Decides how to pick between mip levels. `Point` uses the nearest mip level. `Linear` blends
+	// between the two nearest mip levels.
+	mip_filter: Texture_Filter,
+
+	// The wrapping mode along the horizontal axis of the texture.
+	wrap_x: Texture_Wrap,
+
+	// The wrapping mode along the vertical axis of the texture.
+	wrap_y: Texture_Wrap,
+
+	// The color to use when `wrap_x` or `wrap_y` is `Border`.
+	wrap_border_color: Texture_Wrap_Border_Color,
+}
+
+Texture_Object :: struct {
+	handle: Texture,
+	rb_texture: Render_Backend_Texture,
+	width: int,
+	height: int,
+	format: Pixel_Format,
+	mip_levels: int,
+	flip_y: bool,
+	sampler: Texture_Sampler,
+	sampler_overrides: bit_set[Texture_Sampler_Field],
+}
+
+Texture_Sampler_Field :: enum {
+	Scale_Down_Filter,
+	Scale_Up_Filter,
+	Mip_Filter,
+	Wrap_X,
+	Wrap_Y,
+	Wrap_Border_Color,
 }
 
 // An image kept in RAM, you can fill this out and pass it to `load_texture_from_image` in order
@@ -6743,7 +7550,7 @@ Shader :: struct {
 	// Maps built in constant types such as "model view projection matrix" to a location.
 	constant_builtin_locations: [Shader_Builtin_Constant]Maybe(Shader_Constant_Location),
 
-	texture_bindpoints: []Texture_Handle,
+	texture_bindpoints: []Texture,
 
 	// Used to lookup bindpoints of textures. You can then set the texture by calling
 	// `set_shader_texture and supplying it with the bindpoint you looked up.
@@ -6855,7 +7662,7 @@ Font_Data :: struct {
 }
 
 Handle :: hm.Handle64
-Texture_Handle :: distinct Handle
+Render_Backend_Texture :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
 DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
@@ -6915,7 +7722,8 @@ Font_Baked_Glyph :: struct {
 // the default font.
 FONT_DEFAULT :: Font(0)
 
-TEXTURE_NONE :: Texture_Handle {}
+TEXTURE_NONE :: Texture {}
+RENDER_BACKEND_TEXTURE_NONE :: Render_Backend_Texture {}
 RENDER_TARGET_NONE :: Render_Target_Handle {}
 
 AUDIO_MIX_SAMPLE_RATE :: 44100
@@ -7220,8 +8028,7 @@ State :: struct {
 	fonts: [dynamic]Font_Data,
 	font_cache: fc.Cache,
 	font_atlas_texture: Texture,
-	font_atlas_filter: Texture_Filter,
-	shape_drawing_texture: Texture_Handle,
+	shape_drawing_texture: Texture,
 
 	// These `current_` are set when procs like `set_shader` etc run. When you draw more stuff, then
 	// they are compared against what `current_draw_call` says. If there is a difference, then a new
@@ -7229,7 +8036,9 @@ State :: struct {
 	current_camera: Maybe(Camera),
 	current_shader: Shader,
 	current_scissor: Maybe(Rect),
-	current_texture: Texture_Handle,
+	current_texture: Texture,
+	textures: hm.Dynamic_Handle_Map(Texture_Object, Texture),
+	default_texture_sampler: Texture_Sampler,
 	current_render_target: Render_Target_Handle,
 
 	// Size of `current_render_target`, or 0 when drawing to the window. Needed to build the
@@ -7952,12 +8761,22 @@ _ogg_file_total_frames :: proc(f: ^File) -> int {
 	return 0
 }
 
-// Run by the drawing procedures before they add any vertices. Draws the batch if `vertices_needed`
-// more vertices will not fit in the vertex buffer, which leaves an empty one to put them in. Then
-// starts a new draw call if the settings changed.
-_prepare_draw :: proc(texture: Texture_Handle, vertices_needed: int) {
+// Run at the start of any drawing procedure that uses a texture. You say what texture you are going
+// to draw using, and how many vertices are needed on the vertex buffer. If `vertices_needed` won't
+// fit in the vertex buffer, then the batch is drawn.
+//
+// If the texture is different from the one previously used, then a new draw call is started. This
+// is not a separate batch, but a draw call within the batch.
+//
+// Most drawing procs use this, even "shapes", because they are drawn using a "shape drawing
+// texture".
+_begin_textured_draw :: proc(tex: ^Texture_Object, vertices_needed: int) -> bool {
+	if tex == nil || tex.width == 0 || tex.height == 0 {
+		return false
+	}
+
 	if vertices_needed == 0 {
-		return
+		return false
 	}
 
 	shader := s.current_shader
@@ -7971,13 +8790,13 @@ _prepare_draw :: proc(texture: Texture_Handle, vertices_needed: int) {
 
 	changed := s.draw_call_changes
 
-	if texture != s.current_texture {
+	if tex.handle != s.current_texture {
 		changed += { .Textures }
 	}
 
 	if changed == {} {
 		s.current_draw_call.vertex_count += vertices_needed
-		return
+		return true
 	}
 
 	cur := s.current_draw_call
@@ -8016,11 +8835,28 @@ _prepare_draw :: proc(texture: Texture_Handle, vertices_needed: int) {
 	textures := cur.textures
 
 	if .Textures in changed {
-		textures = slice.clone(shader.texture_bindpoints, s.batch_allocator)
+		textures = make([]Draw_Call_Texture, len(shader.texture_bindpoints), s.batch_allocator)
 
-		// The texture being drawn is ours rather than the shader's. It goes into the copy.
-		if def_tex_idx, has_def_tex_idx := shader.default_texture_index.?; has_def_tex_idx {
-			textures[def_tex_idx] = texture
+		def_tex_idx, has_def_tex_idx := shader.default_texture_index.?
+
+		for bindpoint_handle, bindpoint_idx in shader.texture_bindpoints {
+			bindpoint_tex: ^Texture_Object
+
+			// The texture being drawn is ours rather than the shader's. It goes into the copy.
+			if has_def_tex_idx && bindpoint_idx == def_tex_idx {
+				bindpoint_tex = tex
+			} else {
+				bindpoint_tex = hm.get(&s.textures, bindpoint_handle)
+			}
+
+			if bindpoint_tex == nil {
+				continue
+			}
+
+			textures[bindpoint_idx] = {
+				handle = bindpoint_tex.rb_texture,
+				sampler = _get_texture_sampler(bindpoint_tex),
+			}
 		}
 	}
 
@@ -8038,11 +8874,12 @@ _prepare_draw :: proc(texture: Texture_Handle, vertices_needed: int) {
 		changed = changed,
 	}
 
-	s.current_texture = texture
+	s.current_texture = tex.handle
 	s.draw_call_changes = {}
+	return true
 }
 
-// Callers must run `_prepare_draw` first. That leaves room in the buffer and a draw call to put
+// Callers must run `_begin_textured_draw` first. That leaves room in the buffer and a draw call to put
 // the vertex in.
 batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
 	v := v
@@ -8086,38 +8923,31 @@ batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
 	s.vertex_buffer_cpu_used += shd.vertex_size
 }
 
-// Draws the batch if any recorded draw call still samples `texture`. Those draw calls have to
-// happen before the texture changes or goes away. Nothing has usually been drawn with it yet, in
-// which case there is nothing to wait for.
-_flush_if_batch_uses_texture :: proc(texture: Texture_Handle) {
-	if texture == TEXTURE_NONE {
-		return
-	}
-
-	uses_texture :: proc(dc: Draw_Call, texture: Texture_Handle) -> bool {
-		for t in dc.textures {
-			if t == texture {
-				return true
-			}
-		}
-
+_is_texture_used_in_batch :: proc(texture: ^Texture_Object) -> bool {
+	if texture == nil {
 		return false
 	}
 
-	if uses_texture(s.current_draw_call, texture) {
-		draw_current_batch()
-		return
-	}
-
-	for dc in s.batch_draw_calls {
-		if uses_texture(dc, texture) {
-			draw_current_batch()
-			return
+	for &t in s.current_draw_call.textures {
+		if t.handle == texture.rb_texture {
+			return true
 		}
 	}
+
+	for &dc in s.batch_draw_calls {
+		for &t in dc.textures {
+			if t.handle == texture.rb_texture {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 VERTEX_BUFFER_MAX :: 1000000
+
+MAX_MIP_LEVELS :: 16
 
 // How much room the batch arena starts with. A draw call needs a handful of bytes for its
 // textures. It only copies the constants when they actually changed. This therefore covers a frame
@@ -8277,19 +9107,42 @@ _font_render_size :: proc(font_size: f32) -> int {
 
 _sync_font_atlas_texture :: proc() {
 	cache := &s.font_cache
-	texture := &s.font_atlas_texture
+	tex := hm.get(&s.textures, s.font_atlas_texture)
 
-	if texture.width == cache.width && texture.height == cache.height {
+	if tex == nil {
+		s.font_atlas_texture = create_texture(cache.width, cache.height, .RGBA_8_Norm)
 		return
 	}
 
-	if texture.handle != TEXTURE_NONE {
-		_flush_if_batch_uses_texture(texture.handle)
-		s.rb.destroy_texture(s.rb_state, texture.handle)
+	if tex.width == cache.width && tex.height == cache.height {
+		return
 	}
 
-	texture^ = create_texture(cache.width, cache.height, .RGBA_8_Norm)
-	set_texture_filter(texture^, s.font_atlas_filter)
+	if _is_texture_used_in_batch(tex) {
+		draw_current_batch()
+	}
+
+	rb_texture, rb_texture_ok := s.rb.create_texture(
+		s.rb_state,
+		cache.width,
+		cache.height,
+		.RGBA_8_Norm,
+		1,
+	)
+
+	if !rb_texture_ok {
+		log.errorf(
+			"Failed creating font atlas texture with dimensions %v x %v",
+			cache.width,
+			cache.height,
+		)
+		return
+	}
+
+	s.rb.destroy_texture(s.rb_state, tex.rb_texture)
+	tex.rb_texture = rb_texture
+	tex.width = cache.width
+	tex.height = cache.height
 }
 
 // Updates GPU-side font atlas with CPU-side changes. The font cache reports the rect that has been
@@ -8298,17 +9151,14 @@ _sync_font_atlas_texture :: proc() {
 // This proc is run before any draw call that depends on these glyphs is submitted.
 _update_font_atlas :: proc() {
 	cache := &s.font_cache
-	texture := s.font_atlas_texture
 
 	if cache.dirty_max.x <= cache.dirty_min.x || cache.dirty_max.y <= cache.dirty_min.y {
 		return
 	}
 
-	if (
-		texture.handle == TEXTURE_NONE ||
-		texture.width != cache.width ||
-		texture.height != cache.height
-	) {
+	tex := hm.get(&s.textures, s.font_atlas_texture)
+
+	if tex == nil || tex.width != cache.width || tex.height != cache.height {
 		return
 	}
 
@@ -8332,10 +9182,11 @@ _update_font_atlas :: proc() {
 	pitch := cache.width * size_of([4]u8)
 	s.rb.update_texture(
 		s.rb_state,
-		texture.handle,
+		tex.rb_texture,
 		slice.reinterpret([]u8, pixels),
 		r,
 		pitch,
+		0,
 	)
 	cache.dirty_min = { cache.width, cache.height }
 	cache.dirty_max = {}

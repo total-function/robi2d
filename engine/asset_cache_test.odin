@@ -34,7 +34,7 @@ _asset_cache_test_load :: proc(
 	if state.fail {
 		return {}, Asset_Error{kind = .Invalid_Data, path = path}
 	}
-	return Asset_Value(Texture{width = state.load_count}), {}
+	return Asset_Value(Texture{idx = u32(state.load_count), gen = 1}), {}
 }
 
 @(private)
@@ -60,7 +60,7 @@ asset_cache_load_when_path_repeats_returns_one_entry :: proc(t: ^testing.T) {
 	testing.expect(t, asset_error_ok(first_err), "expected the first load to succeed")
 	testing.expect(t, asset_error_ok(second_err), "expected the second load to succeed")
 	testing.expect_value(t, state.load_count, 1)
-	testing.expect_value(t, first.(Texture).width, second.(Texture).width)
+	testing.expect_value(t, first.(Texture), second.(Texture))
 	testing.expect_value(t, len(cache.entries), 1)
 	entry := cache.entries[Asset_Cache_Key{kind = .Texture, path = "a.png"}]
 	testing.expect_value(t, entry.ref_count, 2)

@@ -29,7 +29,7 @@ world_ui_world :: proc(
 		fmt.tprintf("player: %.0f tile %v", data.player.position, player_tile),
 	)
 
-	if data.minimap.texture.handle != engine.TEXTURE_NONE {
+	if data.minimap.texture != engine.TEXTURE_NONE {
 		engine.ui_separator_text(ctx, "Minimap")
 		engine.ui_layout_row(ctx, {WORLD_MINIMAP_SIZE}, WORLD_MINIMAP_SIZE)
 		engine.ui_image(ctx, data.minimap.texture, engine.texture_get_rect(data.minimap.texture))

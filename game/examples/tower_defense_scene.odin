@@ -166,7 +166,7 @@ tower_defense_scene_update :: proc(
 	scene.minimap_timer += engine_state.time.delta
 	if scene.minimap_timer >= TD_MINIMAP_REFRESH_SECONDS {
 		scene.minimap_timer = 0
-		if scene.has_minimap && scene.minimap.texture.handle != engine.TEXTURE_NONE {
+		if scene.has_minimap && scene.minimap.texture != engine.TEXTURE_NONE {
 			td_world_fill_minimap(world, &scene.minimap)
 			engine.minimap_upload(&scene.minimap)
 		}
@@ -487,7 +487,7 @@ td_scene_draw_minimap :: proc(
 	scene: ^Tower_Defense_Scene_Data,
 	engine_state: ^engine.Engine_State,
 ) {
-	if !scene.has_minimap || scene.minimap.texture.handle == engine.TEXTURE_NONE {
+	if !scene.has_minimap || scene.minimap.texture == engine.TEXTURE_NONE {
 		return
 	}
 	view := td_scene_camera_view(engine_state)

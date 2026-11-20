@@ -53,11 +53,7 @@ skeleton_draw_queues_every_slot_in_one_batch :: proc(t: ^testing.T) {
 	defer _skeleton_draw_test_cleanup()
 	skeleton := _skeleton_draw_test_load(t)
 	defer under_test.skeleton_destroy(&skeleton)
-	texture := under_test.Texture {
-		handle = k2.Texture_Handle{idx = 1},
-		width = 64,
-		height = 64,
-	}
+	texture := register_fake_texture(64, 64)
 
 	// When the skeleton is drawn with a non-zero texture
 	under_test.skeleton_draw(&skeleton, texture, {10, 20})
@@ -83,11 +79,7 @@ skeleton_draw_skips_a_zero_size_slot :: proc(t: ^testing.T) {
 	skeleton := _skeleton_draw_test_load(t)
 	defer under_test.skeleton_destroy(&skeleton)
 	skeleton.slots[1].tile.source.w = 0
-	texture := under_test.Texture {
-		handle = k2.Texture_Handle{idx = 1},
-		width = 64,
-		height = 64,
-	}
+	texture := register_fake_texture(64, 64)
 
 	// When the skeleton is drawn
 	under_test.skeleton_draw(&skeleton, texture)
