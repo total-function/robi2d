@@ -197,7 +197,7 @@
     },
     {
       "path": "palette.json",
-      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
+      "sha256": "6006ff643e10b58e6b066648d74d9dbfd0d8ea8193a7e5beb9e88e43a04c6e3b",
       "type": "json"
     },
     {
@@ -208,9 +208,9 @@
     {
       "alpha": true,
       "height": 84,
-      "max_colors": 407,
+      "max_colors": 129,
       "path": "sprites/atlas.png",
-      "sha256": "05e064bd9b4d7ff6d6837753e10d73ac05081271b48f91ed8c08e62b95fdd8b5",
+      "sha256": "e1c9879afc5d6c692518886ce8a8612baecbd74d5c9d74929fc47ff492d065ef",
       "type": "png",
       "width": 618
     },
@@ -219,7 +219,7 @@
       "height": 16,
       "max_colors": 4,
       "path": "sprites/bunny.png",
-      "sha256": "12792812273b6f3a4d9e4bf60a3d889e02f6539a2e1e42af8d4f3ffc53dd035b",
+      "sha256": "7cf00ed24817746affcc8be8293d06f8de98ecab7607f0f3e59cccf4e9b847d9",
       "type": "png",
       "width": 16
     },
@@ -233,7 +233,7 @@
       "height": 720,
       "max_colors": 6,
       "path": "sprites/menu_background.png",
-      "sha256": "eb4e55e998a7bdee0a46305b8040f50e0f7c1de05513ec191166eb99c80cf6c5",
+      "sha256": "618ecc58d86bdebf891b66a50cbe8d2ae0f35a7cf45ec859b1155727c445c039",
       "type": "png",
       "width": 1280
     }

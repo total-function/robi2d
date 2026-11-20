@@ -3,67 +3,67 @@
   "colors": [
     {
       "name": "ink",
-      "hex": "#10101C"
+      "hex": "#0F111A"
     },
     {
       "name": "deep",
-      "hex": "#1E1E30"
+      "hex": "#161926"
     },
     {
       "name": "slate",
-      "hex": "#33334D"
+      "hex": "#1E2233"
     },
     {
       "name": "stone",
-      "hex": "#555575"
+      "hex": "#333B52"
     },
     {
       "name": "ash",
-      "hex": "#8A8AA0"
+      "hex": "#525B76"
     },
     {
       "name": "bone",
-      "hex": "#C4C4D0"
+      "hex": "#94A3B8"
     },
     {
       "name": "white",
-      "hex": "#F4F4F8"
+      "hex": "#F2F4F8"
     },
     {
       "name": "red",
-      "hex": "#C7444A"
+      "hex": "#EF4444"
     },
     {
       "name": "dark_red",
-      "hex": "#7E2833"
+      "hex": "#991B1B"
     },
     {
       "name": "orange",
-      "hex": "#D9823B"
+      "hex": "#CA8A04"
     },
     {
       "name": "yellow",
-      "hex": "#ECC94B"
+      "hex": "#EAB308"
     },
     {
       "name": "green",
-      "hex": "#5AA64B"
+      "hex": "#10B981"
     },
     {
       "name": "dark_green",
-      "hex": "#356B39"
+      "hex": "#047857"
     },
     {
       "name": "blue",
-      "hex": "#4A7FBD"
+      "hex": "#3B82F6"
     },
     {
       "name": "cyan",
-      "hex": "#62B9C4"
+      "hex": "#60A5FA"
     },
     {
       "name": "purple",
-      "hex": "#7D5AA6"
+      "hex": "#6366F1"
     }
   ],
   "note": "RGBA output. Transparent pixels are alpha 0 and are not a palette color."

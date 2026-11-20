@@ -2,7 +2,7 @@
   "assets": [
     {
       "path": "palette.json",
-      "sha256": "c99b0199632a2618984c057cbbd3ef3267030a7bfeaf4a8bbe50981099388b4b",
+      "sha256": "6006ff643e10b58e6b066648d74d9dbfd0d8ea8193a7e5beb9e88e43a04c6e3b",
       "type": "json"
     },
     {
@@ -13,18 +13,18 @@
     {
       "alpha": true,
       "height": 20,
-      "max_colors": 15,
+      "max_colors": 11,
       "path": "sprites/atlas.png",
-      "sha256": "ecc3ec707af72b901e4441ada231ede772581ae7c6561766e5d1f6231633a5e6",
+      "sha256": "6294a47a5092b4067579e138c250d4770275bb6e834efd8a3c58447470aa6d3c",
       "type": "png",
       "width": 308
     },
     {
       "alpha": true,
       "height": 64,
-      "max_colors": 4,
+      "max_colors": 2,
       "path": "sprites/tileset_path.png",
-      "sha256": "c8554be30dc5330a2fad1d84705c351786fa3fe2194b6fab0518b3d9cacc7bbe",
+      "sha256": "ce0eb7bbaa7730b4851fceb6e25121eb0a1682787f8960e09c0574fd3ebbfde8",
       "type": "png",
       "width": 64
     }

@@ -8,10 +8,13 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "circle", "cx": 8, "cy": 8, "r": 5.75,
-         "stroke": {"color": "palette:cyan", "width": 1.5}},
-        {"type": "circle", "cx": 8, "cy": 8, "r": 2.5, "fill": "palette:white"},
-        {"type": "rect", "x": 13, "y": 3, "w": 1, "h": 1, "fill": "palette:yellow"}
+        {"type": "rect", "x": 7, "y": 1, "w": 2, "h": 2, "fill": "palette:yellow"},
+        {"type": "rect", "x": 7, "y": 3, "w": 2, "h": 1, "fill": "palette:ash"},
+        {"type": "rect", "x": 2, "y": 4, "w": 12, "h": 10, "fill": "palette:blue"},
+        {"type": "rect", "x": 3, "y": 6, "w": 10, "h": 4, "fill": "palette:ink"},
+        {"type": "rect", "x": 4, "y": 7, "w": 2, "h": 2, "fill": "palette:yellow"},
+        {"type": "rect", "x": 10, "y": 7, "w": 2, "h": 2, "fill": "palette:yellow"},
+        {"type": "rect", "x": 6, "y": 12, "w": 4, "h": 1, "fill": "palette:ink"}
       ]
     },
     {
@@ -19,33 +22,9 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "rect", "x": 4, "y": 3, "w": 4, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 4, "w": 5, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 5, "w": 6, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 6, "w": 7, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 7, "w": 8, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 8, "w": 9, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 9, "w": 8, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 10, "w": 7, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 11, "w": 6, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 12, "w": 5, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 4, "y": 13, "w": 4, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 5, "y": 4, "w": 3, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 5, "w": 4, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 6, "w": 5, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 7, "w": 6, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 8, "w": 7, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 9, "w": 6, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 10, "w": 5, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 11, "w": 4, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 5, "y": 12, "w": 3, "h": 1, "fill": "palette:dark_green"},
-        {"type": "rect", "x": 6, "y": 5, "w": 2, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 6, "w": 3, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 7, "w": 4, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 8, "w": 5, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 9, "w": 4, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 10, "w": 3, "h": 1, "fill": "palette:green"},
-        {"type": "rect", "x": 6, "y": 11, "w": 2, "h": 1, "fill": "palette:green"}
+        {"type": "polygon", "points": [[4, 3], [13, 8], [4, 13]], "fill": "palette:green"},
+        {"type": "polygon", "points": [[5, 5], [11, 8], [5, 11]], "fill": "palette:white"},
+        {"type": "rect", "x": 4, "y": 3, "w": 1, "h": 10, "fill": "palette:dark_green"}
       ]
     },
     {
@@ -53,15 +32,10 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "circle", "cx": 8, "cy": 8, "r": 5.5, "fill": "palette:stone"},
-        {"type": "rect", "x": 7, "y": 6, "w": 2, "h": 1, "fill": "palette:ink"},
-        {"type": "rect", "x": 6, "y": 7, "w": 4, "h": 1, "fill": "palette:ink"},
-        {"type": "rect", "x": 6, "y": 8, "w": 4, "h": 1, "fill": "palette:ink"},
-        {"type": "rect", "x": 7, "y": 9, "w": 2, "h": 1, "fill": "palette:ink"},
-        {"type": "rect", "x": 7, "y": 1, "w": 2, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 7, "y": 13, "w": 2, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 1, "y": 7, "w": 2, "h": 2, "fill": "palette:stone"},
-        {"type": "rect", "x": 13, "y": 7, "w": 2, "h": 2, "fill": "palette:stone"}
+        {"type": "rect", "x": 7, "y": 1, "w": 2, "h": 14, "fill": "palette:stone"},
+        {"type": "rect", "x": 1, "y": 7, "w": 14, "h": 2, "fill": "palette:stone"},
+        {"type": "circle", "cx": 8, "cy": 8, "r": 5, "fill": "palette:ash"},
+        {"type": "circle", "cx": 8, "cy": 8, "r": 2.5, "fill": "palette:ink"}
       ]
     },
     {
@@ -69,12 +43,9 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "path", "d": "M3.5 3.5 L12.5 12.5",
-         "stroke": {"color": "palette:red", "width": 1}},
-        {"type": "path", "d": "M12.5 3.5 L3.5 12.5",
-         "stroke": {"color": "palette:red", "width": 1}},
-        {"type": "path", "d": "M4.5 3.5 L13.5 12.5",
-         "stroke": {"color": "palette:dark_red", "width": 1}}
+        {"type": "polygon", "points": [[3, 4], [4, 3], [13, 12], [12, 13]], "fill": "palette:red"},
+        {"type": "polygon", "points": [[12, 3], [13, 4], [4, 13], [3, 12]], "fill": "palette:red"},
+        {"type": "rect", "x": 7, "y": 7, "w": 2, "h": 2, "fill": "palette:white"}
       ]
     },
     {
@@ -83,16 +54,9 @@
       "pivot": [8, 8],
       "shapes": [
         {"type": "rect", "x": 2, "y": 6, "w": 3, "h": 4, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 4, "w": 1, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 5, "w": 2, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 6, "w": 3, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 7, "w": 4, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 8, "w": 5, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 9, "w": 4, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 10, "w": 3, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 5, "y": 11, "w": 2, "h": 1, "fill": "palette:bone"},
-        {"type": "rect", "x": 11, "y": 7, "w": 1, "h": 3, "fill": "palette:cyan"},
-        {"type": "rect", "x": 13, "y": 6, "w": 1, "h": 5, "fill": "palette:cyan"}
+        {"type": "polygon", "points": [[5, 6], [9, 3], [9, 13], [5, 10]], "fill": "palette:white"},
+        {"type": "rect", "x": 11, "y": 6, "w": 1, "h": 4, "fill": "palette:cyan"},
+        {"type": "rect", "x": 13, "y": 4, "w": 1, "h": 8, "fill": "palette:blue"}
       ]
     },
     {
@@ -100,18 +64,13 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "circle", "cx": 8, "cy": 8, "r": 4.5, "fill": "palette:purple"},
-        {"type": "path", "d": "M5.5 4.5 L2.5 2.5",
-         "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "path", "d": "M11.5 4.5 L14.5 2.5",
-         "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "path", "d": "M5.5 12.5 L2.5 14.5",
-         "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "path", "d": "M11.5 12.5 L14.5 14.5",
-         "stroke": {"color": "palette:ink", "width": 1}},
-        {"type": "rect", "x": 5, "y": 4, "w": 1, "h": 1, "fill": "palette:ink"},
-        {"type": "rect", "x": 6, "y": 7, "w": 1, "h": 2, "fill": "palette:white"},
-        {"type": "rect", "x": 9, "y": 7, "w": 1, "h": 2, "fill": "palette:white"}
+        {"type": "rect", "x": 2, "y": 5, "w": 12, "h": 1, "fill": "palette:ash"},
+        {"type": "rect", "x": 2, "y": 8, "w": 12, "h": 1, "fill": "palette:ash"},
+        {"type": "rect", "x": 2, "y": 11, "w": 12, "h": 1, "fill": "palette:ash"},
+        {"type": "rect", "x": 4, "y": 4, "w": 8, "h": 9, "fill": "palette:purple"},
+        {"type": "rect", "x": 5, "y": 2, "w": 6, "h": 2, "fill": "palette:ink"},
+        {"type": "rect", "x": 5, "y": 6, "w": 2, "h": 2, "fill": "palette:yellow"},
+        {"type": "rect", "x": 9, "y": 6, "w": 2, "h": 2, "fill": "palette:yellow"}
       ]
     },
     {
@@ -119,14 +78,9 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "rect", "x": 7, "y": 3, "w": 2, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 6, "y": 4, "w": 4, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 5, "y": 5, "w": 6, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 4, "y": 6, "w": 8, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 3, "y": 7, "w": 10, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 2, "y": 8, "w": 12, "h": 1, "fill": "palette:yellow"},
-        {"type": "rect", "x": 4, "y": 9, "w": 8, "h": 5, "fill": "palette:stone"},
-        {"type": "rect", "x": 7, "y": 11, "w": 2, "h": 3, "fill": "palette:ink"}
+        {"type": "polygon", "points": [[8, 2], [14, 8], [2, 8]], "fill": "palette:yellow"},
+        {"type": "rect", "x": 4, "y": 8, "w": 8, "h": 6, "fill": "palette:blue"},
+        {"type": "rect", "x": 7, "y": 10, "w": 2, "h": 4, "fill": "palette:ink"}
       ]
     },
     {
@@ -134,12 +88,9 @@
       "size": [16, 16],
       "pivot": [8, 8],
       "shapes": [
-        {"type": "circle", "cx": 8, "cy": 8, "r": 5.25,
-         "stroke": {"color": "palette:blue", "width": 1.5}},
-        {"type": "rect", "x": 8, "y": 2, "w": 5, "h": 2, "fill": "palette:blue"},
-        {"type": "rect", "x": 12, "y": 2, "w": 1, "h": 5, "fill": "palette:blue"},
-        {"type": "rect", "x": 8, "y": 2, "w": 1, "h": 1, "fill": "palette:white"},
-        {"type": "rect", "x": 9, "y": 3, "w": 3, "h": 1, "fill": "palette:white"}
+        {"type": "circle", "cx": 8, "cy": 8, "r": 5, "stroke": {"color": "palette:blue", "width": 2}},
+        {"type": "rect", "x": 9, "y": 2, "w": 4, "h": 4, "fill": "palette:cyan"},
+        {"type": "rect", "x": 7, "y": 7, "w": 2, "h": 2, "fill": "palette:yellow"}
       ]
     },
     {
@@ -148,24 +99,17 @@
       "pivot": [24, 24],
       "shapes": [
         {"type": "rect", "x": 0, "y": 0, "w": 48, "h": 48, "fill": "palette:ink"},
-        {"type": "rect", "x": 2, "y": 2, "w": 44, "h": 44, "fill": "palette:stone"},
+        {"type": "rect", "x": 2, "y": 2, "w": 44, "h": 44, "fill": "palette:slate"},
         {"type": "rect", "x": 4, "y": 4, "w": 40, "h": 40, "fill": "palette:deep"},
-        {"type": "rect", "x": 6, "y": 6, "w": 36, "h": 1, "fill": "palette:slate"},
-        {"type": "rect", "x": 6, "y": 41, "w": 36, "h": 1, "fill": "palette:slate"},
-        {"type": "rect", "x": 6, "y": 6, "w": 1, "h": 36, "fill": "palette:slate"},
-        {"type": "rect", "x": 41, "y": 6, "w": 1, "h": 36, "fill": "palette:slate"},
-        {"type": "rect", "x": 6, "y": 6, "w": 5, "h": 2, "fill": "palette:yellow"},
-        {"type": "rect", "x": 6, "y": 6, "w": 2, "h": 5, "fill": "palette:yellow"},
-        {"type": "rect", "x": 37, "y": 6, "w": 5, "h": 2, "fill": "palette:cyan"},
-        {"type": "rect", "x": 40, "y": 6, "w": 2, "h": 5, "fill": "palette:cyan"},
-        {"type": "rect", "x": 6, "y": 40, "w": 5, "h": 2, "fill": "palette:cyan"},
-        {"type": "rect", "x": 6, "y": 37, "w": 2, "h": 5, "fill": "palette:cyan"},
-        {"type": "rect", "x": 37, "y": 40, "w": 5, "h": 2, "fill": "palette:yellow"},
-        {"type": "rect", "x": 40, "y": 37, "w": 2, "h": 5, "fill": "palette:yellow"},
-        {"type": "circle", "cx": 24, "cy": 24, "r": 8, "fill": "palette:slate"},
-        {"type": "circle", "cx": 24, "cy": 24, "r": 6, "fill": "palette:blue"},
-        {"type": "rect", "x": 23, "y": 15, "w": 2, "h": 18, "fill": "palette:white"},
-        {"type": "rect", "x": 15, "y": 23, "w": 18, "h": 2, "fill": "palette:white"}
+        {"type": "rect", "x": 23, "y": 10, "w": 2, "h": 4, "fill": "palette:ash"},
+        {"type": "rect", "x": 22, "y": 6, "w": 4, "h": 4, "fill": "palette:yellow"},
+        {"type": "rect", "x": 10, "y": 14, "w": 28, "h": 24, "fill": "palette:blue"},
+        {"type": "rect", "x": 13, "y": 19, "w": 22, "h": 10, "fill": "palette:ink"},
+        {"type": "rect", "x": 16, "y": 21, "w": 5, "h": 5, "fill": "palette:yellow"},
+        {"type": "rect", "x": 27, "y": 21, "w": 5, "h": 5, "fill": "palette:yellow"},
+        {"type": "rect", "x": 18, "y": 21, "w": 2, "h": 2, "fill": "palette:white"},
+        {"type": "rect", "x": 29, "y": 21, "w": 2, "h": 2, "fill": "palette:white"},
+        {"type": "rect", "x": 20, "y": 33, "w": 8, "h": 2, "fill": "palette:ink"}
       ]
     }
   ]
