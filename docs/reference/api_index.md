@@ -16,7 +16,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `debug_report_tracking_allocator :: proc()` | debug_report_tracking_allocator reports leaks from the installed tracking allocator and clears it. |
 | `debug_sigint_received :: proc() -> bool` | debug_sigint_received returns true after the installed signal handler saw Ctrl+C. |
 | `debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Allocator` | debug_tracker_create allocates a tracking allocator on top of backing. |
-| `debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator)` | debug_tracker_destroy reports any unfreed allocations to stderr, then frees the tracker. |
+| `debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator)` | debug_tracker_destroy reports any unfreed allocations to stderr, then frees the tracker with its backing allocator. |
 | `engine_get_fps :: proc() -> f32` | engine_get_fps returns the average frames per second over the last FRAME_STATS_WINDOW frames. |
 | `engine_get_frame_stats :: proc() -> Frame_Stats` | engine_get_frame_stats returns a copy of the rolling frame-time window. |
 | `engine_get_frame_time :: proc() -> f32` | engine_get_frame_time returns how many seconds the previous frame took. |

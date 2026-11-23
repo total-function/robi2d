@@ -386,7 +386,7 @@ and the expected call follows.
 
 | Proc | Allocator | Freed by |
 |---|---|---|
-| `debug_tracker_create` | `backing` (required); the tracker struct itself uses `context.allocator` | `debug_tracker_destroy`; the backing allocator stays caller-owned |
+| `debug_tracker_create` | `backing` (required); the tracker and its bookkeeping use `backing` | `debug_tracker_destroy`; the backing allocator stays caller-owned |
 | `debug_install_tracking_allocator` | `context.allocator` (implicit) | `debug_report_tracking_allocator` |
 
 **`engine/engine.odin`**
@@ -564,12 +564,13 @@ parameter, 3 with an allocator in a config or options struct, and 1 that uses
 
 - `scene_manager_init` does not name `scene_manager_destroy` as the owner of the
   scene map. This audit did not change that file.
-- `debug_tracker_create` allocates the tracker with `context.allocator`, but
-  `debug_tracker_destroy` frees it with `tracker.backing`. A custom backing is a
-  bad free. The only caller passes `context.allocator`.
 - `save_path` does not free the env string from `_save_root_from_config`. The
   temp default releases it at the end of the frame, and a caller allocator keeps
   it after the call.
+
+The `debug_tracker_create` defect found by the audit is fixed. The tracker now
+comes from `backing`, so destroy frees it with the same allocator. See
+`docs/plans/roadmap.md` track 13.8.
 
 **Deliberate departures.** `object_pool_init` requires an allocator and has no
 default. The frame-lifetime helpers `color_to_hex`, `shapes_rounded_rect_points`,

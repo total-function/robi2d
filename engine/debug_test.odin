@@ -45,6 +45,26 @@ debug_tracking_allocator_records_frees :: proc(t: ^testing.T) {
 }
 
 @(test)
+debug_tracker_destroy_frees_with_the_backing_allocator :: proc(t: ^testing.T) {
+	// Given a custom backing allocator that records bad frees instead of panicking
+	backing: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&backing, context.allocator)
+	defer mem.tracking_allocator_destroy(&backing)
+	backing.bad_free_callback = mem.tracking_allocator_bad_free_callback_add_to_array
+
+	// When a tracker is created and destroyed on that backing
+	tracker := debug_tracker_create(mem.tracking_allocator(&backing))
+	debug_tracker_destroy(tracker)
+
+	// Then no free went to an allocator that did not own the tracker
+	testing.expect(
+		t,
+		len(backing.bad_free_array) == 0,
+		"destroy should free the tracker with its own backing",
+	)
+}
+
+@(test)
 debug_sigint_received_reads_the_request_flag :: proc(t: ^testing.T) {
 	// Given a cleared flag
 	_debug_sigint_clear()

@@ -10,15 +10,16 @@ _debug_tracking_allocator: ^mem.Tracking_Allocator
 _debug_sigint_requested: i32
 
 // debug_tracker_create allocates a tracking allocator on top of backing.
-// Destroy it with debug_tracker_destroy.
+// The tracker and its bookkeeping come from backing, so destroy frees both with
+// the same allocator. Destroy it with debug_tracker_destroy.
 debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Allocator {
-	tracker := new(mem.Tracking_Allocator)
-	mem.tracking_allocator_init(tracker, backing)
+	tracker := new(mem.Tracking_Allocator, backing)
+	mem.tracking_allocator_init(tracker, backing, backing)
 	return tracker
 }
 
 // debug_tracker_destroy reports any unfreed allocations to stderr, then frees
-// the tracker. A nil tracker is safe.
+// the tracker with its backing allocator. A nil tracker is safe.
 debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator) {
 	if tracker == nil {
 		return
