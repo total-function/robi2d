@@ -2,6 +2,7 @@
 package engine
 
 import "core:fmt"
+import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
@@ -246,6 +247,31 @@ save_arg_value_reads_both_flag_forms :: proc(t: ^testing.T) {
 	// When the flag is absent, it is not found
 	_, found = _save_arg_value({"game"}, SAVE_DIR_FLAG)
 	testing.expect(t, !found)
+}
+
+@(test)
+save_path_frees_the_env_root_with_the_caller_allocator :: proc(t: ^testing.T) {
+	// Given an env override and a tracking allocator
+	_ = os.set_env(SAVE_ROOT_ENV, "bin/save_test_env_root")
+	defer _ = os.unset_env(SAVE_ROOT_ENV)
+
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+	allocator := mem.tracking_allocator(&tracker)
+
+	// When save_path builds a path with that allocator
+	path, err := save_path("app", "settings.json", allocator)
+	testing.expect(t, save_error_ok(err))
+	testing.expect(t, strings.contains(path, "save_test_env_root"), "the env root should be used")
+	delete(path, allocator)
+
+	// Then the env clone is freed too, so no allocation is left tracked
+	testing.expect(
+		t,
+		len(tracker.allocation_map) == 0,
+		"save_path should free the env root with the caller allocator",
+	)
 }
 
 @(test)

@@ -476,7 +476,7 @@ and the expected call follows.
 | Proc | Allocator | Freed by |
 |---|---|---|
 | `save_path` | `allocator` (default `context.temp_allocator`) | caller: `delete(path, allocator)` |
-| `_save_root_from_config` | `allocator` (required) | nothing explicit: the `--save-dir` value points into `os.args`, and the env value waits for the temp allocator to release it |
+| `_save_root_from_config` | `allocator` (required) | `save_path` frees the env clone with `allocator`; the `--save-dir` value points into `os.args` |
 | `_save_path_join` | `allocator` (required) | caller (`save_path`): `delete(path, allocator)` |
 
 **`engine/scene_manager.odin`**
@@ -564,13 +564,11 @@ parameter, 3 with an allocator in a config or options struct, and 1 that uses
 
 - `scene_manager_init` does not name `scene_manager_destroy` as the owner of the
   scene map. This audit did not change that file.
-- `save_path` does not free the env string from `_save_root_from_config`. The
-  temp default releases it at the end of the frame, and a caller allocator keeps
-  it after the call.
 
-The `debug_tracker_create` defect found by the audit is fixed. The tracker now
-comes from `backing`, so destroy frees it with the same allocator. See
-`docs/plans/roadmap.md` track 13.8.
+Two allocator defects found by the audit are fixed. `debug_tracker_create`
+allocates the tracker from `backing`, so destroy frees it with the same
+allocator. `save_path` frees the environment clone with the caller allocator.
+See `docs/plans/roadmap.md` track 13.8.
 
 **Deliberate departures.** `object_pool_init` requires an allocator and has no
 default. The frame-lifetime helpers `color_to_hex`, `shapes_rounded_rect_points`,

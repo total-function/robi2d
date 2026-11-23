@@ -9,11 +9,11 @@
 
 - The gate is green: `make gate` runs the check, formatting, tests, game tests,
   assets, and tracks. `make SDL3=1 check` also passes.
-- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, and 14.1.
-  The examples and `game_test` link for js/wasm, and a browser run confirmed the
-  examples launcher and the Stealth shader.
+- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, 13.8,
+  and 14.1. The examples and `game_test` link for js/wasm, and a browser run
+  confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 13.3, 13.5 to 13.6, 13.8, 14.2, 14.3, 15.1, 15.2, and 16.1.
+  12.2 to 12.4, 13.3, 13.5 to 13.6, 14.2, 14.3, 15.1, 15.2, and 16.1.
 - Phase 13 has no entry criterion. Its items need no game and can start now.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -750,6 +750,12 @@ passes a heap allocator.
 **Done when:** a custom backing allocator creates and destroys a tracker without
 a bad free, and a heap-allocated save root is freed once.
 
+**Done:** `debug_tracker_create` allocates the tracker and its bookkeeping from
+`backing`, so `debug_tracker_destroy` frees both with that allocator.
+`save_path` frees the `ROBI2D_SAVE_ROOT` clone with the caller allocator and
+reports ownership from `_save_root_from_config`. Both fixes have regression
+tests. The allocator audit in `docs/guides/architecture.md` is refreshed.
+
 ---
 
 ## Phase 14: Web platform (P2)
@@ -845,18 +851,17 @@ iteration, and the demo has one ECS scene.
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
 | 1 | 13.3 Conventions | none | P3 |
-| 2 | 13.8 Allocator audit fixes | none | P3 |
-| 3 | 13.5 Debug overlay | none | P3 |
-| 4 | 13.6 Capture and replay | none | P3 |
-| 5 | 9.2 SAT if needed | 9.1 | P1 |
-| 6 | 11.x Assets | game need | P2 |
-| 7 | 12.x UI | game need | P2 |
-| 8 | 14.2 Browser screenshots | game need | P2 |
-| 9 | 14.3 Offscreen capture | none | P2 |
-| 10 | 15.x Scene graph and prefabs | game need | P3 |
-| 11 | 16.x ECS | game need | P3 |
+| 2 | 13.5 Debug overlay | none | P3 |
+| 3 | 13.6 Capture and replay | none | P3 |
+| 4 | 9.2 SAT if needed | 9.1 | P1 |
+| 5 | 11.x Assets | game need | P2 |
+| 6 | 12.x UI | game need | P2 |
+| 7 | 14.2 Browser screenshots | game need | P2 |
+| 8 | 14.3 Offscreen capture | none | P2 |
+| 9 | 15.x Scene graph and prefabs | game need | P3 |
+| 10 | 16.x ECS | game need | P3 |
 
-Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, and 14.1.
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, 13.8, and 14.1.
 
 ## Decision log
 
@@ -993,3 +998,7 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, and 14.1.
 - 2026-11-16: The allocator audit found two latent defects. The tracker is
   freed with the wrong allocator for a custom backing, and `save_path` does not
   free the env clone for a heap allocator. They are track 13.8.
+- 2026-11-23: 13.8 is complete. The tracker comes from `backing`, and
+  `save_path` frees the `ROBI2D_SAVE_ROOT` clone with the caller allocator. Both
+  have regression tests. The status list, order table, and allocator audit were
+  refreshed.

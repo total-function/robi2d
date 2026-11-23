@@ -18,25 +18,35 @@ save_path :: proc(
 	path: string,
 	err: Save_Error,
 ) {
-	root := _save_root_from_config(allocator)
+	root, root_owned := _save_root_from_config(allocator)
 	if len(root) == 0 {
 		root = SAVE_ROOT_DEFAULT
 	}
-	return _save_path_join(root, app_name, file_name, allocator)
+	path, err = _save_path_join(root, app_name, file_name, allocator)
+	if root_owned {
+		delete(root, allocator)
+	}
+	return path, err
 }
 
+// _save_root_from_config returns the configured root. owned is true only for
+// the environment clone, which the caller frees with allocator. A --save-dir
+// value points into os.args, so it is not owned.
 @(private)
-_save_root_from_config :: proc(allocator: runtime.Allocator) -> string {
+_save_root_from_config :: proc(allocator: runtime.Allocator) -> (root: string, owned: bool) {
 	if value, found := _save_arg_value(os.args, SAVE_DIR_FLAG); found {
 		if len(value) > 0 {
-			return value
+			return value, false
 		}
 		fmt.eprintln("save: --save-dir needs a directory; using the next source")
 	}
-	if value, found := os.lookup_env(SAVE_ROOT_ENV, allocator); found && len(value) > 0 {
-		return value
+	if value, found := os.lookup_env(SAVE_ROOT_ENV, allocator); found {
+		if len(value) > 0 {
+			return value, true
+		}
+		delete(value, allocator)
 	}
-	return ""
+	return "", false
 }
 
 @(private)
