@@ -208,7 +208,7 @@ no other package.
 | `engine/scene_manager.odin` | none |
 | `engine/screen.odin` | `../vendor/karl2d` |
 | `engine/screenshot.odin` | `core:fmt`, `core:strconv`, `core:strings` |
-| `engine/screenshot_capture.odin` | `core:c`, `core:os`, `core:path/filepath`, `core:strings`, `vendor:stb/image` |
+| `engine/screenshot_capture.odin` | `core:c`, `core:os`, `core:path/filepath`, `core:strings`, `core:sync`, `core:thread`, `vendor:stb/image` |
 | `engine/screenshot_capture_web.odin` | none |
 | `engine/screenshot_platform.odin` | none |
 | `engine/screenshot_platform_web.odin` | none |

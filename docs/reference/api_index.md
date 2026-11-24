@@ -41,12 +41,14 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `engine_state_update :: proc(engine_state: ^Engine_State)` | engine_state_update refreshes the frame clocks. |
 | `engine_update :: proc() -> bool` | engine_update advances one frame. |
 | `gif_path_is_gif :: proc(path: string) -> bool` | gif_path_is_gif returns true when path ends with `.gif` or `.GIF`. |
-| `gif_recorder_add_frame :: proc(recorder: ^Gif_Recorder, pixels: []Color) -> bool` | gif_recorder_add_frame quantizes a width * height RGBA pixel buffer to the 256-color GIF palette and appends one LZW-compressed frame to recorder. |
+| `gif_recorder_add_frame :: proc(recorder: ^Gif_Recorder, pixels: []Color) -> bool` | gif_recorder_add_frame stages one width * height RGBA frame into recorder so the frame loop does not stall on LZW compression. |
 | `gif_recorder_begin :: proc( recorder: ^Gif_Recorder, width: int, height: int, fps: int = GIF_DEFAULT_FPS, allocator := context.allocator, ) -> bool` | gif_recorder_begin initializes recorder for a width by height animation at fps frames per second and writes the GIF89a header, global 256-color table, and Netscape loop extension. |
-| `gif_recorder_bytes :: proc(recorder: ^Gif_Recorder) -> []u8` | gif_recorder_bytes returns the completed GIF89a file bytes, ending with the `0x3B` trailer byte. |
-| `gif_recorder_capture_frame :: proc( recorder: ^Gif_Recorder, fps: int = GIF_DEFAULT_FPS, allocator := context.allocator, ) -> bool` | gif_recorder_capture_frame reads the current backbuffer and appends one frame to recorder. |
-| `gif_recorder_destroy :: proc(recorder: ^Gif_Recorder)` | gif_recorder_destroy frees the encoded byte buffer and zeroes recorder. |
+| `gif_recorder_bytes :: proc(recorder: ^Gif_Recorder) -> []u8` | gif_recorder_bytes encodes any staged frames and returns the completed GIF89a file bytes, ending with the `0x3B` trailer byte. |
+| `gif_recorder_capture_frame :: proc( recorder: ^Gif_Recorder, fps: int = GIF_DEFAULT_FPS, downscale: int = GIF_CAPTURE_DEFAULT_DOWNSCALE, allocator := context.allocator, ) -> bool` | gif_recorder_capture_frame reads the current backbuffer, optionally downsamples it by `downscale` (default 1, full resolution), and stages one frame in recorder without running LZW on the main thread. |
+| `gif_recorder_destroy :: proc(recorder: ^Gif_Recorder)` | gif_recorder_destroy waits for any background write to finish, frees the raw and encoded buffers, and zeroes recorder. |
+| `gif_recorder_poll_async :: proc(recorder: ^Gif_Recorder) -> Gif_Async_Status` | gif_recorder_poll_async checks the status of a background GIF write started by gif_recorder_write_file_async. |
 | `gif_recorder_write_file :: proc(recorder: ^Gif_Recorder, path: string) -> bool` | gif_recorder_write_file finalizes the GIF89a byte stream and writes it to `path`. |
+| `gif_recorder_write_file_async :: proc(recorder: ^Gif_Recorder, path: string) -> bool` | gif_recorder_write_file_async spawns a background worker thread that LZW encodes all staged frames in recorder and writes the finished GIF89a file to `path`. |
 | `screen_clear :: proc(clear_color: Color)` | screen_clear fills the current target with clear_color. |
 | `screen_get_height :: proc() -> int` | screen_get_height returns the drawing area height in physical pixels, or 0 before engine_init. |
 | `screen_get_physical_size :: proc() -> Vec2` | screen_get_physical_size returns the drawing area size in physical pixels. |

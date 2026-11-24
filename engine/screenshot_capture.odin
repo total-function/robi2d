@@ -5,6 +5,8 @@ import "core:c"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "core:sync"
+import "core:thread"
 import stbi "vendor:stb/image"
 
 // screenshot_capture reads the current backbuffer and writes a PNG. Call it
@@ -57,42 +59,62 @@ screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: 
 	return true
 }
 
-// gif_recorder_capture_frame reads the current backbuffer and appends one frame
-// to recorder. When recorder has not been started yet, it initializes recorder
-// to the physical screen size at `fps` frames per second. Call it after all
-// drawing and before `screen_present`.
+// gif_recorder_capture_frame reads the current backbuffer, optionally
+// downsamples it by `downscale` (default 1, full resolution), and stages one
+// frame in recorder without running LZW on the main thread. When recorder has
+// not been started yet, it initializes recorder to the target screen size at
+// `fps` frames per second. Call it after all drawing and before
+// `screen_present`.
 @(require_results)
 gif_recorder_capture_frame :: proc(
 	recorder: ^Gif_Recorder,
 	fps: int = GIF_DEFAULT_FPS,
+	downscale: int = GIF_CAPTURE_DEFAULT_DOWNSCALE,
 	allocator := context.allocator,
 ) -> bool {
-	width := screen_get_width()
-	height := screen_get_height()
-	if width <= 0 || height <= 0 {
-		logger_errorf("gif capture: screen size is %dx%d", width, height)
+	screen_width := screen_get_width()
+	screen_height := screen_get_height()
+	if screen_width <= 0 || screen_height <= 0 {
+		logger_errorf("gif capture: screen size is %dx%d", screen_width, screen_height)
 		return false
 	}
+	step := max(downscale, 1)
+	target_width := max(screen_width / step, 1)
+	target_height := max(screen_height / step, 1)
+
 	if len(recorder.bytes) == 0 {
-		if !gif_recorder_begin(recorder, width, height, fps, allocator) {
+		if !gif_recorder_begin(recorder, target_width, target_height, fps, allocator) {
 			return false
 		}
-	} else if width != recorder.width || height != recorder.height {
+	} else if target_width != recorder.width || target_height != recorder.height {
 		logger_errorf(
 			"gif capture: screen resized from %dx%d to %dx%d during capture",
 			recorder.width,
 			recorder.height,
-			width,
-			height,
+			target_width,
+			target_height,
 		)
 		return false
 	}
-	pixels := make([]Color, width * height, context.temp_allocator)
+
+	pixels := make([]Color, screen_width * screen_height, context.temp_allocator)
 	if !screen_read_backbuffer(pixels) {
 		logger_error("gif capture: backbuffer read failed")
 		return false
 	}
-	return gif_recorder_add_frame(recorder, pixels)
+	if step == 1 {
+		return gif_recorder_add_frame(recorder, pixels)
+	}
+
+	downsampled := make([]Color, target_width * target_height, context.temp_allocator)
+	for y in 0 ..< target_height {
+		src_row := (y * step) * screen_width
+		dst_row := y * target_width
+		for x in 0 ..< target_width {
+			downsampled[dst_row + x] = pixels[src_row + x * step]
+		}
+	}
+	return gif_recorder_add_frame(recorder, downsampled)
 }
 
 // gif_recorder_write_file finalizes the GIF89a byte stream and writes it to
@@ -118,6 +140,65 @@ gif_recorder_write_file :: proc(recorder: ^Gif_Recorder, path: string) -> bool {
 		return false
 	}
 	return true
+}
+
+// gif_recorder_write_file_async spawns a background worker thread that LZW
+// encodes all staged frames in recorder and writes the finished GIF89a file to
+// `path`. Poll gif_recorder_poll_async on the main thread to learn when it
+// completes. It returns false when no frame was recorded or a background write
+// is already running.
+@(require_results)
+gif_recorder_write_file_async :: proc(recorder: ^Gif_Recorder, path: string) -> bool {
+	if path == "" || recorder.frame_count <= 0 || len(recorder.bytes) == 0 {
+		return false
+	}
+	if sync.atomic_load(&recorder.async_status) == .Running {
+		return false
+	}
+	_gif_recorder_wait_async(recorder)
+	recorder.async_path_len = copy(recorder.async_path[:], path)
+	sync.atomic_store(&recorder.async_status, .Running)
+
+	worker := thread.create_and_start_with_poly_data(recorder, _gif_recorder_async_worker)
+	if worker == nil {
+		// Fallback to synchronous encode and write if thread creation fails.
+		ok := gif_recorder_write_file(recorder, path)
+		sync.atomic_store(&recorder.async_status, ok ? .Succeeded : .Failed)
+		return ok
+	}
+	recorder.async_thread = worker
+	return true
+}
+
+// gif_recorder_poll_async checks the status of a background GIF write started
+// by gif_recorder_write_file_async. When the worker finishes (.Succeeded or
+// .Failed), it joins and destroys the worker thread, resets the status to
+// .Idle, and returns the terminal status once.
+gif_recorder_poll_async :: proc(recorder: ^Gif_Recorder) -> Gif_Async_Status {
+	status := sync.atomic_load(&recorder.async_status)
+	if status == .Succeeded || status == .Failed {
+		_gif_recorder_wait_async(recorder)
+		sync.atomic_store(&recorder.async_status, .Idle)
+		return status
+	}
+	return status
+}
+
+@(private)
+_gif_recorder_async_worker :: proc(recorder: ^Gif_Recorder) {
+	path := string(recorder.async_path[:recorder.async_path_len])
+	ok := gif_recorder_write_file(recorder, path)
+	sync.atomic_store(&recorder.async_status, ok ? .Succeeded : .Failed)
+}
+
+@(private)
+_gif_recorder_wait_async :: proc(recorder: ^Gif_Recorder) {
+	if recorder.async_thread != nil {
+		worker := (^thread.Thread)(recorder.async_thread)
+		thread.join(worker)
+		thread.destroy(worker)
+		recorder.async_thread = nil
+	}
 }
 
 @(private)

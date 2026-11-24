@@ -179,3 +179,40 @@ gif_recorder_rejects_invalid_dimensions_and_short_buffers :: proc(t: ^testing.T)
 	testing.expect_value(t, gif_recorder_add_frame(&recorder, short_frame[:]), false)
 	testing.expect(t, gif_recorder_bytes(&recorder) == nil)
 }
+
+@(test)
+gif_recorder_write_file_async_encodes_on_background_thread :: proc(t: ^testing.T) {
+	// Given a recorder with staged frames
+	recorder: Gif_Recorder
+	testing.expect_value(t, gif_recorder_begin(&recorder, 4, 4, fps = 30), true)
+	defer gif_recorder_destroy(&recorder)
+
+	frame: [16]Color
+	for &pixel in frame {
+		pixel = COLOR_GREEN
+	}
+	testing.expect_value(t, gif_recorder_add_frame(&recorder, frame[:]), true)
+	testing.expect_value(t, gif_recorder_add_frame(&recorder, frame[:]), true)
+
+	directory := "bin/gif_test_async"
+	_ = os.remove_all(directory)
+	defer _ = os.remove_all(directory)
+	path := "bin/gif_test_async/async.gif"
+
+	// When gif_recorder_write_file_async starts and finishes
+	started := gif_recorder_write_file_async(&recorder, path)
+	testing.expect_value(t, started, true)
+	_gif_recorder_wait_async(&recorder)
+	status := gif_recorder_poll_async(&recorder)
+
+	// Then the status reports .Succeeded and the GIF89a file exists on disk
+	testing.expect_value(t, status, Gif_Async_Status.Succeeded)
+	testing.expect_value(t, gif_recorder_poll_async(&recorder), Gif_Async_Status.Idle)
+	bytes, read_err := os.read_entire_file(path, context.temp_allocator)
+	testing.expect(t, read_err == nil)
+	testing.expect(t, len(bytes) > 800)
+	if len(bytes) >= 6 {
+		testing.expect_value(t, string(bytes[:6]), "GIF89a")
+		testing.expect_value(t, bytes[len(bytes) - 1], u8(0x3B))
+	}
+}

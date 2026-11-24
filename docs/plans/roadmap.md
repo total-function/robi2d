@@ -735,8 +735,9 @@ same scene.
 **Done:** `Gif_Recorder` (`engine/gif.odin`, `engine/screenshot_capture.odin`)
 encodes multi-frame GIF89a animations in pure Odin. `screenshot_parse_args`
 reads `--shot-frames <count>`, `--shot <path.gif>` writes an animated GIF, and
-F3 in `game_test` records a 30-frame animated GIF to `shots/capture_<n>.gif`
-(PNG paths still use `screenshot_sequence_path` and `screenshot_capture_pixels`).
+F3 in `game_test` records a 150-frame (5-second at 30 FPS) full-resolution
+animated GIF to `shots/capture_<n>.gif` (PNG paths still use
+`screenshot_sequence_path` and `screenshot_capture_pixels`).
 `Game_Repro_State`, `game_repro_save`, and `game_repro_load` serialize the
 shared game settings, camera, and active scene state to
 `.saves/game_test/repro.json` and reload into the same scene.

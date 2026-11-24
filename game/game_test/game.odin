@@ -70,11 +70,14 @@ Game_Data :: struct {
 	debug_watches:           engine.Debug_Watch_List,
 }
 
-// SCREENSHOT_SEQUENCE_FRAMES is the default number of consecutive frames
-// captured when an F3 GIF capture is triggered.
-SCREENSHOT_SEQUENCE_FRAMES :: 30
+// SCREENSHOT_SEQUENCE_FRAMES is the default number of frames captured when an
+// F3 GIF capture is triggered (150 frames at 30 FPS = 5 seconds of gameplay).
+SCREENSHOT_SEQUENCE_FRAMES :: 150
 // SCREENSHOT_GIF_FPS is the playback frame rate written into captured GIFs.
 SCREENSHOT_GIF_FPS :: 30
+// SCREENSHOT_GIF_STRIDE samples every 2nd 60 Hz frame to match 30 FPS playback
+// and halve backbuffer readback stalls.
+SCREENSHOT_GIF_STRIDE :: 2
 
 screenshot_args: engine.Screenshot_Args
 screenshot_frame: int
@@ -85,6 +88,8 @@ screenshot_key_count: int
 screenshot_key_pending: bool
 screenshot_sequence_index: int
 screenshot_sequence_remaining: int
+screenshot_sequence_tick: int
+screenshot_sequence_saving: bool
 screenshot_sequence_gif: engine.Gif_Recorder
 
 engine_state: engine.Engine_State
@@ -138,19 +143,63 @@ game_screenshot_key_poll :: proc(engine_state: ^engine.Engine_State) {
 			if event_variant.key == engine.Keyboard_Key.F2 {
 				screenshot_key_pending = true
 			} else if event_variant.key == engine.Keyboard_Key.F3 &&
-			   screenshot_sequence_remaining == 0 {
+			   screenshot_sequence_remaining == 0 &&
+			   !screenshot_sequence_saving {
 				screenshot_sequence_index += 1
 				screenshot_sequence_remaining = SCREENSHOT_SEQUENCE_FRAMES
+				screenshot_sequence_tick = 0
 				engine.gif_recorder_destroy(&screenshot_sequence_gif)
+				path := fmt.tprintf("shots/capture_%d.gif", screenshot_sequence_index)
+				engine.logger_infof(
+					"gif capture: recording %d frames to %s",
+					SCREENSHOT_SEQUENCE_FRAMES,
+					path,
+				)
+				engine.ui_toast(
+					&engine_state.ui.ctx,
+					fmt.tprintf("Recording %s...", path),
+					.EXPANDED,
+					120,
+				)
 			}
 		}
 	}
 }
 
-// game_screenshot_key_capture writes the pending F2 screenshot or records the
-// next frame in an F3 animated GIF. Call it after drawing and before present.
-// It shows a toast with the saved path or the error.
+// game_screenshot_key_capture writes the pending F2 screenshot, samples the
+// next 30 Hz frame in an F3 animated GIF, and polls the background GIF writer.
+// Call it after drawing and before present.
 game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
+	if screenshot_sequence_saving {
+		status := engine.gif_recorder_poll_async(&screenshot_sequence_gif)
+		if status == .Succeeded || status == .Failed {
+			screenshot_sequence_saving = false
+			path := fmt.tprintf("shots/capture_%d.gif", screenshot_sequence_index)
+			engine.gif_recorder_destroy(&screenshot_sequence_gif)
+			if status == .Succeeded {
+				engine.logger_infof(
+					"gif capture: wrote %d frames to %s",
+					SCREENSHOT_SEQUENCE_FRAMES,
+					path,
+				)
+				engine.ui_toast(
+					&engine_state.ui.ctx,
+					fmt.tprintf("Saved %s (%d frames)", path, SCREENSHOT_SEQUENCE_FRAMES),
+					.CHECK,
+					180,
+				)
+			} else {
+				engine.logger_errorf("gif capture: failed to write %s", path)
+				engine.ui_toast(
+					&engine_state.ui.ctx,
+					fmt.tprintf("gif write failed: %s", path),
+					.CLOSE,
+					240,
+				)
+			}
+		}
+	}
+
 	if screenshot_key_pending {
 		screenshot_key_pending = false
 		screenshot_key_count += 1
@@ -171,6 +220,12 @@ game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
 	}
 
 	if screenshot_sequence_remaining > 0 {
+		should_sample := (screenshot_sequence_tick % SCREENSHOT_GIF_STRIDE) == 0
+		screenshot_sequence_tick += 1
+		if !should_sample {
+			return
+		}
+
 		path := fmt.tprintf("shots/capture_%d.gif", screenshot_sequence_index)
 		ok := engine.gif_recorder_capture_frame(&screenshot_sequence_gif, SCREENSHOT_GIF_FPS)
 		screenshot_sequence_remaining -= 1
@@ -185,21 +240,21 @@ game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
 				240,
 			)
 		} else if screenshot_sequence_remaining == 0 {
-			written := engine.gif_recorder_write_file(&screenshot_sequence_gif, path)
-			engine.gif_recorder_destroy(&screenshot_sequence_gif)
-			if written {
-				engine.logger_infof(
-					"gif capture: wrote %d frames to %s",
-					SCREENSHOT_SEQUENCE_FRAMES,
-					path,
-				)
-				engine.ui_toast(
-					&engine_state.ui.ctx,
-					fmt.tprintf("Saved %s (%d frames)", path, SCREENSHOT_SEQUENCE_FRAMES),
-					.CHECK,
-					180,
-				)
+			engine.logger_infof(
+				"gif capture: finished recording %d frames, encoding %s in background",
+				SCREENSHOT_SEQUENCE_FRAMES,
+				path,
+			)
+			engine.ui_toast(
+				&engine_state.ui.ctx,
+				fmt.tprintf("Recording finished. Saving %s...", path),
+				.COLLAPSED,
+				120,
+			)
+			if engine.gif_recorder_write_file_async(&screenshot_sequence_gif, path) {
+				screenshot_sequence_saving = true
 			} else {
+				engine.gif_recorder_destroy(&screenshot_sequence_gif)
 				engine.logger_errorf("gif capture: failed to write %s", path)
 				engine.ui_toast(
 					&engine_state.ui.ctx,
