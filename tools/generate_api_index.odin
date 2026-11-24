@@ -64,6 +64,7 @@ FILE_GROUPS := []File_Group {
 	{"screenshot.odin", .Engine},
 	{"screenshot_capture.odin", .Engine},
 	{"screenshot_platform.odin", .Engine},
+	{"gif.odin", .Engine},
 	{"cursor.odin", .Engine},
 	{"debug.odin", .Engine},
 	{"debug_posix.odin", .Engine},

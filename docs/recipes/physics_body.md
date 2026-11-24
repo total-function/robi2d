@@ -11,7 +11,7 @@ world: Physics_World
 physics_world_init(&world)
 defer physics_world_destroy(&world)
 world.gravity = {0, 300}
-rope := physics_soft_add_rope(&world, {0, 0}, {0, 30}, 3, true)
+rope := physics_soft_add_rope(&world, {0, 0}, {0, 30}, 3, .Pinned)
 ```
 
 Add a blob with `physics_soft_add_blob(&world, center, radius, segment_count)`,

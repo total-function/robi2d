@@ -90,6 +90,7 @@ engine_init_options_build :: proc(builder: ^Engine_Init_Options_Builder) -> Engi
 // reload. Pass the pointer that engine_init returned before the reload.
 engine_set_runtime_state :: proc(state: ^Engine_Runtime_State) {
 	k2.set_internal_state(state)
+	_engine_initialized = state != nil
 }
 
 // Engine_Start_Config holds the common startup values. engine_start uses it to

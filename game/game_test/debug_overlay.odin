@@ -59,7 +59,7 @@ debug_overlay_inspected_role: engine.UI_Color_Role = .SURFACE
 @(private)
 debug_overlay_tab: int
 @(private)
-debug_overlay_tab_items := []string{"Stats", "Events", "Input", "Inspector"}
+debug_overlay_tab_items := []string{"Stats", "Scenes", "Perf", "Events", "Input", "Inspector"}
 
 // F12 toggles the overlay. It runs in the game loop, so it works in every
 // scene, even when a scene has no UI of its own.
@@ -74,8 +74,12 @@ debug_overlay_toggle_on_key :: proc(engine_state: ^engine.Engine_State) {
 	}
 }
 
-// Draws the overlay last, after the scene's own UI.
+// Draws the world-space hitbox visualizer when Settings -> Show Hitboxes is on,
+// and draws the Debug overlay window when F12 toggled it visible.
 debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
+	if toggle_hitboxes {
+		debug_overlay_draw_hitboxes(engine_state)
+	}
 	if !debug_overlay_visible {return}
 
 	debug_overlay_log_events(engine_state)
@@ -121,10 +125,14 @@ debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
 		case 0:
 			debug_overlay_draw_stats(engine_state)
 		case 1:
-			debug_overlay_draw_events(engine_state)
+			debug_overlay_draw_scenes(engine_state)
 		case 2:
-			debug_overlay_draw_input(engine_state)
+			debug_overlay_draw_perf(engine_state)
 		case 3:
+			debug_overlay_draw_events(engine_state)
+		case 4:
+			debug_overlay_draw_input(engine_state)
+		case 5:
 			debug_overlay_draw_inspector(ctx)
 		}
 	}
@@ -277,6 +285,20 @@ debug_overlay_draw_stats :: proc(engine_state: ^engine.Engine_State) {
 			ctx.last_dropped_containers,
 		),
 	)
+	frame_draw := engine.draw_get_frame_state()
+	queued_draw := engine.draw_get_state()
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf(
+			"draws: %d (%d verts) | batch: %d (%d verts)",
+			frame_draw.draw_count,
+			frame_draw.vertex_count,
+			queued_draw.draw_count,
+			queued_draw.vertex_count,
+		),
+	)
+	engine.ui_layout_row(ctx, {-1})
+	engine.ui_toggle(ctx, "Show Hitboxes", &toggle_hitboxes)
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_toggle(ctx, "Post FX", &shared.post_process_enabled)
 }
@@ -530,4 +552,321 @@ debug_overlay_draw_inspector :: proc(ctx: ^engine.UI_Context) {
 		),
 	)
 	draw_label_size_to_text(ctx, fmt.tprintf("focused: %s", focused ? "yes" : "no"))
+}
+
+// debug_overlay_draw_hitboxes draws the camera world bounds, grid cells, pool
+// AABBs, and collision pairs in world space when Show Hitboxes is enabled.
+@(private)
+debug_overlay_draw_hitboxes :: proc(engine_state: ^engine.Engine_State) {
+	manager := &game_data.scene_manager
+	scene := manager.current_scene
+	if scene == nil {
+		return
+	}
+
+	half_extents := engine.camera_visible_half_extents(
+		engine_state.camera,
+		engine.screen_get_size(),
+	)
+	camera_rect := engine.rect_from_center_size(engine_state.camera.target, half_extents * 2)
+
+	engine.camera_begin(engine_state.camera)
+	defer engine.camera_end()
+
+	// Camera world rectangle.
+	engine.shapes_draw_rectangle_outline(camera_rect, 1, engine.COLOR_CYAN)
+
+	switch &data in scene.scene_data {
+	case Start_Scene_Data, End_Scene_Data:
+	case Test_Scene_Data:
+		debug_overlay_draw_bullet_hitboxes(&data.bullet_pool)
+		target_rect := engine.rect_from_center_size(camera_demo_target, {32, 32})
+		engine.shapes_draw_rectangle_outline(target_rect, 1, engine.COLOR_YELLOW)
+	case World_Scene_Data:
+		debug_overlay_draw_world_grid_hitboxes(&data.world_map, engine_state.camera)
+		player_rect := engine.rect_from_center_size(
+			data.player.position,
+			{WORLD_PLAYER_RADIUS * 2, WORLD_PLAYER_RADIUS * 2},
+		)
+		engine.shapes_draw_rectangle_outline(player_rect, 1, engine.COLOR_LIGHT_GREEN)
+		debug_overlay_draw_bullet_hitboxes(&data.bullet_pool)
+		debug_overlay_draw_world_collision_pairs(&data)
+	case Physics_Scene_Data:
+		debug_overlay_draw_physics_grid_hitboxes(&data.world_map, engine_state.camera)
+		debug_overlay_draw_physics_body_hitboxes(&data)
+	}
+}
+
+@(private)
+debug_overlay_draw_bullet_hitboxes :: proc(pool: ^Bullet_Pool) {
+	it := engine.object_pool_iterator_make(pool)
+	for bullet in engine.object_pool_iterate(&it) {
+		size := engine.Vec2 {
+			max(bullet.texture_atlas_section.source.w, 8),
+			max(bullet.texture_atlas_section.source.h, 8),
+		}
+		rect := engine.rect_from_center_size(bullet.position, size)
+		engine.shapes_draw_rectangle_outline(rect, 1, engine.COLOR_LIGHT_RED)
+	}
+}
+
+@(private)
+debug_overlay_draw_world_grid_hitboxes :: proc(
+	world_map: ^engine.World_Map(World_Tile),
+	camera: engine.Camera,
+) {
+	tile_min, tile_max := engine.camera_visible_tile_range(
+		camera,
+		engine.screen_get_size(),
+		world_map.tile_size,
+	)
+	for tile_y in tile_min.y ..= tile_max.y {
+		for tile_x in tile_min.x ..= tile_max.x {
+			pos := engine.Tile_Position{tile_x, tile_y}
+			if !world_tile_position_is_solid(world_map, pos) {
+				continue
+			}
+			rect := engine.world_map_tile_rect(world_map^, pos)
+			engine.shapes_draw_rectangle_outline(rect, 1, engine.COLOR_ORANGE)
+		}
+	}
+}
+
+@(private)
+debug_overlay_draw_world_collision_pairs :: proc(data: ^World_Scene_Data) {
+	player_tile := engine.world_map_pixel_vec_to_tile(data.world_map, data.player.position)
+	for offset_y in -1 ..= 1 {
+		for offset_x in -1 ..= 1 {
+			neighbor := engine.Tile_Position{player_tile.x + offset_x, player_tile.y + offset_y}
+			if !world_tile_position_is_solid(&data.world_map, neighbor) {
+				continue
+			}
+			center := world_scene_tile_center(data, neighbor)
+			engine.shapes_draw_line(data.player.position, center, 1, engine.COLOR_MAGENTA)
+		}
+	}
+}
+
+@(private)
+debug_overlay_draw_physics_grid_hitboxes :: proc(
+	world_map: ^engine.World_Map(Physics_Tile),
+	camera: engine.Camera,
+) {
+	tile_min, tile_max := engine.camera_visible_tile_range(
+		camera,
+		engine.screen_get_size(),
+		world_map.tile_size,
+	)
+	for tile_y in tile_min.y ..= tile_max.y {
+		for tile_x in tile_min.x ..= tile_max.x {
+			pos := engine.Tile_Position{tile_x, tile_y}
+			tile, found := engine.world_map_get(world_map, pos)
+			if !found || tile != .Solid {
+				continue
+			}
+			rect := engine.world_map_tile_rect(world_map^, pos)
+			engine.shapes_draw_rectangle_outline(rect, 1, engine.COLOR_ORANGE)
+		}
+	}
+}
+
+@(private)
+debug_overlay_draw_physics_body_hitboxes :: proc(data: ^Physics_Scene_Data) {
+	it := engine.object_pool_iterator_make(&data.body_pool)
+	for object in engine.object_pool_iterate(&it) {
+		body, found := engine.physics_soft_get(&data.solver, object.body)
+		if !found || body.particle_count <= 0 {
+			continue
+		}
+		first := data.solver.particles[body.particle_start]
+		bounds := engine.rect_from_center_size(
+			first.position,
+			{first.radius * 2, first.radius * 2},
+		)
+		for index in 1 ..< body.particle_count {
+			particle := data.solver.particles[body.particle_start + index]
+			bounds = engine.rect_expanded_to_contain_point(
+				bounds,
+				particle.position - {particle.radius, particle.radius},
+			)
+			bounds = engine.rect_expanded_to_contain_point(
+				bounds,
+				particle.position + {particle.radius, particle.radius},
+			)
+		}
+		engine.shapes_draw_rectangle_outline(bounds, 1, engine.COLOR_LIGHT_GREEN)
+	}
+
+	// Soft island contact pairs.
+	for pair in data.solver.soft_island_pairs {
+		if pair[0] < 0 ||
+		   pair[0] >= len(data.solver.soft_bodies) ||
+		   pair[1] < 0 ||
+		   pair[1] >= len(data.solver.soft_bodies) {
+			continue
+		}
+		body_a := data.solver.soft_bodies[pair[0]]
+		body_b := data.solver.soft_bodies[pair[1]]
+		if body_a.particle_count <= 0 || body_b.particle_count <= 0 {
+			continue
+		}
+		pos_a := data.solver.particles[body_a.particle_start].position
+		pos_b := data.solver.particles[body_b.particle_start].position
+		engine.shapes_draw_line(pos_a, pos_b, 1, engine.COLOR_MAGENTA)
+	}
+
+	// Rigid contact points and pairs.
+	for contact in data.solver.rigid_contacts {
+		engine.shapes_draw_circle(contact.point, 3, engine.COLOR_MAGENTA)
+		if body_a, found_a := engine.physics_rigid_get(&data.solver, contact.body_a); found_a {
+			engine.shapes_draw_line(body_a.position, contact.point, 1, engine.COLOR_MAGENTA)
+		}
+	}
+}
+
+@(private)
+debug_overlay_draw_scenes :: proc(engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
+	manager := &game_data.scene_manager
+
+	engine.ui_separator_text(ctx, "Arenas")
+	scene_usage := engine.arena_usage(&engine_state.scene_arena)
+	gameplay_usage := engine.arena_usage(&engine_state.gameplay_arena)
+	scene_cap := max(f32(scene_usage.capacity_bytes), 1)
+	engine.ui_layout_row(ctx, {-1}, 20)
+	engine.ui_progressbar(
+		ctx,
+		f32(scene_usage.used_bytes),
+		scene_cap,
+		fmt.tprintf("Scene arena: %d / %d B", scene_usage.used_bytes, scene_usage.capacity_bytes),
+	)
+	gameplay_cap := max(f32(gameplay_usage.capacity_bytes), 1)
+	engine.ui_layout_row(ctx, {-1}, 20)
+	engine.ui_progressbar(
+		ctx,
+		f32(gameplay_usage.used_bytes),
+		gameplay_cap,
+		fmt.tprintf(
+			"Gameplay arena: %d / %d B",
+			gameplay_usage.used_bytes,
+			gameplay_usage.capacity_bytes,
+		),
+	)
+
+	engine.ui_layout_row(ctx, {-1})
+	if .SUBMIT in engine.ui_button(ctx, "Save Repro State") {
+		err := game_repro_save(&game_data, engine_state)
+		if engine.save_error_ok(err) {
+			engine.ui_toast(ctx, "Saved repro state", .CHECK, 180)
+		} else {
+			engine.ui_toast(ctx, "Repro save failed", .CLOSE, 240)
+		}
+	}
+	engine.ui_layout_row(ctx, {-1})
+	if .SUBMIT in engine.ui_button(ctx, "Load Repro State") {
+		if game_repro_load(&game_data, engine_state) {
+			engine.ui_toast(ctx, "Loaded repro state", .CHECK, 180)
+		} else {
+			engine.ui_toast(ctx, "Repro load failed", .CLOSE, 240)
+		}
+	}
+
+	engine.ui_separator_text(ctx, "Scenes (Force Switch)")
+	current_id, has_current := manager.current_scene_id.?
+	for scene_id in Game_Scene_Id {
+		_, registered := manager.scene_map[scene_id]
+		active_tag := has_current && current_id == scene_id ? " (active)" : ""
+		reg_tag := registered ? "" : " [unregistered]"
+		label := fmt.tprintf("Switch: %v%s%s", scene_id, active_tag, reg_tag)
+		engine.ui_layout_row(ctx, {-1})
+		if .SUBMIT in engine.ui_button(ctx, label) && registered {
+			if scene_id == .Test {
+				engine.camera_reset(&engine_state.camera)
+				engine_state.camera.mode = .Interactive
+			}
+			game_data.scene_transition_phase = .None
+			engine.scene_manager_switch_scene_instant(manager, scene_id, engine_state)
+		}
+	}
+}
+
+@(private)
+debug_overlay_draw_perf :: proc(engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
+	stats := engine.engine_get_frame_stats()
+	avg_ms := engine.frame_stats_average(&stats) * 1000
+
+	peak_ms: f32
+	bucket_under_8 := 0
+	bucket_8_to_16 := 0
+	bucket_16_to_33 := 0
+	bucket_over_33 := 0
+	for index in 0 ..< stats.count {
+		ms := stats.samples[index] * 1000
+		peak_ms = max(peak_ms, ms)
+		switch {
+		case ms <= 8:
+			bucket_under_8 += 1
+		case ms <= 16.67:
+			bucket_8_to_16 += 1
+		case ms <= 33.33:
+			bucket_16_to_33 += 1
+		case:
+			bucket_over_33 += 1
+		}
+	}
+
+	engine.ui_separator_text(ctx, "Frame Time Histogram")
+	draw_label_size_to_text(
+		ctx,
+		fmt.tprintf(
+			"window: %d frames | avg %.2f ms | peak %.2f ms",
+			stats.count,
+			avg_ms,
+			peak_ms,
+		),
+	)
+	total := max(f32(stats.count), 1)
+	engine.ui_layout_row(ctx, {-1}, 18)
+	engine.ui_progressbar(
+		ctx,
+		f32(bucket_under_8),
+		total,
+		fmt.tprintf("<= 8 ms: %d", bucket_under_8),
+	)
+	engine.ui_layout_row(ctx, {-1}, 18)
+	engine.ui_progressbar(
+		ctx,
+		f32(bucket_8_to_16),
+		total,
+		fmt.tprintf("8 - 16.7 ms: %d", bucket_8_to_16),
+	)
+	engine.ui_layout_row(ctx, {-1}, 18)
+	engine.ui_progressbar(
+		ctx,
+		f32(bucket_16_to_33),
+		total,
+		fmt.tprintf("16.7 - 33.3 ms: %d", bucket_16_to_33),
+	)
+	engine.ui_layout_row(ctx, {-1}, 18)
+	engine.ui_progressbar(
+		ctx,
+		f32(bucket_over_33),
+		total,
+		fmt.tprintf("> 33.3 ms: %d", bucket_over_33),
+	)
+
+	engine.ui_separator_text(ctx, "Watch List")
+	watches := &game_data.debug_watches
+	if watches.count == 0 {
+		draw_label_size_to_text(ctx, "no watched values registered")
+		return
+	}
+	for index in 0 ..< watches.count {
+		name, value, found := engine.debug_watch_get(watches, index)
+		if !found {
+			continue
+		}
+		draw_label_size_to_text(ctx, fmt.tprintf("%s: %s", name, value))
+	}
 }

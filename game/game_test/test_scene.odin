@@ -145,6 +145,13 @@ test_scene_update :: proc(
 	if engine_state.camera.mode == .Follow {
 		engine_state.camera.animation_target.end = camera_demo_target
 	}
+
+	engine.debug_watch_set_vec2(&shared.debug_watches, "test.demo_target", camera_demo_target)
+	engine.debug_watch_set_int(
+		&shared.debug_watches,
+		"test.bullets",
+		int(engine.object_pool_len(test_scene_data.bullet_pool)),
+	)
 }
 
 test_scene_draw :: proc(

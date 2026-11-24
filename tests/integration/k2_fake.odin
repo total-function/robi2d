@@ -3,6 +3,7 @@ package tests_integration
 import "base:runtime"
 import hm "core:container/handle_map"
 
+import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 
 fake_window_scale: f32
@@ -228,5 +229,5 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_state.key_is_held[.Left_Shift] = shift_held
 	hm.dynamic_init(&fake_state.textures, context.temp_allocator)
 	fake_state.shape_drawing_texture = register_fake_texture(16, 16)
-	k2.set_internal_state(&fake_state)
+	under_test.engine_set_runtime_state(&fake_state)
 }

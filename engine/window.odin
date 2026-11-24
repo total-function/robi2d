@@ -107,21 +107,28 @@ window_update :: proc(window: ^Window, events: []Event) {
 }
 
 // window_get_scale returns the OS scale of the window.
-// 1 means 100%, 1.5 means 150%.
+// 1 means 100%, 1.5 means 150%. Before engine_init it returns 1.
 window_get_scale :: proc() -> f32 {
+	if !_engine_initialized {
+		return 1
+	}
 	return k2.get_window_scale()
 }
 
 // window_set_position moves the OS window to window_position and stores it in window.
-// It does nothing on web builds.
+// It does nothing on web builds or before engine_init.
 window_set_position :: proc(window: ^Window, window_position: Window_Position) {
-	k2.set_window_position(window_position.x, window_position.y)
+	if _engine_initialized {
+		k2.set_window_position(window_position.x, window_position.y)
+	}
 	window.position = window_position
 }
 
 // window_set_mode changes the OS window mode and stores it in window.
 // The width and height from engine_init do not apply to borderless fullscreen.
 window_set_mode :: proc(window: ^Window, window_mode: Window_Mode) {
-	k2.set_window_mode(window_mode)
+	if _engine_initialized {
+		k2.set_window_mode(window_mode)
+	}
 	window.mode = window_mode
 }

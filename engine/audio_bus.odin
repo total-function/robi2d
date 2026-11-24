@@ -42,7 +42,9 @@ audio_bus_destroy :: proc(bus: ^Audio_Bus) {
 // value.
 audio_bus_set_volume :: proc(bus: ^Audio_Bus, volume: f32) {
 	bus.volume = clamp(volume, 0, 1)
-	k2.set_audio_bus_volume(bus.handle, bus.volume)
+	if _engine_initialized {
+		k2.set_audio_bus_volume(bus.handle, bus.volume)
+	}
 }
 
 // audio_bus_get_volume returns the volume last set through

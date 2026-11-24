@@ -254,8 +254,8 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### Naming consistency
 
-- [ ] **Parameter order convention**: Ensure consistent ordering: `(ctx, input, output, options)` or `(target, source, params)`.
-- [ ] **Boolean parameter convention**: Replace bare `bool` params with named enums or struct options (for example `screen_set_blend_mode(.Alpha)` instead of `screen_set_blend_mode(true)`).
+- [x] **Parameter order convention**: `docs/guides/coding.md` section 4 defines the `(subject, inputs..., outputs..., options, allocator, loc)` order.
+- [x] **Boolean parameter convention**: `docs/guides/coding.md` section 4 limits bare `bool` parameters to single-property toggle setters and `^bool` widget bindings. Two-state choices use named enums (`Rect_Split_Direction`, `Color_Hex_Format`, `Cursor_Visibility`, `Skeleton_Flip`, `Sprite_Animation_Loop`, `Sprite_Animation_Switch`, `Soft_Pin_Mode`, `Rigid_Chain_Topology`).
 
 ### Low priority
 
@@ -425,10 +425,9 @@ M6 is complete. See `docs/archive/asset_pipeline.md`.
 
 #### Debug overlay
 
-- [ ] **World / hitbox visualizer**: The Settings "Show Hitboxes" toggle has no
-  drawing behind it today. Extend it to a proper visualizer:
-  - [ ] Grid map cells, camera world rect, object-pool AABBs, collision pairs.
-  - [ ] Draw-call / batch flush count exposed where the engine tracks it.
+- [x] **World / hitbox visualizer**: Settings "Show Hitboxes" and the Debug overlay toggle draw the camera world rectangle, solid grid cells, object-pool AABBs, and active collision pairs.
+  - [x] Grid map cells, camera world rect, object-pool AABBs, collision pairs.
+  - [x] Draw-call / batch flush count exposed in the Debug overlay `Stats` tab via `draw_get_frame_state` and `draw_get_state`.
 
 #### Asset preview
 
@@ -441,25 +440,25 @@ M6 is complete. See `docs/archive/asset_pipeline.md`.
 
 #### Scene / pool introspection
 
-- [ ] **Scene list**: Scene list, force-switch, and current scene arena usage.
+- [x] **Scene list**: The Debug overlay `Scenes` tab shows `arena_usage` for the scene and gameplay arenas and lists every `Game_Scene_Id` with an instant force-switch button.
 - [x] **Pool counters**: The Debug overlay `Stats` tab shows the current scene name and id, plus bullet, particle, and physics body pool length and capacity where the scene owns them.
 
 ### Medium priority
 
 #### Per-frame perf panel
 
-- [ ] **In-game histograms**: Frame time over the last N frames, arena pressure, and pool caps.
-- [ ] **Watch-list**: Arbitrary engine values registerable from game code.
+- [x] **In-game histograms**: The Debug overlay `Perf` tab shows a four-bucket frame-time histogram over `FRAME_STATS_WINDOW`, average and peak frame times, and arena/pool capacities.
+- [x] **Watch-list**: `Debug_Watch_List` and `debug_watch_set*` in `engine/debug.odin` let game code register named values without heap allocation, and the Debug overlay `Perf` tab renders them.
 
 #### Screenshot & capture
 
 - [x] **Screenshot command**: `--shot` and `--shot-frame` save one PNG. `make screenshot` wraps them.
 - [x] **F-key screenshot**: Press F2 in the running game to write `shots/screenshot_<n>.png`. A toast shows the saved path or the error.
-- [ ] **GIF / frame-sequence capture**: Brief capture to attach to issues. `--shot` captures one frame; a sequence needs repeated capture or the offscreen path.
+- [x] **GIF / frame-sequence capture**: `Gif_Recorder` (`engine/gif.odin`, `engine/screenshot_capture.odin`) encodes animated GIF89a files in pure Odin with a 256-color palette and LZW compression. Pressing F3 in `game_test` records `SCREENSHOT_SEQUENCE_FRAMES` consecutive frames into `shots/capture_<n>.gif`, and `--shot <path.gif> --shot-frames <count>` writes an animated GIF from the CLI (`.png` paths write a numbered PNG sequence via `screenshot_sequence_path`).
 
 #### State save / replay
 
-- [ ] **Serialize shared game state**: Write the game's shared state to disk for repro. The seeded RNG exists in `engine/rand.odin`; the shared-state serializer does not.
+- [x] **Serialize shared game state**: `Game_Repro_State`, `game_repro_save`, and `game_repro_load` in `game/game_test/game_settings.odin` serialize the shared game settings, active scene ID, camera state, and active scene fields to `.saves/game_test/repro.json` and reload into the same scene.
 
 ### Done
 

@@ -235,7 +235,7 @@ rigid_cloth_rests_on_box :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, .Free)
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
 	_ = physics_rigid_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
 
@@ -373,7 +373,7 @@ rigid_cloth_pushes_a_dynamic_box :: proc(t: ^testing.T) {
 	// given a downward velocity instead.
 	world.gravity = {}
 
-	cloth := physics_soft_add_cloth(&world, {-35, -90}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&world, {-35, -90}, 5, 4, 14, .Free)
 	physics_soft_set_velocity(&world, cloth, {0, 300})
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
 	box := physics_rigid_add_polygon(&world, {0, 20}, box_points, 5, .Dynamic, 0.5)
@@ -681,7 +681,7 @@ rigid_box_stays_inside_closed_chain :: proc(t: ^testing.T) {
 	world.gravity = {0, 300}
 
 	loop_points := []Vec2{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}
-	_ = physics_rigid_add_chain(&world, loop_points, closed = true)
+	_ = physics_rigid_add_chain(&world, loop_points, topology = .Closed)
 	box_points := []Vec2{{-20, -20}, {20, -20}, {20, 20}, {-20, 20}}
 	box := physics_rigid_add_polygon(&world, {0, 0}, box_points, 1, .Dynamic, 0.8)
 
@@ -791,7 +791,7 @@ soft_rigid_joint_holds_a_hanging_body :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, .Pinned)
 	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
 	joint, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
 	testing.expect(t, ok)
@@ -830,7 +830,7 @@ soft_rigid_joint_removal_releases_body :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, .Pinned)
 	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
 	joint, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
 	testing.expect(t, ok)
@@ -861,7 +861,7 @@ soft_rigid_joint_rejects_a_bad_particle :: proc(t: ^testing.T) {
 	physics_world_init(&world)
 	defer physics_world_destroy(&world)
 
-	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, .Pinned)
 	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
 	_, ok := physics_joint_add_soft_rigid(&world, rope, 99, crate, {0, -14})
 	testing.expect_value(t, ok, false)
@@ -876,7 +876,7 @@ soft_rigid_joint_wakes_a_sleeping_body :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, true)
+	rope := physics_soft_add_rope(&world, {0, -100}, {0, -54}, 5, .Pinned)
 	crate := physics_rigid_add_circle(&world, {0, -40}, 10, 1, .Dynamic, 0.5)
 	_, ok := physics_joint_add_soft_rigid(&world, rope, 5, crate, {0, -14})
 	testing.expect(t, ok)

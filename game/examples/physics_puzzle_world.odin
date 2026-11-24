@@ -109,7 +109,7 @@ physics_puzzle_world_reset :: proc(world: ^Physics_Puzzle_World) {
 		world.anchor,
 		crate_top,
 		PHYSICS_PUZZLE_ROPE_SEGMENTS,
-		true,
+		.Pinned,
 	)
 	world.crate = engine.physics_rigid_add_polygon(
 		&world.solver,

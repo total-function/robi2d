@@ -132,16 +132,24 @@ color_from_hex :: proc(hex: string, alpha: u8 = 255) -> (color: Color, ok: bool)
 	return {u8(value >> 16), u8(value >> 8), u8(value), alpha}, true
 }
 
-// color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when
-// `include_alpha` is true. The caller owns the result through `allocator`.
+// Color_Hex_Format selects whether color_to_hex includes the alpha channel.
+Color_Hex_Format :: enum {
+	// RGB writes six hex digits: #RRGGBB.
+	RGB,
+	// RGBA writes eight hex digits: #RRGGBBAA.
+	RGBA,
+}
+
+// color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `format` is
+// `.RGBA`. The caller owns the result through `allocator`.
 color_to_hex :: proc(
 	color: Color,
-	include_alpha := false,
+	format := Color_Hex_Format.RGB,
 	allocator := context.temp_allocator,
 ) -> string {
-	length := include_alpha ? 9 : 7
+	length := format == .RGBA ? 9 : 7
 	buf := make([]u8, length, allocator)
-	if include_alpha {
+	if format == .RGBA {
 		return fmt.bprintf(buf, "#%02x%02x%02x%02x", color[0], color[1], color[2], color[3])
 	}
 	return fmt.bprintf(buf, "#%02x%02x%02x", color[0], color[1], color[2])

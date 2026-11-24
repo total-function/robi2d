@@ -205,6 +205,13 @@ physics_rigid_add_polygon :: proc(
 	return body.handle
 }
 
+// Rigid_Chain_Topology selects whether a static chain is an open one-sided path
+// or a closed two-sided loop.
+Rigid_Chain_Topology :: enum {
+	Open,
+	Closed,
+}
+
 // physics_rigid_add_chain adds a static surface. points are world positions.
 // Open chains are one-sided: contacts push dynamic bodies above the surface.
 // Closed chains are two-sided loops with a closing segment.
@@ -212,14 +219,14 @@ physics_rigid_add_polygon :: proc(
 physics_rigid_add_chain :: proc(
 	world: ^Physics_World,
 	points: []Vec2,
-	closed := false,
+	topology := Rigid_Chain_Topology.Open,
 ) -> Rigid_Body_Handle {
 	assert(len(points) >= 2, "physics_rigid_add_chain: points must have at least 2 entries")
 	cloned := make([]Vec2, len(points), world.allocator)
 	copy(cloned, points)
 	body := Rigid_Body {
 		kind = .Static,
-		shape = {kind = .Chain, points = cloned, closed = closed},
+		shape = {kind = .Chain, points = cloned, closed = topology == .Closed},
 		inverse_mass = 0,
 		inverse_inertia = 0,
 	}

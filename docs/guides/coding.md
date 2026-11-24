@@ -155,7 +155,7 @@ Choose the narrowest state that works. If a file-private name needs a test, move
 it to `@(private)`, which is a one-attribute change and never widens the exported
 surface.
 
-## 4. Returns
+## 4. Returns and parameters
 
 > Every `return` in a procedure with named results names those results. A naked
 > return is forbidden.
@@ -190,6 +190,48 @@ _arena_release_if_owned :: proc(arena: ^Arena, index: int) {
 	// ...
 }
 ```
+
+### Parameter order
+
+> Order parameters as `(subject, inputs..., outputs..., options, allocator, loc)`.
+
+1. **Subject or context** (`^Camera`, `^UI_Context`, `^Physics_World`, `^World_Map`):
+   the state the procedure reads or mutates comes first. Draw procedures that bind
+   a shared resource before the item, such as `texture_atlas_draw_tile(atlas, tile, ...)`
+   or `sprite_animation_player_draw(atlas, player, ...)`, put that resource first.
+2. **Required inputs** (`position`, `source`, `delta_time`, `path`): values the
+   call needs every time.
+3. **In-out or output pointers** (`dst`, `out`, `state: ^bool`): buffers or widget
+   state that the procedure fills in place when a return value does not fit.
+4. **Optional parameters and options structs** (`options := Draw_Options{}`,
+   `tint: Color = COLOR_WHITE`): defaulted values and grouped options.
+5. **Allocator and caller location** (`allocator := context.allocator`,
+   `loc := #caller_location`): always at the end, in that order.
+
+### Boolean parameters
+
+> Do not use a bare `bool` parameter when an enum or options struct makes the
+> call site self-explanatory.
+
+A bare `true` or `false` at a call site hides what the flag controls:
+`rect_split(rect, 0.5, .Vertical)` and `physics_soft_add_rope(&world, a, b, 8, .Pinned)`
+read on one pass, while `rect_split(rect, 0.5, true)` and
+`physics_soft_add_rope(&world, a, b, 8, true)` force the reader to look up the
+signature.
+
+A `bool` parameter is allowed only in two cases:
+
+- **Single-property toggle setter**, where the procedure name already states the
+  boolean property, such as `audio_sound_set_loop(&sound, true)` or
+  `engine_init_options_set_vsync(&builder, true)`.
+- **Two-way widget state binding**, where the widget mutates caller-owned state
+  through `^bool`, such as `ui_checkbox(ctx, "Mute", &muted)` or
+  `ui_toggle(ctx, "Post FX", &enabled)`.
+
+Every other two-state choice uses a two-value enum (`Rect_Split_Direction`,
+`Color_Hex_Format`, `Cursor_Visibility`, `Skeleton_Flip`, `Sprite_Animation_Loop`,
+`Sprite_Animation_Switch`, `Soft_Pin_Mode`, `Rigid_Chain_Topology`) or a field on
+an options struct.
 
 ## 5. Allocation
 
@@ -461,7 +503,7 @@ with the result.
 **Judgement.** A reviewer decides these and says why.
 
 - Section 2 names, including whether a short form is on the allowlist.
-- Section 4 where a `return` is hard to read.
+- Section 4 where a `return` is hard to read, whether parameters follow the order rule, and whether a bare `bool` should be an enum.
 - Section 5 whether data has the right lifetime and allocator.
 - Section 6 whether a pointer is typed and whether an erased value names its owner.
 - Section 7 whether a condition is an invariant or a recoverable failure.

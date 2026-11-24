@@ -62,7 +62,7 @@ xpbd_rope_keeps_its_rest_length :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, true)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Pinned)
 	body, found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, found, true)
 
@@ -97,7 +97,7 @@ xpbd_rope_hangs_under_gravity :: proc(t: ^testing.T) {
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, .Pinned)
 	body, found := physics_soft_get(&solver, rope)
 	testing.expect_value(t, found, true)
 
@@ -130,7 +130,7 @@ xpbd_cloth_hangs_from_a_pinned_row :: proc(t: ^testing.T) {
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
-	cloth := physics_soft_add_cloth(&solver, {0, 0}, 3, 3, 10, true)
+	cloth := physics_soft_add_cloth(&solver, {0, 0}, 3, 3, 10, .Pinned)
 	body, found := physics_soft_get(&solver, cloth)
 	testing.expect_value(t, found, true)
 
@@ -194,7 +194,7 @@ physics_soft_particle_position_rejects_bad_indices :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 
 	// When
 	_, found_negative := physics_soft_particle_position(&solver, rope, -1)
@@ -393,7 +393,7 @@ xpbd_edge_collision_pushes_a_point_off_a_rope :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 	point := physics_soft_add_point(&solver, {5, 1}, 1, 0, 1)
 
 	// When
@@ -440,7 +440,7 @@ xpbd_blob_collision_pushes_a_blob_off_a_rope :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {-20, 0}, {20, 0}, 4, false)
+	rope := physics_soft_add_rope(&solver, {-20, 0}, {20, 0}, 4, .Free)
 	blob := physics_soft_add_blob(&solver, {0, 0}, 10, 8)
 	body, found := physics_soft_get(&solver, blob)
 	rope_body, rope_found := physics_soft_get(&solver, rope)
@@ -691,7 +691,7 @@ physics_soft_translate_moves_every_particle :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 	solver.particles[0].velocity = {10, 0}
 
 	// When
@@ -803,7 +803,7 @@ xpbd_zero_delta_time_leaves_the_solver_unchanged :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 2, true)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 2, .Pinned)
 	solver.particles[1].velocity = {50, 0}
 
 	// When
@@ -822,7 +822,7 @@ xpbd_pinned_particle_cannot_be_moved_by_position_set :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	cloth := physics_soft_add_cloth(&solver, {0, 0}, 2, 2, 10, true)
+	cloth := physics_soft_add_cloth(&solver, {0, 0}, 2, 2, 10, .Pinned)
 
 	// When the pinned anchor is moved
 	moved := physics_soft_set_particle_position(&solver, cloth, 0, {100, 100})
@@ -1004,7 +1004,7 @@ xpbd_removed_body_handle_is_stale :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 
 	// When the body is removed
 	removed := physics_soft_remove(&solver, rope)
@@ -1021,9 +1021,9 @@ xpbd_removing_the_middle_body_keeps_the_others_valid :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
-	middle := physics_soft_add_rope(&solver, {20, 0}, {40, 0}, 2, false)
-	last := physics_soft_add_rope(&solver, {50, 0}, {80, 0}, 3, false)
+	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
+	middle := physics_soft_add_rope(&solver, {20, 0}, {40, 0}, 2, .Free)
+	last := physics_soft_add_rope(&solver, {50, 0}, {80, 0}, 3, .Free)
 	first_before, first_before_found := physics_soft_particle_position(&solver, first, 1)
 	last_before, last_before_found := physics_soft_particle_position(&solver, last, 3)
 	testing.expect_value(t, first_before_found, true)
@@ -1052,7 +1052,7 @@ physics_soft_remove_handles_first_middle_and_last :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	first := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 	middle := physics_soft_add_blob(&solver, {20, 0}, 10, 8)
 	last := physics_soft_add_point(&solver, {40, 0})
 
@@ -1077,7 +1077,7 @@ physics_soft_remove_rejects_a_repeated_removal :: proc(t: ^testing.T) {
 	solver: Physics_World
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
-	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false)
+	rope := physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free)
 	first_removed := physics_soft_remove(&solver, rope)
 
 	// When the same handle is removed again
@@ -1138,7 +1138,7 @@ physics_soft_remove_shrinks_each_range_by_the_removed_counts :: proc(t: ^testing
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
 	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 8)
-	physics_soft_add_rope(&solver, {40, 0}, {50, 0}, 1, false)
+	physics_soft_add_rope(&solver, {40, 0}, {50, 0}, 1, .Free)
 	blob_body, blob_found := physics_soft_get(&solver, blob)
 	testing.expect_value(t, blob_found, true)
 	particle_count := blob_body.particle_count
@@ -1169,7 +1169,7 @@ xpbd_solver_stays_finite_after_a_body_is_removed :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&solver)
 	solver.gravity = {0, 300}
 	blob := physics_soft_add_blob(&solver, {0, 0}, 20, 8)
-	physics_soft_add_rope(&solver, {-40, 0}, {40, 0}, 4, false)
+	physics_soft_add_rope(&solver, {-40, 0}, {40, 0}, 4, .Free)
 	physics_soft_add_point(&solver, {10, 0})
 	testing.expect_value(t, physics_soft_remove(&solver, blob), true)
 
@@ -1198,7 +1198,7 @@ xpbd_solver_can_step_and_add_a_body_after_removing_everything :: proc(t: ^testin
 	physics_world_init(&solver)
 	defer physics_world_destroy(&solver)
 	handles := [3]Soft_Body_Handle {
-		physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, false),
+		physics_soft_add_rope(&solver, {0, 0}, {10, 0}, 1, .Free),
 		physics_soft_add_blob(&solver, {20, 0}, 10, 8),
 		physics_soft_add_point(&solver, {40, 0}),
 	}
@@ -1333,7 +1333,7 @@ soft_cloth_sleeps_and_wakes_on_move :: proc(t: ^testing.T) {
 	physics_world_init(&world)
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
-	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, true)
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, .Pinned)
 
 	for _ in 0 ..< 180 {
 		physics_world_step(&world, 1.0 / 60.0)
@@ -1356,7 +1356,7 @@ soft_sleeping_cloth_wakes_on_contact :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {0, 300}
 
-	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, false)
+	cloth := physics_soft_add_cloth(&world, {-35, -70}, 5, 4, 14, .Free)
 	box_points := []Vec2{{-60, -30}, {60, -30}, {60, 30}, {-60, 30}}
 	_ = physics_rigid_add_polygon(&world, {0, 20}, box_points, 1, .Static, 0.5)
 
@@ -1388,7 +1388,7 @@ soft_self_collision_separates_folded_rows :: proc(t: ^testing.T) {
 	physics_world_init(&world)
 	defer physics_world_destroy(&world)
 	world.gravity = {}
-	cloth := physics_soft_add_cloth(&world, {0, 0}, 4, 4, 10, false)
+	cloth := physics_soft_add_cloth(&world, {0, 0}, 4, 4, 10, .Free)
 	body, found := physics_soft_get(&world, cloth)
 	testing.expect(t, found)
 	if !found {
@@ -1418,8 +1418,8 @@ soft_parallel_edges_use_the_manifold :: proc(t: ^testing.T) {
 	defer physics_world_destroy(&world)
 	world.gravity = {}
 
-	first := physics_soft_add_rope(&world, {-40, 0}, {40, 0}, 5, false)
-	second := physics_soft_add_rope(&world, {-40, 3}, {40, 3}, 5, false)
+	first := physics_soft_add_rope(&world, {-40, 0}, {40, 0}, 5, .Free)
+	second := physics_soft_add_rope(&world, {-40, 3}, {40, 3}, 5, .Free)
 	first_body, first_found := physics_soft_get(&world, first)
 	second_body, second_found := physics_soft_get(&world, second)
 	testing.expect(t, first_found && second_found)

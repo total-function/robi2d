@@ -94,7 +94,7 @@ sprite_animation_player_loops_to_the_start :: proc(t: ^testing.T) {
 @(test)
 sprite_animation_player_finishes_without_loop :: proc(t: ^testing.T) {
 	// Given
-	player := sprite_animation_player_init(_sprite_animation_test_animation(), false)
+	player := sprite_animation_player_init(_sprite_animation_test_animation(), .Once)
 
 	// When
 	_, finished := sprite_animation_player_update(&player, 0.25)
@@ -109,7 +109,7 @@ sprite_animation_player_finishes_without_loop :: proc(t: ^testing.T) {
 @(test)
 sprite_animation_player_finish_fires_once :: proc(t: ^testing.T) {
 	// Given
-	player := sprite_animation_player_init(_sprite_animation_test_animation(), false)
+	player := sprite_animation_player_init(_sprite_animation_test_animation(), .Once)
 	sprite_animation_player_update(&player, 0.25)
 
 	// When
@@ -122,7 +122,7 @@ sprite_animation_player_finish_fires_once :: proc(t: ^testing.T) {
 @(test)
 sprite_animation_player_restart_clears_finished :: proc(t: ^testing.T) {
 	// Given
-	player := sprite_animation_player_init(_sprite_animation_test_animation(), false)
+	player := sprite_animation_player_init(_sprite_animation_test_animation(), .Once)
 	sprite_animation_player_update(&player, 0.25)
 
 	// When
@@ -131,6 +131,28 @@ sprite_animation_player_restart_clears_finished :: proc(t: ^testing.T) {
 	// Then
 	testing.expect_value(t, player.finished, false)
 	testing.expect_value(t, player.playing, true)
+	testing.expect_value(t, player.frame, 0)
+	testing.expect_value(t, player.elapsed, f32(0))
+}
+
+@(test)
+sprite_animation_player_set_animation_keeps_progress_when_requested :: proc(t: ^testing.T) {
+	// Given a player that has advanced to frame 1
+	player := sprite_animation_player_init(_sprite_animation_test_animation())
+	sprite_animation_player_update(&player, 0.1)
+	next_animation := _sprite_animation_test_animation()
+
+	// When switching animation with .Keep_Progress
+	sprite_animation_player_set_animation(&player, next_animation, .Keep_Progress)
+
+	// Then the player keeps its frame and elapsed time
+	testing.expect_value(t, player.frame, 1)
+	testing.expectf(t, abs(player.elapsed - 0.1) < 0.001, "elapsed was %v", player.elapsed)
+
+	// When switching animation with .Restart
+	sprite_animation_player_set_animation(&player, next_animation, .Restart)
+
+	// Then the player rewinds to frame 0
 	testing.expect_value(t, player.frame, 0)
 	testing.expect_value(t, player.elapsed, f32(0))
 }

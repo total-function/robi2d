@@ -9,6 +9,96 @@ import "core:sync"
 _debug_tracking_allocator: ^mem.Tracking_Allocator
 _debug_sigint_requested: i32
 
+// DEBUG_WATCH_MAX_ENTRIES is the maximum number of watched values in a Debug_Watch_List.
+DEBUG_WATCH_MAX_ENTRIES :: 16
+// DEBUG_WATCH_NAME_SIZE is the byte capacity of one watched entry's name.
+DEBUG_WATCH_NAME_SIZE :: 32
+// DEBUG_WATCH_VALUE_SIZE is the byte capacity of one watched entry's value text.
+DEBUG_WATCH_VALUE_SIZE :: 64
+
+// Debug_Watch_Entry holds one named debug watch row in fixed buffers, so
+// recording a watch allocates nothing.
+Debug_Watch_Entry :: struct {
+	name_len:  int,
+	name:      [DEBUG_WATCH_NAME_SIZE]u8,
+	value_len: int,
+	value:     [DEBUG_WATCH_VALUE_SIZE]u8,
+}
+
+// Debug_Watch_List holds up to DEBUG_WATCH_MAX_ENTRIES named values for an
+// in-game debug overlay. Updating an existing name overwrites its row in place.
+Debug_Watch_List :: struct {
+	entries: [DEBUG_WATCH_MAX_ENTRIES]Debug_Watch_Entry,
+	count:   int,
+}
+
+// debug_watch_clear removes every entry from the watch list.
+debug_watch_clear :: proc(list: ^Debug_Watch_List) {
+	list.count = 0
+}
+
+// debug_watch_set records or updates a named string value in list. Names and
+// values longer than their fixed buffers are truncated. It returns false when
+// the name is empty or the list is full and the name is new.
+debug_watch_set :: proc(list: ^Debug_Watch_List, name: string, value: string) -> bool {
+	if len(name) == 0 {
+		return false
+	}
+	for index in 0 ..< list.count {
+		entry := &list.entries[index]
+		if string(entry.name[:entry.name_len]) == name {
+			entry.value_len = copy(entry.value[:], value)
+			return true
+		}
+	}
+	if list.count >= DEBUG_WATCH_MAX_ENTRIES {
+		return false
+	}
+	entry := &list.entries[list.count]
+	entry.name_len = copy(entry.name[:], name)
+	entry.value_len = copy(entry.value[:], value)
+	list.count += 1
+	return true
+}
+
+// debug_watch_set_int formats an integer into the watch list without heap
+// allocation.
+debug_watch_set_int :: proc(list: ^Debug_Watch_List, name: string, value: int) -> bool {
+	buf: [DEBUG_WATCH_VALUE_SIZE]u8
+	return debug_watch_set(list, name, fmt.bprintf(buf[:], "%d", value))
+}
+
+// debug_watch_set_float formats a float into the watch list without heap
+// allocation.
+debug_watch_set_float :: proc(list: ^Debug_Watch_List, name: string, value: f32) -> bool {
+	buf: [DEBUG_WATCH_VALUE_SIZE]u8
+	return debug_watch_set(list, name, fmt.bprintf(buf[:], "%.2f", value))
+}
+
+// debug_watch_set_vec2 formats a 2D vector into the watch list without heap
+// allocation.
+debug_watch_set_vec2 :: proc(list: ^Debug_Watch_List, name: string, value: Vec2) -> bool {
+	buf: [DEBUG_WATCH_VALUE_SIZE]u8
+	return debug_watch_set(list, name, fmt.bprintf(buf[:], "%.1f, %.1f", value.x, value.y))
+}
+
+// debug_watch_get returns the formatted name and value at index, or false when
+// index is out of range. The returned slices point into list.
+debug_watch_get :: proc(
+	list: ^Debug_Watch_List,
+	index: int,
+) -> (
+	name: string,
+	value: string,
+	found: bool,
+) {
+	if index < 0 || index >= list.count {
+		return "", "", false
+	}
+	entry := &list.entries[index]
+	return string(entry.name[:entry.name_len]), string(entry.value[:entry.value_len]), true
+}
+
 // debug_tracker_create allocates a tracking allocator on top of backing.
 // The tracker and its bookkeeping come from backing, so destroy frees both with
 // the same allocator. Destroy it with debug_tracker_destroy.

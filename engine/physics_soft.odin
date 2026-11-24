@@ -381,16 +381,23 @@ _physics_soft_update_sleep :: proc(solver: ^Physics_World, delta_time: f32) {
 	}
 }
 
+// Soft_Pin_Mode selects whether a cloth top row or a rope start particle is
+// pinned in place or free to move.
+Soft_Pin_Mode :: enum {
+	Free,
+	Pinned,
+}
+
 // physics_soft_add_cloth adds a grid cloth of column_count by row_count
-// particles, spaced by spacing pixels. pin_top fixes the top row. It returns
-// the new body handle.
+// particles, spaced by spacing pixels. pin_top fixes the top row when set to
+// .Pinned. It returns the new body handle.
 physics_soft_add_cloth :: proc(
 	solver: ^Physics_World,
 	origin: Vec2,
 	column_count: int,
 	row_count: int,
 	spacing: f32,
-	pin_top: bool,
+	pin_top: Soft_Pin_Mode,
 	compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE,
 	bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE,
 ) -> Soft_Body_Handle {
@@ -408,7 +415,7 @@ physics_soft_add_cloth :: proc(
 		for column in 0 ..< column_count {
 			position := origin + Vec2{f32(column) * spacing, f32(row) * spacing}
 			inverse_mass: f32 = 1
-			if pin_top && row == 0 {
+			if pin_top == .Pinned && row == 0 {
 				inverse_mass = 0
 			}
 			_xpbd_solver_add_particle(solver, position, inverse_mass, radius = particle_radius)
@@ -488,12 +495,13 @@ physics_soft_add_cloth :: proc(
 }
 
 // physics_soft_add_rope adds a rope body from start to end. The rope has
-// segment_count segments, and pin_start fixes the first particle in place.
-// It returns a handle for physics_soft_get and the other body procs.
+// segment_count segments, and pin_start fixes the first particle in place when
+// set to .Pinned. It returns a handle for physics_soft_get and the other body
+// procs.
 //
 // Example:
 //
-//	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, true)
+//	rope := physics_soft_add_rope(&solver, {0, 0}, {0, 30}, 3, .Pinned)
 //
 // See docs/recipes/physics_body.md for the solver setup.
 physics_soft_add_rope :: proc(
@@ -501,7 +509,7 @@ physics_soft_add_rope :: proc(
 	start: Vec2,
 	end: Vec2,
 	segment_count: int,
-	pin_start: bool,
+	pin_start: Soft_Pin_Mode,
 	compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE,
 	bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE,
 ) -> Soft_Body_Handle {
@@ -517,7 +525,7 @@ physics_soft_add_rope :: proc(
 	for index in 0 ..= segment_count {
 		position := start + direction * (f32(index) / f32(segment_count))
 		inverse_mass: f32 = 1
-		if pin_start && index == 0 {
+		if pin_start == .Pinned && index == 0 {
 			inverse_mass = 0
 		}
 		_xpbd_solver_add_particle(solver, position, inverse_mass, radius = particle_radius)

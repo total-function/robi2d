@@ -166,7 +166,7 @@ rect_split_vertically_returns_left_and_right :: proc(t: ^testing.T) {
 	rect := Rect{0, 0, 100, 40}
 
 	// When
-	left, right := rect_split(rect, 0.25, true)
+	left, right := rect_split(rect, 0.25, .Vertical)
 
 	// Then
 	testing.expect_value(t, left, Rect{0, 0, 25, 40})
@@ -179,7 +179,7 @@ rect_split_horizontally_returns_top_and_bottom :: proc(t: ^testing.T) {
 	rect := Rect{0, 0, 40, 100}
 
 	// When
-	top, bottom := rect_split(rect, 0.75, false)
+	top, bottom := rect_split(rect, 0.75, .Horizontal)
 
 	// Then
 	testing.expect_value(t, top, Rect{0, 0, 40, 75})
@@ -192,7 +192,7 @@ rect_split_clamps_ratio_above_one :: proc(t: ^testing.T) {
 	rect := Rect{0, 0, 100, 40}
 
 	// When
-	first, second := rect_split(rect, 1.5, true)
+	first, second := rect_split(rect, 1.5, .Vertical)
 
 	// Then
 	testing.expect_value(t, first, Rect{0, 0, 100, 40})
@@ -205,7 +205,7 @@ rect_split_with_negative_size_normalizes_the_parts :: proc(t: ^testing.T) {
 	rect := Rect{100, 0, -100, 40}
 
 	// When
-	first, second := rect_split(rect, 0.5, true)
+	first, second := rect_split(rect, 0.5, .Vertical)
 
 	// Then
 	testing.expect_value(t, first, Rect{0, 0, 50, 40})

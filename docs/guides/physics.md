@@ -48,8 +48,8 @@ Create bodies from scene init with the scene arena allocator:
 ```odin
 engine.physics_world_init(&solver, allocator)
 solver.gravity = {0, 313.9}
-cloth := engine.physics_soft_add_cloth(&solver, {-80, -180}, 8, 8, 14, true)
-rope := engine.physics_soft_add_rope(&solver, {-300, -180}, {-300, -20}, 12, true)
+cloth := engine.physics_soft_add_cloth(&solver, {-80, -180}, 8, 8, 14, .Pinned)
+rope := engine.physics_soft_add_rope(&solver, {-300, -180}, {-300, -20}, 12, .Pinned)
 blob := engine.physics_soft_add_blob(&solver, {100, -140}, 26, 12)
 ```
 

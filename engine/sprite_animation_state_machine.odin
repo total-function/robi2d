@@ -206,7 +206,7 @@ _sprite_animation_state_machine_play_state :: proc(
 	machine: ^Sprite_Animation_State_Machine($State_Id),
 	state: Sprite_Animation_State(State_Id),
 ) {
-	machine.player = sprite_animation_player_init(state.animation, state.looping)
+	machine.player = sprite_animation_player_init(state.animation, state.looping ? .Loop : .Once)
 	if state.speed > 0 {
 		machine.player.speed = state.speed
 	}

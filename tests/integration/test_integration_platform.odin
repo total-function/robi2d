@@ -54,3 +54,20 @@ window_set_mode_writes_the_mode_to_the_platform_state :: proc(t: ^testing.T) {
 	testing.expect_value(t, k2.get_window_mode(), k2.Window_Mode.Windowed_Resizable)
 	testing.expect_value(t, fake_platform_state.window_mode, k2.Window_Mode.Windowed_Resizable)
 }
+
+@(test)
+cursor_set_visibility_updates_the_null_platform_state :: proc(t: ^testing.T) {
+	// Given a visible cursor on the null platform
+	setup_fake_k2(1, {0, 0})
+	testing.expect_value(t, fake_platform_state.cursor_hidden, false)
+
+	// When the cursor is hidden and then shown again
+	under_test.cursor_set_visibility(.Hidden)
+	hidden := fake_platform_state.cursor_hidden
+	under_test.cursor_set_visibility(.Visible)
+	visible := !fake_platform_state.cursor_hidden
+
+	// Then the platform state tracks both transitions
+	testing.expect_value(t, hidden, true)
+	testing.expect_value(t, visible, true)
+}

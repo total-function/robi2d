@@ -9,7 +9,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 
 | Signature | Intent |
 |---|---|
-| `cursor_set_hidden :: proc(hidden: bool)` | Shows or hides the cursor. |
+| `cursor_set_visibility :: proc(visibility: Cursor_Visibility)` | cursor_set_visibility shows or hides the cursor. |
 | `debug_assert_finite :: proc(value: f32, name: string)` | debug_assert_finite asserts that a value is not NaN or infinite in a debug build. |
 | `debug_install_sigint_handler :: proc()` | debug_install_sigint_handler asks the OS to set a request flag on Ctrl+C. |
 | `debug_install_tracking_allocator :: proc() -> runtime.Allocator` | debug_install_tracking_allocator installs a tracking allocator as context.allocator. |
@@ -17,6 +17,12 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `debug_sigint_received :: proc() -> bool` | debug_sigint_received returns true after the installed signal handler saw Ctrl+C. |
 | `debug_tracker_create :: proc(backing: runtime.Allocator) -> ^mem.Tracking_Allocator` | debug_tracker_create allocates a tracking allocator on top of backing. |
 | `debug_tracker_destroy :: proc(tracker: ^mem.Tracking_Allocator)` | debug_tracker_destroy reports any unfreed allocations to stderr, then frees the tracker with its backing allocator. |
+| `debug_watch_clear :: proc(list: ^Debug_Watch_List)` | debug_watch_clear removes every entry from the watch list. |
+| `debug_watch_get :: proc( list: ^Debug_Watch_List, index: int, ) -> ( name: string, value: string, found: bool, )` | debug_watch_get returns the formatted name and value at index, or false when index is out of range. |
+| `debug_watch_set :: proc(list: ^Debug_Watch_List, name: string, value: string) -> bool` | debug_watch_set records or updates a named string value in list. |
+| `debug_watch_set_float :: proc(list: ^Debug_Watch_List, name: string, value: f32) -> bool` | debug_watch_set_float formats a float into the watch list without heap allocation. |
+| `debug_watch_set_int :: proc(list: ^Debug_Watch_List, name: string, value: int) -> bool` | debug_watch_set_int formats an integer into the watch list without heap allocation. |
+| `debug_watch_set_vec2 :: proc(list: ^Debug_Watch_List, name: string, value: Vec2) -> bool` | debug_watch_set_vec2 formats a 2D vector into the watch list without heap allocation. |
 | `engine_get_fps :: proc() -> f32` | engine_get_fps returns the average frames per second over the last FRAME_STATS_WINDOW frames. |
 | `engine_get_frame_stats :: proc() -> Frame_Stats` | engine_get_frame_stats returns a copy of the rolling frame-time window. |
 | `engine_get_frame_time :: proc() -> f32` | engine_get_frame_time returns how many seconds the previous frame took. |
@@ -34,18 +40,27 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `engine_start :: proc( engine_state: ^Engine_State, config: Engine_Start_Config, allocator := context.allocator, loc := #caller_location, ) -> ^Engine_Runtime_State` | engine_start initializes the engine services a game needs at startup. |
 | `engine_state_update :: proc(engine_state: ^Engine_State)` | engine_state_update refreshes the frame clocks. |
 | `engine_update :: proc() -> bool` | engine_update advances one frame. |
+| `gif_path_is_gif :: proc(path: string) -> bool` | gif_path_is_gif returns true when path ends with `.gif` or `.GIF`. |
+| `gif_recorder_add_frame :: proc(recorder: ^Gif_Recorder, pixels: []Color) -> bool` | gif_recorder_add_frame quantizes a width * height RGBA pixel buffer to the 256-color GIF palette and appends one LZW-compressed frame to recorder. |
+| `gif_recorder_begin :: proc( recorder: ^Gif_Recorder, width: int, height: int, fps: int = GIF_DEFAULT_FPS, allocator := context.allocator, ) -> bool` | gif_recorder_begin initializes recorder for a width by height animation at fps frames per second and writes the GIF89a header, global 256-color table, and Netscape loop extension. |
+| `gif_recorder_bytes :: proc(recorder: ^Gif_Recorder) -> []u8` | gif_recorder_bytes returns the completed GIF89a file bytes, ending with the `0x3B` trailer byte. |
+| `gif_recorder_capture_frame :: proc( recorder: ^Gif_Recorder, fps: int = GIF_DEFAULT_FPS, allocator := context.allocator, ) -> bool` | gif_recorder_capture_frame reads the current backbuffer and appends one frame to recorder. |
+| `gif_recorder_destroy :: proc(recorder: ^Gif_Recorder)` | gif_recorder_destroy frees the encoded byte buffer and zeroes recorder. |
+| `gif_recorder_write_file :: proc(recorder: ^Gif_Recorder, path: string) -> bool` | gif_recorder_write_file finalizes the GIF89a byte stream and writes it to `path`. |
 | `screen_clear :: proc(clear_color: Color)` | screen_clear fills the current target with clear_color. |
-| `screen_get_height :: proc() -> int` | screen_get_height returns the drawing area height in physical pixels. |
+| `screen_get_height :: proc() -> int` | screen_get_height returns the drawing area height in physical pixels, or 0 before engine_init. |
 | `screen_get_physical_size :: proc() -> Vec2` | screen_get_physical_size returns the drawing area size in physical pixels. |
 | `screen_get_size :: proc() -> Vec2` | screen_get_size returns the drawing area size in logical pixels. |
-| `screen_get_width :: proc() -> int` | screen_get_width returns the drawing area width in physical pixels. |
+| `screen_get_width :: proc() -> int` | screen_get_width returns the drawing area width in physical pixels, or 0 before engine_init. |
 | `screen_present :: proc()` | screen_present shows the finished frame and applies the FPS limit. |
 | `screen_read_backbuffer :: proc(pixels: []Color) -> bool` | screen_read_backbuffer copies the current backbuffer into `pixels`. |
 | `screen_set_blend_mode :: proc(mode: Blend_Mode)` | screen_set_blend_mode sets how later draws blend with the target. |
 | `screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect))` | screen_set_scissor_rect stops later draws outside scissor_rect. |
 | `screen_set_size :: proc(width: int, height: int)` | screen_set_size resizes the drawing area of the window to width and height. |
 | `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
-| `screenshot_parse_args :: proc(args: []string = nil) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>` and `--shot-frame <n>` from the process arguments. |
+| `screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: int) -> bool` | screenshot_capture_pixels writes a caller-supplied `width * height` RGBA buffer to `path` as a PNG. |
+| `screenshot_parse_args :: proc(args: []string = nil) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>`, `--shot-frame <n>`, and `--shot-frames <count>` from the process arguments. |
+| `screenshot_sequence_path :: proc( base_path: string, index: int, total_frames: int, allocator := context.temp_allocator, ) -> string` | screenshot_sequence_path formats the output path for frame `index` (0-based) in a sequence of `total_frames`. |
 | `window_destroy :: proc(window: ^Window)` | window_destroy frees the title copy and zeroes window. |
 | `window_get_scale :: proc() -> f32` | window_get_scale returns the OS scale of the window. |
 | `window_init :: proc( window: ^Window, title: string, window_mode: Window_Mode, allocator := context.allocator, )` | window_init copies title and stores the mode in window. |
@@ -174,7 +189,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `color_from_hsla :: proc(hue, saturation, lightness, alpha: f32) -> Color` | color_from_hsla builds a color from hue, saturation, lightness, and alpha. |
 | `color_lerp :: proc(a, b: Color, t: f32) -> Color` | color_lerp blends two colors channel by channel, alpha included. |
 | `color_lighten :: proc(color: Color, amount: f32) -> Color` | color_lighten moves the red, green, and blue channels toward white by `amount`. |
-| `color_to_hex :: proc( color: Color, include_alpha := false, allocator := context.temp_allocator, ) -> string` | color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is true. |
+| `color_to_hex :: proc( color: Color, format := Color_Hex_Format.RGB, allocator := context.temp_allocator, ) -> string` | color_to_hex formats a color as `#RRGGBB`, or `#RRGGBBAA` when `format` is `.RGBA`. |
 | `color_to_hsla :: proc(color: Color) -> (hue: f32, saturation: f32, lightness: f32, alpha: f32)` | color_to_hsla returns hue in degrees, saturation, lightness, and alpha. |
 | `draw_flush :: proc()` | draw_flush forces the current karl2d draw batch out to the render backend. |
 | `draw_frame_reset :: proc()` | draw_frame_reset starts a new draw total without clearing the screen. |
@@ -234,11 +249,11 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `sprite_animation_player_draw :: proc( texture_atlas: Texture_Atlas, player: Sprite_Animation_Player, position: Vec2, rotation: f32 = 0, tint: Color = COLOR_WHITE, )` | sprite_animation_player_draw draws the current frame at position with rotation in radians and tint. |
 | `sprite_animation_player_frame_origin :: proc(player: Sprite_Animation_Player) -> Vec2` | sprite_animation_player_frame_origin returns the current frame origin. |
 | `sprite_animation_player_frame_source :: proc(player: Sprite_Animation_Player) -> Rect` | sprite_animation_player_frame_source returns the current frame rectangle. |
-| `sprite_animation_player_init :: proc( animation: Texture_Atlas_Animation, looping := true, ) -> Sprite_Animation_Player` | sprite_animation_player_init returns a playing player for animation. |
+| `sprite_animation_player_init :: proc( animation: Texture_Atlas_Animation, loop := Sprite_Animation_Loop.Loop, ) -> Sprite_Animation_Player` | sprite_animation_player_init returns a playing player for animation. |
 | `sprite_animation_player_pause :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_pause stops advancing and keeps the current frame and elapsed time. |
 | `sprite_animation_player_play :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_play starts or resumes playback. |
 | `sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_restart rewinds to frame 0 and starts playing. |
-| `sprite_animation_player_set_animation :: proc( player: ^Sprite_Animation_Player, animation: Texture_Atlas_Animation, restart := true, )` | sprite_animation_player_set_animation switches to animation. |
+| `sprite_animation_player_set_animation :: proc( player: ^Sprite_Animation_Player, animation: Texture_Atlas_Animation, mode := Sprite_Animation_Switch.Restart, )` | sprite_animation_player_set_animation switches to animation. |
 | `sprite_animation_player_stop :: proc(player: ^Sprite_Animation_Player)` | sprite_animation_player_stop pauses and rewinds to frame 0. |
 | `sprite_animation_player_update :: proc( player: ^Sprite_Animation_Player, delta_time: f32, ) -> ( frame_changed: bool, finished: bool, )` | sprite_animation_player_update advances by delta_time seconds. |
 | `sprite_animation_state_machine_can_transition :: proc( machine: ^Sprite_Animation_State_Machine($State_Id), to: State_Id, ) -> bool` | sprite_animation_state_machine_can_transition returns true when a listed transition allows the change. |
@@ -525,6 +540,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `arena_destroy :: proc(arena: ^Arena)` | arena_destroy frees every allocation and every block. |
 | `arena_init :: proc( arena: ^Arena, block_size := mem.DYNAMIC_ARENA_BLOCK_SIZE_DEFAULT, allocator := context.allocator, )` | arena_init creates an arena with block_size bytes per block from allocator. |
 | `arena_reset :: proc(arena: ^Arena)` | arena_reset frees every allocation in the arena and keeps its blocks. |
+| `arena_usage :: proc(arena: ^Arena) -> Arena_Usage` | arena_usage returns the live bytes used in in-band blocks and the total block capacity reserved by arena. |
 | `ease_in_cubic :: proc(t: f32) -> f32` | ease_in_cubic starts slowly and ends fast. |
 | `ease_in_out_cubic :: proc(t: f32) -> f32` | ease_in_out_cubic starts slowly, speeds up in the middle, and ends slowly. |
 | `ease_out_back :: proc(t: f32) -> f32` | ease_out_back overshoots the end value, then settles at 1. |
@@ -563,7 +579,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rect_middle_point :: proc(rect: Rect) -> Vec2` | rect_middle_point returns the center of the rectangle. |
 | `rect_overlap :: proc(rect_a: Rect, rect_b: Rect) -> (rect: Rect, found: bool)` | rect_overlap returns the shared rectangle. |
 | `rect_shrink :: proc(rect: Rect, width: f32, height: f32) -> Rect` | rect_shrink moves each edge inward by width pixels horizontally and height pixels vertically. |
-| `rect_split :: proc(rect: Rect, ratio: f32, vertical := true) -> (first: Rect, second: Rect)` | rect_split cuts a rectangle in two at `ratio` from 0 to 1. |
+| `rect_split :: proc( rect: Rect, ratio: f32, direction := Rect_Split_Direction.Vertical, ) -> ( first: Rect, second: Rect, )` | rect_split cuts a rectangle in two at `ratio` from 0 to 1. |
 | `rect_top_left_point :: proc(rect: Rect) -> Vec2` | rect_top_left_point returns the top-left corner. |
 | `rect_top_middle_point :: proc(rect: Rect) -> Vec2` | rect_top_middle_point returns the middle of the top edge. |
 | `rect_top_right_point :: proc(rect: Rect) -> Vec2` | rect_top_right_point returns the top-right corner. |
@@ -605,7 +621,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_joint_add_soft_rigid :: proc( world: ^Physics_World, soft_handle: Soft_Body_Handle, particle_index: int, rigid_handle: Rigid_Body_Handle, local_anchor: Vec2, ) -> ( handle: Soft_Rigid_Joint_Handle, ok: bool, )` | physics_joint_add_soft_rigid keeps one soft particle at the local_anchor of a rigid body. |
 | `physics_joint_remove_soft_rigid :: proc( world: ^Physics_World, handle: Soft_Rigid_Joint_Handle, ) -> bool` | physics_joint_remove_soft_rigid stops a soft-to-rigid joint. |
 | `physics_particle_interpolated_position :: proc(particle: Physics_Particle, alpha: f32) -> Vec2` | physics_particle_interpolated_position returns the draw position between the last two fixed steps. |
-| `physics_rigid_add_chain :: proc( world: ^Physics_World, points: []Vec2, closed := false, ) -> Rigid_Body_Handle` | physics_rigid_add_chain adds a static surface. |
+| `physics_rigid_add_chain :: proc( world: ^Physics_World, points: []Vec2, topology := Rigid_Chain_Topology.Open, ) -> Rigid_Body_Handle` | physics_rigid_add_chain adds a static surface. |
 | `physics_rigid_add_circle :: proc( world: ^Physics_World, position: Vec2, radius: f32, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | physics_rigid_add_circle adds a circle body. |
 | `physics_rigid_add_polygon :: proc( world: ^Physics_World, position: Vec2, points: []Vec2, mass: f32, kind: Rigid_Body_Kind = .Dynamic, friction: f32 = 0.5, restitution: f32 = 0, ) -> Rigid_Body_Handle` | physics_rigid_add_polygon adds a convex polygon body. |
 | `physics_rigid_apply_angular_impulse :: proc(body: ^Rigid_Body, impulse: f32)` | physics_rigid_apply_angular_impulse adds an angular impulse. |
@@ -616,9 +632,9 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `physics_rigid_wake :: proc(world: ^Physics_World, handle: Rigid_Body_Handle) -> bool` | physics_rigid_wake wakes a sleeping body. |
 | `physics_rigid_world_point :: proc(body: Rigid_Body, local: Vec2) -> Vec2` | physics_rigid_world_point converts a local point to world space. |
 | `physics_soft_add_blob :: proc( solver: ^Physics_World, center: Vec2, radius: f32, segment_count: int, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, area_compliance: f32 = 0.00001, particle_radius: f32 = 2, ) -> Soft_Body_Handle` | physics_soft_add_blob adds a closed ring of segment_count particles around center with the given radius in pixels. |
-| `physics_soft_add_cloth :: proc( solver: ^Physics_World, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: bool, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, ) -> Soft_Body_Handle` | physics_soft_add_cloth adds a grid cloth of column_count by row_count particles, spaced by spacing pixels. |
+| `physics_soft_add_cloth :: proc( solver: ^Physics_World, origin: Vec2, column_count: int, row_count: int, spacing: f32, pin_top: Soft_Pin_Mode, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, ) -> Soft_Body_Handle` | physics_soft_add_cloth adds a grid cloth of column_count by row_count particles, spaced by spacing pixels. |
 | `physics_soft_add_point :: proc( solver: ^Physics_World, position: Vec2, inverse_mass: f32 = 1, gravity_scale: f32 = 1, particle_radius: f32 = 2, ) -> Soft_Body_Handle` | physics_soft_add_point adds a single particle. |
-| `physics_soft_add_rope :: proc( solver: ^Physics_World, start: Vec2, end: Vec2, segment_count: int, pin_start: bool, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, ) -> Soft_Body_Handle` | physics_soft_add_rope adds a rope body from start to end. |
+| `physics_soft_add_rope :: proc( solver: ^Physics_World, start: Vec2, end: Vec2, segment_count: int, pin_start: Soft_Pin_Mode, compliance: f32 = PHYSICS_DEFAULT_COMPLIANCE, bending_compliance: f32 = PHYSICS_DEFAULT_BENDING_COMPLIANCE, ) -> Soft_Body_Handle` | physics_soft_add_rope adds a rope body from start to end. |
 | `physics_soft_get :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, ) -> ( body: ^Soft_Body, found: bool, )` | physics_soft_get returns the body for a handle. |
 | `physics_soft_handle :: proc(solver: ^Physics_World, body_index: int) -> Soft_Body_Handle` | physics_soft_handle returns the stable handle for a dense body index. |
 | `physics_soft_particle_position :: proc( solver: ^Physics_World, handle: Soft_Body_Handle, index: int, ) -> ( position: Vec2, found: bool, )` | physics_soft_particle_position returns one particle position in world pixels. |
@@ -641,7 +657,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `skeleton_bone_count :: proc(skeleton: ^Skeleton) -> int` | skeleton_bone_count returns how many bones the skeleton has. |
 | `skeleton_bone_world_transform :: proc( skeleton: ^Skeleton, index: int, ) -> ( position: Vec2, rotation: f32, scale: Vec2, )` | skeleton_bone_world_transform returns the current world transform of a bone. |
 | `skeleton_destroy :: proc(skeleton: ^Skeleton)` | skeleton_destroy frees every string and slice in skeleton. |
-| `skeleton_draw :: proc( skeleton: ^Skeleton, texture: Texture, position: Vec2 = {}, tint: Color = COLOR_WHITE, flip_x: bool = false, )` | skeleton_draw draws every slot in compiled order with texture. |
+| `skeleton_draw :: proc( skeleton: ^Skeleton, texture: Texture, position: Vec2 = {}, tint: Color = COLOR_WHITE, flip: Skeleton_Flip = .None, )` | skeleton_draw draws every slot in compiled order with texture. |
 | `skeleton_error_string :: proc(err: Skeleton_Error) -> string` | skeleton_error_string returns a short English description of err. |
 | `skeleton_ik_two_bone :: proc( skeleton: ^Skeleton, upper_bone: int, lower_bone: int, target: Vec2, bend_sign: f32 = 1, weight: f32 = 1, ) -> bool` | skeleton_ik_two_bone aims a two-bone chain at a target in skeleton space. |
 | `skeleton_is_finished :: proc(skeleton: ^Skeleton) -> bool` | skeleton_is_finished returns true after a non-loop clip reached its duration. |

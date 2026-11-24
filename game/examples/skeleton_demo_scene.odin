@@ -231,7 +231,7 @@ skeleton_demo_scene_draw :: proc(
 			&scene.skeleton,
 			game_data.assets.skeleton_atlas,
 			scene.hero_position,
-			flip_x = scene.facing < 0,
+			flip = scene.facing < 0 ? .Horizontal : .None,
 		)
 	} else {
 		_skeleton_demo_scene_draw_fallback(scene)

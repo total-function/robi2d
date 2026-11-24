@@ -436,6 +436,17 @@ world_scene_update :: proc(
 	if engine_state.camera.mode == .Follow {
 		engine_state.camera.animation_target.end = world_scene_data.player.position
 	}
+
+	engine.debug_watch_set_vec2(
+		&shared.debug_watches,
+		"world.player",
+		world_scene_data.player.position,
+	)
+	engine.debug_watch_set_int(
+		&shared.debug_watches,
+		"world.chunks",
+		len(world_scene_data.world_map.chunks),
+	)
 }
 
 world_scene_player_move :: proc(

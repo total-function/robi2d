@@ -9,12 +9,12 @@
 
 - The gate is green: `make gate` runs the check, formatting, tests, game tests,
   assets, and tracks. `make SDL3=1 check` also passes.
-- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, 13.8,
+- Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
   and 14.1. The examples and `game_test` link for js/wasm, and a browser run
   confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 13.3, 13.5 to 13.6, 14.2, 14.3, 15.1, 15.2, and 16.1.
-- Phase 13 has no entry criterion. Its items need no game and can start now.
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, and 16.1.
+- Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
 - The asset authoring plan is separate from phase 11. It is archived in
@@ -684,6 +684,13 @@ open.
 **Done when:** the guide states both rules and the API index shows the new
 enums.
 
+**Done:** `docs/guides/coding.md` section 4 defines the
+`(subject, inputs..., outputs..., options, allocator, loc)` order and the boolean
+parameter rule. Two-state choices now use `Rect_Split_Direction`,
+`Color_Hex_Format`, `Cursor_Visibility`, `Skeleton_Flip`,
+`Sprite_Animation_Loop`, `Sprite_Animation_Switch`, `Soft_Pin_Mode`, and
+`Rigid_Chain_Topology`.
+
 ### 13.4 Code generation (S)
 
 Add `tools/generate_game.odin` behind `make new`, and an entity generator.
@@ -708,6 +715,13 @@ histograms, and a watch-list.
 
 **Done when:** each tab has a demo use and the overlay still fits a small window.
 
+**Done:** `arena_usage` reports arena bytes, and `Debug_Watch_List` records named
+game values in fixed buffers. `game/game_test/debug_overlay.odin` draws world
+hitboxes (camera rect, solid grid cells, object-pool AABBs, and collision pairs),
+exposes draw call and batch counts, and adds `Scenes` (arena usage and instant
+force-switch) and `Perf` (frame-time histogram and watch-list) tabs inside the
+responsive 380x440 window.
+
 ### 13.6 Capture and replay (M)
 
 Add GIF or frame-sequence capture, and a shared game state serializer for repro.
@@ -717,6 +731,15 @@ Add GIF or frame-sequence capture, and a shared game state serializer for repro.
 
 **Done when:** a short capture writes a file and a saved state reloads into the
 same scene.
+
+**Done:** `Gif_Recorder` (`engine/gif.odin`, `engine/screenshot_capture.odin`)
+encodes multi-frame GIF89a animations in pure Odin. `screenshot_parse_args`
+reads `--shot-frames <count>`, `--shot <path.gif>` writes an animated GIF, and
+F3 in `game_test` records a 30-frame animated GIF to `shots/capture_<n>.gif`
+(PNG paths still use `screenshot_sequence_path` and `screenshot_capture_pixels`).
+`Game_Repro_State`, `game_repro_save`, and `game_repro_load` serialize the
+shared game settings, camera, and active scene state to
+`.saves/game_test/repro.json` and reload into the same scene.
 
 ### 13.7 Docs polish (S)
 
@@ -850,18 +873,15 @@ iteration, and the demo has one ECS scene.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 13.3 Conventions | none | P3 |
-| 2 | 13.5 Debug overlay | none | P3 |
-| 3 | 13.6 Capture and replay | none | P3 |
-| 4 | 9.2 SAT if needed | 9.1 | P1 |
-| 5 | 11.x Assets | game need | P2 |
-| 6 | 12.x UI | game need | P2 |
-| 7 | 14.2 Browser screenshots | game need | P2 |
-| 8 | 14.3 Offscreen capture | none | P2 |
-| 9 | 15.x Scene graph and prefabs | game need | P3 |
-| 10 | 16.x ECS | game need | P3 |
+| 1 | 9.2 SAT if needed | 9.1 | P1 |
+| 2 | 11.x Assets | game need | P2 |
+| 3 | 12.x UI | game need | P2 |
+| 4 | 14.2 Browser screenshots | game need | P2 |
+| 5 | 14.3 Offscreen capture | none | P2 |
+| 6 | 15.x Scene graph and prefabs | game need | P3 |
+| 7 | 16.x ECS | game need | P3 |
 
-Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, 13.8, and 14.1.
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
 
 ## Decision log
 
@@ -1002,3 +1022,14 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1, 13.2, 13.4, 13.7, 13.8, and 14.1
   `save_path` frees the `ROBI2D_SAVE_ROOT` clone with the caller allocator. Both
   have regression tests. The status list, order table, and allocator audit were
   refreshed.
+- 2026-11-24: 13.3 is complete. `docs/guides/coding.md` section 4 defines the
+  parameter order and boolean parameter rules, and public two-state options use
+  named enums.
+- 2026-11-24: 13.5 is complete. The Debug overlay draws world hitboxes, shows
+  draw and batch counts, and adds `Scenes` (arena usage and force switch) and
+  `Perf` (frame-time histogram and `Debug_Watch_List`) tabs.
+- 2026-11-24: 13.6 is complete. `Gif_Recorder` encodes animated GIF89a files in
+  pure Odin, F3 in `game_test` writes `shots/capture_<n>.gif`, and
+  `--shot-frames` supports both `.gif` animations and numbered PNG sequences.
+  `Game_Repro_State` saves and reloads the shared game state, camera, and active
+  scene. Phase 13 is complete.

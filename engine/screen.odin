@@ -6,23 +6,38 @@ import k2 "../vendor/karl2d"
 Blend_Mode :: k2.Blend_Mode
 
 // screen_set_size resizes the drawing area of the window to width and height.
+// Before engine_init, it is a no-op so headless tests can apply settings safely.
 screen_set_size :: proc(width: int, height: int) {
+	if !_engine_initialized {
+		return
+	}
 	k2.set_screen_size(width, height)
 }
 
-// screen_get_width returns the drawing area width in physical pixels.
+// screen_get_width returns the drawing area width in physical pixels, or 0
+// before engine_init.
 screen_get_width :: proc() -> int {
+	if !_engine_initialized {
+		return 0
+	}
 	return k2.get_screen_width()
 }
 
-// screen_get_height returns the drawing area height in physical pixels.
+// screen_get_height returns the drawing area height in physical pixels, or 0
+// before engine_init.
 screen_get_height :: proc() -> int {
+	if !_engine_initialized {
+		return 0
+	}
 	return k2.get_screen_height()
 }
 
 // screen_get_physical_size returns the drawing area size in physical pixels.
 // It ignores the OS scale.
 screen_get_physical_size :: proc() -> Vec2 {
+	if !_engine_initialized {
+		return {}
+	}
 	return k2.get_screen_size()
 }
 

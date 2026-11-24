@@ -33,8 +33,36 @@ Game_Settings :: struct {
 	bindings:      []string,
 }
 
+// REPRO_FILE is the game-owned name for a shared state repro snapshot.
+REPRO_FILE :: "repro.json"
+
+// REPRO_VERSION is the layout version written to repro.json.
+REPRO_VERSION :: 1
+
+// Game_Repro_State holds the shared game state and active scene state needed
+// to reload into the same scene for bug reproduction.
+Game_Repro_State :: struct {
+	scene_id:               Game_Scene_Id,
+	camera_target:          engine.Vec2,
+	camera_zoom:            f32,
+	camera_rotation:        f32,
+	camera_mode:            engine.Camera_Mode,
+	settings:               Game_Settings,
+	test_demo_angle:        f32,
+	test_demo_target:       engine.Vec2,
+	world_player_position:  engine.Vec2,
+	world_editor_enabled:   bool,
+	world_show_borders:     bool,
+	world_paint_layer:      World_Layer,
+	physics_show_solver:    bool,
+	physics_self_collision: bool,
+	physics_rigid_enabled:  bool,
+}
+
 @(private)
 game_settings_message: string
+@(private)
+game_repro_message: string
 
 // game_settings_collect copies the current demo values into a Game_Settings.
 game_settings_collect :: proc(data: ^Game_Data) -> Game_Settings {
@@ -157,6 +185,146 @@ game_settings_draw :: proc(ctx: ^engine.UI_Context, data: ^Game_Data) {
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, game_settings_message)
 	}
+
+	engine.ui_layout_row(ctx, {-1})
+	if .SUBMIT in engine.ui_button(ctx, "Save Repro State") {
+		err := game_repro_save(data, &engine_state)
+		if engine.save_error_ok(err) {
+			game_repro_message = "Repro state saved."
+		} else {
+			game_repro_message = "Could not save repro state."
+		}
+	}
+	engine.ui_layout_row(ctx, {-1})
+	if .SUBMIT in engine.ui_button(ctx, "Load Repro State") {
+		if game_repro_load(data, &engine_state) {
+			game_repro_message = "Repro state loaded."
+		} else {
+			game_repro_message = "Could not load repro state."
+		}
+	}
+	if len(game_repro_message) > 0 {
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, game_repro_message)
+	}
+}
+
+// game_repro_collect snapshots the shared game state, camera, and active scene
+// fields into a serializable Game_Repro_State.
+game_repro_collect :: proc(data: ^Game_Data, state: ^engine.Engine_State) -> Game_Repro_State {
+	scene_id := Game_Scene_Id.Start
+	if active_id, found := data.scene_manager.current_scene_id.?; found {
+		scene_id = active_id
+	}
+	repro := Game_Repro_State {
+		scene_id              = scene_id,
+		camera_target         = state.camera.target,
+		camera_zoom           = state.camera.zoom,
+		camera_rotation       = state.camera.rotation,
+		camera_mode           = state.camera.mode,
+		settings              = game_settings_collect(data),
+		test_demo_target      = camera_demo_target,
+		world_show_borders    = true,
+		physics_rigid_enabled = true,
+	}
+	if current := data.scene_manager.current_scene; current != nil {
+		switch &scene in current.scene_data {
+		case Start_Scene_Data, End_Scene_Data:
+		case Test_Scene_Data:
+			repro.test_demo_angle = scene.camera_demo_angle
+		case World_Scene_Data:
+			repro.world_player_position = scene.player.position
+			repro.world_editor_enabled = scene.editor_enabled
+			repro.world_show_borders = scene.show_chunk_borders
+			repro.world_paint_layer = scene.paint_layer
+		case Physics_Scene_Data:
+			repro.physics_show_solver = scene.show_solver
+			repro.physics_self_collision = scene.solver.soft_self_collision
+			repro.physics_rigid_enabled = scene.solver.rigid_enabled
+		}
+	}
+	return repro
+}
+
+// game_repro_apply restores a Game_Repro_State into the shared game state,
+// switches to the saved scene when scenes are registered, and applies the
+// saved scene and camera fields.
+game_repro_apply :: proc(repro: Game_Repro_State, data: ^Game_Data, state: ^engine.Engine_State) {
+	game_settings_apply(repro.settings, data, state)
+	if _, registered := data.scene_manager.scene_map[repro.scene_id]; registered {
+		data.scene_transition_phase = .None
+		engine.scene_manager_switch_scene_instant(&data.scene_manager, repro.scene_id, state)
+	}
+	state.camera.target = repro.camera_target
+	if repro.camera_zoom > 0 {
+		state.camera.zoom = repro.camera_zoom
+	}
+	state.camera.rotation = repro.camera_rotation
+	state.camera.mode = repro.camera_mode
+	camera_demo_target = repro.test_demo_target
+
+	if current := data.scene_manager.current_scene; current != nil {
+		switch &scene in current.scene_data {
+		case Start_Scene_Data, End_Scene_Data:
+		case Test_Scene_Data:
+			scene.camera_demo_angle = repro.test_demo_angle
+		case World_Scene_Data:
+			scene.player.position = repro.world_player_position
+			scene.editor_enabled = repro.world_editor_enabled
+			scene.show_chunk_borders = repro.world_show_borders
+			scene.paint_layer = repro.world_paint_layer
+			scene.camera_initialized = true
+		case Physics_Scene_Data:
+			scene.show_solver = repro.physics_show_solver
+			scene.solver.soft_self_collision = repro.physics_self_collision
+			scene.solver.rigid_enabled = repro.physics_rigid_enabled
+			scene.camera_initialized = true
+		}
+	}
+}
+
+// game_repro_save writes the shared game and scene state to REPRO_FILE.
+@(require_results)
+game_repro_save :: proc(data: ^Game_Data, state: ^engine.Engine_State) -> engine.Save_Error {
+	repro := game_repro_collect(data, state)
+	bindings, encoded := engine.input_map_encode(data.action_map, game_action_name)
+	if !encoded {
+		return engine.Save_Error{kind = .Invalid_Data}
+	}
+	defer engine.input_map_lines_destroy(&bindings)
+	repro.settings.bindings = bindings
+
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, REPRO_FILE)
+	if !engine.save_error_ok(path_error) {
+		return path_error
+	}
+	return engine.save_write_file(path, repro, REPRO_VERSION)
+}
+
+// game_repro_load reads REPRO_FILE and restores the saved scene, camera, and
+// shared game state.
+game_repro_load :: proc(data: ^Game_Data, state: ^engine.Engine_State) -> bool {
+	path, path_error := engine.save_path(SETTINGS_APP_NAME, REPRO_FILE)
+	if !engine.save_error_ok(path_error) {
+		return false
+	}
+
+	repro: Game_Repro_State
+	_, err := engine.save_read_file(path, &repro, REPRO_VERSION)
+	if !engine.save_error_ok(err) {
+		return false
+	}
+	defer engine.input_map_lines_destroy(&repro.settings.bindings)
+
+	if len(repro.settings.bindings) > 0 {
+		_ = engine.input_map_decode(
+			repro.settings.bindings,
+			&data.action_map,
+			game_action_from_name,
+		)
+	}
+	game_repro_apply(repro, data, state)
+	return true
 }
 
 @(private)

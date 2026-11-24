@@ -66,13 +66,26 @@ Game_Data :: struct {
 	scene_transition_phase:  Scene_Transition_Phase,
 	// scene_transition_target is the scene to switch to at full black.
 	scene_transition_target: Game_Scene_Id,
+	// debug_watches holds values registered by scenes for the Debug overlay.
+	debug_watches:           engine.Debug_Watch_List,
 }
+
+// SCREENSHOT_SEQUENCE_FRAMES is the default number of consecutive frames
+// captured when an F3 GIF capture is triggered.
+SCREENSHOT_SEQUENCE_FRAMES :: 30
+// SCREENSHOT_GIF_FPS is the playback frame rate written into captured GIFs.
+SCREENSHOT_GIF_FPS :: 30
 
 screenshot_args: engine.Screenshot_Args
 screenshot_frame: int
+screenshot_captured_frames: int
 screenshot_done: bool
+screenshot_cli_gif: engine.Gif_Recorder
 screenshot_key_count: int
 screenshot_key_pending: bool
+screenshot_sequence_index: int
+screenshot_sequence_remaining: int
+screenshot_sequence_gif: engine.Gif_Recorder
 
 engine_state: engine.Engine_State
 game_data: Game_Data = {
@@ -116,40 +129,86 @@ game_scene_transition_update :: proc(data: ^Game_Data, engine_state: ^engine.Eng
 	}
 }
 
-// game_screenshot_key_poll queues an F2 screenshot. It runs in the game loop,
-// so the shortcut works in every scene.
+// game_screenshot_key_poll queues an F2 screenshot or an F3 animated GIF. It
+// runs in the game loop, so the shortcuts work in every scene.
 game_screenshot_key_poll :: proc(engine_state: ^engine.Engine_State) {
 	for event in engine_state.input_manager.events {
 		#partial switch event_variant in event {
 		case engine.Event_Key_Went_Down:
 			if event_variant.key == engine.Keyboard_Key.F2 {
 				screenshot_key_pending = true
+			} else if event_variant.key == engine.Keyboard_Key.F3 &&
+			   screenshot_sequence_remaining == 0 {
+				screenshot_sequence_index += 1
+				screenshot_sequence_remaining = SCREENSHOT_SEQUENCE_FRAMES
+				engine.gif_recorder_destroy(&screenshot_sequence_gif)
 			}
 		}
 	}
 }
 
-// game_screenshot_key_capture writes the pending F2 screenshot. Call it after
-// drawing and before present. It shows a toast with the path or the error.
+// game_screenshot_key_capture writes the pending F2 screenshot or records the
+// next frame in an F3 animated GIF. Call it after drawing and before present.
+// It shows a toast with the saved path or the error.
 game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
-	if !screenshot_key_pending {
-		return
-	}
-	screenshot_key_pending = false
-	screenshot_key_count += 1
-	path := fmt.tprintf("shots/screenshot_%d.png", screenshot_key_count)
+	if screenshot_key_pending {
+		screenshot_key_pending = false
+		screenshot_key_count += 1
+		path := fmt.tprintf("shots/screenshot_%d.png", screenshot_key_count)
 
-	if engine.screenshot_capture(path) {
-		engine.logger_infof("screenshot: wrote %s", path)
-		engine.ui_toast(&engine_state.ui.ctx, fmt.tprintf("Saved %s", path), .CHECK, 180)
-	} else {
-		engine.logger_errorf("screenshot: failed to write %s", path)
-		engine.ui_toast(
-			&engine_state.ui.ctx,
-			fmt.tprintf("screenshot failed: %s", path),
-			.CLOSE,
-			240,
-		)
+		if engine.screenshot_capture(path) {
+			engine.logger_infof("screenshot: wrote %s", path)
+			engine.ui_toast(&engine_state.ui.ctx, fmt.tprintf("Saved %s", path), .CHECK, 180)
+		} else {
+			engine.logger_errorf("screenshot: failed to write %s", path)
+			engine.ui_toast(
+				&engine_state.ui.ctx,
+				fmt.tprintf("screenshot failed: %s", path),
+				.CLOSE,
+				240,
+			)
+		}
+	}
+
+	if screenshot_sequence_remaining > 0 {
+		path := fmt.tprintf("shots/capture_%d.gif", screenshot_sequence_index)
+		ok := engine.gif_recorder_capture_frame(&screenshot_sequence_gif, SCREENSHOT_GIF_FPS)
+		screenshot_sequence_remaining -= 1
+		if !ok {
+			screenshot_sequence_remaining = 0
+			engine.gif_recorder_destroy(&screenshot_sequence_gif)
+			engine.logger_errorf("gif capture: failed to record frame for %s", path)
+			engine.ui_toast(
+				&engine_state.ui.ctx,
+				fmt.tprintf("gif capture failed: %s", path),
+				.CLOSE,
+				240,
+			)
+		} else if screenshot_sequence_remaining == 0 {
+			written := engine.gif_recorder_write_file(&screenshot_sequence_gif, path)
+			engine.gif_recorder_destroy(&screenshot_sequence_gif)
+			if written {
+				engine.logger_infof(
+					"gif capture: wrote %d frames to %s",
+					SCREENSHOT_SEQUENCE_FRAMES,
+					path,
+				)
+				engine.ui_toast(
+					&engine_state.ui.ctx,
+					fmt.tprintf("Saved %s (%d frames)", path, SCREENSHOT_SEQUENCE_FRAMES),
+					.CHECK,
+					180,
+				)
+			} else {
+				engine.logger_errorf("gif capture: failed to write %s", path)
+				engine.ui_toast(
+					&engine_state.ui.ctx,
+					fmt.tprintf("gif write failed: %s", path),
+					.CLOSE,
+					240,
+				)
+			}
+		}
 	}
 }
 
@@ -310,12 +369,40 @@ step :: proc() -> bool {
 
 	screenshot_frame += 1
 	if screenshot_args.enabled && !screenshot_done && screenshot_frame >= screenshot_args.frame {
-		if engine.screenshot_capture(screenshot_args.path) {
-			engine.logger_infof("screenshot: wrote %s", screenshot_args.path)
+		total_frames := max(screenshot_args.frames, 1)
+		if engine.gif_path_is_gif(screenshot_args.path) {
+			if !engine.gif_recorder_capture_frame(&screenshot_cli_gif, SCREENSHOT_GIF_FPS) {
+				engine.logger_error("gif capture: frame capture failed")
+				engine.gif_recorder_destroy(&screenshot_cli_gif)
+				screenshot_done = true
+			} else {
+				screenshot_captured_frames += 1
+				if screenshot_captured_frames >= total_frames {
+					if engine.gif_recorder_write_file(&screenshot_cli_gif, screenshot_args.path) {
+						engine.logger_infof("gif capture: wrote %s", screenshot_args.path)
+					} else {
+						engine.logger_error("gif capture: write failed")
+					}
+					engine.gif_recorder_destroy(&screenshot_cli_gif)
+					screenshot_done = true
+				}
+			}
 		} else {
-			engine.logger_error("screenshot: capture failed")
+			path := engine.screenshot_sequence_path(
+				screenshot_args.path,
+				screenshot_captured_frames,
+				total_frames,
+			)
+			if engine.screenshot_capture(path) {
+				engine.logger_infof("screenshot: wrote %s", path)
+			} else {
+				engine.logger_error("screenshot: capture failed")
+			}
+			screenshot_captured_frames += 1
+			if screenshot_captured_frames >= total_frames {
+				screenshot_done = true
+			}
 		}
-		screenshot_done = true
 	}
 	engine.screen_present()
 	if screenshot_done {
@@ -337,6 +424,8 @@ shutdown :: proc() {
 		)
 	}
 	engine.scene_manager_destroy(&data.scene_manager)
+	engine.gif_recorder_destroy(&screenshot_sequence_gif)
+	engine.gif_recorder_destroy(&screenshot_cli_gif)
 	engine.texture_atlas_destroy(&data.texture_atlas)
 	engine.ui_destroy(&engine_state.ui)
 	engine.arena_destroy(&engine_state.scene_arena)

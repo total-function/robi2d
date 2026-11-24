@@ -2,6 +2,20 @@ package engine
 
 import "core:math"
 
+// Sprite_Animation_Loop selects whether a Sprite_Animation_Player repeats after
+// its last frame.
+Sprite_Animation_Loop :: enum {
+	Once,
+	Loop,
+}
+
+// Sprite_Animation_Switch selects whether switching a player's animation
+// rewinds to frame 0 or keeps the current playback progress.
+Sprite_Animation_Switch :: enum {
+	Restart,
+	Keep_Progress,
+}
+
 // Sprite_Animation_Player plays one Texture_Atlas_Animation. elapsed is in
 // seconds and speed is a playback multiplier.
 Sprite_Animation_Player :: struct {
@@ -14,13 +28,13 @@ Sprite_Animation_Player :: struct {
 	finished:  bool,
 }
 
-// sprite_animation_player_init returns a playing player for animation. looping
-// repeats the animation after the last frame.
+// sprite_animation_player_init returns a playing player for animation. loop
+// controls whether the animation repeats after the last frame.
 sprite_animation_player_init :: proc(
 	animation: Texture_Atlas_Animation,
-	looping := true,
+	loop := Sprite_Animation_Loop.Loop,
 ) -> Sprite_Animation_Player {
-	return {animation = animation, speed = 1, playing = true, looping = looping}
+	return {animation = animation, speed = 1, playing = true, looping = loop == .Loop}
 }
 
 // sprite_animation_player_play starts or resumes playback. A finished player
@@ -56,15 +70,15 @@ sprite_animation_player_restart :: proc(player: ^Sprite_Animation_Player) {
 	player.playing = true
 }
 
-// sprite_animation_player_set_animation switches to animation. restart rewinds
-// when true.
+// sprite_animation_player_set_animation switches to animation. mode rewinds
+// when set to .Restart.
 sprite_animation_player_set_animation :: proc(
 	player: ^Sprite_Animation_Player,
 	animation: Texture_Atlas_Animation,
-	restart := true,
+	mode := Sprite_Animation_Switch.Restart,
 ) {
 	player.animation = animation
-	if restart {
+	if mode == .Restart {
 		sprite_animation_player_restart(player)
 	}
 }

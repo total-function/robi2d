@@ -333,16 +333,25 @@ skeleton_update :: proc(skeleton: ^Skeleton, delta_time: f32) {
 	_skeleton_pose_rebuild(skeleton)
 }
 
+// Skeleton_Flip selects whether skeleton_draw mirrors the pose horizontally.
+Skeleton_Flip :: enum {
+	// None draws the pose as authored.
+	None,
+	// Horizontal mirrors the pose around the draw position on the x axis.
+	Horizontal,
+}
+
 // skeleton_draw draws every slot in compiled order with texture. position is
 // added to each slot world position, and tint multiplies the colors. A zero
 // texture draws nothing, and slots with a zero tile size are skipped. With
-// flip_x, the pose is mirrored around position, so the hero can face left.
+// flip = .Horizontal, the pose is mirrored around position, so the hero can
+// face left.
 skeleton_draw :: proc(
 	skeleton: ^Skeleton,
 	texture: Texture,
 	position: Vec2 = {},
 	tint: Color = COLOR_WHITE,
-	flip_x: bool = false,
+	flip: Skeleton_Flip = .None,
 ) {
 	if texture == {} {
 		return
@@ -356,7 +365,7 @@ skeleton_draw :: proc(
 			slot,
 			world,
 			position,
-			flip_x,
+			flip == .Horizontal,
 		)
 		texture_draw_fit(texture, source, destination, origin, rotation, tint)
 	}

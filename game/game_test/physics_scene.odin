@@ -164,7 +164,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		PHYSICS_CLOTH_COLUMNS,
 		PHYSICS_CLOTH_ROWS,
 		14,
-		true,
+		.Pinned,
 		compliance = 0.002,
 		bending_compliance = 0.02,
 	)
@@ -175,7 +175,7 @@ physics_scene_reset_physics :: proc(data: ^Physics_Scene_Data) {
 		{-300, -180},
 		{-300, -20},
 		PHYSICS_ROPE_SEGMENTS,
-		true,
+		.Pinned,
 	)
 	data.rope = physics_scene_add_body(data, rope_body, .Rope)
 
@@ -288,6 +288,13 @@ physics_scene_update :: proc(
 	   engine.keyboard_key_went_down(&engine_state.input_manager, .Gameplay, .Space) {
 		physics_scene_shoot(data, engine.mouse_get_world_position(&engine_state.camera))
 	}
+
+	engine.debug_watch_set_int(&game_data.debug_watches, "physics.bullets", data.bullet_count)
+	engine.debug_watch_set_int(
+		&game_data.debug_watches,
+		"physics.contacts",
+		len(data.solver.rigid_contacts),
+	)
 }
 
 physics_scene_draw :: proc(

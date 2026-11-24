@@ -28,6 +28,26 @@ arena_allocator :: proc(arena: ^Arena) -> runtime.Allocator {
 	return mem.dynamic_arena_allocator(arena)
 }
 
+// Arena_Usage reports the live used bytes and the reserved block capacity of an Arena.
+Arena_Usage :: struct {
+	used_bytes:     int,
+	capacity_bytes: int,
+}
+
+// arena_usage returns the live bytes used in in-band blocks and the total
+// block capacity reserved by arena.
+arena_usage :: proc(arena: ^Arena) -> Arena_Usage {
+	used := len(arena.used_blocks) * arena.block_size
+	if arena.current_block != nil {
+		used += arena.block_size - arena.bytes_left
+	}
+	blocks := len(arena.used_blocks) + len(arena.unused_blocks)
+	if arena.current_block != nil {
+		blocks += 1
+	}
+	return Arena_Usage{used_bytes = used, capacity_bytes = blocks * arena.block_size}
+}
+
 // arena_destroy frees every allocation and every block.
 arena_destroy :: proc(arena: ^Arena) {
 	mem.dynamic_arena_destroy(arena)

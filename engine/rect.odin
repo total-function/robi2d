@@ -150,13 +150,29 @@ rect_expanded_to_contain_point :: proc(rect: Rect, point: Vec2) -> Rect {
 	return {min_x, min_y, max_x - min_x, max_y - min_y}
 }
 
+// Rect_Split_Direction selects how rect_split divides a rectangle.
+Rect_Split_Direction :: enum {
+	// Vertical cuts left and right parts.
+	Vertical,
+	// Horizontal cuts top and bottom parts.
+	Horizontal,
+}
+
 // rect_split cuts a rectangle in two at `ratio` from 0 to 1. A vertical split
 // gives a left and a right part. A horizontal split gives a top and a bottom
 // part. The ratio is clamped, so either part can have zero size.
-rect_split :: proc(rect: Rect, ratio: f32, vertical := true) -> (first: Rect, second: Rect) {
+rect_split :: proc(
+	rect: Rect,
+	ratio: f32,
+	direction := Rect_Split_Direction.Vertical,
+) -> (
+	first: Rect,
+	second: Rect,
+) {
 	normalized := _rect_normalized(rect)
 	clamped_ratio := clamp(ratio, 0, 1)
-	if vertical {
+	switch direction {
+	case .Vertical:
 		first_width := normalized.w * clamped_ratio
 		first = {normalized.x, normalized.y, first_width, normalized.h}
 		second = {
@@ -165,7 +181,7 @@ rect_split :: proc(rect: Rect, ratio: f32, vertical := true) -> (first: Rect, se
 			normalized.w - first_width,
 			normalized.h,
 		}
-	} else {
+	case .Horizontal:
 		first_height := normalized.h * clamped_ratio
 		first = {normalized.x, normalized.y, normalized.w, first_height}
 		second = {

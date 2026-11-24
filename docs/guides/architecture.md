@@ -176,6 +176,7 @@ no other package.
 | `engine/event.odin` | `../vendor/karl2d` |
 | `engine/gamepad.odin` | `../vendor/karl2d` |
 | `engine/gamepad_vibration.odin` | none |
+| `engine/gif.odin` | `base:runtime`, `core:strings` |
 | `engine/input.odin` | `base:runtime`, `core:fmt`, `core:math`, `core:reflect`, `core:strconv`, `core:strings` |
 | `engine/input_script.odin` | none |
 | `engine/input_settings.odin` | `core:fmt`, `core:strings` |
@@ -206,7 +207,7 @@ no other package.
 | `engine/scene.odin` | `base:runtime` |
 | `engine/scene_manager.odin` | none |
 | `engine/screen.odin` | `../vendor/karl2d` |
-| `engine/screenshot.odin` | `core:strconv` |
+| `engine/screenshot.odin` | `core:fmt`, `core:strconv`, `core:strings` |
 | `engine/screenshot_capture.odin` | `core:c`, `core:os`, `core:path/filepath`, `core:strings`, `vendor:stb/image` |
 | `engine/screenshot_capture_web.odin` | none |
 | `engine/screenshot_platform.odin` | none |
@@ -396,6 +397,13 @@ and the expected call follows.
 | `engine_init` | `allocator` (default `context.allocator`) | `engine_shutdown` |
 | `engine_start` | `allocator` (default `context.allocator`) | `engine_shutdown`; the allocator goes to `engine_init`, and the arenas and UI have their own allocators |
 
+**`engine/gif.odin`, `engine/screenshot_capture.odin`, `engine/screenshot_capture_web.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `gif_recorder_begin` | `allocator` (default `context.allocator`) | `gif_recorder_destroy` |
+| `gif_recorder_capture_frame` | `allocator` (default `context.allocator`) | `gif_recorder_destroy` |
+
 **`engine/input.odin`**
 
 | Proc | Allocator | Freed by |
@@ -485,6 +493,12 @@ and the expected call follows.
 |---|---|---|
 | `scene_manager_init` | `allocator` (default `context.allocator`) | `scene_manager_destroy` |
 
+**`engine/screenshot.odin`**
+
+| Proc | Allocator | Freed by |
+|---|---|---|
+| `screenshot_sequence_path` | `allocator` (default `context.temp_allocator`) | caller: `delete(path, allocator)` when `total_frames > 1` |
+
 **`engine/shapes.odin`**
 
 | Proc | Allocator | Freed by |
@@ -555,10 +569,11 @@ and the expected call follows.
 |---|---|---|
 | `world_map_asset_load` | `World_Map_Asset_Config.allocator` (zero means `context.allocator`) | itself; the parse arena is destroyed on return |
 
-The audit covers 66 proc definitions across 31 files: 62 with an allocator
+The audit covers 70 proc definitions across 35 files: 66 with an allocator
 parameter, 3 with an allocator in a config or options struct, and 1 that uses
 `context.allocator` directly. The desktop and web builds each define
-`_asset_read_file` and `save_path`, so the table has 64 rows.
+`_asset_read_file`, `save_path`, and `gif_recorder_capture_frame`, so the table
+has 67 rows.
 
 **Violations.**
 
@@ -571,11 +586,12 @@ allocator. `save_path` frees the environment clone with the caller allocator.
 See `docs/plans/roadmap.md` track 13.8.
 
 **Deliberate departures.** `object_pool_init` requires an allocator and has no
-default. The frame-lifetime helpers `color_to_hex`, `shapes_rounded_rect_points`,
-`shapes_ellipse_points`, `shapes_arc_points`, `save_path`, and `_asset_read_file`
-default to `context.temp_allocator` rather than `context.allocator`. Their doc
-comments say so. `engine_init` and `engine_start` keep `#caller_location` after
-the allocator, which is the Odin idiom.
+default. The frame-lifetime helpers `color_to_hex`, `screenshot_sequence_path`,
+`shapes_rounded_rect_points`, `shapes_ellipse_points`, `shapes_arc_points`,
+`save_path`, and `_asset_read_file` default to `context.temp_allocator` rather
+than `context.allocator`. Their doc comments say so. `engine_init` and
+`engine_start` keep `#caller_location` after the allocator, which is the Odin
+idiom.
 
 ## Input layers
 

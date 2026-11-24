@@ -131,7 +131,7 @@ color_to_hex_writes_lowercase_rgb :: proc(t: ^testing.T) {
 	color := Color{26, 43, 60, 255}
 
 	// When
-	hex := color_to_hex(color, false, context.allocator)
+	hex := color_to_hex(color, .RGB, context.allocator)
 	defer delete(hex, context.allocator)
 
 	// Then
@@ -144,7 +144,7 @@ color_to_hex_with_alpha_writes_four_pairs :: proc(t: ^testing.T) {
 	color := Color{26, 43, 60, 128}
 
 	// When
-	hex := color_to_hex(color, true, context.allocator)
+	hex := color_to_hex(color, .RGBA, context.allocator)
 	defer delete(hex, context.allocator)
 
 	// Then
