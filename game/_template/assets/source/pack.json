@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "my_game",
+  "palette": "palette.json",
+  "atlas": {
+    "image": "sprites/atlas.png",
+    "descriptor": "sprites/atlas.json",
+    "max_width": 512,
+    "max_height": 512,
+    "padding": 2
+  },
+  "sheets": [
+    "sprites/starter.vec.json"
+  ]
+}

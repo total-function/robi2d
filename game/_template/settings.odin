@@ -1,7 +1,7 @@
 package game
 
-import "../../engine"
 import "core:reflect"
+import "robi2d:engine"
 
 // SETTINGS_APP_NAME is the directory under the save root that holds this
 // game's files. Rename it when you copy the template.

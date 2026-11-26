@@ -53,14 +53,29 @@ Optional tools:
 
 ## Create a game
 
+Create a game repository outside this one:
+
+```sh
+make new GAME=my_game OUT=~/Work/my_game
+cd ~/Work/my_game
+make run
+```
+
+The new repository pins one engine archive in `robi2d.lock` and vendors it under
+`vendor/robi2d`. It imports the engine as `robi2d:engine`, so it does not depend
+on this checkout at build time. `make update COMMIT=<hash>` moves the pin, and
+`make doctor` reports a missing tool. See `docs/guides/distribution.md`.
+
+To add a game inside this repository while working on the engine:
+
 ```sh
 make new GAME=my_game
 make run GAME=my_game
 ```
 
-`make new` copies `game/_template/` to `game/my_game/`. It refuses to replace an
-existing directory. The template has a menu scene, a play scene, a settings
-panel, input bindings, audio buses, and saved settings.
+`make new` copies `game/_template/`. It refuses to replace an existing
+directory. The template has a menu scene, a play scene, a settings panel, input
+bindings, audio buses, saved settings, and a starter asset pack.
 
 With SDL3 installed, the desktop wrapper adds gamepad and clipboard support:
 
@@ -197,8 +212,8 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`, `make test-game`,
-`make check-assets`, and `make check-tracks`. `make fmt` rewrites the source and
-must leave no diff.
+`make check-assets`, `make check-tracks`, `make check-dist`, and
+`make check-game`. `make fmt` rewrites the source and must leave no diff.
 `make check-fmt` reports a file that needs formatting without writing it. CI is
 not used; the gate runs locally.
 
@@ -216,6 +231,10 @@ not used; the gate runs locally.
 | `make shots-ui` | Captures the debug, settings, and paused panels |
 | `make check-leaks` | Runs a debug build, sends SIGINT, and reports unfreed memory |
 | `make new GAME=my_game` | Copies `game/_template/` to `game/my_game/` |
+| `make new GAME=my_game OUT=<dir>` | Creates a game repository from an engine archive |
+| `make dist` | Packages one commit as `dist/robi2d-<short>.tar.gz` |
+| `make check-dist` | Checks the archive layout and the template imports |
+| `make check-game` | Creates a game outside the repo and builds it headless |
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
 | `make entity ARGS="Bullet speed:f32"` | Prints an object-pool entity |
 | `make api-index` | Regenerates `docs/reference/api_index.md` |
@@ -234,6 +253,8 @@ For the asset packs, run `make check-assets` and `make preview`. See
 
 | Path | What lives there |
 |---|---|
+| `VERSION` | The human-facing engine version label. The commit is the version |
+| `dist/` | Generated engine archives. Ignored by git |
 | `engine/` | The engine package, its tests, and shaders |
 | `engine_runtime/` | The game loop, platform hooks, SIGINT handler, and debug allocator |
 | `engine_sdl3/` | Optional SDL3 wrapper for gamepad and clipboard |
@@ -247,7 +268,7 @@ For the asset packs, run `make check-assets` and `make preview`. See
 | `assets/game_test/source/` | Hand-edited asset sources for the game_test demo |
 | `assets/game_test/pack/` | Generated, checked-in asset pack that the game_test demo loads |
 | `tests/integration/` | Engine integration tests against a karl2d fake |
-| `tools/` | Toolchain setup, `assetc`, `trackc`, `assetlib`, `check_trace`, generators, doctor, API index, vendor sync, patches |
+| `tools/` | Toolchain setup, `assetc`, `trackc`, `assetlib`, `check_trace`, generators, doctor, API index, vendor sync, patches, and the archive and game fetch scripts |
 | `docs/` | Guides, recipes, schemas, generated API index, and plans |
 | `vendor/karl2d/` | The pinned karl2d source. Do not edit it directly |
 

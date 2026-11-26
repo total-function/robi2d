@@ -716,8 +716,8 @@ Do not commit.
 **Reviewer prompt**
 
 ```text
-You are the independent reviewer for <slice> in
-the repository root. Do not modify files.
+You are the independent reviewer for <slice> in the repository root. Do not
+modify files.
 
 WHAT WAS DONE
 <summary and files>

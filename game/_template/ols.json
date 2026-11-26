@@ -1,0 +1,9 @@
+{
+	"$schema": "raw.githubusercontent.com/DanielGavin/ols/master/misc/ols.schema.json",
+	"collections": [
+		{ "name": "robi2d", "path": "vendor/robi2d" }
+	],
+	"enable_hover": true,
+	"enable_document_symbols": true,
+	"enable_snippets": true
+}

@@ -1,7 +1,7 @@
 package game
 
-import "../../engine"
 import "core:fmt"
+import "robi2d:engine"
 
 @(private)
 settings_rebind_action: Maybe(Game_Action)

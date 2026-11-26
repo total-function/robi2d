@@ -1,8 +1,8 @@
 #+build !js
 package game
 
-import "../../engine"
 import "core:testing"
+import "robi2d:engine"
 
 @(private)
 _expect_scene_callbacks :: proc(

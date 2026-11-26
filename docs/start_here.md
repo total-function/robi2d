@@ -37,6 +37,20 @@ The `desktop/` subpackage is the optional SDL3 wrapper.
 `init` calls `engine.engine_start` with an `Engine_Start_Config`. It initializes
 the arenas, window, camera, and UI in one call.
 
+## Game repositories
+
+A game can live outside this repository. The engine is a source archive pinned
+by commit in `robi2d.lock`. Create a game repository with:
+
+```sh
+make new GAME=my_game OUT=~/Work/my_game
+```
+
+The game imports `robi2d:engine`, and `vendor/robi2d/tools/game.mk` supplies
+the build rules. `make update COMMIT=<hash>` moves the pin. Without `OUT`,
+`make new` copies the template into `game/` for engine development. See
+`docs/guides/distribution.md`.
+
 ## Generators
 
 The tools write source to stdout, or copy a directory for a new game. They are
@@ -136,6 +150,8 @@ struct.
   points at a compiled source or a text asset source.
 - `docs/guides/architecture.md` covers the frame order, runtime and platform
   hooks, the module graph, and the arena rules.
+- `docs/guides/distribution.md` covers game repositories, the engine archive,
+  the lock file, and updates.
 - `docs/guides/asset_workflow.md` covers the asset build, check, preview, and
   repair loop. `docs/guides/vector_assets.md` and `docs/guides/music.md` cover
   the source formats. `docs/schemas/` holds the JSON schemas for editors.

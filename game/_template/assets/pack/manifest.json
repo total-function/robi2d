@@ -1,0 +1,33 @@
+{
+  "assets": [
+    {
+      "path": "palette.json",
+      "sha256": "ccfee860a412a823d3b0e2696feb7afd9c932b2a0678f7760942716e1e24a045",
+      "type": "json"
+    },
+    {
+      "path": "sprites/atlas.json",
+      "sha256": "7f931fb02d8b299f82fcbcf3e3f454c6c9ab8704bd93019a02a8133c52cafdec",
+      "type": "json"
+    },
+    {
+      "alpha": true,
+      "height": 20,
+      "max_colors": 7,
+      "path": "sprites/atlas.png",
+      "sha256": "0a918f9c8d3785ca2ee96b9f138ba842eb639fc97f6095fe7da4f0c71da7ef1c",
+      "type": "png",
+      "width": 38
+    }
+  ],
+  "atlas": {
+    "descriptor": "sprites/atlas.json",
+    "image": "sprites/atlas.png",
+    "max_height": 512,
+    "max_width": 512,
+    "padding": 2
+  },
+  "palette": "palette.json",
+  "root": "assets/pack",
+  "version": 2
+}

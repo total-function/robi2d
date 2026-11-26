@@ -1,7 +1,7 @@
 package game
 
-import "../../engine"
 import "base:runtime"
+import "robi2d:engine"
 
 // Menu_Scene_Data is the menu scene state.
 Menu_Scene_Data :: struct {

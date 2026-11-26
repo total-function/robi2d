@@ -5,8 +5,8 @@
 // `make run GAME=my_game`.
 package game
 
-import "../../engine"
-import "../../engine_runtime"
+import "robi2d:engine"
+import "robi2d:engine_runtime"
 
 TEMPLATE_SCREEN_WIDTH :: 1280
 TEMPLATE_SCREEN_HEIGHT :: 720

@@ -25,6 +25,14 @@ ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt)
 GAME_DIR   := game/$(GAME)
 GAME_BIN   := bin/$(GAME)
 
+# Games import the engine through this collection. It lets the same game
+# source build here and from a vendored copy in another repository.
+ROBI2D_FLAGS := -collection:robi2d=$(CURDIR)
+
+# A game pins one engine archive by commit hash. See tools/dist.sh.
+DIST_DIR    ?= $(CURDIR)/dist
+DIST_COMMIT ?= $(if $(COMMIT),$(COMMIT),HEAD)
+
 # SDL3=1 builds the desktop wrapper inside the game, which adds SDL3 gamepad
 # and clipboard support. The default build and tests stay SDL3-free.
 ifeq ($(SDL3),1)
@@ -64,7 +72,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game
 
 all: run
 
@@ -85,6 +93,58 @@ ols:
 doctor:
 	@tools/doctor.sh
 
+# Package one commit as a source archive for a game repository.
+# The tree must be clean. `make dist COMMIT=WORKTREE` archives the working tree
+# for a local check and writes "<HEAD>-dirty" to the archive COMMIT file.
+dist:
+	@DIST_DIR="$(DIST_DIR)" ./tools/dist.sh "$(DIST_COMMIT)"
+
+clean-dist:
+	rm -rf "$(DIST_DIR)"
+
+# Build a worktree archive and check that the template compiles from it.
+# This guards the archive layout and the collection imports.
+check-dist: odin build-assetc
+	@set -eu; \
+	tmp="$$(mktemp -d)"; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	DIST_DIR="$$tmp/dist" ./tools/dist.sh WORKTREE >/dev/null; \
+	archive="$$(sed -n 1p "$$tmp/dist/last")"; \
+	commit="$$(sed -n 3p "$$tmp/dist/last")"; \
+	tar -xzf "$$tmp/dist/$$archive" -C "$$tmp"; \
+	root="$$tmp/robi2d-worktree"; \
+	test -f "$$root/COMMIT"; \
+	test -f "$$root/engine/engine.odin"; \
+	test -d "$$root/vendor/karl2d"; \
+	test -d "$$root/tools/assetlib"; \
+	test ! -e "$$root/game/examples"; \
+	grep -qx "$$commit" "$$root/COMMIT"; \
+	./$(ASSETC_TOOL) check --pack "$$root/game/_template/assets/pack"; \
+	$(ODIN) check "$$root/game/_template" -collection:robi2d="$$root" \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS); \
+	$(ODIN) check "$$root/game/_template/desktop" -collection:robi2d="$$root" \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS); \
+	echo "check-dist: archive layout and template imports ok"
+
+# Create a game outside the repo and build it headless. This checks the
+# archive, the template, the lock, and the vendored build rules together.
+check-game: odin
+	@set -eu; \
+	tmp="$$(mktemp -d)"; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	COMMIT=WORKTREE ODIN="$(ODIN)" ./tools/new_game.sh check_game "$$tmp/game"; \
+	$(MAKE) -C "$$tmp/game" headless ODIN="$(ODIN)"; \
+	$(MAKE) -C "$$tmp/game" assets ODIN="$(ODIN)" >/dev/null; \
+	echo "check-game: a new game builds headless from the archive"
+
 TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
 RENDER_BACKEND := $(RENDER_$(TARGET))
 AUDIO_BACKEND  := $(AUDIO_$(TARGET))
@@ -100,7 +160,8 @@ ifeq ($(TARGET),web)
 	@set -eu; \
 	trap 'rm -f build_web; rm -rf $(GAME_DIR)/bin $(GAME_DIR)/build' EXIT; \
 	rm -rf bin/web; \
-	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- $(GAME_DIR) -o:size; \
+	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- \
+		$(GAME_DIR) $(ROBI2D_FLAGS) -o:size; \
 	mkdir -p bin; \
 	cp -r $(GAME_DIR)/bin/web bin/web
 else
@@ -108,7 +169,8 @@ else
 	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
-		$(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)") $(ODIN_FLAGS)
+		$(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)") \
+		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
 endif
 
 run: build
@@ -162,7 +224,8 @@ build-headless: odin
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-define:KARL2D_PLATFORM=null \
-		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) $(ODIN_FLAGS)
+		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) \
+		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 headless: build-headless
 	./$(GAME_BIN)_headless $(ARGS)
@@ -173,7 +236,7 @@ build-play: odin
 	$(ODIN) build game/$(GAME) -out:$(PLAY_BIN) \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
-		-define:KARL2D_PLATFORM=null $(ODIN_FLAGS)
+		-define:KARL2D_PLATFORM=null $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
 CHECK_TRACE_TOOL := bin/check_trace
@@ -214,7 +277,7 @@ check: odin check-tests check-tools check-api-index check-template
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
-		-vet-cast -vet-using-param $(ODIN_FLAGS)
+		-vet-cast -vet-using-param $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 # Two asset packs, each with its own source and output folder under assets/.
 # The examples pack also owns the music sources used by check-tracks and preview.
@@ -402,25 +465,30 @@ check-template: odin
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
-		-vet-cast -vet-using-param $(ODIN_FLAGS)
+		-vet-cast -vet-using-param $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 	$(ODIN) check game/_template/desktop \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
-		-vet-cast -vet-using-param $(ODIN_FLAGS)
+		-vet-cast -vet-using-param $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
-# Copies game/_template to game/$(GAME) with tools/generate_game.odin. It
-# refuses to replace an existing game.
+# Copies game/_template to game/$(GAME). With OUT, it creates a game
+# repository outside this one from the current engine archive; see
+# tools/new_game.sh. It refuses to replace an existing game.
 new: odin
 	@if [ "$(GAME)" = "game_test" ] || [ "$(GAME)" = "examples" ]; then \
-		echo "usage: make new GAME=my_game"; \
+		echo "usage: make new GAME=my_game [OUT=<dir>]"; \
 		echo "game_test and examples are built-in, not new games."; \
 		exit 1; \
 	fi
-	mkdir -p bin
-	$(ODIN) build tools/generate_game.odin -out:$(GENERATE_GAME_TOOL) -file
-	./$(GENERATE_GAME_TOOL) "$(GAME)"
+	@if [ -n "$(OUT)" ]; then \
+		./tools/new_game.sh "$(GAME)" "$(OUT)"; \
+	else \
+		mkdir -p bin; \
+		$(ODIN) build tools/generate_game.odin -out:$(GENERATE_GAME_TOOL) -file; \
+		./$(GENERATE_GAME_TOOL) "$(GAME)"; \
+	fi
 
 # Generators. Pass the scene name or entity spec with ARGS.
 scene: odin
@@ -517,7 +585,7 @@ test-tools: odin
 # the Odin test runner supplies its own entry point.
 test-game: odin
 	mkdir -p bin
-	$(ODIN) test game/$(GAME) -out:bin/test_$(GAME) $(ODIN_FLAGS)
+	$(ODIN) test game/$(GAME) -out:bin/test_$(GAME) $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 # Debug build, then SIGINT after 5 seconds so the normal shutdown path runs and
 # reports leaks. Needs a display and an audio device, so `make check` leaves it
@@ -546,7 +614,7 @@ check-fmt: ols
 	exit $$status
 
 # The fast local gate. Run it before you commit.
-gate: check check-fmt test test-game check-assets check-tracks
+gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
 
 clean:
 	rm -rf bin/

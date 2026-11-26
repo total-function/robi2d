@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "name": "starter",
+  "style": { "mode": "pixel", "scale": 1 },
+  "parts": [
+    {
+      "name": "hero",
+      "size": [16, 16],
+      "shapes": [
+        { "type": "rect", "x": 5, "y": 1, "w": 6, "h": 6, "fill": "palette:bone" },
+        { "type": "rect", "x": 6, "y": 7, "w": 4, "h": 4, "fill": "palette:blue" },
+        { "type": "rect", "x": 4, "y": 11, "w": 2, "h": 4, "fill": "palette:slate" },
+        { "type": "rect", "x": 10, "y": 11, "w": 2, "h": 4, "fill": "palette:slate" },
+        { "type": "rect", "x": 6, "y": 3, "w": 1, "h": 1, "fill": "palette:ink" },
+        { "type": "rect", "x": 9, "y": 3, "w": 1, "h": 1, "fill": "palette:ink" }
+      ]
+    },
+    {
+      "name": "coin",
+      "size": [16, 16],
+      "shapes": [
+        { "type": "circle", "cx": 8, "cy": 8, "r": 6, "fill": "palette:orange" },
+        { "type": "circle", "cx": 8, "cy": 8, "r": 4, "fill": "palette:yellow" },
+        { "type": "rect", "x": 7, "y": 5, "w": 2, "h": 6, "fill": "palette:white" }
+      ]
+    }
+  ]
+}

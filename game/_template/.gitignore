@@ -1,0 +1,8 @@
+/bin/
+/build/
+/web/
+/vendor/
+/.tools/
+/.saves/
+/shots/
+/assets/pack/report.json

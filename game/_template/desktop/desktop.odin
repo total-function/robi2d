@@ -3,9 +3,9 @@
 package game_desktop
 
 import game ".."
-import engine "../../../engine"
-import engine_runtime "../../../engine_runtime"
-import engine_sdl3 "../../../engine_sdl3"
+import engine "robi2d:engine"
+import engine_runtime "robi2d:engine_runtime"
+import engine_sdl3 "robi2d:engine_sdl3"
 
 main :: proc() {
 	if !engine_sdl3.sdl3_init() {

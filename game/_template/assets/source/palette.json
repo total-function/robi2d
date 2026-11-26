@@ -1,0 +1,20 @@
+{
+  "name": "my_game",
+  "colors": [
+    { "name": "ink", "hex": "#0F111A" },
+    { "name": "deep", "hex": "#161926" },
+    { "name": "slate", "hex": "#1E2233" },
+    { "name": "stone", "hex": "#333B52" },
+    { "name": "ash", "hex": "#525B76" },
+    { "name": "bone", "hex": "#94A3B8" },
+    { "name": "white", "hex": "#F2F4F8" },
+    { "name": "red", "hex": "#EF4444" },
+    { "name": "orange", "hex": "#CA8A04" },
+    { "name": "yellow", "hex": "#EAB308" },
+    { "name": "green", "hex": "#10B981" },
+    { "name": "blue", "hex": "#3B82F6" },
+    { "name": "cyan", "hex": "#60A5FA" },
+    { "name": "purple", "hex": "#6366F1" }
+  ],
+  "note": "RGBA output. Transparent pixels are alpha 0 and are not a palette color."
+}
