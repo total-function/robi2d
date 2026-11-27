@@ -182,7 +182,7 @@ version:
 	@./tools/robi2d.sh version
 
 doctor: vendor
-	@echo "robi2d: $$(cat $(ROBI2D_DIR)/VERSION 2>/dev/null || echo unknown) ($(LOCK_COMMIT))"
+	@echo "robi2d: $$(cat $(ROBI2D_DIR)/COMMIT 2>/dev/null || echo unknown)"
 	@./tools/robi2d.sh verify
 	@if [ -x "$(ODIN)" ]; then \
 		installed="$$($(ODIN) version 2>/dev/null)"; \

@@ -26,6 +26,10 @@ It gives a small game these pieces:
 
 The repository has a 14-scene examples app, a demo game, and a starter template.
 
+## Status
+
+Robi2D is in beta. The API may change.
+
 ## Quick start
 
 You need Linux or macOS, `make`, `bash`, `curl`, `tar`, `unzip`, a C compiler,
@@ -253,7 +257,6 @@ For the asset packs, run `make check-assets` and `make preview`. See
 
 | Path | What lives there |
 |---|---|
-| `VERSION` | The human-facing engine version label. The commit is the version |
 | `dist/` | Generated engine archives. Ignored by git |
 | `engine/` | The engine package, its tests, and shaders |
 | `engine_runtime/` | The game loop, platform hooks, SIGINT handler, and debug allocator |
@@ -288,5 +291,6 @@ The project license will be added later.
 
 Bundled third-party work keeps its own terms:
 
-- karl2d: `vendor/karl2d/LICENSE`
-- microui port: `license/microui-license`
+- karl2d: `vendor/karl2d/LICENSE` (zlib)
+- microui port: `license/microui-license` (MIT)
+- FluidR3_GM music renders: `license/fluidr3_gm-license` (MIT)

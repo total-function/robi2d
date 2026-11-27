@@ -6,7 +6,7 @@
 #   tools/robi2d.sh update [commit]  # build a new archive, show the API diff,
 #                                    # rewrite the lock, then fetch
 #   tools/robi2d.sh verify           # check the vendored tree against the lock
-#   tools/robi2d.sh version          # print the vendored engine version
+#   tools/robi2d.sh version          # print the vendored engine commit
 #
 # The lock holds:
 #   repo    local engine checkout (used by update)
@@ -133,8 +133,7 @@ cmd_fetch() {
 	rm -rf "$vendor_dir"
 	mv "$top" "$vendor_dir"
 
-	version="$(cat "$vendor_dir/VERSION" 2>/dev/null || echo unknown)"
-	echo "robi2d: vendored $version ($(short_commit "$archive_commit"))"
+	echo "robi2d: vendored $(short_commit "$archive_commit")"
 }
 
 diff_api() {
@@ -228,9 +227,8 @@ cmd_verify() {
 
 cmd_version() {
 	[ -d "$vendor_dir" ] || die "no vendored engine; run make vendor"
-	version="$(cat "$vendor_dir/VERSION" 2>/dev/null || echo unknown)"
 	commit="$(cat "$vendor_dir/COMMIT" 2>/dev/null || echo unknown)"
-	echo "$version ($(short_commit "$commit"))"
+	echo "$(short_commit "$commit")"
 }
 
 cmd="${1:-}"

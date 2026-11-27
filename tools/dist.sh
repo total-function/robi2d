@@ -36,7 +36,6 @@ paths=(
 	docs/schemas
 	license
 	README.md
-	VERSION
 )
 
 for path in "${paths[@]}"; do

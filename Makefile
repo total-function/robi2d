@@ -111,9 +111,12 @@ check-dist: odin build-assetc
 	DIST_DIR="$$tmp/dist" ./tools/dist.sh WORKTREE >/dev/null; \
 	archive="$$(sed -n 1p "$$tmp/dist/last")"; \
 	commit="$$(sed -n 3p "$$tmp/dist/last")"; \
-	tar -xzf "$$tmp/dist/$$archive" -C "$$tmp"; \
-	root="$$tmp/robi2d-worktree"; \
+	unpack="$$tmp/unpack"; \
+	mkdir -p "$$unpack"; \
+	tar -xzf "$$tmp/dist/$$archive" -C "$$unpack"; \
+	root="$$(find "$$unpack" -mindepth 1 -maxdepth 1 -type d)"; \
 	test -f "$$root/COMMIT"; \
+	test -f "$$root/license/fluidr3_gm-license"; \
 	test -f "$$root/engine/engine.odin"; \
 	test -d "$$root/vendor/karl2d"; \
 	test -d "$$root/tools/assetlib"; \

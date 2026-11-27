@@ -30,8 +30,8 @@ files. For a local check, `make dist COMMIT=WORKTREE` archives the working tree
 and writes `<HEAD>-dirty` to `COMMIT`. Do not pin a worktree archive for a
 shared game.
 
-The project has no git tags. The commit hash is the version. `VERSION` is a
-label for people, not an input to the archive name or the lock.
+The project has no git tags and no version label. The commit hash is the
+version. It names the archive and appears in the lock.
 
 ## Create a game
 
@@ -91,7 +91,7 @@ Run these in the game repository.
 | `make check-assets` | Check the checked-in pack against its manifest |
 | `make screenshot` | Capture one window screenshot |
 | `make update COMMIT=<hash>` | Pin a new engine commit |
-| `make version` | Print the vendored version and commit |
+| `make version` | Print the vendored engine commit |
 | `make doctor` | Report a missing tool or a compiler mismatch |
 | `make clean` | Remove `bin/`, `build/`, and `web/` |
 
