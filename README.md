@@ -248,6 +248,8 @@ not used; the gate runs locally.
 | `make check-tracks` | Checks every `.song.json` music source |
 | `make preview` | Writes sprite, rig pose, animation strip, audio, and track preview images |
 | `make build` | Builds the game to `bin/$(GAME)` |
+| `make release` | Builds and runs the game with `-o:speed` |
+| `make debug` | Builds and runs the game with `-debug -o:none` |
 | `make clean` | Removes `bin/` |
 
 For the asset packs, run `make check-assets` and `make preview`. See

@@ -80,7 +80,7 @@ all: run
 debug: ODIN_FLAGS += -debug -o:none
 debug: run
 
-release: ODIN_FLAGS += -o:aggressive
+release: ODIN_FLAGS += -o:speed
 release: run
 
 # Download the local toolchains on first use; skipped when already available.

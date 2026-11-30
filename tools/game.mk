@@ -10,8 +10,8 @@
 # repository.
 #
 # Targets:
-#   vendor tools build run test check headless web assets check-assets
-#   screenshot update version doctor clean
+#   vendor tools build run debug release test check headless web assets
+#   check-assets screenshot update version doctor clean
 
 SHELL := /bin/bash
 
@@ -89,7 +89,7 @@ endif
 
 SDL3_FLAGS := $(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)")
 
-.PHONY: vendor odin tools build run test check headless web assets check-assets screenshot update version doctor clean
+.PHONY: vendor odin tools build run debug release test check headless web assets check-assets screenshot update version doctor clean
 
 # Fetch the engine archive named by the lock.
 vendor:
@@ -124,6 +124,12 @@ endif
 
 run: build
 	./$(GAME_BIN) $(ARGS)
+
+debug: ODIN_FLAGS += -debug -o:none
+debug: build
+
+release: ODIN_FLAGS += -o:speed
+release: build
 
 test: vendor odin
 	@mkdir -p $(BIN_DIR)

@@ -93,6 +93,8 @@ Run these in the game repository.
 | `make vendor` | Fetch and verify the archive into `vendor/robi2d` |
 | `make tools` | Build `bin/assetc`, `bin/trackc`, and `bin/check_trace` |
 | `make build` | Build the game to `bin/<name>` |
+| `make release` | Build an optimized binary with `-o:speed`; does not run it |
+| `make debug` | Build a debug binary with `-debug -o:none`; does not run it |
 | `make run` | Build and run |
 | `make test` | Run the game package tests |
 | `make check` | Vet the game with the engine flags |
