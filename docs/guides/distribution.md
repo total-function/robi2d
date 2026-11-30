@@ -144,7 +144,7 @@ git tag -a beta-2026-11 -m "Robi2D beta-2026-11"
 git push origin main
 git push origin beta-2026-11
 make dist LABEL=beta-2026-11
-sha256sum dist/robi2d-beta-2026-11.tar.gz > dist/robi2d-beta-2026-11.tar.gz.sha256
+(cd dist && sha256sum robi2d-beta-2026-11.tar.gz > robi2d-beta-2026-11.tar.gz.sha256)
 gh release create beta-2026-11 \
   --title "Robi2D beta-2026-11" \
   --notes-file docs/releases/beta-2026-11.md \
