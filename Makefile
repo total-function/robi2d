@@ -32,7 +32,7 @@ ROBI2D_FLAGS := -collection:robi2d=$(CURDIR)
 # A game pins one engine archive by commit hash. See tools/dist.sh.
 DIST_DIR    ?= $(CURDIR)/dist
 DIST_COMMIT ?= $(if $(COMMIT),$(COMMIT),HEAD)
-DIST_LABEL  ?=
+DIST_LABEL  ?= $(LABEL)
 
 # SDL3=1 builds the desktop wrapper inside the game, which adds SDL3 gamepad
 # and clipboard support. The default build and tests stay SDL3-free.
