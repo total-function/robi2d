@@ -32,6 +32,7 @@ ROBI2D_FLAGS := -collection:robi2d=$(CURDIR)
 # A game pins one engine archive by commit hash. See tools/dist.sh.
 DIST_DIR    ?= $(CURDIR)/dist
 DIST_COMMIT ?= $(if $(COMMIT),$(COMMIT),HEAD)
+DIST_LABEL  ?=
 
 # SDL3=1 builds the desktop wrapper inside the game, which adds SDL3 gamepad
 # and clipboard support. The default build and tests stay SDL3-free.
@@ -96,8 +97,9 @@ doctor:
 # Package one commit as a source archive for a game repository.
 # The tree must be clean. `make dist COMMIT=WORKTREE` archives the working tree
 # for a local check and writes "<HEAD>-dirty" to the archive COMMIT file.
+# `make dist LABEL=beta-2026-11` names a release archive.
 dist:
-	@DIST_DIR="$(DIST_DIR)" ./tools/dist.sh "$(DIST_COMMIT)"
+	@DIST_DIR="$(DIST_DIR)" LABEL="$(DIST_LABEL)" ./tools/dist.sh "$(DIST_COMMIT)"
 
 clean-dist:
 	rm -rf "$(DIST_DIR)"
@@ -116,10 +118,16 @@ check-dist: odin build-assetc
 	tar -xzf "$$tmp/dist/$$archive" -C "$$unpack"; \
 	root="$$(find "$$unpack" -mindepth 1 -maxdepth 1 -type d)"; \
 	test -f "$$root/COMMIT"; \
+	test -f "$$root/LICENSE"; \
 	test -f "$$root/license/fluidr3_gm-license"; \
+	test -f "$$root/license/roboto-license"; \
 	test -f "$$root/engine/engine.odin"; \
 	test -d "$$root/vendor/karl2d"; \
+	test ! -e "$$root/vendor/karl2d/examples"; \
+	test -f "$$root/vendor/karl2d/default_fonts/roboto.ttf"; \
+	test -d "$$root/vendor/karl2d/build_web"; \
 	test -d "$$root/tools/assetlib"; \
+	test -f "$$root/game/_template/main_test.odin"; \
 	test ! -e "$$root/game/examples"; \
 	grep -qx "$$commit" "$$root/COMMIT"; \
 	./$(ASSETC_TOOL) check --pack "$$root/game/_template/assets/pack"; \

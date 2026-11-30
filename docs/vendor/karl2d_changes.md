@@ -8,6 +8,17 @@ directory. To move to another tag, run:
 KARL2D_TAG=beta-2026-12 ./tools/sync_vendor.sh
 ```
 
+## Trimmed directories
+
+The sync removes `examples/`, `tests/`, `tools/`, and `.github/` from the
+extracted tag. The engine does not build against them. The examples also carry
+third-party art and audio with separate terms, so the repository and the engine
+archives do not ship them. Keep this list in sync with `tools/sync_vendor.sh`.
+
+The sync keeps `default_fonts/`, `default_shaders/`, `build_web/`, `font_cache/`,
+`log/`, and `platform_bindings/`. The Roboto notice for the default font is in
+`license/roboto-license`.
+
 ## Local changes
 
 Seven local changes are needed on top of `beta-2026-11`.

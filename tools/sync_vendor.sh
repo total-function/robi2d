@@ -23,6 +23,11 @@ rm -rf vendor/karl2d
 mkdir -p vendor/karl2d
 tar -xzf "$TMP_DIR/karl2d.tar.gz" -C vendor/karl2d --strip-components=1
 
+# Keep only the inputs the engine builds against. The examples carry
+# third-party art and audio with separate terms. The tests, tools, and CI
+# files are not used here. See docs/vendor/karl2d_changes.md.
+rm -rf vendor/karl2d/examples vendor/karl2d/tests vendor/karl2d/tools vendor/karl2d/.github
+
 # Apply the local patches. They are kept outside vendor/ so a sync keeps them.
 # See docs/vendor/karl2d_changes.md.
 shopt -s nullglob

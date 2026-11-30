@@ -38,7 +38,7 @@ build downloads the pinned Odin compiler into `.tools/`, so Odin does not need
 to be on your `PATH`.
 
 ```sh
-git clone git@github.com:total-function/robi2d.git
+git clone https://github.com/total-function/robi2d.git
 cd robi2d
 make run
 ```
@@ -236,7 +236,7 @@ not used; the gate runs locally.
 | `make check-leaks` | Runs a debug build, sends SIGINT, and reports unfreed memory |
 | `make new GAME=my_game` | Copies `game/_template/` to `game/my_game/` |
 | `make new GAME=my_game OUT=<dir>` | Creates a game repository from an engine archive |
-| `make dist` | Packages one commit as `dist/robi2d-<short>.tar.gz` |
+| `make dist` | Packages one commit as `dist/robi2d-<label>.tar.gz`; set `LABEL=<tag>` for a release |
 | `make check-dist` | Checks the archive layout and the template imports |
 | `make check-game` | Creates a game outside the repo and builds it headless |
 | `make scene ARGS=MainMenu` | Prints a scene skeleton |
@@ -287,10 +287,12 @@ The engine concepts are in `docs/start_here.md`.
 
 ## License
 
-The project license will be added later.
+Robi2D is licensed under the zlib license. See `LICENSE`. You can ship
+closed-source games with it. Keep the notice, and mark altered engine source.
 
 Bundled third-party work keeps its own terms:
 
-- karl2d: `vendor/karl2d/LICENSE` (zlib)
+- karl2d: `vendor/karl2d/LICENSE` (zlib), covering the vendored tree and its examples
+- Roboto, the default karl2d font: `license/roboto-license` (Apache-2.0)
 - microui port: `license/microui-license` (MIT)
 - FluidR3_GM music renders: `license/fluidr3_gm-license` (MIT)

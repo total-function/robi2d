@@ -11,8 +11,9 @@ the engine repository and never contains its git history.
 
 ## The archive
 
-`make dist` writes `dist/robi2d-<short>.tar.gz` and its SHA-256. The archive
-holds:
+`make dist` writes `dist/robi2d-<label>.tar.gz` and prints its SHA-256. The
+label defaults to the short commit hash. Set `LABEL=<tag>` for a release.
+The archive holds:
 
 | Path | Why |
 |---|---|
@@ -22,16 +23,26 @@ holds:
 | `game/_template/` | The game a new repository copies |
 | `docs/reference/api_index.md` | Used for the API diff during an update |
 | `docs/schemas/` | Editor schemas for the asset sources |
+| `LICENSE` | Engine license |
 | `license/` | Third-party terms |
 | `COMMIT` | Full commit hash, written by `dist.sh` |
+
+The archive keeps the engine and tool test files. `make check-dist` runs
+`odin check`, which compiles them, and they keep code paths alive for the vet
+check. A game's `make test` still runs only the game package.
+
+`vendor/karl2d/` is trimmed to the build inputs. It has no `examples/`,
+`tests/`, `tools/`, or `.github/`.
 
 `make dist` refuses a dirty tree, because `git archive` cannot see uncommitted
 files. For a local check, `make dist COMMIT=WORKTREE` archives the working tree
 and writes `<HEAD>-dirty` to `COMMIT`. Do not pin a worktree archive for a
 shared game.
 
-The project has no git tags and no version label. The commit hash is the
-version. It names the archive and appears in the lock.
+Robi2D tags monthly betas in the form `beta-YYYY-MM`, for example
+`beta-2026-11`. A hotfix adds a letter: `beta-2026-11a`. The tag is a label for
+people and GitHub Releases. The commit hash is still the source identity. It
+appears in the lock and in the archive `COMMIT` file.
 
 ## Create a game
 
@@ -114,6 +125,8 @@ cd ~/Work/my_game
 make update COMMIT=HEAD
 ```
 
+`COMMIT` accepts a hash or a tag.
+
 `make update` builds the requested commit in `repo`, compares the old and new
 `docs/reference/api_index.md`, prints added and removed public procs, rewrites
 the lock, fetches the archive, rebuilds the tools, and runs `make check`.
@@ -121,18 +134,44 @@ the lock, fetches the archive, rebuilds the tools, and runs `make check`.
 To roll back, run `make update COMMIT=<old hash>` again. The old archive must
 still exist under `repo/dist/`. Keep archives you may need.
 
-## Local now, public later
+## Releases
 
-The local archive uses a `file://` source. A public source needs only a new
-`source` line and a reachable archive:
+Publish one annotated `beta-YYYY-MM` tag and one GitHub Release. Run this from
+a clean `main` after `make gate`:
 
-- Host the `dist/` tarball on a static server. No tag is needed.
-- Or attach it to a GitHub Release. A Release needs a tag, so add tags when you
-  publish. The local workflow does not need them.
+```sh
+git tag -a beta-2026-11 -m "Robi2D beta-2026-11"
+git push origin main
+git push origin beta-2026-11
+make dist LABEL=beta-2026-11
+sha256sum dist/robi2d-beta-2026-11.tar.gz > dist/robi2d-beta-2026-11.tar.gz.sha256
+gh release create beta-2026-11 \
+  --title "Robi2D beta-2026-11" \
+  --notes-file docs/releases/beta-2026-11.md \
+  dist/robi2d-beta-2026-11.tar.gz \
+  dist/robi2d-beta-2026-11.tar.gz.sha256
+```
 
-Before the engine repository or an archive becomes public, add a `LICENSE` for
-the engine. The archive must also keep the third-party terms: karl2d's zlib
-license and `license/microui-license`.
+The release holds the source archive, not a binary. Games still pin the commit
+hash. `make update COMMIT=beta-2026-11` works because git resolves the tag to
+that hash.
+
+GitHub also writes automatic "Source code" zips and tarballs for a release.
+They are full repository snapshots, not the engine archive. They have no
+`COMMIT` file. Use the attached `robi2d-<tag>.tar.gz`.
+
+## Public source
+
+The local archive uses a `file://` source. A public game can point the lock at
+the release asset:
+
+```ini
+source = https://github.com/total-function/robi2d/releases/download/beta-2026-11/robi2d-beta-2026-11.tar.gz
+sha256 = <hash from the .sha256 asset>
+```
+
+The engine repository and the archive both carry `LICENSE` and the third-party
+terms. `make check-dist` checks the archive layout.
 
 ## Invariants
 

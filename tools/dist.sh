@@ -4,6 +4,7 @@
 # Usage:
 #   tools/dist.sh [commit]
 #   COMMIT=WORKTREE tools/dist.sh
+#   LABEL=beta-2026-11 tools/dist.sh
 #
 # A commit archive needs a clean tree, because `git archive` cannot see
 # uncommitted files. WORKTREE builds from the working tree through a temporary
@@ -12,6 +13,7 @@
 # Environment:
 #   DIST_DIR      output directory (default: <repo>/dist)
 #   COMMIT        commit to archive when no argument is given (default: HEAD)
+#   LABEL         archive label (default: short hash, or "worktree")
 #
 # The archive holds COMMIT, so a game can check the source it pinned.
 set -euo pipefail
@@ -34,6 +36,7 @@ paths=(
 	game/_template
 	docs/reference/api_index.md
 	docs/schemas
+	LICENSE
 	license
 	README.md
 )
@@ -62,7 +65,7 @@ trap cleanup EXIT
 if [ "$requested" = "WORKTREE" ]; then
 	# A temporary index lets git stage the working tree without touching the
 	# real index, the refs, or the user's staged changes.
-	label="worktree"
+	label="${LABEL:-worktree}"
 	commit="$(git rev-parse HEAD)-dirty"
 	index_dir="$(mktemp -d)"
 	GIT_INDEX_FILE="$index_dir/index" git read-tree HEAD
@@ -76,8 +79,15 @@ else
 	fi
 	tree="$(git rev-parse --verify "$requested^{commit}")"
 	commit="$tree"
-	label="$(git rev-parse --short "$tree")"
+	label="${LABEL:-$(git rev-parse --short "$tree")}"
 fi
+
+case "$label" in
+	*[!A-Za-z0-9._-]*)
+		echo "dist: LABEL may contain only letters, numbers, dot, dash, and underscore" >&2
+		exit 1
+		;;
+esac
 
 printf '%s\n' "$commit" > "$commit_file"
 archive="$dist_dir/robi2d-$label.tar.gz"
