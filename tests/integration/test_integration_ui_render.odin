@@ -30,9 +30,6 @@ test_integration_ui_text_width_and_height_without_loaded_fonts :: proc(t: ^testi
 test_integration_ui_render_queues_a_hud_window_with_the_fake_backend :: proc(t: ^testing.T) {
 	// Given a UI frame with one HUD window and a fake shader with vertex room
 	setup_fake_k2(1, {0, 0})
-	fake_state.current_shader = k2.Shader {
-		vertex_size = 16,
-	}
 	fake_state.vertex_buffer_cpu = make([]u8, 4096)
 	defer delete(fake_state.vertex_buffer_cpu)
 	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)

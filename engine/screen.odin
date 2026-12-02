@@ -56,9 +56,19 @@ screen_clear :: proc(clear_color: Color) {
 // screen_read_backbuffer copies the current backbuffer into `pixels`. The
 // buffer must hold `screen_get_width() * screen_get_height()` colors. Call it
 // after drawing and before `screen_present`. It returns false when the backend
-// cannot read pixels, for example the nil backend.
+// cannot read pixels, for example the nil backend. Rows are top-down, matching
+// the image writers.
 screen_read_backbuffer :: proc(pixels: []Color) -> bool {
-	return k2.read_backbuffer_pixels(pixels)
+	img, img_ok := k2.load_image_from_screen(context.temp_allocator)
+	if !img_ok {
+		return false
+	}
+	defer k2.destroy_image(img, context.temp_allocator)
+	if len(pixels) < len(img.pixels) {
+		return false
+	}
+	copy(pixels, img.pixels)
+	return true
 }
 
 // screen_present shows the finished frame and applies the FPS limit.

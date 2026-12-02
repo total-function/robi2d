@@ -4,14 +4,7 @@ import "base:runtime"
 
 import k2 "../vendor/karl2d"
 
-when k2.RENDER_BACKEND_NAME == "d3d11" {
-	@(private = "file")
-	_POST_PROCESS_VERTEX :: #load("shaders/post_process_vertex_hlsl.hlsl")
-	@(private = "file")
-	_POST_PROCESS_VIGNETTE_FRAGMENT :: #load("shaders/vignette_hlsl.hlsl")
-	@(private = "file")
-	_POST_PROCESS_COLOR_GRADE_FRAGMENT :: #load("shaders/color_grade_hlsl.hlsl")
-} else when k2.RENDER_BACKEND_NAME == "webgl" {
+when k2.RENDER_BACKEND_NAME == "webgl" {
 	@(private = "file")
 	_POST_PROCESS_VERTEX :: #load("shaders/post_process_vertex_webgl.glsl")
 	@(private = "file")

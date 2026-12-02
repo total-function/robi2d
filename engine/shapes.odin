@@ -87,7 +87,7 @@ shapes_draw_circle_outline_with_options :: proc(
 	if segments <= 0 {
 		segments = 16
 	}
-	k2.draw_circle_outline(center, radius, thickness, color, segments)
+	k2.draw_circle_outline(center, radius, thickness, color, .Center, segments)
 }
 
 // shapes_draw_line draws a line from start to end, thickness pixels wide.

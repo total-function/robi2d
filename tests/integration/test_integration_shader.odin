@@ -1,9 +1,19 @@
 package tests_integration
 
+import "base:runtime"
 import "core:testing"
 
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
+
+@(private)
+_shader_test_quiet_logger :: proc(
+	_: rawptr,
+	_: runtime.Logger_Level,
+	_: string,
+	_: runtime.Logger_Options,
+	_ := #caller_location,
+) {}
 
 @(private)
 _shader_with_storage :: proc(storage: []u8) -> under_test.Shader {
@@ -214,18 +224,40 @@ shader_set_constant_writes_i32 :: proc(t: ^testing.T) {
 }
 
 @(test)
-shader_load_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
-	// Given a fake backend that fails with a compiler message
+shader_load_compile_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
+	// Given a fake renderer and invalid shader source
 	setup_fake_k2(1, {0, 0})
-	fake_shader_error = "0:1: syntax error: unexpected token"
+	previous_logger := context.logger
+	context.logger = {
+		procedure = _shader_test_quiet_logger,
+	}
+	defer context.logger = previous_logger
 
-	// When
+	// When the source fails inside karl2d's compiler
 	shader, err := under_test.shader_load_from_bytes(
 		_shader_test_bytes("bad"),
 		_shader_test_bytes("bad"),
 	)
 
-	// Then the zero shader comes back with the compiler log
+	// Then the zero shader comes back with a non-empty compiler message
+	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
+	testing.expectf(t, under_test.shader_get_last_error() != "", "compiler message was empty")
+}
+
+@(test)
+shader_load_backend_failure_reports_the_backend_log :: proc(t: ^testing.T) {
+	// Given a valid shader and a fake backend that rejects it
+	setup_fake_k2(1, {0, 0})
+	fake_shader_error = "fake backend rejected the shader"
+
+	// When the compiled shader reaches the backend
+	shader, err := under_test.shader_load_from_bytes(
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
+	)
+
+	// Then the zero shader comes back with the backend message
 	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
 	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
 	testing.expect_value(t, under_test.shader_get_last_error(), fake_shader_error)
@@ -233,12 +265,12 @@ shader_load_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
 
 @(test)
 shader_load_success_clears_the_last_error :: proc(t: ^testing.T) {
-	// Given a failed load that left a message in the backend state
+	// Given a failed backend load that left a message in the backend state
 	setup_fake_k2(1, {0, 0})
-	fake_shader_error = "old compiler error"
+	fake_shader_error = "old backend error"
 	_, err := under_test.shader_load_from_bytes(
-		_shader_test_bytes("bad"),
-		_shader_test_bytes("bad"),
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
 	)
 	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
 	testing.expect_value(t, under_test.shader_get_last_error(), fake_shader_error)
@@ -246,8 +278,8 @@ shader_load_success_clears_the_last_error :: proc(t: ^testing.T) {
 	// When a good shader loads
 	fake_shader_load_ok = true
 	shader, ok_err := under_test.shader_load_from_bytes(
-		_shader_test_bytes("good"),
-		_shader_test_bytes("good"),
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
 	)
 
 	// Then the load succeeds and the old message is gone
