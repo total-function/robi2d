@@ -4,7 +4,7 @@
 # Usage:
 #   tools/dist.sh [commit]
 #   COMMIT=WORKTREE tools/dist.sh
-#   LABEL=beta-2026-11 tools/dist.sh
+#   LABEL=beta-2026-12 tools/dist.sh
 #
 # A commit archive needs a clean tree, because `git archive` cannot see
 # uncommitted files. WORKTREE builds from the working tree through a temporary

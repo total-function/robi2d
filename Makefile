@@ -97,7 +97,7 @@ doctor:
 # Package one commit as a source archive for a game repository.
 # The tree must be clean. `make dist COMMIT=WORKTREE` archives the working tree
 # for a local check and writes "<HEAD>-dirty" to the archive COMMIT file.
-# `make dist LABEL=beta-2026-11` names a release archive.
+# `make dist LABEL=beta-2026-12` names a release archive.
 dist:
 	@DIST_DIR="$(DIST_DIR)" LABEL="$(DIST_LABEL)" ./tools/dist.sh "$(DIST_COMMIT)"
 

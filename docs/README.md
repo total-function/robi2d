@@ -8,7 +8,8 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `start_here.md` | New user, agent | Current |
 | `guides/architecture.md` | Engine developer | Current |
 | `guides/distribution.md` | Game developer, agent | Current |
-| `releases/beta-2026-11.md` | Game developer, agent | Current |
+| `releases/beta-2026-12.md` | Game developer, agent | Current |
+| `releases/beta-2026-11.md` | Game developer, agent | Previous |
 | `guides/coding.md` | Engine developer, agent | Current |
 | `guides/assets.md` | Game developer | Current |
 | `guides/asset_workflow.md` | Game developer, agent | Current |
