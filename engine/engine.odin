@@ -131,7 +131,7 @@ engine_start :: proc(
 	)
 	window_init(&engine_state.window, config.title, config.window_mode)
 	camera_init(&engine_state.camera, {f32(config.width), f32(config.height)})
-	ui_init(&engine_state.ui)
+	ui_init(&engine_state.ui, allocator = allocator)
 	ui_set_theme(&engine_state.ui, config.ui_theme)
 	return state
 }
