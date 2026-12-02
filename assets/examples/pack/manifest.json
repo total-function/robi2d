@@ -202,7 +202,7 @@
     },
     {
       "path": "sprites/atlas.json",
-      "sha256": "f903d4cf0902062f15c78d54b777f310a5d73b173b4959d216a5c4fa3825db79",
+      "sha256": "05ef7854ec53558aaf31defbc7d861a4f6b46eaeb2084474b6c3d34272e91e65",
       "type": "json"
     },
     {
@@ -225,7 +225,7 @@
     },
     {
       "path": "sprites/hero.rig.json",
-      "sha256": "512691b73e4ef9e8980c5cfd1f43997ae17413a59b1eaedfdf2f824c4464bc40",
+      "sha256": "98c581e64942dad32dbc798cdf7470372c0c6947e1996c163c018978623b1b13",
       "type": "json"
     },
     {

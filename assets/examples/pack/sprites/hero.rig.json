@@ -544,9 +544,7 @@
           ]
         }
       ],
-      "events": [
-
-      ]
+      "events": []
     },
     {
       "name": "slash",
@@ -1072,9 +1070,7 @@
           ]
         }
       ],
-      "events": [
-
-      ]
+      "events": []
     },
     {
       "name": "wave",
