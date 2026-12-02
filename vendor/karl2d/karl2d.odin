@@ -10,21 +10,23 @@ import "core:math"
 import "core:math/linalg"
 import "core:slice"
 import "core:strings"
+import "core:fmt"
 import "core:reflect"
 import "core:time"
 import "core:sync"
 import "core:encoding/endian"
 
 import fc "font_cache"
-import stbv "vendor:stb/vorbis"
-import stbtt "vendor:stb/truetype"
-import stbrp "vendor:stb/rect_pack"
+import ot "opentype"
+import "vorbis"
+import sc "shader_compiler"
 
 import "core:image"
 import "core:image/jpeg"
 import "core:image/bmp"
 import "core:image/png"
 import "core:image/tga"
+import "core:image/qoi"
 
 import hm "core:container/handle_map"
 
@@ -92,9 +94,8 @@ init :: proc(
 
 	// Web has small icon because it doesn't ever show a bigger one.
 	DEFAULT_ICON_SIZE :: 256 when ODIN_OS != .JS else 64
-	default_icon := make_karl2d_icon(DEFAULT_ICON_SIZE)
+	default_icon := make_karl2d_icon(DEFAULT_ICON_SIZE, s.frame_allocator)
 	pf.set_window_icon(s.pf_state, default_icon)
-	destroy_image(default_icon)
 
 	// This is an OS-independent handle that we can pass to any rendering backend. It lets the
 	// rendering backend draw into the window.
@@ -191,13 +192,11 @@ init :: proc(
 	) 
 	s.shape_drawing_texture = shape_drawing_texture
 
-	// The default shader will arrive in a different format depending on backend. GLSL for GL,
-	// HLSL for d3d etc.
-	s.default_shader = load_shader_from_bytes(
-		s.rb.default_shader_vertex_source(),
-		s.rb.default_shader_fragment_source(),
-	)
+	default_shader_compiled := compile_shader_from_bytes(DEFAULT_VERTEX_SHADER, DEFAULT_FRAGMENT_SHADER, frame_allocator)
+	
+	s.default_shader = load_shader(default_shader_compiled)
 	s.current_shader = s.default_shader
+	_update_batch_vertex_offsets()
 	s.draw_call_changes = DRAW_CALL_CHANGE_ALL
 
 	s.fonts = make([dynamic]Font_Data, s.allocator)
@@ -418,14 +417,9 @@ calculate_frame_time :: proc() {
 	s.time = time.duration_seconds(time.tick_since(s.start_time))
 }
 
-// Copies the current frame's backbuffer into `pixels`. `pixels` must hold
-// `get_screen_width() * get_screen_height()` colors. Call it after drawing and
-// before `present`. It returns false when the backend cannot read pixels, for
-// example the nil backend. Rows are returned top-down for image writers.
-read_backbuffer_pixels :: proc(pixels: []Color) -> bool {
-	assert_initialized()
-	draw_current_batch()
-	return s.rb.read_backbuffer(s.rb_state, pixels)
+@(private="package")
+_reset_frame_time :: proc() {
+	s.prev_frame_tick = time.tick_now()
 }
 
 // Present the graphics drawn on the screen to the player. Also known as "flipping the backbuffer":
@@ -1303,12 +1297,9 @@ draw_rect :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0
 		}
 	}
 
-	batch_vertex(tl, {0, 0}, color)
-	batch_vertex(tr, {1, 0}, color)
-	batch_vertex(br, {1, 1}, color)
-	batch_vertex(tl, {0, 0}, color)
-	batch_vertex(br, {1, 1}, color)
-	batch_vertex(bl, {0, 1}, color)
+	positions := [6]Vec2 { tl, tr, br, tl, br, bl }
+	uvs := [6]Vec2 { {0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1} }
+	batch_vertices(positions[:], uvs[:], color)
 }
 
 // Creates a rectangle from a position and a size and draws it using the specified color.
@@ -1333,45 +1324,100 @@ draw_rect_ex :: proc(r: Rect, origin: Vec2, rot: f32, c: Color) {
 	draw_rect(r, c, origin, rot)
 }
 
-// Draw the outline of a rectangle with a specific thickness. The outline is drawn using four
-// rectangles.
-draw_rect_outline :: proc(r: Rect, thickness: f32, color: Color) {
-	t := thickness
-	
-	// Based on DrawRectangleLinesEx from Raylib
+// Draw the outline of a rectangle with a specific thickness.
+//
+// The outline can be inside, outside or centered on the edge of the rectangle, choose which with
+// `placement`. The default is inside.
+draw_rect_outline :: proc(
+	rect: Rect,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+) {
+	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 24)
 
-	top := Rect {
-		r.x,
-		r.y,
-		r.w,
-		t,
+	outer: f32
+	inner: f32
+
+	switch placement {
+	case .Inside:
+		outer = 0
+		inner = thickness
+	case .Center:
+		outer = -thickness/2
+		inner = thickness/2
+	case .Outside:
+		outer = -thickness
+		inner = 0
 	}
 
-	bottom := Rect {
-		r.x,
-		r.y + r.h - t,
-		r.w,
-		t,
+	inner_x := min(inner, rect.w/2)
+	inner_y := min(inner, rect.h/2)
+
+	points := [8]Vec2 {
+		{ outer, outer },
+		{ rect.w - outer, outer },
+		{ rect.w - outer, rect.h - outer },
+		{ outer, rect.h - outer },
+		{ inner_x, inner_y },
+		{ rect.w - inner_x, inner_y },
+		{ rect.w - inner_x, rect.h - inner_y },
+		{ inner_x, rect.h - inner_y },
 	}
 
-	left := Rect {
-		r.x,
-		r.y + t,
-		t,
-		r.h - t * 2,
+	if rotation == 0 {
+		for &p in points {
+			p = {rect.x, rect.y} + p - origin
+		}
+	} else {
+		sin_rot := math.sin(rotation)
+		cos_rot := math.cos(rotation)
+
+		for &p in points {
+			d := p - origin
+			p = {
+				rect.x + d.x * cos_rot - d.y * sin_rot,
+				rect.y + d.x * sin_rot + d.y * cos_rot,
+			}
+		}
 	}
 
-	right := Rect {
-		r.x + r.w - t,
-		r.y + t,
-		t,
-		r.h - t * 2,
+	positions: [24]Vec2
+	uvs: [24]Vec2
+
+	for side in 0..<4 {
+		next := (side + 1) % 4
+		positions[side*6 + 0] = points[side]
+		positions[side*6 + 1] = points[next]
+		positions[side*6 + 2] = points[4 + next]
+		positions[side*6 + 3] = points[side]
+		positions[side*6 + 4] = points[4 + next]
+		positions[side*6 + 5] = points[4 + side]
 	}
 
-	draw_rect(top, color)
-	draw_rect(bottom, color)
-	draw_rect(left, color)
-	draw_rect(right, color)
+	batch_vertices(positions[:], uvs[:], color)
+}
+
+// Like `draw_rect_outline` but the position and size of the rectangle come as two parameters.
+draw_rect_outline_vec :: proc(
+	position: Vec2,
+	size: Vec2,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+) {
+	draw_rect_outline(
+		rect_from_pos_size(position, size),
+		thickness,
+		color,
+		placement,
+		origin,
+		rotation,
+	)
 }
 
 // Draw a circle with a certain center and radius. Note the `segments` parameter: This circle is not
@@ -1385,23 +1431,60 @@ draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16) {
 		rot := linalg.matrix2_rotate(sr)
 		p := center + rot * Vec2{radius, 0}
 
-		batch_vertex(prev, {0, 0}, color)
-		batch_vertex(p, {1, 0}, color)
-		batch_vertex(center, {1, 1}, color)
+		positions := [3]Vec2 { prev, p, center }
+		uvs := [3]Vec2 { {0, 0}, {1, 0}, {1, 1} }
+		batch_vertices(positions[:], uvs[:], color)
 
 		prev = p
 	}
 }
 
-// Like `draw_circle` but only draws the outer edge of the circle.
-draw_circle_outline :: proc(center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16) {
-	prev := center + {radius, 0}
+// Draw the outline of a circle. Like `draw_circle` but only a ring of `thickness` is drawn.
+//
+// The outline's placement can be inside, outside or centered on the edge of the circle, choose
+// using `placement`. The default is inside.
+draw_circle_outline :: proc(
+	center: Vec2,
+	radius: f32,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	segments := 16,
+) {
+	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 6*segments)
+
+	outer_radius: f32
+	inner_radius: f32
+
+	switch placement {
+	case .Inside:
+		outer_radius = radius
+		inner_radius = radius - thickness
+	case .Center:
+		outer_radius = radius + thickness/2
+		inner_radius = radius - thickness/2
+	case .Outside:
+		outer_radius = radius + thickness
+		inner_radius = radius
+	}
+
+	inner_radius = max(inner_radius, 0)
+
+	prev_dir := Vec2{1, 0}
 	for s in 1..=segments {
 		sr := (f32(s)/f32(segments)) * 2*math.PI
-		rot := linalg.matrix2_rotate(sr)
-		p := center + rot * Vec2{radius, 0}
-		draw_line(prev, p, thickness, color)
-		prev = p
+		dir := linalg.matrix2_rotate(sr) * Vec2{1, 0}
+
+		prev_outer := center + prev_dir * outer_radius
+		prev_inner := center + prev_dir * inner_radius
+		cur_outer := center + dir * outer_radius
+		cur_inner := center + dir * inner_radius
+
+		positions := [6]Vec2 { prev_outer, cur_outer, cur_inner, prev_outer, cur_inner, prev_inner }
+		uvs: [6]Vec2
+		batch_vertices(positions[:], uvs[:], color)
+
+		prev_dir = dir
 	}
 }
 
@@ -1422,9 +1505,9 @@ draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color) {
 // counter-clockwise triangles will give the same result.
 draw_triangle :: proc(vertices: [3]Vec2, c: Color) {
 	_begin_textured_draw(hm.get(&s.textures, s.shape_drawing_texture), 3)
-	batch_vertex(vertices[0], {0, 0}, c)
-	batch_vertex(vertices[1], {1, 1}, c)
-	batch_vertex(vertices[2], {0, 1}, c)
+	positions := vertices
+	uvs := [3]Vec2 { {0, 0}, {1, 1}, {0, 1} }
+	batch_vertices(positions[:], uvs[:], c)
 }
 
 // Draw a texture at a position. The top-left corner of the texture will end up at the position.
@@ -1668,12 +1751,9 @@ _draw_texture_fit :: proc(
 		uv5.y -= us.y		
 	}
 
-	batch_vertex(tl, uv0, c)
-	batch_vertex(tr, uv1, c)
-	batch_vertex(br, uv2, c)
-	batch_vertex(tl, uv3, c)
-	batch_vertex(br, uv4, c)
-	batch_vertex(bl, uv5, c)
+	positions := [6]Vec2 { tl, tr, br, tl, br, bl }
+	uvs := [6]Vec2 { uv0, uv1, uv2, uv3, uv4, uv5 }
+	batch_vertices(positions[:], uvs[:], c)
 }
 
 @(deprecated="Use draw_texture_rect instead")
@@ -1787,29 +1867,7 @@ measure_text :: proc(text: string, font_size: f32, font: Font = FONT_DEFAULT) ->
 		}
 
 		render_size := _font_render_size(font_size)
-		size, size_ok := fc.measure(
-			&s.font_cache,
-			&font_object.dynamic_font,
-			text,
-			render_size,
-			s.time,
-		)
-
-		for !size_ok {
-			draw_current_batch()
-
-			if !fc.make_room(&s.font_cache, s.time) {
-				break
-			}
-
-			size, size_ok = fc.measure(
-				&s.font_cache,
-				&font_object.dynamic_font,
-				text,
-				render_size,
-				s.time,
-			)
-		}
+		size := fc.measure(&font_object.dynamic_font, text, render_size)
 
 		return size * (font_size / f32(render_size))
 	}
@@ -1888,7 +1946,7 @@ draw_text :: proc(
 		font_object := &s.fonts[font]
 
 		// Laid out top-down: `char_offset` walks right along a line and down between lines, matching
-		// the offsets stbtt baked into the glyphs.
+		// the offsets opentype baked into the glyphs.
 		char_offset: Vec2
 		scl := font_size / font_object.static_font_size
 
@@ -1932,9 +1990,9 @@ draw_text :: proc(
 				w := src.w * scl
 				h := src.h * scl
 
-				// `g.offset` is stbtt's top-down offset from the top of the line to the top of the
-				// glyph bitmap. It is what makes descenders hang below the baseline, so it counts
-				// down from the top of the block whichever way the Y axis points.
+				// `g.offset` is opentypes's top-down offset from the top of the line to the top of
+				// the glyph bitmap. It is what makes descenders hang below the baseline, so it
+				// counts down from the top of the block whichever way the Y axis points.
 				offset_from_top := char_offset.y + g.offset.y*scl
 				glyph_y := y_up ? block_top - offset_from_top - h : block_top + offset_from_top
 
@@ -2036,22 +2094,20 @@ draw_text :: proc(
 				continue
 			}
 
-			g := placed.glyph
-
-			if g.width == 0 {
+			if placed.width == 0 {
 				continue
 			}
 
 			src := Rect {
-				f32(g.x), f32(g.y),
-				f32(g.width), f32(g.height),
+				f32(placed.atlas_x), f32(placed.atlas_y),
+				f32(placed.width), f32(placed.height),
 			}
 
 			// Unscale quad positions from render-size space back to text-local world units.
 			offset_from_left := placed.x * inv_render_scale
 			offset_from_top := placed.y * inv_render_scale
-			glyph_w := f32(g.width) * inv_render_scale
-			glyph_h := f32(g.height) * inv_render_scale
+			glyph_w := f32(placed.width) * inv_render_scale
+			glyph_h := f32(placed.height) * inv_render_scale
 
 			glyph_y := y_up ? block_top - offset_from_top - glyph_h : block_top + offset_from_top
 
@@ -2485,78 +2541,6 @@ load_texture_from_mipmap_images :: proc(images: []Image) -> (Texture, bool) #opt
 	}
 
 	return texture, true
-}
-
-// Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
-// image is always RGBA8 with straight (non-premultiplied) alpha.
-//
-// Use `destroy_image` when you are done with it.
-//
-// The second return value is `true` if the image was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
-// has no pixels and a width and height of zero.
-load_image_from_file :: proc(filename: string) -> (Image, bool) #optional_ok {
-	data, data_ok := read_entire_file(filename, frame_allocator)
-
-	if !data_ok {
-		log.errorf("Failed loading image %s", filename)
-		return {}, false
-	}
-
-	return load_image_from_bytes(data)
-}
-
-// Load an image from a byte slice into RAM, for instance from `#load("my_image.png")`. Supports
-// the same formats as `load_texture_from_bytes`. The image is always RGBA8 with straight
-// (non-premultiplied) alpha.
-//
-// Use `destroy_image` when you are done with it.
-//
-// The second return value is `true` if the image was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
-// has no pixels and a width and height of zero.
-load_image_from_bytes :: proc(bytes: []u8) -> (Image, bool) #optional_ok {
-	img, img_err := image.load_from_bytes(
-		bytes,
-		options = {.alpha_add_if_missing},
-		allocator = s.frame_allocator,
-	)
-
-	if img_err != nil {
-		log.errorf("Error loading image: %v", img_err)
-		return {}, false
-	}
-
-	if img.depth != 8 || img.channels != 4 {
-		log.errorf(
-			"Error loading image: expected 8-bit RGBA, got %v-bit with %v channels",
-			img.depth, img.channels,
-		)
-		image.destroy(img, s.frame_allocator)
-		return {}, false
-	}
-
-	pixels := make([]Color, img.width*img.height, s.allocator)
-	copy(pixels, slice.reinterpret([]Color, img.pixels[:]))
-
-	res := Image {
-		pixels = pixels,
-		width = img.width,
-		height = img.height,
-	}
-
-	image.destroy(img, s.frame_allocator)
-	return res, true
-}
-
-@(deprecated="Use load_image_from_file instead")
-load_image :: proc(filename: string) -> (Image, bool) #optional_ok {
-	return load_image_from_file(filename)
-}
-
-// Destroy an image previously loaded using `load_image_from_file` or `load_image_from_bytes`.
-destroy_image :: proc(img: Image) {
-	delete(img.pixels, s.allocator)
 }
 
 // Returns true if the texture is alive and possible to use. `TEXTURE_NONE` or a destroyed texture
@@ -3037,6 +3021,358 @@ _get_texture_or_error :: proc(
 	}
 
 	return tex
+}
+
+//--------//
+// IMAGES //
+//--------//
+
+// Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
+// image is always RGBA8 with straight (non-premultiplied) alpha. The `pixels` field in the returned
+// `Image` is allocated using `allocator`.
+//
+// Use `destroy_image` when you are done with it, or deallocate the `pixels` field with the same
+// allocator that was used to load the image.
+//
+// The second return value is `true` if the image was loaded correctly. In case of failure the
+// returned `Imgae` can still be used, but it's like an empty image of no size.
+load_image_from_file :: proc(
+	filename: string,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> (Image, bool) #optional_ok {
+	data, data_ok := read_entire_file(filename, temp_allocator)
+
+	if !data_ok {
+		log.errorf("Failed loading image %s", filename)
+		return {}, false
+	}
+
+	return load_image_from_bytes(data, allocator, temp_allocator)
+}
+
+// Like `load_image_from_file` but take an slice of bytes instead of a filename.
+load_image_from_bytes :: proc(
+	bytes: []u8,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> (Image, bool) #optional_ok {
+	img, img_err := image.load_from_bytes(
+		bytes,
+		options = {.alpha_add_if_missing},
+		allocator = temp_allocator,
+	)
+
+	if img_err != nil {
+		log.errorf("Error loading image: %v", img_err)
+		return {}, false
+	}
+
+	if img.channels == 3 {
+		image.alpha_add_if_missing(img)
+	}
+
+	if img.depth != 8 || img.channels != 4 {
+		log.errorf(
+			"Error loading image: expected 8-bit RGBA, got %v-bit with %v channels",
+			img.depth, img.channels,
+		)
+		image.destroy(img, temp_allocator)
+		return {}, false
+	}
+
+	pixels := make([]Color, img.width*img.height, allocator)
+	copy(pixels, slice.reinterpret([]Color, img.pixels[:]))
+
+	res := Image {
+		pixels = pixels,
+		width = img.width,
+		height = img.height,
+	}
+
+	image.destroy(img, temp_allocator)
+	return res, true
+}
+
+// Load the current contents of the screen into an image. This will ask the GPU to read back the
+// contents. It may not be particulary fast. It can be used to create "screenshots".
+//
+// This will cause the current batch to be drawn before the screen is read.
+//
+// The image is allocated using `allocator`, destroy it using `destroy_image`.
+load_image_from_screen :: proc(allocator := context.allocator) -> (Image, bool) #optional_ok {
+	img := create_image(get_screen_width(), get_screen_height(), allocator)
+	draw_current_batch()
+
+	if !s.rb.read_backbuffer(s.rb_state, slice.reinterpret([]u8, img.pixels)) {
+		log.error("Failed loading image from screen")
+		destroy_image(img, allocator)
+		return {}, false
+	}
+
+	return img, true
+}
+
+// Load the contents of a render texture into an image. On some render backends, this may can be an
+// expensive operation.
+//
+// You can use this to get an image of any texture by first drawing that texture into a render
+// texture and then running this procedure.
+//
+// The image is allocated using `allocator`, destroy it using `destroy_image`.
+load_image_from_render_texture :: proc(
+	rt: Render_Texture,
+	allocator := context.allocator,
+	mip_level := 0,
+) -> (Image, bool) #optional_ok {
+	tex := _get_texture_or_error(
+		rt.texture,
+		"Trying to load image from invalid render texture with handle %v",
+		rt.texture,
+	)
+
+	if tex == nil {
+		return {}, false
+	}
+
+	if mip_level < 0 || mip_level >= tex.mip_levels {
+		log.errorf(
+			"Failed loading image from render texture: Mip level %v is not in range 0..<%v",
+			mip_level,
+			tex.mip_levels,
+		)
+		return {}, false
+	}
+
+	width := max(tex.width >> uint(mip_level), 1)
+	height := max(tex.height >> uint(mip_level), 1)
+	draw_current_batch()
+	floats := make([]f32, width*height*4, s.frame_allocator)
+
+	if !s.rb.read_render_texture(s.rb_state, tex.rb_texture, mip_level, width, height, floats) {
+		log.error("Failed loading image from render texture")
+		return {}, false
+	}
+
+	img := create_image(width, height, allocator)
+
+	for y in 0..<height {
+		src_y := tex.flip_y ? height - 1 - y : y
+
+		for x in 0..<width {
+			f := floats[(src_y*width + x)*4:][:4]
+
+			img.pixels[y*width + x] = {
+				u8(clamp(f[0], 0, 1)*255 + 0.5),
+				u8(clamp(f[1], 0, 1)*255 + 0.5),
+				u8(clamp(f[2], 0, 1)*255 + 0.5),
+				u8(clamp(f[3], 0, 1)*255 + 0.5),
+			}
+		}
+	}
+
+	return img, true
+}
+
+// Create an image of size width * height. This is a CPU-side image. It's essentially just an array
+// of pixels.
+//
+// The `pixels` slice inside the return value is allocated using `allocator`.
+//
+// Destroy the return value using `destroy_image` when you no longer need it, alternatively just
+// deallocate the `pixels` slice within the return value.
+create_image :: proc(
+	width: int,
+	height: int,
+	allocator := context.allocator,
+) -> Image {
+	pixels := make([]Color, width*height, allocator)
+
+	return {
+		pixels = pixels,
+		width = width,
+		height = height,
+	}
+}
+
+// Destroy an image previously loaded using `create_image`, `load_image_from_file` or
+// `load_image_from_bytes`. You can also just delete `img.pixels` yourself.
+destroy_image :: proc(img: Image, allocator := context.allocator) {
+	delete(img.pixels, allocator)
+}
+
+// Get a single pixel color from the image, at position (x, y).
+image_get_pixel :: proc(img: Image, x: int, y: int) -> Color {
+	if x < 0 || y < 0 || x >= img.width || y >= img.height {
+		return {}
+	}
+
+	return img.pixels[y*img.width + x]
+}
+
+// Set a single pixel color at position (x, y).
+image_set_pixel :: proc(img: Image, x: int, y: int, color: Color) {
+	if x < 0 || y < 0 || x >= img.width || y >= img.height {
+		return
+	}
+
+	img.pixels[y*img.width + x] = color
+}
+
+// Fill the entire image with a color
+image_fill :: proc(img: Image, color: Color) {
+	image_fill_rect(img, get_image_rect(img), color)
+}
+
+// Fill a rectangle within the image with a color. The origin of the image is the upper-left corner.
+image_fill_rect :: proc(img: Image, rect: Rect, color: Color) {
+	x0 := max(int(rect.x), 0)
+	y0 := max(int(rect.y), 0)
+	x1 := min(int(rect.x + rect.w), img.width)
+	y1 := min(int(rect.y + rect.h), img.height)
+
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+
+	for y in y0..<y1 {
+		slice.fill(img.pixels[y*img.width + x0:y*img.width + x1], color)
+	}
+}
+
+// Copy the image `src` into `dst` at position `dst_pos`.
+image_blit :: proc(dst: Image, dst_pos: Vec2, src: Image) {
+	image_blit_rect(dst, dst_pos, src, {0, 0, f32(src.width), f32(src.height)})
+}
+
+// Copy a part of image `src` into `dst`. The part of `src` is defined by `src_rect`. The position
+// in `dst` is `dst_pos`.
+image_blit_rect :: proc(dst: Image, dst_pos: Vec2, src: Image, src_rect: Rect) {
+	sx0 := int(src_rect.x)
+	sy0 := int(src_rect.y)
+	sx1 := int(src_rect.x + src_rect.w)
+	sy1 := int(src_rect.y + src_rect.h)
+	dx := int(dst_pos.x) - sx0
+	dy := int(dst_pos.y) - sy0
+
+	cx0 := max(sx0, 0, -dx)
+	cy0 := max(sy0, 0, -dy)
+	cx1 := min(sx1, src.width, dst.width - dx)
+	cy1 := min(sy1, src.height, dst.height - dy)
+
+	if cx0 >= cx1 || cy0 >= cy1 {
+		return
+	}
+
+	for y in cy0..<cy1 {
+		src_row := src.pixels[y*src.width + cx0:y*src.width + cx1]
+		dst_start := (y + dy)*dst.width + cx0 + dx
+		copy(dst.pixels[dst_start:dst_start + len(src_row)], src_row)
+	}
+}
+
+// Copy a part of image `src` into `dst`. The part of `src` is defined by `src_rect` and it will be
+// copied into `dst` as defined by `dst_rect`. This will rescale the image (point filtering) if
+// `dst_rect` and `src_rect` differ in size.
+image_blit_fit :: proc(dst: Image, dst_rect: Rect, src: Image, src_rect: Rect) {
+	if dst_rect.w <= 0 || dst_rect.h <= 0 {
+		return
+	}
+
+	x0 := max(int(dst_rect.x), 0)
+	y0 := max(int(dst_rect.y), 0)
+	x1 := min(int(dst_rect.x + dst_rect.w), dst.width)
+	y1 := min(int(dst_rect.y + dst_rect.h), dst.height)
+	scale_x := src_rect.w / dst_rect.w
+	scale_y := src_rect.h / dst_rect.h
+
+	for y in y0..<y1 {
+		sy := int(math.floor(src_rect.y + (f32(y) - dst_rect.y + 0.5)*scale_y))
+
+		if sy < 0 || sy >= src.height {
+			continue
+		}
+
+		for x in x0..<x1 {
+			sx := int(math.floor(src_rect.x + (f32(x) - dst_rect.x + 0.5)*scale_x))
+
+			if sx < 0 || sx >= src.width {
+				continue
+			}
+
+			dst.pixels[y*dst.width + x] = src.pixels[sy*src.width + sx]
+		}
+	}
+}
+
+// Get the full rectangle that spans the image.
+get_image_rect :: proc(img: Image) -> Rect {
+	return {
+		0, 0,
+		f32(img.width), f32(img.height),
+	}
+}
+
+// Save an image to a file on disk. Choose the file format (PNG, JPG etc) using `format`.
+//
+// The extension of `filename` is irrelevant. `format` is always used.
+save_image_to_file :: proc(
+	img: Image,
+	filename: string,
+	format: Image_File_Format,
+	temp_allocator := context.temp_allocator,
+) -> bool {
+	data, data_ok := save_image_to_bytes(img, format, temp_allocator, temp_allocator)
+
+	if !data_ok {
+		return false
+	}
+
+	return write_entire_file(filename, data)
+}
+
+// Save an image to a byte slice. Choose format using `format`. The byte slice is a complete image
+// that could be written straight to a file on disk.
+save_image_to_bytes :: proc(
+	img: Image,
+	format: Image_File_Format,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> ([]u8, bool) #optional_ok {
+	ci := image.Image {
+		width = img.width,
+		height = img.height,
+		channels = 4,
+		depth = 8,
+	}
+
+	ci.pixels = make([dynamic]u8, len(img.pixels)*4, temp_allocator)
+	copy(ci.pixels[:], slice.reinterpret([]u8, img.pixels))
+	out := make([dynamic]u8, allocator)
+	err: image.Error
+
+	switch format {
+	case .PNG:
+		err = png.save_to_buffer(&out, &ci, allocator = temp_allocator)
+	case .QOI:
+		err = qoi.save_to_buffer(&out, &ci, allocator = temp_allocator)
+	case .TGA:
+		err = tga.save_to_buffer(&out, &ci, allocator = temp_allocator)
+	case .BMP:
+		err = bmp.save_to_buffer(&out, &ci, allocator = temp_allocator)
+	case .JPEG:
+		err = jpeg.save_to_buffer(&out, &ci, allocator = temp_allocator)
+	}
+
+	delete(ci.pixels)
+
+	if err != nil {
+		log.errorf("Failed saving image as %v: %v", format, err)
+		delete(out)
+		return {}, false
+	}
+
+	return out[:], true
 }
 
 //-------//
@@ -3570,50 +3906,39 @@ _load_audio_buffer_from_ogg :: proc(
 	_audio_buffer_object: Audio_Buffer_Object,
 	_ok: bool,
 ) {
-	vorbis_buffer := stbv.vorbis_alloc {
-		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, frame_allocator),
-		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
-	}
-
-	vorbis_err: stbv.Error
-	vorbis := stbv.open_memory(
-		raw_data(bytes),
-		i32(len(bytes)),
-		&vorbis_err,
-		&vorbis_buffer,
+	decoder, bytes_used, decoder_err := vorbis.create_decoder(
+		bytes,
+		frame_allocator,
+		frame_allocator,
 	)
 
-	if vorbis_err != nil {
-		log.errorf("Failed loading audio clip from ogg data. Error: %v", vorbis_err)
+	if decoder_err != .None {
+		log.errorf("Failed loading audio clip from ogg data. Error: %v", decoder_err)
 		return
 	}
 
-	info := stbv.get_info(vorbis)
-
-	if info.channels != 1 && info.channels != 2 {
-		log.errorf("Unsupported number of channels in ogg data: %v", info.channels)
-		stbv.close(vorbis)
-		return
-	}
-
-	num_samples := int(stbv.stream_length_in_samples(vorbis)) * int(info.channels)
+	num_samples := vorbis.total_frames(bytes) * decoder.channels
 
 	if num_samples == 0 {
 		log.error("Failed loading audio clip from ogg data. It contains no samples.")
-		stbv.close(vorbis)
+		vorbis.destroy_decoder(&decoder)
 		return
 	}
 
 	samples := make([]Audio_Sample, num_samples, s.allocator)
+	num_decoded := 0
+	offset := bytes_used
 
-	num_decoded := int(stbv.get_samples_float_interleaved(
-		vorbis,
-		info.channels,
-		raw_data(samples),
-		i32(num_samples),
-	)) * int(info.channels)
+	for num_decoded < num_samples {
+		used, decoded, decode_err := vorbis.decode_chunk(&decoder, bytes[offset:])
+		offset += used
 
-	stbv.close(vorbis)
+		if decode_err != .None {
+			break
+		}
+
+		num_decoded += copy(samples[num_decoded:], decoded)
+	}
 
 	if num_decoded != num_samples {
 		log.warnf(
@@ -3625,11 +3950,12 @@ _load_audio_buffer_from_ogg :: proc(
 	}
 
 	audio_buffer_object := Audio_Buffer_Object {
-		sample_rate = int(info.sample_rate),
+		sample_rate = decoder.sample_rate,
 		samples = samples,
-		channels = int(info.channels),
+		channels = decoder.channels,
 	}
 
+	vorbis.destroy_decoder(&decoder)
 	return audio_buffer_object, true
 }
 
@@ -3974,89 +4300,61 @@ load_audio_stream_from_file :: proc(
 		return
 	}
 
-	vorbis_buffer := stbv.vorbis_alloc {
-		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, s.allocator),
-		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
-	}
-
 	append(&buf, ..read_buf[:nbytes_read])
-	vorbis_res: ^stbv.vorbis
+	decoder: vorbis.Decoder
 
 	// This loop tries to read in just enough from the file so that it has enough info to play it.
-	// `stbv.open_pushdata` returns an error if it needs more data, in which case the the loop
+	// `vorbis.create_decoder` returns an error if it needs more data, in which case the the loop
 	// might continue.
 	for {
-		vorbis_err: stbv.Error
-		consumed: i32
-		vorbis := stbv.open_pushdata(
-			raw_data(buf),
-			i32(len(buf)),
-			&consumed,
-			&vorbis_err,
-			&vorbis_buffer,
-		)
+		consumed: int
+		decoder_err: vorbis.Error
+		decoder, consumed, decoder_err = vorbis.create_decoder(buf[:], s.allocator, frame_allocator)
 
-		if vorbis_err == nil {
+		if decoder_err == .None {
 			// The file was properly loaded!
-			vorbis_res = vorbis
 			_, seek_err := file_seek(f, i64(consumed), .Start)
 
 			if seek_err != nil {
 				log.errorf("Failed seeking in audio stream file %v. Error: %v", filename, seek_err)
 				file_close(f)
-				free(vorbis_buffer.alloc_buffer, s.allocator)
+				vorbis.destroy_decoder(&decoder)
 				return
 			}
 
 			break
-		} else if vorbis_err == .need_more_data {
-			// Read in more data from the file so that maybe `stbv.open_pushdata` succeeds next
+		} else if decoder_err == .Need_More_Data {
+			// Read in more data from the file so that maybe `vorbis.create_decoder` succeeds next
 			// iteration.
 			nbytes_read, read_err = file_read(f, read_buf[:])
 
 			if read_err != nil {
 				log.errorf("Failed reading from audio stream file %v. Error: %v", filename, read_err)
 				file_close(f)
-				free(vorbis_buffer.alloc_buffer, s.allocator)
 				return
 			}
 
 			if nbytes_read == 0 {
 				log.errorf("Failed to load audio stream. Reached end of file before stream could be loaded.")
 				file_close(f)
-				free(vorbis_buffer.alloc_buffer, s.allocator)
 				return
 			}
 
 			append(&buf, ..read_buf[:nbytes_read])
 		} else {
-			log.errorf("Failed to load audio stream. Error: %v", vorbis_err)
+			log.errorf("Failed to load audio stream. Error: %v", decoder_err)
 			file_close(f)
-			free(vorbis_buffer.alloc_buffer, s.allocator)
 			return
 		}
 	}
 
-	info := stbv.get_info(vorbis_res)
-
-	if info.channels != 1 && info.channels != 2 {
-		log.errorf("Unsupported number of channels: %v", info.channels)
-
-		if close_err := file_close(f); close_err != nil {
-			log.errorf("Failed closing file. Error: %v", close_err)
-		}
-				
-		free(vorbis_buffer.alloc_buffer, s.allocator)
-		return
-	}
-
 	audio_buffer := Audio_Buffer_Object {
-		sample_rate = int(info.sample_rate),
+		sample_rate = decoder.sample_rate,
 		samples = make([]Audio_Sample, AUDIO_STREAM_BUFFER_SIZE, s.allocator),
-		channels = int(info.channels),
+		channels = decoder.channels,
 	}
 
-	total_samples := _ogg_file_total_frames(f) * int(info.channels)
+	total_samples := _ogg_file_total_frames(f) * decoder.channels
 	sync.mutex_guard(&s.audio_mutex)
 
 	audio_buffer_handle, audio_buffer_handle_add_err := hm.add(&s.audio_buffers, audio_buffer)
@@ -4069,15 +4367,14 @@ load_audio_stream_from_file :: proc(
 		}
 
 		delete(audio_buffer.samples, s.allocator)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
+		vorbis.destroy_decoder(&decoder)
 		return
 	}
 
 	asd := Audio_Stream_Data {
 		mode = .From_File,
 		file = f,
-		vorbis = vorbis_res,
-		vorbis_buffer = vorbis_buffer,
+		vorbis = decoder,
 		buffer = audio_buffer_handle,
 		total_samples = total_samples,
 		file_read_buf = make([]u8, AUDIO_STREAM_READ_BUF_SIZE, s.allocator),
@@ -4093,7 +4390,7 @@ load_audio_stream_from_file :: proc(
 		delete(asd.file_read_buf, s.allocator)
 		delete(audio_buffer.samples, s.allocator)
 		hm.remove(&s.audio_buffers, audio_buffer_handle)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
+		vorbis.destroy_decoder(&decoder)
 		return
 	}
 
@@ -4133,40 +4430,17 @@ load_audio_stream_from_bytes :: proc(
 	_stream: Audio_Stream,
 	_ok: bool,
 ) #optional_ok {
-	vorbis_err: stbv.Error
+	decoder, bytes_used, decoder_err := vorbis.create_decoder(bytes, s.allocator, frame_allocator)
 
-	vorbis_buffer := stbv.vorbis_alloc {
-		alloc_buffer = make([^]u8, VORBIS_STATE_SIZE, s.allocator),
-		alloc_buffer_length_in_bytes = VORBIS_STATE_SIZE,
-	}
-
-	// This procedure is specifically made for our use case: Streaming from a file that is already
-	// completely in memory.
-	vorbis_res := stbv.open_memory(
-		raw_data(bytes),
-		i32(len(bytes)),
-		&vorbis_err,
-		&vorbis_buffer,
-	)
-
-	if vorbis_err != nil {
-		log.errorf("Failed opening audio stream from bytes. Error: %v", vorbis_err)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
-		return
-	}
-
-	info := stbv.get_info(vorbis_res)
-
-	if info.channels != 1 && info.channels != 2 {
-		log.errorf("Unsupported number of channels: %v", info.channels)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
+	if decoder_err != .None {
+		log.errorf("Failed opening audio stream from bytes. Error: %v", decoder_err)
 		return
 	}
 
 	audio_buffer := Audio_Buffer_Object {
-		sample_rate = int(info.sample_rate),
+		sample_rate = decoder.sample_rate,
 		samples = make([]Audio_Sample, AUDIO_STREAM_BUFFER_SIZE, s.allocator),
-		channels = int(info.channels),
+		channels = decoder.channels,
 	}
 
 	sync.mutex_guard(&s.audio_mutex)
@@ -4176,17 +4450,17 @@ load_audio_stream_from_bytes :: proc(
 	if audio_buffer_handle_add_err != nil {
 		log.errorf("Failed to load audio stream. Error: %v", audio_buffer_handle_add_err)
 		delete(audio_buffer.samples, s.allocator)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
+		vorbis.destroy_decoder(&decoder)
 		return
 	}
 
 	asd := Audio_Stream_Data {
 		mode = .From_Bytes,
 		bytes = bytes,
-		vorbis = vorbis_res,
+		vorbis = decoder,
 		buffer = audio_buffer_handle,
-		vorbis_buffer = vorbis_buffer,
-		total_samples = int(stbv.stream_length_in_samples(vorbis_res)) * int(info.channels),
+		bytes_offset = bytes_used,
+		total_samples = vorbis.total_frames(bytes) * decoder.channels,
 		volume = 1,
 		pitch = 1,
 	}
@@ -4197,7 +4471,7 @@ load_audio_stream_from_bytes :: proc(
 		log.errorf("Failed to create audio stream from bytes. Error: %v", stream_add_err)
 		delete(audio_buffer.samples, s.allocator)
 		hm.remove(&s.audio_buffers, audio_buffer_handle)
-		free(vorbis_buffer.alloc_buffer, s.allocator)
+		vorbis.destroy_decoder(&decoder)
 		return
 	}
 
@@ -4236,7 +4510,7 @@ destroy_audio_stream :: proc(stream: Audio_Stream) {
 		// don't free the bytes, they are owned by the game
 	}
 
-	free(sd.vorbis_buffer.alloc_buffer, s.allocator)
+	vorbis.destroy_decoder(&sd.vorbis)
 	sync.mutex_unlock(&sd.decode_mutex)
 	hm.remove(&s.audio_streams, stream)
 }
@@ -4296,13 +4570,9 @@ update_audio_stream :: proc(stream: Audio_Stream) {
 
 		switch sd.mode {
 		case .From_Bytes:
-			if stbv.seek_frame(sd.vorbis, u32(target_frame)) == 0 {
-				log.error("Failed seeking in audio stream. Stopping it.")
-				stream_ok = false
-				break
-			}
-
-			landed := int(stbv.get_sample_offset(sd.vorbis))
+			landed: int
+			sd.bytes_offset, landed = vorbis.find_seek_point(&sd.vorbis, sd.bytes, target_frame)
+			vorbis.force_resync(&sd.vorbis, target_frame)
 			cursor.decode_cursor = landed * abo.channels
 			cursor.seek_discard = (target_frame - landed) * abo.channels
 
@@ -4325,7 +4595,9 @@ update_audio_stream :: proc(stream: Audio_Stream) {
 			}
 
 			// The file could not be searched, so go back to the start and decode from there.
-			if _, seek_err := file_seek(sd.file, 0, .Start); seek_err != nil {
+			restart_offset := i64(vorbis.restart(&sd.vorbis))
+
+			if _, seek_err := file_seek(sd.file, restart_offset, .Start); seek_err != nil {
 				log.errorf("Failed seeking in audio stream file. Stopping it. Error: %v", seek_err)
 				stream_ok = false
 				break
@@ -4333,7 +4605,6 @@ update_audio_stream :: proc(stream: Audio_Stream) {
 
 			sd.file_read_buf_len = 0
 			sd.file_read_buf_offset = 0
-			stbv.flush_pushdata(sd.vorbis)
 			cursor.decode_cursor = 0
 			cursor.seek_discard = target
 		}
@@ -4402,6 +4673,20 @@ _decode_audio_stream :: proc(
 	_end_reached: bool,
 	_ok: bool,
 ) {
+	// A pending seek throws away decoded samples instead of writing them, until the decoder has
+	// caught up to the target position.
+	write :: proc(ab: ^Audio_Buffer_Object, cursor: ^Audio_Stream_Cursor, chunk: []f32) -> int {
+		discard := clamp(cursor.seek_discard, 0, len(chunk))
+		cursor.seek_discard -= discard
+		cursor.decode_cursor += len(chunk)
+		src := chunk[discard:]
+		first := min(len(src), len(ab.samples) - cursor.buffer_write_pos)
+		copy(ab.samples[cursor.buffer_write_pos:], src[:first])
+		copy(ab.samples, src[first:])
+		cursor.buffer_write_pos = (cursor.buffer_write_pos + len(src)) % len(ab.samples)
+		return len(src)
+	}
+
 	cursor := cursor
 	buffered := (cursor.buffer_write_pos - play_offset + len(ab.samples)) % len(ab.samples)
 	decoded := 0
@@ -4410,21 +4695,14 @@ _decode_audio_stream :: proc(
 	switch sd.mode {
 	case .From_File:
 		for buffered + decoded < AUDIO_STREAM_BUFFER_SIZE / 2 {
-			channels: i32
-			samples: i32
-			output: [^]^f32
-
-			bytes_used := stbv.decode_frame_pushdata(
-				sd.vorbis,
-				raw_data(sd.file_read_buf[sd.file_read_buf_offset:]),
-				i32(sd.file_read_buf_len - sd.file_read_buf_offset),
-				&channels,
-				&output,
-				&samples,
+			bytes_used, chunk, decode_err := vorbis.decode_chunk(
+				&sd.vorbis,
+				sd.file_read_buf[sd.file_read_buf_offset:sd.file_read_buf_len],
 			)
 
-			if bytes_used == 0 && samples == 0 {
-				// ^ 0 bytes used, 0 samples output (need more data)
+			sd.file_read_buf_offset += bytes_used
+
+			if decode_err == .Need_More_Data {
 
 				copy(
 					sd.file_read_buf[:],
@@ -4455,7 +4733,8 @@ _decode_audio_stream :: proc(
 							}
 
 							decoded_at_last_rewind = decoded
-							_, seek_err := file_seek(sd.file, 0, .Start)
+							restart_offset := i64(vorbis.restart(&sd.vorbis))
+							_, seek_err := file_seek(sd.file, restart_offset, .Start)
 
 							if seek_err != nil {
 								log.errorf("Failed seeking in audio stream file. Stopping it. Error: %v", seek_err)
@@ -4464,8 +4743,6 @@ _decode_audio_stream :: proc(
 
 							sd.file_read_buf_len = 0
 							sd.file_read_buf_offset = 0
-
-							stbv.flush_pushdata(sd.vorbis)
 							cursor.decode_cursor = 0
 
 							// A discard larger than the file would otherwise spin forever.
@@ -4480,62 +4757,23 @@ _decode_audio_stream :: proc(
 						return
 					}
 				}
-			} else if bytes_used > 0 && samples == 0 {
-				// ^ N bytes used, 0 samples output (resynching the stream, keep going)
-				sd.file_read_buf_offset += int(bytes_used)
-			} else if bytes_used > 0 && samples > 0 {
-				// ^ N bytes used, M samples output (one frame of data)
-
-				if channels == 1 {
-					mono: [^]f32 = output[0]
-
-					for samp_idx in 0..<samples {
-						// A pending seek throws away decoded samples instead of writing them,
-						// until the decoder has caught up to the target position.
-						if cursor.seek_discard > 0 {
-							cursor.seek_discard -= 1
-						} else {
-							ab.samples[cursor.buffer_write_pos] = mono[samp_idx]
-							cursor.buffer_write_pos = (cursor.buffer_write_pos + 1) % len(ab.samples)
-							decoded += 1
-						}
-
-						cursor.decode_cursor += 1
-					}
-				} else if channels == 2 {
-					left: [^]f32 = output[0]
-					right: [^]f32 = output[1]
-
-					for samp_idx in 0..<samples {
-						if cursor.seek_discard > 0 {
-							cursor.seek_discard -= 2
-						} else {
-							ab.samples[cursor.buffer_write_pos] = left[samp_idx]
-							ab.samples[cursor.buffer_write_pos + 1] = right[samp_idx]
-							cursor.buffer_write_pos = (cursor.buffer_write_pos + 2) % len(ab.samples)
-							decoded += 2
-						}
-
-						cursor.decode_cursor += 2
-					}
-				} else {
-					log.error("Invalid num channels")
-					return
-				}
-				sd.file_read_buf_offset += int(bytes_used)
-			} else {
+			} else if decode_err != .None {
 				log.error("Invalid vorbis")
 				return
+			} else {
+				decoded += write(ab, &cursor, chunk)
 			}
 		}
 	case .From_Bytes:
-		channels: i32
-		output: [^]^f32
-
 		for buffered + decoded < AUDIO_STREAM_BUFFER_SIZE / 2 {
-			samples := stbv.get_frame_float(sd.vorbis, &channels, &output)
+			bytes_used, chunk, decode_err := vorbis.decode_chunk(
+				&sd.vorbis,
+				sd.bytes[sd.bytes_offset:],
+			)
 
-			if samples == 0 {
+			sd.bytes_offset += bytes_used
+
+			if decode_err == .Need_More_Data {
 				if loop {
 					if decoded == decoded_at_last_rewind {
 						log.error("Audio stream contains no audio samples. Stopping it.")
@@ -4544,11 +4782,7 @@ _decode_audio_stream :: proc(
 
 					decoded_at_last_rewind = decoded
 
-					if stbv.seek_start(sd.vorbis) == 0 {
-						log.error("Failed seeking in audio stream. Stopping it.")
-						return
-					}
-
+					sd.bytes_offset = vorbis.restart(&sd.vorbis)
 					cursor.decode_cursor = 0
 
 					// A discard larger than the file would otherwise spin forever.
@@ -4562,40 +4796,12 @@ _decode_audio_stream :: proc(
 				}
 			}
 
-			if channels == 1 {
-				mono: [^]f32 = output[0]
-
-				for samp_idx in 0..<samples {
-					if cursor.seek_discard > 0 {
-						cursor.seek_discard -= 1
-					} else {
-						ab.samples[cursor.buffer_write_pos] = mono[samp_idx]
-						cursor.buffer_write_pos = (cursor.buffer_write_pos + 1) % len(ab.samples)
-						decoded += 1
-					}
-
-					cursor.decode_cursor += 1
-				}
-			} else if channels == 2 {
-				left: [^]f32 = output[0]
-				right: [^]f32 = output[1]
-
-				for samp_idx in 0..<samples {
-					if cursor.seek_discard > 0 {
-						cursor.seek_discard -= 2
-					} else {
-						ab.samples[cursor.buffer_write_pos] = left[samp_idx]
-						ab.samples[cursor.buffer_write_pos + 1] = right[samp_idx]
-						cursor.buffer_write_pos = (cursor.buffer_write_pos + 2) % len(ab.samples)
-						decoded += 2
-					}
-
-					cursor.decode_cursor += 2
-				}
-			} else {
-				log.error("Invalid num channels")
+			if decode_err != .None {
+				log.error("Invalid vorbis")
 				return
 			}
+
+			decoded += write(ab, &cursor, chunk)
 		}
 	}
 
@@ -4665,7 +4871,9 @@ play_audio_stream :: proc(stream: Audio_Stream) {
 
 	switch sd.mode {
 	case .From_File:
-		if _, seek_err := file_seek(sd.file, 0, .Start); seek_err != nil {
+		restart_offset := i64(vorbis.restart(&sd.vorbis))
+
+		if _, seek_err := file_seek(sd.file, restart_offset, .Start); seek_err != nil {
 			log.errorf("Failed seeking in audio stream file. Cannot play it. Error: %v", seek_err)
 			stream_ok = false
 			break
@@ -4673,13 +4881,9 @@ play_audio_stream :: proc(stream: Audio_Stream) {
 
 		sd.file_read_buf_len = 0
 		sd.file_read_buf_offset = 0
-		stbv.flush_pushdata(sd.vorbis)
 
 	case .From_Bytes:
-		if stbv.seek_start(sd.vorbis) == 0 {
-			log.error("Failed seeking in audio stream. Cannot play it.")
-			stream_ok = false
-		}
+		sd.bytes_offset = vorbis.restart(&sd.vorbis)
 	}
 
 	post_decode_cursor: Audio_Stream_Cursor
@@ -5675,6 +5879,24 @@ _audio_thread_context :: proc() -> runtime.Context {
 	}
 }
 
+@(private="package")
+_suspend_audio :: proc() {
+	if s.ab.suspend == nil {
+		return
+	}
+
+	s.ab.suspend(s.ab_state)
+}
+
+@(private="package")
+_resume_audio :: proc() {
+	if s.ab.resume == nil {
+		return
+	}
+
+	s.ab.resume(s.ab_state)
+}
+
 //-----------------//
 // RENDER TEXTURES //
 //-----------------//
@@ -5903,6 +6125,18 @@ rect_bottom_right :: proc(r: Rect) -> Vec2 {
 	return {r.x + r.w, r.y + r.h}
 }
 
+// Get the left middle point of a rectangle. That is, the mid-point between the top left and bottom
+// left corners.
+rect_left_middle :: proc(r: Rect) -> Vec2 {
+	return {r.x, r.y + r.h / 2}
+}
+
+// Get the right middle point of a rectangle. That is, the mid-point between the top right and
+// bottom right corners.
+rect_right_middle :: proc(r: Rect) -> Vec2 {
+	return {r.x + r.w, r.y + r.h / 2}
+}
+
 // Make a rectangle smaller by `x` pixels in the horizontal direction and `y` pixels in the vertical
 rect_shrink :: proc(r: Rect, x: f32, y: f32) -> Rect {
 	return {
@@ -6091,30 +6325,23 @@ load_static_font_from_bytes :: proc(
 	options: Font_Options = {},
 ) -> (_font: Font, _ok: bool) #optional_ok {
 	codepoints := codepoints
-	num_fonts := int(stbtt.GetNumberOfFonts(raw_data(data)))
+	ot_font, ot_font_err := ot.load_font(data, options.font_index)
 
-	if num_fonts > 0 && (options.font_index < 0 || options.font_index >= num_fonts) {
+	switch ot_font_err {
+	case .None:
+	case .Font_Index_Out_Of_Range:
 		log.errorf(
 			"Cannot load font index %v, the font data contains %v fonts",
 			options.font_index,
-			num_fonts,
+			ot.get_number_of_fonts(data),
 		)
 		return
-	}
-
-	font_info: stbtt.fontinfo
-	font_offset := stbtt.GetFontOffsetForIndex(raw_data(data), i32(options.font_index))
-	init_ok := stbtt.InitFont(&font_info, raw_data(data), font_offset)
-
-	if !init_ok {
+	case .Invalid_Font_Data:
 		log.error("Failed loading TTF/TTC font")
 		return
 	}
 
-	scale_factor := stbtt.ScaleForPixelHeight(&font_info, font_size)
-
-	ascent, descent, line_gap: i32
-	stbtt.GetFontVMetrics(&font_info, &ascent, &descent, &line_gap)
+	scale_factor := ot.pixel_scale_from_font_size(ot_font, font_size)
 
 	default_codepoints: [95]rune
 
@@ -6130,16 +6357,13 @@ load_static_font_from_bytes :: proc(
 	glyphs := make([dynamic]Font_Baked_Glyph, s.frame_allocator)
 
 	for c in codepoints {
-		idx := stbtt.FindGlyphIndex(&font_info, c)
-		
-		if idx > 0 {
-			advance: i32
-			stbtt.GetGlyphHMetrics(&font_info, idx, &advance, nil)
+		idx := ot.find_glyph_index(ot_font, c)
 
+		if idx != ot.GLYPH_NONE {
 			append(&glyphs, Font_Baked_Glyph {
 				value = c,
-				index = int(idx),
-				advance = f32(advance) * scale_factor,
+				index = idx,
+				advance = f32(ot.get_glyph_advance(ot_font, idx)) * scale_factor,
 			})
 		}
 	}
@@ -6151,6 +6375,16 @@ load_static_font_from_bytes :: proc(
 		},
 	)
 
+	num_unique_glyphs := 0
+
+	for g, g_idx in glyphs {
+		if g_idx == 0 || g.value != glyphs[num_unique_glyphs - 1].value {
+			glyphs[num_unique_glyphs] = g
+			num_unique_glyphs += 1
+		}
+	}
+
+	resize(&glyphs, num_unique_glyphs)
 	cur_glyph_range: Font_Baked_Glyph_Range
 
 	for g, g_idx in glyphs {
@@ -6172,72 +6406,160 @@ load_static_font_from_bytes :: proc(
 
 	append(&glyph_ranges, cur_glyph_range)
 
-	Glyph_Image_Data :: struct {
-		pixels: [^]byte,
-		width: i32,
-		height: i32,
+	Glyph_Bitmap :: struct {
+		glyph_idx: int,
+		rect: ot.Bitmap_Rect,
 	}
 
-	glyphs_img_data := make([]Glyph_Image_Data, len(glyphs), s.frame_allocator)
-	glyphs_pack_rects := make([]stbrp.Rect, len(glyphs), s.frame_allocator)
+	// w & h are packed with 1 pixel padding around the glyph. I.e. 2 pixels extra in each direction
+	GLYPH_PADDING :: 1
+
+	glyph_bitmaps := make([dynamic]Glyph_Bitmap, 0, len(glyphs), s.frame_allocator)
+	pack_total_area := 0
+	pack_max_side := 0
+	baseline := math.round(f32(ot_font.ascent) * scale_factor)
 
 	for &g, g_idx in glyphs {
-		x_off, y_off: i32
-		w, h: i32
-
-		pixels := stbtt.GetGlyphBitmap(
-			&font_info,
-			scale_factor,
-			scale_factor,
-			i32(g.index),
-			&w,
-			&h,
-			&x_off,
-			&y_off,
-		)
-
-		glyphs_img_data[g_idx] = {
-			pixels = pixels,
-			width = w,
-			height = h,
-		}
+		rect := ot.get_glyph_bitmap_rect(ot_font, g.index, scale_factor)
 
 		g.offset = {
-			f32(x_off),
-			f32(y_off) + f32(ascent) * scale_factor,
+			f32(rect.x - GLYPH_PADDING),
+			f32(rect.y - GLYPH_PADDING) + baseline,
 		}
 
-		glyphs_pack_rects[g_idx] = {
-			// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
-			w = stbrp.Coord(w) + 1,
-			h = stbrp.Coord(h) + 1,
+		if rect.width <= 0 || rect.height <= 0 {
+			continue
 		}
+
+		append(&glyph_bitmaps, Glyph_Bitmap {
+			glyph_idx = g_idx,
+			rect = rect,
+		})
+
+		padded_w := rect.width + GLYPH_PADDING * 2
+		padded_h := rect.height + GLYPH_PADDING * 2
+		pack_total_area += padded_w * padded_h
+		pack_max_side = max(pack_max_side, padded_w, padded_h)
 	}
 
-	atlas_size := 128
+	// The packing below is based on the skyline bottom-left packer of stb_rect_pack v1.01 by Sean
+	// Barrett: https://github.com/nothings/stb/blob/master/stb_rect_pack.h
+	// stb_rect_pack is public domain (Unlicense) or MIT licensed, at your choice.
+
+	Skyline_Segment :: struct {
+		x: int,
+		y: int,
+	}
+
+	slice.sort_by(
+		glyph_bitmaps[:],
+		proc(i, j: Glyph_Bitmap) -> bool {
+			if i.rect.height != j.rect.height {
+				return i.rect.height > j.rect.height
+			}
+
+			return i.rect.width > j.rect.width
+		},
+	)
+
 	MAX_ATLAS_SIZE :: 4096
+	atlas_size := 128
+
+	for atlas_size * atlas_size < pack_total_area || atlas_size < pack_max_side {
+		atlas_size *= 2
+	}
+
+	segments := make([]Skyline_Segment, len(glyph_bitmaps) + 1, s.frame_allocator)
 	atlas_packed := false
+	atlas_height := 0
 
 	for atlas_size <= MAX_ATLAS_SIZE {
-		rp_ctx: stbrp.Context
-		rp_nodes := make([]stbrp.Node, i32(atlas_size), s.frame_allocator)
-		
-		stbrp.init_target(
-			&rp_ctx,
-			i32(atlas_size),
-			i32(atlas_size),
-			raw_data(rp_nodes),
-			i32(len(rp_nodes)),
-		)
-		
-		rect_pack_res := stbrp.pack_rects(
-			&rp_ctx,
-			raw_data(glyphs_pack_rects),
-			i32(len(glyphs_pack_rects)),
-		)
+		segments[0] = {}
+		num_segments := 1
+		atlas_packed = true
+		atlas_height = 1
 
-		if rect_pack_res == 1 {
-			atlas_packed = true
+		for gb in glyph_bitmaps {
+			w := gb.rect.width + GLYPH_PADDING * 2
+			h := gb.rect.height + GLYPH_PADDING * 2
+			best_segment := -1
+			best_y := max(int)
+
+			for i in 0..<num_segments {
+				x1 := segments[i].x + w
+
+				if x1 > atlas_size {
+					break
+				}
+
+				y := segments[i].y
+
+				for j in i + 1..<num_segments {
+					if segments[j].x >= x1 || y >= best_y {
+						break
+					}
+
+					y = max(y, segments[j].y)
+				}
+
+				if y < best_y {
+					best_y = y
+					best_segment = i
+				}
+			}
+
+			if best_segment == -1 || best_y + h > atlas_size {
+				atlas_packed = false
+				break
+			}
+
+			x0 := segments[best_segment].x
+			x1 := x0 + w
+			end := best_segment + 1
+
+			for end < num_segments && segments[end].x < x1 {
+				end += 1
+			}
+
+			last_covered_y := segments[end - 1].y
+			last_covered_right := atlas_size
+
+			if end < num_segments {
+				last_covered_right = segments[end].x
+			}
+
+			num_new := 1
+
+			if last_covered_right > x1 {
+				num_new = 2
+			}
+
+			copy(segments[best_segment + num_new:], segments[end:num_segments])
+			num_segments += num_new - (end - best_segment)
+
+			segments[best_segment] = {
+				x = x0,
+				y = best_y + h,
+			}
+
+			if num_new == 2 {
+				segments[best_segment + 1] = {
+					x = x1,
+					y = last_covered_y,
+				}
+			}
+
+			glyphs[gb.glyph_idx].rect = {
+				f32(x0),
+				f32(best_y),
+				f32(w),
+				f32(h),
+			}
+
+			atlas_height = max(atlas_height, best_y + h)
+		}
+
+		if atlas_packed {
 			break
 		}
 
@@ -6249,87 +6571,38 @@ load_static_font_from_bytes :: proc(
 		return
 	}
 
-	atlas := make([]Color, atlas_size*atlas_size, s.frame_allocator)
+	atlas := make([]Color, atlas_size*atlas_height, s.frame_allocator)
+	atlas_bytes := slice.reinterpret([]u8, atlas)
+	bitmap_format: ot.Rasterizer_Pixel_Format = .RGBA_White
 
 	if options.premultiply_alpha {
-		for pr, pr_idx in glyphs_pack_rects {
-			g := &glyphs[pr_idx]
-
-			g.rect = {
-				f32(pr.x),
-				f32(pr.y),
-				// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
-				f32(pr.w) - 1,
-				f32(pr.h) - 1,
-			}
-
-			gimg := glyphs_img_data[pr_idx]
-
-			for sx in 0..<gimg.width {
-				for sy in 0..<gimg.height {
-					dx := int(pr.x) + int(sx)
-					dy := int(pr.y) + int(sy)
-
-					assert(dx >= 0 && dx < atlas_size)
-					assert(dy >= 0 && dy < atlas_size)
-
-					alpha := gimg.pixels[sy * gimg.width + sx]
-					alpha_norm := f32(alpha)/255
-
-					atlas[dy * atlas_size + dx] = {
-						u8(255 * alpha_norm),
-						u8(255 * alpha_norm),
-						u8(255 * alpha_norm),
-						alpha,
-					}
-				}
-			}
-		}
+		bitmap_format = .RGBA_Premultiplied
 	} else {
-		for pr, pr_idx in glyphs_pack_rects {
-			g := &glyphs[pr_idx]
-
-			g.rect = {
-				f32(pr.x),
-				f32(pr.y),
-				// w & h are packed with 1 pixel padding, so we get 1 px spacing betwen characters.
-				f32(pr.w) - 1,
-				f32(pr.h) - 1,
-			}
-
-			gimg := glyphs_img_data[pr_idx]
-
-			for sx in 0..<gimg.width {
-				for sy in 0..<gimg.height {
-					dx := int(pr.x) + int(sx)
-					dy := int(pr.y) + int(sy)
-
-					assert(dx >= 0 && dx < atlas_size)
-					assert(dy >= 0 && dy < atlas_size)
-
-					alpha := gimg.pixels[sy * gimg.width + sx]
-
-					atlas[dy * atlas_size + dx] = {
-						255,
-						255,
-						255,
-						alpha,
-					}
-				}
-			}
-		}
+		slice.fill(atlas, Color { 255, 255, 255, 0 })
 	}
 
-	for gimg in glyphs_img_data {
-		if gimg.pixels != nil {
-			stbtt.FreeBitmap(gimg.pixels, nil)
-		}
+	rasterizer := ot.make_rasterizer(s.frame_allocator)
+
+	for gb in glyph_bitmaps {
+		atlas_x := int(glyphs[gb.glyph_idx].rect.x) + GLYPH_PADDING
+		atlas_y := int(glyphs[gb.glyph_idx].rect.y) + GLYPH_PADDING
+
+		ot.rasterize_glyph(
+			&rasterizer,
+			ot_font,
+			glyphs[gb.glyph_idx].index,
+			scale_factor,
+			gb.rect,
+			atlas_bytes[(atlas_y * atlas_size + atlas_x) * size_of(Color):],
+			atlas_size * size_of(Color),
+			bitmap_format,
+		)
 	}
 
 	img := Image {
 		pixels = atlas,
 		width = atlas_size,
-		height = atlas_size,
+		height = atlas_height,
 	}
 
 	tex := load_texture_from_image(img)
@@ -6342,9 +6615,9 @@ load_static_font_from_bytes :: proc(
 		static_glyphs = slice.clone(glyphs[:], s.allocator),
 		static_glyph_ranges = slice.clone(glyph_ranges[:], s.allocator),
 		static_font_size = font_size,
-
-		// Fomula from stbtt.GetFontVMetrics docs 
-		static_line_spacing = f32(ascent - descent + line_gap) * scale_factor,
+		static_line_spacing = f32(
+			ot_font.ascent - ot_font.descent + ot_font.line_gap,
+		) * scale_factor,
 	}
 
 	font_handle := Font(len(s.fonts))
@@ -6398,7 +6671,7 @@ load_dynamic_font_from_bytes :: proc(
 		log.errorf(
 			"Cannot load font index %v, the font data contains %v fonts",
 			options.font_index,
-			stbtt.GetNumberOfFonts(raw_data(data)),
+			ot.get_number_of_fonts(data),
 		)
 		return FONT_DEFAULT, false
 	case .Invalid_Font_Data:
@@ -6524,123 +6797,277 @@ is_cursor_hidden :: proc() -> bool {
 // SHADERS //
 //---------//
 
-// Load a shader from a vertex and fragment shader file. If the vertex and fragment shaders live in
-// the same file, then pass it twice.
+// The shader error helpers keep the last compile or load message in the render
+// backend state. The text is truncated to the buffer size.
+@(private="file")
+_clear_shader_error :: proc() {
+	if s.rb_state != nil {
+		s.rb_state.last_shader_error_length = 0
+	}
+}
+
+@(private="file")
+_set_shader_error :: proc(message: string) {
+	if s.rb_state != nil {
+		s.rb_state.last_shader_error_length = copy(
+			s.rb_state.last_shader_error_buffer[:],
+			message,
+		)
+	}
+}
+
+@(private="file")
+_set_shader_errorf :: proc(format: string, args: ..any) {
+	if s.rb_state != nil {
+		s.rb_state.last_shader_error_length = len(fmt.bprintf(
+			s.rb_state.last_shader_error_buffer[:],
+			format,
+			..args,
+		))
+	}
+}
+
+// Compile a shader so that you can later load it using `load_shader`. See `karl2d/default_shaders`
+// for examples of how the vertex and fragment files can look. If you pass empty string then the
+// default file is used. I.e. if `vertex_filename` is `""` then
+// `karl2d/default_shaders/default_shader_vertex.glsl` is used.
 //
-// `layout_formats` can in many cases be left default initialized. It is used to specify the format
+// The returned `Compiled_Shader` will contain data allocated using `allocator`.
+compile_shader_from_files :: proc(
+	vertex_filename: string,
+	fragment_filename: string,
+	allocator := context.allocator,
+) -> (Compiled_Shader, bool) #optional_ok {
+	_clear_shader_error()
+
+	load_include :: proc(filename: string, allocator: runtime.Allocator) -> ([]u8, bool) {
+		return read_entire_file(filename, allocator)
+	}
+
+	vertex_source: []u8 = DEFAULT_VERTEX_SHADER
+	vertex_name := "default_shader_vertex.glsl"
+
+	if vertex_filename != "" {
+		vertex_ok: bool
+		vertex_source, vertex_ok = read_entire_file(vertex_filename, frame_allocator)
+
+		if !vertex_ok {
+			return nil, false
+		}
+
+		vertex_name = vertex_filename
+	}
+
+	fragment_source: []u8 = DEFAULT_FRAGMENT_SHADER
+	fragment_name := "default_shader_fragment.glsl"
+
+	if fragment_filename != "" {
+		fragment_ok: bool
+		fragment_source, fragment_ok = read_entire_file(fragment_filename, frame_allocator)
+
+		if !fragment_ok {
+			return nil, false
+		}
+
+		fragment_name = fragment_filename
+	}
+
+	compiled, error, ok := sc.compile(
+		vertex_source,
+		fragment_source,
+		vertex_name,
+		fragment_name,
+		load_include,
+		{ targets = { s.rb.shader_format } },
+		allocator,
+		frame_allocator,
+		frame_allocator,
+	)
+
+	if !ok {
+		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
+		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
+	}
+
+	return compiled, ok
+}
+
+Compile_Shader_From_Bytes_Find_Include :: #type proc(
+	filename: string,
+	allocator: runtime.Allocator,
+) -> (data: []u8, ok: bool)
+
+// Like `compile_shader_from_files` but takes byte arrays of already loaded shader source. To use
+// a default source file, you can pass `k2.DEFAULT_VERTEX_SHADER` or `k2.DEFAULT_FRAGMENT_SHADER`.
+// 
+// The GLSL files can use `#include "filename.glsl"` to load more files. However, the compiler
+// doesn't know where to look when you pass byte arrays instead of filenames. For that reason
+// `load_include` is a procedure that will be called whenever an include needs to be loaded so that
+// you can supply the data for it.
+compile_shader_from_bytes :: proc(
+	vertex_source: []u8,
+	fragment_source: []u8,
+	allocator := context.allocator,
+	load_include: Compile_Shader_From_Bytes_Find_Include = nil,
+) -> (Compiled_Shader, bool) #optional_ok {
+	_clear_shader_error()
+
+	compiled, error, ok := sc.compile_from_bytes(
+		vertex_source,
+		fragment_source,
+		{ targets = { s.rb.shader_format } },
+		allocator,
+		frame_allocator,
+		frame_allocator,
+		load_include,
+	)
+
+	if !ok {
+		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
+		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
+	}
+
+	return compiled, ok
+}
+
+// Load a shader from a shader compiled using `compile_shader_from_files` or
+// `compile_shader_from_bytes`. You can also directly use the `karl2d/shader_compiler` package to
+// compile shaders. That package can be run as a separate program in order to compile shaders ahead
+// of running the game, i.e:
+// `odin run karl2d/shader_compiler -- vertex.glsl fragment.glsl -out:my_shader.k2shader`. You can
+// later load it and pass it to this procedure. If you load it from disk you'll get a `[]u8` type,
+// just cast it to `k2.Compiler_Shader` type before passing it to this procedure.
+//
+// All shaders are written in GLSL. See `default_shaders` folder for an example of the format. The
+// format is close to GLSL version 330, with some features removed (the ones not used by Karl2D).
+//
+// `input_formats` can in many cases be left default initialized. It is used to specify the format
 // of the vertex shader inputs. By formats this means the format that you pass on the CPU side.
 //
 // The second return value is `true` if the shader was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Shader` will still be
 // possible to use, but setting it does nothing: drawing carries on with the shader already set.
-load_shader_from_file :: proc(
-	vertex_filename: string,
-	fragment_filename: string,
-	layout_formats: []Pixel_Format = {},
+load_shader :: proc(
+	compiled_shader: Compiled_Shader,
+	input_formats: []Shader_Input_Format = {},
 ) -> (Shader, bool) #optional_ok {
-	vertex_source, vertex_source_ok := read_entire_file(vertex_filename, frame_allocator)
+	_clear_shader_error()
 
-	if !vertex_source_ok {
-		log.errorf("Failed loading shader %s", vertex_filename)
+	if len(compiled_shader) == 0 {
+		log.error("Failed loading shader: The compiled shader is empty.")
+		_set_shader_error("Failed loading shader: The compiled shader is empty.")
 		return {}, false
 	}
 
-	fragment_source: []byte
-	
-	if fragment_filename == vertex_filename {
-		fragment_source = vertex_source
-	} else {
-		fragment_source_ok: bool
-		fragment_source, fragment_source_ok = read_entire_file(fragment_filename, frame_allocator)
+	csi, csi_ok := sc.compiled_shader_info(compiled_shader)
 
-		if !fragment_source_ok {
-			log.errorf("Failed loading shader %s", fragment_filename)
+	if !csi_ok {
+		log.error("Failed loading shader: Not a compiled shader, or it comes from another version of the shader compiler.")
+		_set_shader_error(
+			"Failed loading shader: Not a compiled shader, or it comes from another version of the shader compiler.",
+		)
+		return {}, false
+	}
+
+	if s.rb.shader_format not_in csi.targets {
+		log.errorf("Failed loading shader: It was not compiled for %v, which the current render backend needs.", s.rb.shader_format)
+		_set_shader_errorf(
+			"Failed loading shader: It was not compiled for %v, which the current render backend needs.",
+			s.rb.shader_format,
+		)
+		return {}, false
+	}
+
+	for f in input_formats {
+		found := false
+
+		for input_idx in 0..<csi.num_inputs {
+			if sc.compiled_shader_input(csi, input_idx).name == f.name {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			log.errorf("Failed loading shader: Got an input format for '%s', but the shader has no vertex input with that name.", f.name)
+			_set_shader_errorf(
+				"Failed loading shader: Got an input format for '%s', but the shader has no vertex input with that name.",
+				f.name,
+			)
 			return {}, false
 		}
 	}
 
-	return load_shader_from_bytes(vertex_source, fragment_source, layout_formats)
-}
+	inputs := make([]Shader_Input, csi.num_inputs, s.allocator)
 
-// Load a vertex and fragment shader from a block of memory. See `load_shader_from_file` for what
-// `layout_formats` means.
-//
-// The second return value is `true` if the shader was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Shader` will still be
-// possible to use, but setting it does nothing: drawing carries on with the shader already set.
-load_shader_from_bytes :: proc(
-	vertex_shader_bytes: []byte,
-	fragment_shader_bytes: []byte,
-	layout_formats: []Pixel_Format = {},
-) -> (Shader, bool) #optional_ok {
-	// A successful load clears the previous error. A failed backend copies its
-	// compiler or linker log into the same buffer.
-	s.rb_state.last_shader_error_length = 0
+	for &input, input_idx in inputs {
+		compiled_input := sc.compiled_shader_input(csi, input_idx)
+		type := Shader_Input_Type(compiled_input.type)
+		format := get_shader_input_format(compiled_input.name, type)
 
-	handle, desc, shader_ok := s.rb.load_shader(
-		s.rb_state,
-		vertex_shader_bytes,
-		fragment_shader_bytes,
-		s.frame_allocator,
-		layout_formats,
-	)
+		for f in input_formats {
+			if f.name == compiled_input.name {
+				format = f.format
+			}
+		}
 
-	if !shader_ok {
-		return {}, false
+		input = {
+			name = strings.clone(compiled_input.name, s.allocator),
+			register = compiled_input.location,
+			type = type,
+			format = format,
+		}
 	}
 
-	constants_size: int
+	handle, shader_ok := s.rb.load_shader(s.rb_state, csi, inputs)
 
-	for c in desc.constants {
-		constants_size += c.size
+	if !shader_ok {
+		for i in inputs {
+			delete(i.name, s.allocator)
+		}
+
+		delete(inputs, s.allocator)
+		return {}, false
 	}
 
 	shd := Shader {
 		handle = handle,
-		constants_data = make([]u8, constants_size, s.allocator),
-		constants = make([]Shader_Constant_Location, len(desc.constants), s.allocator),
+		constants_data = make([]u8, csi.constants_size, s.allocator),
+		constants = make([]Shader_Constant_Location, csi.num_constants, s.allocator),
 		constant_lookup = make(map[string]Shader_Constant_Location, s.allocator),
-		inputs = slice.clone(desc.inputs, s.allocator),
-		input_overrides = make([]Shader_Input_Value_Override, len(desc.inputs), s.allocator),
-		texture_bindpoints = make([]Texture, len(desc.texture_bindpoints), s.allocator),
+		inputs = inputs,
+		input_overrides = make([]Shader_Input_Value_Override, len(inputs), s.allocator),
+		texture_bindpoints = make([]Texture, csi.num_textures, s.allocator),
 		texture_lookup = make(map[string]int, s.allocator),
 	}
 
-	for &input in shd.inputs {
-		input.name = strings.clone(input.name, s.allocator)
-	}
-
-	constant_offset: int
-
-	for cidx in 0..<len(desc.constants) {
-		constant_desc := &desc.constants[cidx]
+	for cidx in 0..<csi.num_constants {
+		constant := sc.compiled_shader_constant(csi, cidx)
 
 		loc := Shader_Constant_Location {
-			offset = constant_offset,
-			size = constant_desc.size,
+			offset = constant.offset,
+			size = constant.size,
+			rows = constant.rows,
+			columns = constant.columns,
+			array_len = constant.array_len,
+			array_stride = constant.array_stride,
 		}
 
 		shd.constants[cidx] = loc
-		constant_offset += constant_desc.size
+		copy(shd.constants_data[loc.offset:], constant.default_value)
+		shd.constant_lookup[strings.clone(constant.name, s.allocator)] = loc
 
-		if len(constant_desc.default_value) == constant_desc.size {
-			copy(shd.constants_data[loc.offset:], constant_desc.default_value)
-		}
-
-		if constant_desc.name != "" {
-			shd.constant_lookup[strings.clone(constant_desc.name, s.allocator)] = loc
-
-			switch constant_desc.name {
-			case "view_projection":
-				shd.constant_builtin_locations[.View_Projection_Matrix] = loc
-			}
+		switch constant.name {
+		case "view_projection":
+			shd.constant_builtin_locations[.View_Projection_Matrix] = loc
 		}
 	}
 
-	for tbp, tbp_idx in desc.texture_bindpoints {
-		shd.texture_lookup[strings.clone(tbp.name, s.allocator)] = tbp_idx
+	for tbp_idx in 0..<csi.num_textures {
+		name := sc.compiled_shader_texture(csi, tbp_idx).name
+		shd.texture_lookup[strings.clone(name, s.allocator)] = tbp_idx
 
-		if tbp.name == "tex" {
+		if name == "tex" {
 			shd.default_texture_index = tbp_idx
 		}
 	}
@@ -6662,12 +7089,13 @@ load_shader_from_bytes :: proc(
 	}
 
 	shd.vertex_size = input_offset
+	shd.vertex_template = make([]u8, input_offset, s.allocator)
 	return shd, true
 }
 
-// Get the compiler or linker log from the most recent failed shader load.
-// Returns an empty string when the last load succeeded. The text stays valid
-// until the next shader load.
+// Get the compiler or linker log from the most recent failed shader compile or
+// load. Returns an empty string when the last compile and load succeeded. The
+// text stays valid until the next compile or load. It is truncated to 4096 bytes.
 get_last_shader_error :: proc() -> string {
 	state := s.rb_state
 	if state == nil || state.last_shader_error_length <= 0 {
@@ -6677,7 +7105,12 @@ get_last_shader_error :: proc() -> string {
 	return string(state.last_shader_error_buffer[:length])
 }
 
-// Destroy a shader previously loaded using `load_shader_from_file` or `load_shader_from_bytes`
+Shader_Input_Format :: struct {
+	name: string,
+	format: Pixel_Format,
+}
+
+// Destroy a shader previously loaded using `load_shader`
 destroy_shader :: proc(shader: Shader) {
 	if s.current_draw_call.shader == shader.handle {
 		draw_current_batch()
@@ -6687,6 +7120,10 @@ destroy_shader :: proc(shader: Shader) {
 				draw_current_batch()
 			}
 		}
+	}
+
+	if shader.handle == s.current_shader.handle {
+		set_shader(nil)
 	}
 
 	s.rb.destroy_shader(s.rb_state, shader.handle)
@@ -6713,6 +7150,7 @@ destroy_shader :: proc(shader: Shader) {
 	}
 	delete(shader.inputs, a)
 	delete(shader.input_overrides, a)
+	delete(shader.vertex_template, a)
 }
 
 // Fetches the shader that Karl2D uses by default.
@@ -6739,6 +7177,7 @@ set_shader :: proc(shader: Maybe(Shader)) {
 	}
 
 	s.current_shader = shader.? or_else s.default_shader
+	_update_batch_vertex_offsets()
 	s.draw_call_changes += { .Shader, .Constants, .Textures }
 }
 
@@ -6761,13 +7200,26 @@ set_shader_constant :: proc(shd: Shader, loc: Shader_Constant_Location, val: any
 	}
 
 	sz := reflect.size_of_typeid(val.id)
+	column_size := loc.rows * 4
+	element_count := max(loc.array_len, 1)
+	packed_size := element_count * loc.columns * column_size
 
-	if sz != loc.size {
+	if sz == loc.size {
+		mem.copy(&shd.constants_data[loc.offset], val.data, sz)
+	} else if column_size > 0 && sz == packed_size {
+		element_stride := loc.array_len > 0 ? loc.array_stride : loc.size
+
+		for element in 0..<element_count {
+			for column in 0..<loc.columns {
+				src := rawptr(uintptr(val.data) + uintptr((element * loc.columns + column) * column_size))
+				dst := &shd.constants_data[loc.offset + element * element_stride + column * 16]
+				mem.copy(dst, src, column_size)
+			}
+		}
+	} else {
 		log.errorf("Trying to set constant of type %v, but it is not of correct size %v", val.id, loc.size)
 		return
 	}
-
-	mem.copy(&shd.constants_data[loc.offset], val.data, sz)
 
 	// Draw calls recorded before this point keep the old value. The next one takes a fresh copy.
 	s.draw_call_changes += { .Constants }
@@ -6804,7 +7256,7 @@ set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture) {
 //
 // `input` should be the index of the input and `val` should be a value of the correct size.
 //
-// You can modify which type that is expected for `val` by passing a custom `layout_formats` when
+// You can modify which type that is expected for `val` by passing a custom `input_formats` when
 // you load the shader.
 override_shader_input :: proc(shader: Shader, input: int, val: any) {
 	sz := reflect.size_of_typeid(val.id)
@@ -6823,6 +7275,23 @@ override_shader_input :: proc(shader: Shader, input: int, val: any) {
 	}
 
 	o.used = sz
+
+	mem.set(raw_data(shader.vertex_template), 0, len(shader.vertex_template))
+	input_offset: int
+
+	for &shader_input in shader.inputs {
+		io := &shader.input_overrides[shader_input.register]
+
+		if io.used != 0 {
+			mem.copy(&shader.vertex_template[input_offset], raw_data(&io.val), io.used)
+		}
+
+		input_offset += pixel_format_size(shader_input.format)
+	}
+
+	if shader.handle == s.current_shader.handle {
+		_update_batch_vertex_offsets()
+	}
 }
 
 // Returns the number of bytes that a pixel in a texture uses.
@@ -6978,7 +7447,7 @@ camera_world_matrix :: proc(c: Camera) -> Mat4 {
 // `init` uses this procedure for the default window icon.
 //
 // Use `destroy_image` when you no longer need the image.
-make_karl2d_icon :: proc(size: int) -> Image {
+make_karl2d_icon :: proc(size: int, allocator := context.allocator) -> Image {
 	art := [16][16]u8 {
 		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -7004,7 +7473,7 @@ make_karl2d_icon :: proc(size: int) -> Image {
 		{127, 6, 34, 255},  // dark red
 	}
 
-	pixels := make([]Color, size*size, s.allocator)
+	pixels := make([]Color, size*size, allocator)
 
 	for y in 0..<size {
 		for x in 0..<size {
@@ -7023,7 +7492,7 @@ make_karl2d_icon :: proc(size: int) -> Image {
 // art that is 30x10 pixels large. So a width that is divisible by 30 is recommended.
 //
 // Use `destroy_image` when you no longer need the image.
-make_karl2d_logo :: proc(width: int) -> Image {
+make_karl2d_logo :: proc(width: int, allocator := context.allocator) -> Image {
 	art := [10][30]u8 {
 		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{0, 2, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 2, 2, 0, 0, 2, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 2, 0, 0},
@@ -7045,7 +7514,7 @@ make_karl2d_logo :: proc(width: int) -> Image {
 		{127, 6, 34, 255},  // dark red
 	}
 
-	pixels := make([]Color, width*height, s.allocator)
+	pixels := make([]Color, width*height, allocator)
 
 	for y in 0..<height {
 		for x in 0..<width {
@@ -7226,6 +7695,12 @@ Mat4 :: matrix[4,4]f32
 Rect :: struct {
 	x, y: f32,
 	w, h: f32,
+}
+
+Outline_Placement :: enum {
+	Inside,
+	Center,
+	Outside,
 }
 
 // An RGBA (Red, Green, Blue, Alpha) color. Each channel can have a value between 0 and 255.
@@ -7412,6 +7887,14 @@ Image :: struct {
 	height: int,
 }
 
+Image_File_Format :: enum {
+	PNG,
+	QOI,
+	TGA,
+	BMP,
+	JPEG,
+}
+
 Camera :: struct {
 	// Where the camera looks.
 	target: Vec2,
@@ -7525,11 +8008,17 @@ DEPTH_RANGE_DEFAULT_MAX :: 1
 
 Shader_Handle :: distinct Handle
 
+Compiled_Shader :: sc.Compiled_Shader
+
 SHADER_NONE :: Shader_Handle {}
 
 Shader_Constant_Location :: struct {
 	offset: int,
 	size: int,
+	rows: int,
+	columns: int,
+	array_len: int,
+	array_stride: int,
 }
 
 Shader :: struct {
@@ -7563,6 +8052,7 @@ Shader :: struct {
 	//
 	// It's recommended you use `override_shader_input` to modify these overrides.
 	input_overrides: []Shader_Input_Value_Override,
+	vertex_template: []u8,
 	default_input_offsets: [Shader_Default_Inputs]int,
 
 	// How many bytes a vertex uses gives the input of the shader.
@@ -7666,6 +8156,8 @@ Render_Backend_Texture :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
 DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
+DEFAULT_VERTEX_SHADER :: #load("default_shaders/default_shader_vertex.glsl")
+DEFAULT_FRAGMENT_SHADER :: #load("default_shaders/default_shader_fragment.glsl")
 
 // The cursors an operating system provides out of the box. Use with `set_cursor`.
 //
@@ -7710,8 +8202,7 @@ Font_Baked_Glyph_Range :: struct {
 
 Font_Baked_Glyph :: struct {
 	value: rune,
-	// stbtt index, for faster lookup
-	index: int,
+	index: ot.Glyph_Index,
 	rect: Rect,
 	offset: Vec2,
 	advance: f32,
@@ -7778,9 +8269,6 @@ Audio_Stream_Mode :: enum {
 	From_Bytes,
 }
 
-// From stb_vorbis.odin "In my test files the maximal-size usage is ~150KB.)"
-VORBIS_STATE_SIZE :: 300 * mem.Kilobyte
-
 Audio_Stream_Cursor :: struct {
 	// Where in `Audio_Stream_Data.buffer` we have most recently written samples. Together with
 	// `Audio_Voice_Object.offset`, this forms a circular buffer. This field is the 'head' and the
@@ -7803,8 +8291,7 @@ Audio_Stream_Cursor :: struct {
 Audio_Stream_Data :: struct {
 	handle: Audio_Stream,
 	
-	vorbis: ^stbv.vorbis,
-	vorbis_buffer: stbv.vorbis_alloc,
+	vorbis: vorbis.Decoder,
 	voice: Audio_Voice,
 	bus: Audio_Bus,
 	volume: f32,
@@ -7844,6 +8331,7 @@ Audio_Stream_Data :: struct {
 
 	// use if mode == .From_Bytes
 	bytes: []u8,
+	bytes_offset: int,
 }
 
 // The format used to describe that data passed to `load_audio_clip_from_bytes_raw`.
@@ -8035,6 +8523,8 @@ State :: struct {
 	// draw call is set up.
 	current_camera: Maybe(Camera),
 	current_shader: Shader,
+	batch_vertex_offsets: [Shader_Default_Inputs]int,
+	batch_vertex_z_offset: int,
 	current_scissor: Maybe(Rect),
 	current_texture: Texture,
 	textures: hm.Dynamic_Handle_Map(Texture_Object, Texture),
@@ -8546,31 +9036,27 @@ _seek_file_stream :: proc(
 
 		sd.file_read_buf_len = 0
 		sd.file_read_buf_offset = 0
-		stbv.flush_pushdata(sd.vorbis)
+		vorbis.force_resync(&sd.vorbis)
 
 		for _ in 0..<MAX_READS {
-			decoded_channels: i32
-			samples: i32
-			output: [^]^f32
-
-			bytes_used := stbv.decode_frame_pushdata(
-				sd.vorbis,
-				raw_data(sd.file_read_buf[sd.file_read_buf_offset:]),
-				i32(sd.file_read_buf_len - sd.file_read_buf_offset),
-				&decoded_channels,
-				&output,
-				&samples,
+			bytes_used, chunk, decode_err := vorbis.decode_chunk(
+				&sd.vorbis,
+				sd.file_read_buf[sd.file_read_buf_offset:sd.file_read_buf_len],
 			)
 
-			sd.file_read_buf_offset += int(bytes_used)
+			sd.file_read_buf_offset += bytes_used
 
-			if samples > 0 {
+			if len(chunk) > 0 {
+				if !sd.vorbis.current_frame_valid {
+					return -1
+				}
+
 				// The decoder has found a page and decoded a frame from it, so it can now say
 				// where in the audio the next frame starts.
-				return int(stbv.get_sample_offset(sd.vorbis))
+				return sd.vorbis.current_frame
 			}
 
-			if bytes_used == 0 {
+			if decode_err == .Need_More_Data {
 				copy(
 					sd.file_read_buf[:],
 					sd.file_read_buf[sd.file_read_buf_offset:sd.file_read_buf_len],
@@ -8594,6 +9080,8 @@ _seek_file_stream :: proc(
 				}
 
 				sd.file_read_buf_len += read
+			} else if decode_err != .None {
+				return -1
 			}
 		}
 
@@ -8779,7 +9267,7 @@ _begin_textured_draw :: proc(tex: ^Texture_Object, vertices_needed: int) -> bool
 		return false
 	}
 
-	shader := s.current_shader
+	shader := &s.current_shader
 
 	// Starting a draw call can pad the write position by up to one vertex, so ask for one extra.
 	bytes_needed := shader.vertex_size*(vertices_needed + 1)
@@ -8882,45 +9370,77 @@ _begin_textured_draw :: proc(tex: ^Texture_Object, vertices_needed: int) -> bool
 // Callers must run `_begin_textured_draw` first. That leaves room in the buffer and a draw call to put
 // the vertex in.
 batch_vertex :: proc(v: Vec2, uv: Vec2, color: Color) {
-	v := v
-	shd := s.current_shader
+	positions := [1]Vec2 { v }
+	uvs := [1]Vec2 { uv }
+	batch_vertices(positions[:], uvs[:], color)
+}
 
-	base_offset := s.vertex_buffer_cpu_used
-	pos_offset := shd.default_input_offsets[.Position]
-	uv_offset := shd.default_input_offsets[.UV]
-	color_offset := shd.default_input_offsets[.Color]
-	
-	mem.set(&s.vertex_buffer_cpu[base_offset], 0, shd.vertex_size)
+_update_batch_vertex_offsets :: proc() {
+	shader := &s.current_shader
+	s.batch_vertex_offsets = shader.default_input_offsets
+	pos_offset := shader.default_input_offsets[.Position]
+	s.batch_vertex_z_offset = -1
 
-	if pos_offset != -1 {
-		(^Vec2)(&s.vertex_buffer_cpu[base_offset + pos_offset])^ = v
+	if s.depth_test && pos_offset != -1 {
+		s.batch_vertex_z_offset = pos_offset + size_of(Vec2)
+	}
 
-		if s.depth_test {
-			(^f32)(&s.vertex_buffer_cpu[base_offset + pos_offset + size_of(Vec2)])^ = s.z
+	input_offset: int
+
+	for &input in shader.inputs {
+		override_size := shader.input_overrides[input.register].used
+
+		if override_size != 0 {
+			for &d in s.batch_vertex_offsets {
+				if d == input_offset {
+					d = -1
+				}
+			}
+
+			if input_offset == pos_offset && override_size > size_of(Vec2) {
+				s.batch_vertex_z_offset = -1
+			}
+		}
+
+		input_offset += pixel_format_size(input.format)
+	}
+}
+
+batch_vertices :: proc(positions: []Vec2, uvs: []Vec2, color: Color) {
+	assert(len(positions) == len(uvs))
+	stride := s.current_shader.vertex_size
+	template := raw_data(s.current_shader.vertex_template)
+	bytes := len(positions) * stride
+	assert(s.vertex_buffer_cpu_used + bytes <= len(s.vertex_buffer_cpu))
+	base := ([^]u8)(raw_data(s.vertex_buffer_cpu))[s.vertex_buffer_cpu_used:]
+	pos_offset := s.batch_vertex_offsets[.Position]
+	uv_offset := s.batch_vertex_offsets[.UV]
+	color_offset := s.batch_vertex_offsets[.Color]
+	z_offset := s.batch_vertex_z_offset
+	z := s.z
+
+	#no_bounds_check for i in 0..<len(positions) {
+		vertex := base[i * stride:]
+		mem.copy(vertex, template, stride)
+
+		if pos_offset != -1 {
+			(^Vec2)(&vertex[pos_offset])^ = positions[i]
+		}
+
+		if z_offset != -1 {
+			(^f32)(&vertex[z_offset])^ = z
+		}
+
+		if uv_offset != -1 {
+			(^Vec2)(&vertex[uv_offset])^ = uvs[i]
+		}
+
+		if color_offset != -1 {
+			(^Color)(&vertex[color_offset])^ = color
 		}
 	}
 
-	if uv_offset != -1 {
-		(^Vec2)(&s.vertex_buffer_cpu[base_offset + uv_offset])^ = uv
-	}
-
-	if color_offset != -1 {
-		(^Color)(&s.vertex_buffer_cpu[base_offset + color_offset])^ = color
-	}
-
-	override_offset: int
-	for &input in shd.inputs {
-		o := &shd.input_overrides[input.register]
-		sz := pixel_format_size(input.format)
-
-		if o.used != 0 {
-			mem.copy(&s.vertex_buffer_cpu[base_offset + override_offset], raw_data(&o.val), o.used)
-		}
-
-		override_offset += sz
-	}
-	
-	s.vertex_buffer_cpu_used += shd.vertex_size
+	s.vertex_buffer_cpu_used += bytes
 }
 
 _is_texture_used_in_batch :: proc(texture: ^Texture_Object) -> bool {
@@ -8968,6 +9488,9 @@ when CONFIG_PLATFORM_NAME == "null" {
 } else when ODIN_OS == .JS {
 	PLATFORM :: PLATFORM_WEB
 	Platform_State_Type :: Web_State
+} else when ODIN_OS == .Linux && ODIN_PLATFORM_SUBTARGET == .Android {
+	PLATFORM :: PLATFORM_ANDROID
+	Platform_State_Type :: Android_State
 } else when ODIN_OS == .Linux {
 	PLATFORM :: PLATFORM_LINUX
 	Platform_State_Type :: Linux_State

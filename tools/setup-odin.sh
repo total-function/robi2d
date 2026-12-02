@@ -47,11 +47,12 @@
 #   - Each git worktree has its own root, so .tools/ is downloaded per worktree
 #   - Odin dev releases are monthly; bump ODIN_VERSION here
 #   - On Apple Silicon under Rosetta the arm64 build is downloaded, not amd64
-#   - karl2d beta-2026-11 needs Odin dev-2026-11a (Image.pixels changed to []u8).
+#   - karl2d beta-2026-12 needs Odin dev-2026-12 (the Image and JPEG code
+#     needs the newer core library).
 
 set -euo pipefail
 
-DEFAULT_ODIN_VERSION="dev-2026-11a"
+DEFAULT_ODIN_VERSION="dev-2026-12"
 DEFAULT_OLS_VERSION="dev-2026-08"
 ODIN_REPO="odin-lang/Odin"
 OLS_REPO="DanielGavin/ols"

@@ -404,16 +404,46 @@ draw_rect_vec :: proc(
 	rotation: f32 = 0,
 )
 
-// Draw the outline of a rectangle with a specific thickness. The outline is drawn using four
-// rectangles.
-draw_rect_outline :: proc(r: Rect, thickness: f32, color: Color)
+// Draw the outline of a rectangle with a specific thickness.
+//
+// The outline can be inside, outside or centered on the edge of the rectangle, choose which with
+// `placement`. The default is inside.
+draw_rect_outline :: proc(
+	rect: Rect,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+)
+
+// Like `draw_rect_outline` but the position and size of the rectangle come as two parameters.
+draw_rect_outline_vec :: proc(
+	position: Vec2,
+	size: Vec2,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+)
 
 // Draw a circle with a certain center and radius. Note the `segments` parameter: This circle is not
 // perfect! It is drawn using a number of "cake segments".
 draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16)
 
-// Like `draw_circle` but only draws the outer edge of the circle.
-draw_circle_outline :: proc(center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16)
+// Draw the outline of a circle. Like `draw_circle` but only a ring of `thickness` is drawn.
+//
+// The outline's placement can be inside, outside or centered on the edge of the circle, choose
+// using `placement`. The default is inside.
+draw_circle_outline :: proc(
+	center: Vec2,
+	radius: f32,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	segments := 16,
+)
 
 // Draws a line from `start` to `end` of a certain thickness.
 draw_line :: proc(start: Vec2, end: Vec2, thickness: f32, color: Color)
@@ -588,30 +618,6 @@ load_texture_from_image :: proc(
 // `get_mip_level_width`/`get_mip_level_height`.
 load_texture_from_mipmap_images :: proc(images: []Image) -> (Texture, bool) #optional_ok
 
-// Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
-// image is always RGBA8 with straight (non-premultiplied) alpha.
-//
-// Use `destroy_image` when you are done with it.
-//
-// The second return value is `true` if the image was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
-// has no pixels and a width and height of zero.
-load_image_from_file :: proc(filename: string) -> (Image, bool) #optional_ok
-
-// Load an image from a byte slice into RAM, for instance from `#load("my_image.png")`. Supports
-// the same formats as `load_texture_from_bytes`. The image is always RGBA8 with straight
-// (non-premultiplied) alpha.
-//
-// Use `destroy_image` when you are done with it.
-//
-// The second return value is `true` if the image was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Image` will be empty: it
-// has no pixels and a width and height of zero.
-load_image_from_bytes :: proc(bytes: []u8) -> (Image, bool) #optional_ok
-
-// Destroy an image previously loaded using `load_image_from_file` or `load_image_from_bytes`.
-destroy_image :: proc(img: Image)
-
 // Returns true if the texture is alive and possible to use. `TEXTURE_NONE` or a destroyed texture
 // will return `false`.
 is_texture_valid :: proc(texture: Texture) -> bool
@@ -720,6 +726,116 @@ set_default_texture_sampler :: proc(sampler: Texture_Sampler)
 // Return the default texture sampler. It gets a default value during `init`, but may after that
 // have been changed using `set_default_texture_sampler`.
 get_default_texture_sampler :: proc() -> Texture_Sampler
+
+//--------//
+// IMAGES //
+//--------//
+
+// Load an image from disk into RAM. Supports the same formats as `load_texture_from_file`. The
+// image is always RGBA8 with straight (non-premultiplied) alpha. The `pixels` field in the returned
+// `Image` is allocated using `allocator`.
+//
+// Use `destroy_image` when you are done with it, or deallocate the `pixels` field with the same
+// allocator that was used to load the image.
+//
+// The second return value is `true` if the image was loaded correctly. In case of failure the
+// returned `Imgae` can still be used, but it's like an empty image of no size.
+load_image_from_file :: proc(
+	filename: string,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> (Image, bool) #optional_ok
+
+// Like `load_image_from_file` but take an slice of bytes instead of a filename.
+load_image_from_bytes :: proc(
+	bytes: []u8,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> (Image, bool) #optional_ok
+
+// Load the current contents of the screen into an image. This will ask the GPU to read back the
+// contents. It may not be particulary fast. It can be used to create "screenshots".
+//
+// This will cause the current batch to be drawn before the screen is read.
+//
+// The image is allocated using `allocator`, destroy it using `destroy_image`.
+load_image_from_screen :: proc(allocator := context.allocator) -> (Image, bool) #optional_ok
+
+// Load the contents of a render texture into an image. On some render backends, this may can be an
+// expensive operation.
+//
+// You can use this to get an image of any texture by first drawing that texture into a render
+// texture and then running this procedure.
+//
+// The image is allocated using `allocator`, destroy it using `destroy_image`.
+load_image_from_render_texture :: proc(
+	rt: Render_Texture,
+	allocator := context.allocator,
+	mip_level := 0,
+) -> (Image, bool) #optional_ok
+
+// Create an image of size width * height. This is a CPU-side image. It's essentially just an array
+// of pixels.
+//
+// The `pixels` slice inside the return value is allocated using `allocator`.
+//
+// Destroy the return value using `destroy_image` when you no longer need it, alternatively just
+// deallocate the `pixels` slice within the return value.
+create_image :: proc(
+	width: int,
+	height: int,
+	allocator := context.allocator,
+) -> Image
+
+// Destroy an image previously loaded using `create_image`, `load_image_from_file` or
+// `load_image_from_bytes`. You can also just delete `img.pixels` yourself.
+destroy_image :: proc(img: Image, allocator := context.allocator)
+
+// Get a single pixel color from the image, at position (x, y).
+image_get_pixel :: proc(img: Image, x: int, y: int) -> Color
+
+// Set a single pixel color at position (x, y).
+image_set_pixel :: proc(img: Image, x: int, y: int, color: Color)
+
+// Fill the entire image with a color
+image_fill :: proc(img: Image, color: Color)
+
+// Fill a rectangle within the image with a color. The origin of the image is the upper-left corner.
+image_fill_rect :: proc(img: Image, rect: Rect, color: Color)
+
+// Copy the image `src` into `dst` at position `dst_pos`.
+image_blit :: proc(dst: Image, dst_pos: Vec2, src: Image)
+
+// Copy a part of image `src` into `dst`. The part of `src` is defined by `src_rect`. The position
+// in `dst` is `dst_pos`.
+image_blit_rect :: proc(dst: Image, dst_pos: Vec2, src: Image, src_rect: Rect)
+
+// Copy a part of image `src` into `dst`. The part of `src` is defined by `src_rect` and it will be
+// copied into `dst` as defined by `dst_rect`. This will rescale the image (point filtering) if
+// `dst_rect` and `src_rect` differ in size.
+image_blit_fit :: proc(dst: Image, dst_rect: Rect, src: Image, src_rect: Rect)
+
+// Get the full rectangle that spans the image.
+get_image_rect :: proc(img: Image) -> Rect
+
+// Save an image to a file on disk. Choose the file format (PNG, JPG etc) using `format`.
+//
+// The extension of `filename` is irrelevant. `format` is always used.
+save_image_to_file :: proc(
+	img: Image,
+	filename: string,
+	format: Image_File_Format,
+	temp_allocator := context.temp_allocator,
+) -> bool
+
+// Save an image to a byte slice. Choose format using `format`. The byte slice is a complete image
+// that could be written straight to a file on disk.
+save_image_to_bytes :: proc(
+	img: Image,
+	format: Image_File_Format,
+	allocator := context.allocator,
+	temp_allocator := context.temp_allocator,
+) -> ([]u8, bool) #optional_ok
 
 //-------//
 // AUDIO //
@@ -1130,6 +1246,14 @@ rect_bottom_middle :: proc(r: Rect) -> Vec2
 // Get the bottom right corner of a rectangle.
 rect_bottom_right :: proc(r: Rect) -> Vec2
 
+// Get the left middle point of a rectangle. That is, the mid-point between the top left and bottom
+// left corners.
+rect_left_middle :: proc(r: Rect) -> Vec2
+
+// Get the right middle point of a rectangle. That is, the mid-point between the top right and
+// bottom right corners.
+rect_right_middle :: proc(r: Rect) -> Vec2
+
 // Make a rectangle smaller by `x` pixels in the horizontal direction and `y` pixels in the vertical
 rect_shrink :: proc(r: Rect, x: f32, y: f32) -> Rect
 
@@ -1283,34 +1407,65 @@ is_cursor_hidden :: proc() -> bool
 // SHADERS //
 //---------//
 
-// Load a shader from a vertex and fragment shader file. If the vertex and fragment shaders live in
-// the same file, then pass it twice.
+// Compile a shader so that you can later load it using `load_shader`. See `karl2d/default_shaders`
+// for examples of how the vertex and fragment files can look. If you pass empty string then the
+// default file is used. I.e. if `vertex_filename` is `""` then
+// `karl2d/default_shaders/default_shader_vertex.glsl` is used.
 //
-// `layout_formats` can in many cases be left default initialized. It is used to specify the format
+// The returned `Compiled_Shader` will contain data allocated using `allocator`.
+compile_shader_from_files :: proc(
+	vertex_filename: string,
+	fragment_filename: string,
+	allocator := context.allocator,
+) -> (Compiled_Shader, bool) #optional_ok
+
+Compile_Shader_From_Bytes_Find_Include :: #type proc(
+	filename: string,
+	allocator: runtime.Allocator,
+) -> (data: []u8, ok: bool)
+
+// Like `compile_shader_from_files` but takes byte arrays of already loaded shader source. To use
+// a default source file, you can pass `k2.DEFAULT_VERTEX_SHADER` or `k2.DEFAULT_FRAGMENT_SHADER`.
+// 
+// The GLSL files can use `#include "filename.glsl"` to load more files. However, the compiler
+// doesn't know where to look when you pass byte arrays instead of filenames. For that reason
+// `load_include` is a procedure that will be called whenever an include needs to be loaded so that
+// you can supply the data for it.
+compile_shader_from_bytes :: proc(
+	vertex_source: []u8,
+	fragment_source: []u8,
+	allocator := context.allocator,
+	load_include: Compile_Shader_From_Bytes_Find_Include = nil,
+) -> (Compiled_Shader, bool) #optional_ok
+
+// Load a shader from a shader compiled using `compile_shader_from_files` or
+// `compile_shader_from_bytes`. You can also directly use the `karl2d/shader_compiler` package to
+// compile shaders. That package can be run as a separate program in order to compile shaders ahead
+// of running the game, i.e:
+// `odin run karl2d/shader_compiler -- vertex.glsl fragment.glsl -out:my_shader.k2shader`. You can
+// later load it and pass it to this procedure. If you load it from disk you'll get a `[]u8` type,
+// just cast it to `k2.Compiler_Shader` type before passing it to this procedure.
+//
+// All shaders are written in GLSL. See `default_shaders` folder for an example of the format. The
+// format is close to GLSL version 330, with some features removed (the ones not used by Karl2D).
+//
+// `input_formats` can in many cases be left default initialized. It is used to specify the format
 // of the vertex shader inputs. By formats this means the format that you pass on the CPU side.
 //
 // The second return value is `true` if the shader was loaded correctly. It's optional to handle
 // this error, it will also be logged. In case of failure, the returned `Shader` will still be
 // possible to use, but setting it does nothing: drawing carries on with the shader already set.
-load_shader_from_file :: proc(
-	vertex_filename: string,
-	fragment_filename: string,
-	layout_formats: []Pixel_Format = {},
+load_shader :: proc(
+	compiled_shader: Compiled_Shader,
+	input_formats: []Shader_Input_Format = {},
 ) -> (Shader, bool) #optional_ok
 
-// Load a vertex and fragment shader from a block of memory. See `load_shader_from_file` for what
-// `layout_formats` means.
-//
-// The second return value is `true` if the shader was loaded correctly. It's optional to handle
-// this error, it will also be logged. In case of failure, the returned `Shader` will still be
-// possible to use, but setting it does nothing: drawing carries on with the shader already set.
-load_shader_from_bytes :: proc(
-	vertex_shader_bytes: []byte,
-	fragment_shader_bytes: []byte,
-	layout_formats: []Pixel_Format = {},
-) -> (Shader, bool) #optional_ok
+Shader_Input_Format :: struct {
+	name: string,
+	format: Pixel_Format,
+}
 
-// Destroy a shader previously loaded using `load_shader_from_file` or `load_shader_from_bytes`
+// Destroy a shader previously loaded using `load_shader`
 destroy_shader :: proc(shader: Shader)
 
 // Fetches the shader that Karl2D uses by default.
@@ -1338,7 +1493,7 @@ set_shader_texture :: proc(shd: Shader, bindpoint: int, texture: Texture)
 //
 // `input` should be the index of the input and `val` should be a value of the correct size.
 //
-// You can modify which type that is expected for `val` by passing a custom `layout_formats` when
+// You can modify which type that is expected for `val` by passing a custom `input_formats` when
 // you load the shader.
 override_shader_input :: proc(shader: Shader, input: int, val: any)
 
@@ -1399,13 +1554,13 @@ camera_inverse_view_matrix :: proc(c: Camera) -> Mat4
 // `init` uses this procedure for the default window icon.
 //
 // Use `destroy_image` when you no longer need the image.
-make_karl2d_icon :: proc(size: int) -> Image
+make_karl2d_icon :: proc(size: int, allocator := context.allocator) -> Image
 
 // Makes a Karl2D logo that says KARL2D. It will be `width*width/3` pixels. It is created from pixel
 // art that is 30x10 pixels large. So a width that is divisible by 30 is recommended.
 //
 // Use `destroy_image` when you no longer need the image.
-make_karl2d_logo :: proc(width: int) -> Image
+make_karl2d_logo :: proc(width: int, allocator := context.allocator) -> Image
 
 // Choose how drawn colors are mixed with what is already drawn. The default is .Alpha.
 set_blend_mode :: proc(mode: Blend_Mode)
@@ -1480,6 +1635,12 @@ Mat4 :: matrix[4,4]f32
 Rect :: struct {
 	x, y: f32,
 	w, h: f32,
+}
+
+Outline_Placement :: enum {
+	Inside,
+	Center,
+	Outside,
 }
 
 // An RGBA (Red, Green, Blue, Alpha) color. Each channel can have a value between 0 and 255.
@@ -1664,6 +1825,14 @@ Image :: struct {
 	height: int,
 }
 
+Image_File_Format :: enum {
+	PNG,
+	QOI,
+	TGA,
+	BMP,
+	JPEG,
+}
+
 Camera :: struct {
 	// Where the camera looks.
 	target: Vec2,
@@ -1777,11 +1946,17 @@ DEPTH_RANGE_DEFAULT_MAX :: 1
 
 Shader_Handle :: distinct Handle
 
+Compiled_Shader :: sc.Compiled_Shader
+
 SHADER_NONE :: Shader_Handle {}
 
 Shader_Constant_Location :: struct {
 	offset: int,
 	size: int,
+	rows: int,
+	columns: int,
+	array_len: int,
+	array_stride: int,
 }
 
 Shader :: struct {
@@ -1815,6 +1990,7 @@ Shader :: struct {
 	//
 	// It's recommended you use `override_shader_input` to modify these overrides.
 	input_overrides: []Shader_Input_Value_Override,
+	vertex_template: []u8,
 	default_input_offsets: [Shader_Default_Inputs]int,
 
 	// How many bytes a vertex uses gives the input of the shader.
@@ -1918,6 +2094,8 @@ Render_Backend_Texture :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
 DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
+DEFAULT_VERTEX_SHADER :: #load("default_shaders/default_shader_vertex.glsl")
+DEFAULT_FRAGMENT_SHADER :: #load("default_shaders/default_shader_fragment.glsl")
 
 // The cursors an operating system provides out of the box. Use with `set_cursor`.
 //
@@ -1962,8 +2140,7 @@ Font_Baked_Glyph_Range :: struct {
 
 Font_Baked_Glyph :: struct {
 	value: rune,
-	// stbtt index, for faster lookup
-	index: int,
+	index: ot.Glyph_Index,
 	rect: Rect,
 	offset: Vec2,
 	advance: f32,
@@ -2030,9 +2207,6 @@ Audio_Stream_Mode :: enum {
 	From_Bytes,
 }
 
-// From stb_vorbis.odin "In my test files the maximal-size usage is ~150KB.)"
-VORBIS_STATE_SIZE :: 300 * mem.Kilobyte
-
 Audio_Stream_Cursor :: struct {
 	// Where in `Audio_Stream_Data.buffer` we have most recently written samples. Together with
 	// `Audio_Voice_Object.offset`, this forms a circular buffer. This field is the 'head' and the
@@ -2055,8 +2229,7 @@ Audio_Stream_Cursor :: struct {
 Audio_Stream_Data :: struct {
 	handle: Audio_Stream,
 	
-	vorbis: ^stbv.vorbis,
-	vorbis_buffer: stbv.vorbis_alloc,
+	vorbis: vorbis.Decoder,
 	voice: Audio_Voice,
 	bus: Audio_Bus,
 	volume: f32,
@@ -2096,6 +2269,7 @@ Audio_Stream_Data :: struct {
 
 	// use if mode == .From_Bytes
 	bytes: []u8,
+	bytes_offset: int,
 }
 
 // The format used to describe that data passed to `load_audio_clip_from_bytes_raw`.
@@ -2287,6 +2461,8 @@ State :: struct {
 	// draw call is set up.
 	current_camera: Maybe(Camera),
 	current_shader: Shader,
+	batch_vertex_offsets: [Shader_Default_Inputs]int,
+	batch_vertex_z_offset: int,
 	current_scissor: Maybe(Rect),
 	current_texture: Texture,
 	textures: hm.Dynamic_Handle_Map(Texture_Object, Texture),
