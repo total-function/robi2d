@@ -1,22 +1,7 @@
 package karl2d
 
 import "base:runtime"
-
-Shader_Constant_Desc :: struct {
-	name: string,
-	size: int,
-	default_value: []u8,
-}
-
-Shader_Texture_Bindpoint_Desc :: struct {
-	name: string,
-}
-
-Shader_Desc :: struct {
-	constants: []Shader_Constant_Desc,
-	texture_bindpoints: []Shader_Texture_Bindpoint_Desc,
-	inputs: []Shader_Input,
-}
+import sc "shader_compiler"
 
 // Used by draw calls to keep track of what things changed since the previous draw call. The render
 // backend uses this to figure out what state it needs to set.
@@ -74,8 +59,9 @@ Draw_Call :: struct {
 
 Render_Backend_State :: struct {
 	// last_shader_error_buffer holds the compiler or linker log from the most
-	// recent failed shader load. The backend copies the text into this buffer,
-	// so it stays valid after the backend's own error buffer is reused.
+	// recent failed shader compile or load. The backend copies the text into
+	// this buffer, so it stays valid after the backend's own error buffer is
+	// reused. The text is truncated to the buffer size.
 	last_shader_error_buffer: [4096]u8,
 	last_shader_error_length: int,
 }
@@ -95,10 +81,6 @@ Render_Backend_Interface :: struct #all_or_none {
 	shutdown: proc(s: ^Render_Backend_State),
 	clear: proc(s: ^Render_Backend_State, render_target: Render_Target_Handle, color: Color),
 	present: proc(s: ^Render_Backend_State),
-	// read_backbuffer copies the current backbuffer into `pixels` in top-down
-	// order. It returns false when the backend cannot read pixels. Call it after
-	// drawing and before `present`.
-	read_backbuffer: proc(s: ^Render_Backend_State, pixels: []Color) -> bool,
 	set_vsync: proc(s: ^Render_Backend_State, enabled: bool),
 	
 	draw: proc(s: ^Render_Backend_State, vertex_buffer: []u8, draw_calls: []Draw_Call),
@@ -148,26 +130,30 @@ Render_Backend_Interface :: struct #all_or_none {
 	
 	destroy_render_target: proc(s: ^Render_Backend_State, render_texture: Render_Target_Handle),
 	
+	shader_format: sc.Target,
+
 	load_shader: proc(
 		s: ^Render_Backend_State,
-		vertex_shader_data: []byte,
-		pixel_shader_data: []byte,
-		desc_allocator: runtime.Allocator,
-		layout_formats: []Pixel_Format = {},
+		csi: sc.Compiled_Shader_Info,
+		inputs: []Shader_Input,
 	) -> (
 		handle: Shader_Handle,
-		desc: Shader_Desc,
 		ok: bool,
 	),
 
 	destroy_shader: proc(s: ^Render_Backend_State, shader: Shader_Handle),
+	read_backbuffer: proc(s: ^Render_Backend_State, pixels: []u8) -> bool,
+
+	read_render_texture: proc(
+		s: ^Render_Backend_State,
+		texture: Render_Backend_Texture,
+		mip_level: int,
+		width: int,
+		height: int,
+		pixels: []f32,
+	) -> bool,
 
 	resize_swapchain: proc(s: ^Render_Backend_State, width, height: int),
-	get_swapchain_width: proc(s: ^Render_Backend_State) -> int,
-	get_swapchain_height: proc(s: ^Render_Backend_State) -> int,
-
-	default_shader_vertex_source: proc() -> []byte,
-	default_shader_fragment_source: proc() -> []byte,
 
 	// The z range the backend's clip space uses, so the projection matrix can map the user's
 	// `depth_range_min`/`depth_range_max` onto it. Called before `init`, so this must return a

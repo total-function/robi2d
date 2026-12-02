@@ -3,12 +3,12 @@
 # Downloads the GitHub archive, so vendor/ never holds a nested .git.
 #
 # Usage:
-#   ./tools/sync_vendor.sh                          # beta-2026-11
+#   ./tools/sync_vendor.sh                          # beta-2026-12
 #   KARL2D_TAG=beta-4 ./tools/sync_vendor.sh        # any karl2d tag
 set -euo pipefail
 
 REPO="karl-zylinski/karl2d"
-TAG="${KARL2D_TAG:-beta-2026-11}"
+TAG="${KARL2D_TAG:-beta-2026-12}"
 
 cd "$(git rev-parse --show-toplevel)"
 

@@ -1,12 +1,15 @@
 # Karl2D Vendored Sources
 
-`vendor/karl2d/` holds the sources of the karl2d `beta-2026-11` tag. `tools/sync_vendor.sh`
+`vendor/karl2d/` holds the sources of the karl2d `beta-2026-12` tag. `tools/sync_vendor.sh`
 downloads the tag archive and extracts it, so `vendor/` never gets a nested `.git`
 directory. To move to another tag, run:
 
 ```
 KARL2D_TAG=beta-2026-12 ./tools/sync_vendor.sh
 ```
+
+The tag moves the pinned Odin toolchain to `dev-2026-12`. The older compiler
+cannot build the new Image and JPEG code.
 
 ## Trimmed directories
 
@@ -15,13 +18,13 @@ extracted tag. The engine does not build against them. The examples also carry
 third-party art and audio with separate terms, so the repository and the engine
 archives do not ship them. Keep this list in sync with `tools/sync_vendor.sh`.
 
-The sync keeps `default_fonts/`, `default_shaders/`, `build_web/`, `font_cache/`,
-`log/`, and `platform_bindings/`. The Roboto notice for the default font is in
-`license/roboto-license`.
+The sync keeps `default_fonts/`, `default_shaders/`, `build_web/`,
+`font_cache/`, `log/`, and `platform_bindings/`. The Roboto notice for the
+default font is in `license/roboto-license`.
 
 ## Local changes
 
-Seven local changes are needed on top of `beta-2026-11`.
+Six local changes are needed on top of `beta-2026-12`.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -31,12 +34,8 @@ Seven local changes are needed on top of `beta-2026-11`.
 - `platform_linux_window_wayland.odin:633-634` has a trailing comma before `)`
   in the `xdg_toplevel_listener` callbacks. `make check` runs `-vet-style` over
   the whole program, so the gate fails on Linux with a syntax error. Remove the
-  two commas. This is the only change needed to make `make check` pass with the
-  pinned toolchain.
-- `render_backend_interface.odin`, `render_backend_gl.odin`, and `karl2d.odin`
-  add `read_backbuffer_pixels`. It flushes the current batch, reads the default
-  framebuffer with `gl.ReadPixels`, and flips rows top-down. The nil, WebGL, and
-  D3D11 backends return false. The engine uses it for `make screenshot`.
+  two commas. The `dev-2026-12` compiler still rejects this form, so the patch
+  stays. Verify it with `make check`.
 - `platform_null.odin` adds a null platform, selected with
   `-define:KARL2D_PLATFORM=null`. It reports the requested screen size, scale
   `1`, and no events. Every window operation is a no-op. Pair it with
@@ -44,14 +43,17 @@ Seven local changes are needed on top of `beta-2026-11`.
   a window, GPU, or audio device. `karl2d.odin` selects it before the OS
   platform. `make headless` uses this combination and stops after
   `HEADLESS_FRAMES` frames.
-- `render_backend_interface.odin`, `karl2d.odin`, `render_backend_gl.odin`,
+- `karl2d.odin`, `render_backend_interface.odin`, `render_backend_gl.odin`,
   `render_backend_webgl.odin`, and `render_backend_d3d11.odin` keep the last
-  shader compile or link error. Each backend copies the log into
-  `Render_Backend_State.last_shader_error_buffer`, and `load_shader_from_bytes`
-  clears it at the start of each load. `get_last_shader_error` returns the text.
-  The engine wraps it in `shader_get_last_error`. D3D11 also reports a compile
-  failure that produces no error blob, so a driver that cannot start has a
-  message.
+  shader compile or load error. `compile_shader_from_bytes`,
+  `compile_shader_from_files`, and `load_shader` clear the message at the start
+  and store the new text on failure. The message lives in
+  `Render_Backend_State.last_shader_error_buffer` (4096 bytes, truncated when
+  longer), so it survives after the backend reuses its own log buffer. GL and
+  WebGL copy their compile and link logs. D3D11 stores the HRESULT from
+  `CreateVertexShader`, `CreateInputLayout`, `CreatePixelShader`, and the
+  constant buffer. `get_last_shader_error` returns the text. The engine wraps it
+  in `shader_get_last_error`.
 - `karl2d.odin` adds `get_batch_state`, a read-only view of the queued draw call
   and vertex counts. It adds no batch size control: `VERTEX_BUFFER_MAX` still
   sizes the CPU buffer and every backend GPU buffer. The engine wraps it in
@@ -64,12 +66,23 @@ Seven local changes are needed on top of `beta-2026-11`.
   only the queued batch.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
-after it extracts the tag. The script fails when a patch does not apply, so a
-vendor sync keeps every patch.
+after it extracts the tag. The script applies the patches in filename order and
+fails when one does not apply, so a vendor sync keeps every patch.
+
+## Screen readback
+
+`beta-2026-12` adds `read_backbuffer`, `read_render_texture`, and
+`load_image_from_screen`. The engine takes screenshots and GIF frames through
+`load_image_from_screen`, which copies the rows top-down. The old local
+`read_backbuffer_pixels` patch is gone.
+
+## Fixed upstream
 
 The patches below were needed for older tags and are fixed upstream, so do not
 re-apply them.
 
+- `beta-2026-12`: the shader compiler reports `Compile_Error`, and the D3D11
+  backend receives DXBC bytecode instead of compiling HLSL itself.
 - `beta-2026-11`: `shutdown` calls `_destroy_font(FONT_DEFAULT)` directly, so
   the default font shutdown leak patch (`0003-font-shutdown-leak.patch`) is gone.
 - `beta-4`: `set_screen_size` sizes the swapchain from the physical screen size
