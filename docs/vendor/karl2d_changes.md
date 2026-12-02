@@ -31,7 +31,7 @@ Six local changes are needed on top of `beta-2026-12`.
   Forwarding them made AppKit beep because it has no matching menu item.
   Forwarding Control as well made Ctrl+C and Ctrl+V beep, so Control stays in
   karl2d too.
-- `platform_linux_window_wayland.odin:633-634` has a trailing comma before `)`
+- `platform_linux_window_wayland.odin:634-635` has a trailing comma before `)`
   in the `xdg_toplevel_listener` callbacks. `make check` runs `-vet-style` over
   the whole program, so the gate fails on Linux with a syntax error. Remove the
   two commas. The `dev-2026-12` compiler still rejects this form, so the patch
