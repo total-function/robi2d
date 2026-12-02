@@ -9,11 +9,12 @@
 
 - The gate is green: `make gate` runs the check, formatting, tests, game tests,
   assets, and tracks. `make SDL3=1 check` also passes.
+- The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
   and 14.1. The examples and `game_test` link for js/wasm, and a browser run
   confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, and 16.1.
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.1 to 17.6, and 18.1 to 18.4.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -28,7 +29,7 @@
 - Update `docs/plans/backlog.md` in the same commit when a checkbox changes.
 - A public API change updates `docs/reference/api_index.md` and the doc comment.
 - A vendor change goes in `tools/patches/` and `docs/vendor/karl2d_changes.md`.
-- Do not add CI. The gate stays local.
+- CI is planned in phase 18. Until then, do not add CI. The gate stays local.
 - A phase without a met entry criterion stays on paper.
 
 ## Summary
@@ -43,6 +44,8 @@
 | 14 | Web platform | P2 | A game ships on the web and needs screenshots |
 | 15 | Scene graph and prefabs | P3 | `Object_Pool` cannot express a game's queries |
 | 16 | ECS | P3 | A scene graph and prefabs are not enough |
+| 17 | Karl2D full adoption | P1 | The `beta-2026-12` sync is merged |
+| 18 | Platform support, CI, and getting started | P1 | Phase 17 is complete |
 
 Sizes: S is 1 to 2 days, M is 3 to 5 days, L is 1 to 2 weeks, XL is weeks.
 
@@ -870,6 +873,229 @@ iteration, and the demo has one ECS scene.
 
 ---
 
+## Phase 17: Karl2D beta-2026-12 full adoption (P1)
+
+**Problem:** The `beta-2026-12` sync handles compatibility, but the new public
+API is not wrapped. The release adds outline placement, a full image API,
+compiled shaders, and a new Vorbis decoder. Some paths have no runtime test.
+
+**Entry criterion:** met. `cab9883` merges the sync and `make gate` is green.
+
+**Decisions:**
+
+- Runtime shader compilation stays the default. Precompiled `.k2shader` loading
+  is optional.
+- The built-in default and post-process shaders stay as source. karl2d compiles
+  its default shader at init, so precompiling app shaders does not remove the
+  compiler from the binary.
+- Wrapping the full image API is deliberate. Every wrapper needs a test and an
+  ownership note.
+
+### 17.1 Shapes and rect outline API (S)
+
+Expose the new outline options and the two new rectangle helpers.
+
+- Add `Outline_Placement :: k2.Outline_Placement`.
+- Add `placement: Maybe(Outline_Placement)` to `Draw_Options`. A nil value keeps
+  the old default: `.Inside` for rectangles and `.Center` for circles.
+- Add `shapes_draw_rectangle_outline_vec`.
+- Extend `shapes_draw_rectangle_outline` with defaulted `placement`, `origin`,
+  and `rotation`.
+- Extend `shapes_draw_circle_outline` with a defaulted `placement`.
+- Add `rect_left_middle_point` and `rect_right_middle_point`.
+
+**Files:** `engine/draw.odin`, `engine/shapes.odin`, `engine/rect.odin`,
+`engine/shapes_test.odin`, `engine/rect_test.odin`.
+
+**Done when:** existing callers compile unchanged, rect points have unit tests,
+a screenshot shows the three placements, and the API index is regenerated.
+
+### 17.2 Image module (M)
+
+Wrap every new image procedure in a new `engine/image.odin`.
+
+- Types: `Image`, `Image_File_Format`.
+- Load: `image_load_from_file`, `image_load_from_bytes`,
+  `image_load_from_screen`, `image_load_from_render_texture`.
+- Create and destroy: `image_create`, `image_destroy`.
+- Pixels: `image_get_pixel`, `image_set_pixel`, `image_fill`,
+  `image_fill_rect`, `image_get_rect`.
+- Blit: `image_blit`, `image_blit_rect`, `image_blit_fit`.
+- Save: `image_save_to_file`, `image_save_to_bytes`.
+
+Rebuild `screen_read_backbuffer` on `image_load_from_screen`. Replace the direct
+`stbi.write_png` call in `screenshot_capture.odin` with
+`image_save_to_file(.PNG)`. Keep the GIF recorder on raw pixels.
+
+**Files:** `engine/image.odin`, `engine/image_test.odin`, `engine/screen.odin`,
+`engine/screenshot_capture.odin`, `docs/recipes/image.md`,
+`docs/guides/architecture.md`.
+
+**Done when:** pixel, fill, blit, clip, save, and load round trips have tests,
+screenshots still write a correct PNG, the screenshot path no longer imports
+`vendor:stb/image`, and the API index and import table are current.
+
+### 17.3 Shader module (M)
+
+Expose compiled shaders and the new constant metadata. Keep runtime compilation
+as the default path.
+
+- Aliases: `Compiled_Shader`, `Shader_Input_Format`.
+- Compile and load: `shader_compile_from_file`, `shader_compile_from_bytes`,
+  `shader_load_compiled`, `shader_load_precompiled_from_file`.
+- Includes: `Shader_Include_Resolver` for compile-from-bytes.
+- Constants: `Mat4`, `shader_set_mat4`, `shader_set_float_array`,
+  `shader_set_mat4_array`.
+- Keep `shader_load_from_file` and `shader_load_from_bytes` as compile plus
+  load conveniences.
+
+Add an optional `make shaders` target that runs
+`odin run vendor/karl2d/shader_compiler` and writes `.k2shader` assets. Document
+that a karl2d tag change requires a shader rebuild.
+
+**Files:** `engine/shader.odin`, `engine/shader_test.odin`, `tests/integration`,
+`Makefile`, `docs/recipes/shader.md`, `docs/guides/architecture.md`.
+
+**Done when:** compile-only, load-compiled, include, and precompiled-file paths
+have tests, a matrix and a float-array constant land in the expected bytes, an
+example shows the optional precompile path, and existing shader wrappers keep
+their signatures.
+
+### 17.4 Audio decode test (S)
+
+Exercise the new Vorbis decoder. The current tests only check that OGG asset
+bytes exist.
+
+- Add a small generated OGG fixture under `tests/data/`.
+- Add `tests/audio_stream/audio_stream_test.odin`. It initializes karl2d with
+  the null platform and nil audio, loads the fixture with
+  `audio_stream_load_from_bytes`, and checks a non-zero duration and stream
+  time.
+- Add `make test-audio` and include it in `make test`.
+- Record a manual playback check with a real Linux audio backend in the PR.
+
+**Files:** `tests/data/`, `tests/audio_stream/`, `Makefile`,
+`docs/guides/testing.md`.
+
+**Done when:** the decode test runs headless and a real audio device plays the
+stream without errors.
+
+### 17.5 Docs and API index (S)
+
+- Regenerate `docs/reference/api_index.md`.
+- Update `docs/guides/architecture.md` import tables.
+- Update `docs/README.md` with the new recipes.
+- Update `docs/releases/beta-2026-12.md` known limits when adoption is complete.
+- Keep `docs/vendor/karl2d_changes.md` current.
+
+**Done when:** every new public proc appears in the API index and every changed
+guide matches the code.
+
+### 17.6 Upstream patch cleanup (S)
+
+Reduce the local patch set when upstream accepts the fixes.
+
+- Submit the Wayland trailing-comma fix upstream. Drop `0002` when a release
+  includes it.
+- Submit the rewritten shader error getter against upstream `master`. Drop
+  `0006` when a release includes it.
+
+**Files:** `tools/patches/`, `docs/vendor/karl2d_changes.md`.
+
+**Done when:** the patches are merged upstream and removed from the local sync.
+
+---
+
+## Phase 18: Platform support, CI, and getting started (P1)
+
+**Problem:** Linux is the only tested host. macOS is claimed but untested.
+Windows has a cross-target but no build path. Android has no target. There is no
+CI.
+
+**Entry criterion:** phase 17 is complete.
+
+**Decisions:**
+
+- Windows uses MSYS2 UCRT64. WSL2 stays a documented fallback.
+- Android uses an emulator in CI, not only a device build.
+- The gate stays headless and needs no Xvfb. Linux screenshot checks are a
+  separate optional job if wanted.
+- CI starts here. This replaces the old "Do not add CI" rule.
+
+### 18.1 CI foundation (M)
+
+Add `.github/workflows/gate.yml` and a platform-aware `make ci`.
+
+- Linux: install lld, ALSA/GL headers, ffmpeg, and the SoundFont. Run the gate,
+  headless run, web build, and a headless Chromium smoke test.
+- macOS: install lld and ffmpeg with Homebrew. Run the headless-safe gate and
+  web check.
+- Windows: MSYS2 UCRT64 with make, gcc, curl, tar, unzip, pkgconf, and SDL3. Run
+  the Windows-safe checks against D3D11.
+- Cache `.tools/`, the Odin build cache, and asset packs.
+- Add status badges to `README.md`.
+
+**Files:** `.github/workflows/gate.yml`, `Makefile`, `README.md`,
+`docs/guides/testing.md`.
+
+**Done when:** the three jobs pass on a pull request and the gate stays
+headless.
+
+### 18.2 Windows (M)
+
+Offer a native MSYS2 path.
+
+- Detect MSYS/Cygwin in the Makefile.
+- Set `RENDER_native=d3d11` and `AUDIO_native=waveout`.
+- Handle `.exe` output and Windows paths.
+- Extend `tools/doctor.sh` with MSYS2, gcc, make, tar, unzip, and SDL3 checks.
+- Add `docs/guides/platforms/windows.md` with pacman commands, SDL3 setup,
+  line-ending notes, and the WSL2 alternative.
+
+**Files:** `Makefile`, `tools/doctor.sh`, `docs/guides/platforms/windows.md`,
+`.github/workflows/gate.yml`.
+
+**Done when:** the Windows CI job passes and a clean MSYS2 shell can run
+`make run`.
+
+### 18.3 macOS (S to M)
+
+macOS is listed as supported but has no CI.
+
+- Add `docs/guides/platforms/macos.md` with Xcode command line tools, Homebrew
+  packages, and Apple Silicon and Intel notes.
+- Add a `macos-latest` CI job.
+- Verify `make run`, screenshots, the Command-key patch, and CoreAudio.
+
+**Files:** `docs/guides/platforms/macos.md`, `.github/workflows/gate.yml`.
+
+**Done when:** the macOS CI job passes and a game runs from a clean checkout.
+
+### 18.4 Android (XL)
+
+Treat Android as a platform project, not a vendor sync.
+
+- Build rules: `TARGET=android` using `vendor/karl2d/build_android`, GL ES, and
+  AAudio.
+- Asset loading: add an Android adapter for `/android_asset/`.
+- Saves: use an Android app storage root instead of `.saves`.
+- Input and lifecycle: touch, back button, suspend, and resume.
+- Tooling: `tools/setup-android.sh` using karl2d's SDK/NDK/Java setup.
+- Commands: `make android` and `make android-run`.
+- Docs: `docs/guides/platforms/android.md`.
+- CI: build the APK on `ubuntu-latest`, then run an emulator job with
+  `reactivecircus/android-emulator-runner`. Install with `adb`, launch, check
+  logcat, and capture a screenshot.
+
+**Files:** `Makefile`, `engine/asset_file*.odin`, `engine/save_path*.odin`,
+`tools/setup-android.sh`, `docs/guides/platforms/android.md`,
+`.github/workflows/gate.yml`.
+
+**Done when:** the examples app builds an APK, installs on an emulator, starts,
+and renders without a crash.
+
+---
+
 ## Order
 
 | Order | Track | Depends on | Priority |
@@ -881,6 +1107,11 @@ iteration, and the demo has one ECS scene.
 | 5 | 14.3 Offscreen capture | none | P2 |
 | 6 | 15.x Scene graph and prefabs | game need | P3 |
 | 7 | 16.x ECS | game need | P3 |
+| 8 | 17.x Karl2D adoption | sync merged | P1 |
+| 9 | 18.1 CI foundation | 17.x | P1 |
+| 10 | 18.2 Windows | 18.1 | P1 |
+| 11 | 18.3 macOS | 18.1 | P1 |
+| 12 | 18.4 Android | 18.1 | P1 |
 
 Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
 
@@ -1034,3 +1265,10 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
   `--shot-frames` supports both `.gif` animations and numbered PNG sequences.
   `Game_Repro_State` saves and reloads the shared game state, camera, and active
   scene. Phase 13 is complete.
+- 2026-12-02: The karl2d `beta-2026-12` sync merged at `cab9883`. Adopt the
+  remaining API in phase 17 before platform work. Precompiled shaders are
+  optional, and runtime compilation stays the default. The built-in shaders
+  stay as source because karl2d compiles its default shader at init.
+- 2026-12-02: Platform work is phase 18. Windows uses MSYS2 UCRT64. Android uses
+  an emulator in CI. The gate stays headless and needs no Xvfb. Linux screenshot
+  checks are a separate optional job if wanted.
