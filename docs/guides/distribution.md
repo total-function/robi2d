@@ -40,7 +40,7 @@ and writes `<HEAD>-dirty` to `COMMIT`. Do not pin a worktree archive for a
 shared game.
 
 Robi2D tags monthly betas in the form `beta-YYYY-MM`, for example
-`beta-2026-11`. A hotfix adds a letter: `beta-2026-11a`. The tag is a label for
+`beta-2026-12`. A hotfix adds a letter: `beta-2026-12a`. The tag is a label for
 people and GitHub Releases. The commit hash is still the source identity. It
 appears in the lock and in the archive `COMMIT` file.
 
@@ -71,7 +71,7 @@ repo   = /path/to/robi2d
 commit = b9fead87f1ae1857970d615ae501ca650b17fec2
 source = file:///path/to/robi2d/dist/robi2d-b9fead8.tar.gz
 sha256 = 9c1e4f...
-odin   = dev-2026-11a
+odin   = dev-2026-12
 ```
 
 - `commit` is the source identity. It also appears in the archive `COMMIT`.
@@ -142,20 +142,20 @@ Publish one annotated `beta-YYYY-MM` tag and one GitHub Release. Run this from
 a clean `main` after `make gate`:
 
 ```sh
-git tag -a beta-2026-11 -m "Robi2D beta-2026-11"
+git tag -a beta-2026-12 -m "Robi2D beta-2026-12"
 git push origin main
-git push origin beta-2026-11
-make dist LABEL=beta-2026-11
-(cd dist && sha256sum robi2d-beta-2026-11.tar.gz > robi2d-beta-2026-11.tar.gz.sha256)
-gh release create beta-2026-11 \
-  --title "Robi2D beta-2026-11" \
-  --notes-file docs/releases/beta-2026-11.md \
-  dist/robi2d-beta-2026-11.tar.gz \
-  dist/robi2d-beta-2026-11.tar.gz.sha256
+git push origin beta-2026-12
+make dist LABEL=beta-2026-12
+(cd dist && sha256sum robi2d-beta-2026-12.tar.gz > robi2d-beta-2026-12.tar.gz.sha256)
+gh release create beta-2026-12 \
+  --title "Robi2D beta-2026-12" \
+  --notes-file docs/releases/beta-2026-12.md \
+  dist/robi2d-beta-2026-12.tar.gz \
+  dist/robi2d-beta-2026-12.tar.gz.sha256
 ```
 
 The release holds the source archive, not a binary. Games still pin the commit
-hash. `make update COMMIT=beta-2026-11` works because git resolves the tag to
+hash. `make update COMMIT=beta-2026-12` works because git resolves the tag to
 that hash.
 
 GitHub also writes automatic "Source code" zips and tarballs for a release.
@@ -168,7 +168,7 @@ The local archive uses a `file://` source. A public game can point the lock at
 the release asset:
 
 ```ini
-source = https://github.com/total-function/robi2d/releases/download/beta-2026-11/robi2d-beta-2026-11.tar.gz
+source = https://github.com/total-function/robi2d/releases/download/beta-2026-12/robi2d-beta-2026-12.tar.gz
 sha256 = <hash from the .sha256 asset>
 ```
 
