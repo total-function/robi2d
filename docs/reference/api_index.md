@@ -336,7 +336,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_header :: proc(ctx: ^UI_Context, label: string, options := UI_Options{}) -> UI_Result_Set` | Draws a collapsible header with an arrow icon. |
 | `ui_hud_window :: proc( ctx: ^UI_Context, title: string, body_rect: UI_Rect, extra_options: UI_Options = {}, ) -> bool` | Draws a window with no title, resize grip, or scrolling. |
 | `ui_image :: proc( ctx: ^UI_Context, texture: Texture, source: Rect, tint: UI_Color = {255, 255, 255, 255}, )` | Draws `texture`, cropped to `source`, in the next layout slot. |
-| `ui_init :: proc( ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT, )` | Initializes the context, sets the font, and installs the text callbacks. |
+| `ui_init :: proc( ui: ^UI, font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT, allocator := context.allocator, )` | Initializes the context, sets the font, and installs the text callbacks. |
 | `ui_label :: proc(ctx: ^UI_Context, text: string)` | Draws text on one line in the next layout slot. |
 | `ui_layout_column :: proc(ctx: ^UI_Context) -> bool` | Starts a column layout. |
 | `ui_layout_grid :: proc(ctx: ^UI_Context, columns: i32, item_size: i32, spacing: i32)` | Starts a row of `columns` items, each `item_size` wide, with `spacing` between them. |

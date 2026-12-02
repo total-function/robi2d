@@ -42,7 +42,7 @@ _ui_api_types: _UI_API_Types
 // One field per exported proc. The field type is the exact signature.
 @(private)
 _UI_API_Procs :: struct {
-	init:           proc(_: ^UI, _: Text_Font, _: f32),
+	init:           proc(_: ^UI, _: Text_Font, _: f32, _: runtime.Allocator),
 	destroy:        proc(_: ^UI),
 	new:            proc(_: Text_Font, _: f32, _: runtime.Allocator) -> ^UI,
 	free:           proc(_: ^UI, _: runtime.Allocator),

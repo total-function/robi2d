@@ -2,6 +2,7 @@ package engine
 
 import "core:sort"
 import "core:strings"
+import textedit "core:text/edit"
 
 @(private)
 _UI_FONT_SIZE_DEFAULT :: 16
@@ -134,10 +135,11 @@ ui_init :: proc(
 	ui: ^UI,
 	font: Text_Font = TEXT_FONT_DEFAULT,
 	font_size: f32 = _UI_FONT_SIZE_DEFAULT,
+	allocator := context.allocator,
 ) {
 	ui.font = font
 
-	_ui_init(&ui.ctx)
+	_ui_init(&ui.ctx, allocator)
 	ui.ctx.text_width = _ui_text_width
 	ui.ctx.text_height = _ui_text_height
 	ui.ctx.font = UI_Font(uintptr(font))
@@ -151,7 +153,7 @@ ui_new :: proc(
 	allocator := context.allocator,
 ) -> ^UI {
 	ui := new(UI, allocator)
-	ui_init(ui, font, font_size)
+	ui_init(ui, font, font_size, allocator)
 	return ui
 }
 
@@ -170,15 +172,17 @@ ui_destroy :: proc(ui: ^UI) {
 	}
 	delete(ctx.toasts)
 
+	textedit.destroy(&ctx.textbox_state)
 	strings.builder_destroy(&ctx.text_input)
 }
 
 @(private)
-_ui_init :: proc(ctx: ^UI_Context) {
+_ui_init :: proc(ctx: ^UI_Context, allocator := context.allocator) {
 	ctx^ = {}
 	ctx.draw_frame = _ui_default_draw_frame
 	ctx.style = DARK_THEME
 	ctx.text_input = strings.builder_from_bytes(ctx._text_store[:])
+	textedit.init(&ctx.textbox_state, allocator, allocator)
 	ctx._clipboard_platform_ok = true
 	ctx.textbox_state.set_clipboard = _ui_clipboard_set
 	ctx.textbox_state.get_clipboard = _ui_clipboard_get
