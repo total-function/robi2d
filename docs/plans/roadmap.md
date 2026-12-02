@@ -14,7 +14,8 @@
   and 14.1. The examples and `game_test` link for js/wasm, and a browser run
   confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.1 to 17.6, and 18.1 to 18.4.
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.1 to 17.6, 18.1 to 18.4,
+  19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
   callbacks, an init options builder, timing helpers, and demo tools.
@@ -46,6 +47,10 @@
 | 16 | ECS | P3 | A scene graph and prefabs are not enough |
 | 17 | Karl2D full adoption | P1 | The `beta-2026-12` sync is merged |
 | 18 | Platform support, CI, and getting started | P1 | Phase 17 is complete |
+| 19 | Isometric tile support | P2 | A game needs diamond tiles, or the examples need an isometric scene |
+| 20 | Elevation and cliffs | P2 | A game needs height differences, or a level design shows a raised area |
+| 21 | Isometric terrain physics | P2 | A game needs physics bodies on an iso map |
+| 22 | Isometric view variants | P3 | A game needs rectangular bounds, four view sides, or dual-grid blending |
 
 Sizes: S is 1 to 2 days, M is 3 to 5 days, L is 1 to 2 weeks, XL is weeks.
 
@@ -1096,22 +1101,401 @@ and renders without a crash.
 
 ---
 
+## Phase 19: Isometric tile support (P2)
+
+**Problem:** `World_Map` assumes square tiles. Tile to pixel, pixel to tile, the
+draw loop, the streaming range, and `ray_world_map` all treat a tile as a square
+on screen. An isometric game cannot use the map API without a second
+implementation.
+
+**Entry criterion:** a game needs diamond tiles, or the examples need an
+isometric scene. Met by the 2026-12-02 request for isometric support.
+
+**Decisions:**
+
+- Layout lives on `World_Map`. A separate helper module would create two
+  coordinate systems, two render paths, and two streaming paths. One map type
+  serves both layouts.
+- `tile_size` is the tile width in pixels. Add `tile_height`; the zero value
+  means `tile_size`. A 2:1 diamond sets `tile_height = tile_size / 2`.
+- The tile anchor is the diamond top vertex. `world_map_tile_center` returns the
+  actor anchor.
+- Depth sorts by plane, then level. `World_Map_Depth` holds both. The plane is
+  `tile.x + tile.y` in tile space, and a flat map leaves the level at 0. The game
+  owns the two-pass sorted draw: ground tiles first, then props and actors. A
+  scene-wide sorted renderer stays in phase 15.
+- Ortho behavior does not change. `layout` defaults to `.Orthogonal` and
+  `tile_height` defaults to `tile_size`.
+- Isometric requires an even tile width, because the projection uses half the
+  width.
+- Dual grid and tile physics assert `.Orthogonal`. Silent wrong output is worse
+  than a clear assert.
+
+### 19.1 Layout and coordinates (M)
+
+Add `World_Map_Layout` with `.Orthogonal` and `.Isometric`. Add `tile_height`
+and `layout` to `World_Map_Config` and `World_Map`. `world_map_init` fills a
+zero `tile_height` from `tile_size` and asserts an even width for iso. Branch
+the coordinate procs on the layout. Add `world_map_tile_center`,
+`world_map_tile_polygon`, `world_map_tile_depth`, and `world_map_depth_less`.
+`World_Map_Depth` holds `plane` and `level`.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_test.odin`,
+`docs/reference/api_index.md`.
+
+**Depends on:** none.
+
+**Done when:** ortho tests pass unchanged, iso round trips cover positive,
+negative, and edge tiles, and the polygon and depth sort have tests.
+
+### 19.2 View range and streaming (S)
+
+Add `world_map_visible_tile_range`. In iso, multiply the logical screen size by
+`camera.camera_scale`, project the four corners through
+`camera_screen_to_world`, invert them, and pad the result by one tile. Change
+the load and drop helpers to take a tile range. `world_map_update` picks the
+range by layout.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_test.odin`.
+
+**Depends on:** 19.1.
+
+**Done when:** the ortho range matches `camera_visible_tile_range`, the iso
+range covers every diamond that touches the view, and streaming loads and drops
+the same chunks as a manual range across a chunk edge.
+
+### 19.3 Tile render (M)
+
+Branch `world_map_render_draw_plain`, `world_map_render_draw_animated`, and
+`world_map_render_draw_chunk_borders`. Iso draws anti-diagonals, so a tile in
+front is painted after a tile behind it. Both layouts draw at
+`world_map_tile_to_pixel_vec`. `world_map_render_draw_dual_grid` asserts
+`.Orthogonal`.
+
+**Files:** `engine/world_map_render.odin`, `engine/world_map_render_test.odin`,
+`tests/integration/`.
+
+**Depends on:** 19.1, 19.2.
+
+**Done when:** an iso draw queues every visible tile once in back-to-front
+order, a test checks the order, chunk borders follow the projection, and the
+dual grid asserts.
+
+### 19.4 Raycast (M)
+
+Walk `ray_world_map` in tile space. Convert the ray origin and endpoint with the
+layout inverse, run the DDA in tile units, and convert the hit point and edge
+normal back to world pixels.
+
+**Files:** `engine/raycast.odin`, `engine/raycast_test.odin`.
+
+**Depends on:** 19.1.
+
+**Done when:** a ray between the same two tile centers hits the same tiles in
+both layouts, `Ray_Hit.distance` stays in world pixels, and a negative tile case
+passes.
+
+### 19.5 Isometric example (M)
+
+Add `Iso_Town` to the examples app. It has a 32 by 32 map, a ground layer, props
+stored as game entities, a hover highlight, tile-by-tile movement, and a
+following camera. Diamond tiles are built in code like the platformer in-code
+atlas, so the asset pack does not change. Add a scripted scenario.
+
+**Files:** `game/examples/iso_town_scene.odin`,
+`game/examples/iso_town_world.odin`, `game/examples/iso_town_test.odin`,
+`game/examples/example_game.odin`, `game/examples/example_play.odin`,
+`game/examples/scenarios/iso_town_walk.json`, `docs/examples/iso_town.md`,
+`docs/examples/README.md`.
+
+**Depends on:** 19.1 to 19.4.
+
+**Done when:** the actor walks behind and then in front of a tree, a click on a
+diamond edge picks the right tile, and `make test-game GAME=examples` and
+`make check-play` pass.
+
+### 19.6 Docs and API index (S)
+
+Write the isometric recipe. It covers the layout config, the art origin rule,
+the two-pass sorted draw, tile-space logic, and the limits. Regenerate the API
+index.
+
+**Files:** `docs/recipes/isometric.md`, `docs/start_here.md`,
+`docs/reference/api_index.md`, `docs/plans/backlog.md`.
+
+**Depends on:** 19.5.
+
+**Done when:** every new public proc appears in the API index, a reader can
+build a flat iso scene from the recipe alone, and the limits for the later
+phases are stated in the recipe.
+
+**Next:** phases 20 to 22 add elevation, terrain physics, and the staggered,
+rotated, and dual-grid views. Phase 19 ships the flat diamond first.
+
+---
+
+## Phase 20: Elevation and cliffs (L)
+
+**Problem:** Phase 19 gives one flat plane. A raised plaza, a bridge, or a cliff
+cannot be drawn, picked, or walked. The projection, the depth sort, and the
+raycast all assume one height.
+
+**Entry criterion:** a game needs height differences, or a level design shows a
+raised area.
+
+**Decisions:**
+
+- Height is map data. `World_Map` stores one height per tile position per chunk.
+  Layers keep the visuals.
+- Height is allocated lazily on the first `world_map_set_height`, so a flat map
+  pays no memory.
+- `height_step` is the screen pixels per level and defaults to `tile_height`. One
+  level moves the anchor up by one diamond height.
+- Depth is `(plane, level)`. The `World_Map_Depth` from phase 19 uses its `level`
+  field. A flat map leaves it at 0.
+- Picking tests the top face and the two visible wall faces from `max_height`
+  down. A click returns the tile that owns the hit surface and the level.
+- A column draws as ground, visible wall faces, then the top. A face is visible
+  only when the neighbor is lower.
+- `world_map_tile_to_pixel` adds the height offset. The anchor stays the top
+  vertex of the top face.
+- `world_map_tile_polygon` returns the top face. Add
+  `world_map_tile_face_polygon` for a side face.
+- Render options gain `left_walls` and `right_walls` arrays indexed by tile type,
+  in a new `Elevated_Draw_Options`.
+- Very tall columns can overlap a nearer base. Keep towers as sprites. The recipe
+  states the limit.
+- `max_height` is stored on the map for culling and picking bounds.
+
+### 20.1 Height storage and projection (M)
+
+Add `has_heights`, `max_height`, and `height_step` to the map and config. Add
+`world_map_set_height`, `world_map_get_height`,
+`world_map_tile_height_pixels`, and `world_map_tile_face_polygon`.
+`world_map_tile_to_pixel` adds the height offset. Chunk load and unload carry the
+heights. Expand the visible range on the -x and -y side by `max_height`, because
+a tall column reaches into the view above its base.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_test.odin`,
+`docs/reference/api_index.md`.
+
+**Depends on:** 19.1, 19.2.
+
+**Done when:** a tile round trips at heights 0, 1, and 4, a negative tile works,
+a chunk keeps its heights across unload and load, and the visible range includes
+a tall column whose base is off screen.
+
+### 20.2 Height-aware picking and depth (M)
+
+Add `world_map_pick_tile(world_map, world_position) -> (tile, level, found)`. It
+tests tops and visible faces from `max_height` down. Extend `World_Map_Depth`
+and `world_map_depth_less` to sort by plane, then level.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_test.odin`.
+
+**Depends on:** 20.1.
+
+**Done when:** a click on a raised top returns its level, a click on a wall face
+returns the wall's tile, and two columns on the same plane sort by level.
+
+### 20.3 Cliff faces and draw order (M)
+
+Add `Elevated_Draw_Options` with `left_walls` and `right_walls`. Extend the plain
+draw to draw ground, visible faces, and the top per diagonal. A face is skipped
+when the neighbor is at or above the height. An unloaded neighbor counts as
+height 0, so a streamed edge draws its faces.
+
+**Files:** `engine/world_map_render.odin`, `engine/world_map_render_test.odin`,
+`tests/integration/`.
+
+**Depends on:** 20.1.
+
+**Done when:** a one-level cliff draws two faces, a two-level cliff draws stacked
+faces, a flat map draws no faces, and the order is ground, walls, top.
+
+### 20.4 Height-aware raycast (M)
+
+Walk columns in tile space. Test the top plane and the two visible wall planes.
+Return the nearest hit, with the normal in world space.
+
+**Files:** `engine/raycast.odin`, `engine/raycast_test.odin`.
+
+**Depends on:** 20.1.
+
+**Done when:** a ray hits a cliff face, a ray passes over a low tile and hits a
+tall tile behind it, and the normal faces the ray.
+
+### 20.5 Elevated example (S)
+
+Extend `Iso_Town` with a raised plaza and stairs. Update the scenario and the
+docs page.
+
+**Files:** `game/examples/iso_town_world.odin`,
+`game/examples/iso_town_scene.odin`, `game/examples/iso_town_test.odin`,
+`game/examples/scenarios/iso_town_walk.json`, `docs/examples/iso_town.md`,
+`docs/recipes/isometric.md`.
+
+**Depends on:** 20.1 to 20.4.
+
+**Done when:** the actor walks up a stair, the plaza shows its side faces, and a
+click picks the plaza or the wall correctly.
+
+---
+
+## Phase 21: Isometric terrain physics (L)
+
+**Problem:** `physics_collide_tiles` and `Physics_Terrain` build AABBs from
+`tile_size`. On an iso map, the floor is a diamond and a cliff is a vertical
+face. Square contacts do not match the diamond floor.
+
+**Entry criterion:** a game needs physics bodies on an iso map.
+
+**Decisions:**
+
+- Physics runs in projected space. That is the space the sprites occupy, so a
+  resting body looks right.
+- Terrain contacts are built on demand from the map around each body. Do not add
+  a static body per tile.
+- Rigid bodies collide with diamond polygons. Soft particles use the closest
+  point on a diamond edge.
+- Cliff faces are vertical polygons for rigid bodies and edges for soft
+  particles.
+- `Physics_Terrain` stays ortho. Only the `World_Map` path gains iso.
+- Friction and restitution still come from the game tile callback.
+
+### 21.1 Rigid diamond terrain (M)
+
+Add the diamond contact query for rigid bodies. Reuse the polygon contact path.
+
+**Files:** `engine/physics_rigid.odin`, `engine/physics.odin`,
+`engine/physics_rigid_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 19.1.
+
+**Done when:** a box rests on a diamond floor, a ball rolls down a diamond ramp,
+and a body at a tile edge does not catch.
+
+### 21.2 Soft diamond terrain (M)
+
+Add the diamond closest-point contact for soft particles.
+
+**Files:** `engine/physics_soft.odin`, `engine/physics.odin`,
+`engine/physics_soft_test.odin`, `docs/guides/physics.md`.
+
+**Depends on:** 19.1.
+
+**Done when:** cloth drapes over a diamond edge, a blob rests on a diamond floor,
+and the contact count is stable.
+
+### 21.3 Cliff and stair contacts (M)
+
+Add the vertical face contacts. This needs the phase 20 heights.
+
+**Files:** `engine/physics_rigid.odin`, `engine/physics_soft.odin`,
+`engine/physics_rigid_test.odin`, `engine/physics_soft_test.odin`.
+
+**Depends on:** 20.1, 21.1, 21.2.
+
+**Done when:** a box slides down a cliff face, a ball bounces off a wall, and a
+body on stairs does not fall through a step.
+
+### 21.4 Physics example and docs (S)
+
+Extend `Iso_Town` with a crate, a ramp, and a soft body. Update the physics
+guide.
+
+**Files:** `game/examples/iso_town_scene.odin`, `docs/guides/physics.md`,
+`docs/recipes/isometric.md`.
+
+**Depends on:** 21.1 to 21.3.
+
+**Done when:** the step stays under the frame budget and the example shows a
+rigid and a soft body on the terrain.
+
+---
+
+## Phase 22: Isometric view variants (L)
+
+**Problem:** Phase 19 has one diamond view. A game may need rectangular screen
+bounds, four view sides, or smooth tile transitions.
+
+**Entry criterion:** a game needs one of the three variants.
+
+**Decisions:**
+
+- Staggered is a third layout value, not a replacement. It keeps diamond art.
+- The view rotation is a map setting, so picking, physics, and draw order use the
+  same axes. It is not `camera.rotation`, which would turn a 2:1 diamond into a
+  1:2 diamond.
+- Dual grid draws one diamond per shared corner and keeps the 4-bit mask. It
+  needs a new 4x4 iso tileset.
+- Dual grid on cliffs falls back to per-tile tops. Blending across a height step
+  is not supported.
+
+### 22.1 Staggered layout (M)
+
+Add `.Isometric_Staggered`. Offset odd rows by half a tile. Sort by row, then
+level, then x. Draw the chunk outline as a stepped edge.
+
+**Files:** `engine/world_map.odin`, `engine/world_map_render.odin`,
+`engine/world_map_test.odin`, `engine/world_map_render_test.odin`.
+
+**Depends on:** 19.1 to 19.3.
+
+**Done when:** odd and even rows round trip, negative rows work, the draw order
+is row-major, and the chunk outline covers the staggered chunk.
+
+### 22.2 Quarter-turn view rotation (M)
+
+Add a view enum on the map. Permute the tile axes before projection. Use the same
+permutation in picking, depth, and raycast. Heights stay vertical.
+
+**Files:** `engine/world_map.odin`, `engine/raycast.odin`,
+`engine/world_map_render.odin`, `engine/world_map_test.odin`,
+`engine/raycast_test.odin`.
+
+**Depends on:** 19.1, 19.4, 20.1.
+
+**Done when:** a tile round trips at all four views, the sort changes with the
+view, a click maps to the same logical tile, and the example documents the
+four-direction art rule.
+
+### 22.3 Isometric dual grid (M)
+
+Draw a diamond per shared corner, compute the mask from the four logical tiles,
+and add an iso mask table when the art orientation needs it. Keep the ortho
+path.
+
+**Files:** `engine/world_map_render.odin`, `engine/dual_grid.odin`,
+`engine/world_map_render_test.odin`, an asset source, and the examples pack.
+
+**Depends on:** 19.3.
+
+**Done when:** the corner mask matches the four tile fills, the draw order is
+correct, and the example shows a blended path.
+
+---
+
 ## Order
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 9.2 SAT if needed | 9.1 | P1 |
-| 2 | 11.x Assets | game need | P2 |
-| 3 | 12.x UI | game need | P2 |
-| 4 | 14.2 Browser screenshots | game need | P2 |
-| 5 | 14.3 Offscreen capture | none | P2 |
-| 6 | 15.x Scene graph and prefabs | game need | P3 |
-| 7 | 16.x ECS | game need | P3 |
-| 8 | 17.x Karl2D adoption | sync merged | P1 |
-| 9 | 18.1 CI foundation | 17.x | P1 |
-| 10 | 18.2 Windows | 18.1 | P1 |
-| 11 | 18.3 macOS | 18.1 | P1 |
-| 12 | 18.4 Android | 18.1 | P1 |
+| 1 | 17.x Karl2D adoption | sync merged | P1 |
+| 2 | 18.1 CI foundation | 17.x | P1 |
+| 3 | 18.2 Windows | 18.1 | P1 |
+| 4 | 18.3 macOS | 18.1 | P1 |
+| 5 | 18.4 Android | 18.1 | P1 |
+| 6 | 19.x Isometric tile support | none | P2 |
+| 7 | 20.x Elevation and cliffs | 19.x | P2 |
+| 8 | 21.x Isometric terrain physics | 20.x | P2 |
+| 9 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
+| 10 | 9.2 SAT if needed | 9.1 | P1 |
+| 11 | 11.x Assets | game need | P2 |
+| 12 | 12.x UI | game need | P2 |
+| 13 | 14.2 Browser screenshots | game need | P2 |
+| 14 | 14.3 Offscreen capture | none | P2 |
+| 15 | 15.x Scene graph and prefabs | game need | P3 |
+| 16 | 16.x ECS | game need | P3 |
 
 Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
 
@@ -1272,3 +1656,16 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
 - 2026-12-02: Platform work is phase 18. Windows uses MSYS2 UCRT64. Android uses
   an emulator in CI. The gate stays headless and needs no Xvfb. Linux screenshot
   checks are a separate optional job if wanted.
+- 2026-12-02: Isometric support is phase 19. Layout lives on `World_Map`, not in
+  a separate helper module, so one coordinate API, one render path, and one
+  streaming path serve both layouts. The first cut is the flat 2:1 diamond.
+  Elevation, tile physics, staggered layout, view rotation, and dual grid stay
+  out of phase 19 and are planned in phases 20 to 22.
+- 2026-12-02: Elevation, terrain physics, and the iso view variants are phases
+  20 to 22. `World_Map_Depth` carries a level from 19.1, so phase 20 does not
+  change the depth API. Flat iso ships first, then height, then physics, then the
+  variants.
+- 2026-12-02: The order table puts Karl2D adoption and CI first, then the
+  isometric phases, then 9.2. CI covers Windows, macOS, and Android. Karl2D and
+  CI are the P1 unblockers, the isometric work is the active request, and 9.2 is
+  conditional, so it waits.
