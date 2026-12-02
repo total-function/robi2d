@@ -2,6 +2,7 @@ package tests_integration
 
 import "base:runtime"
 import hm "core:container/handle_map"
+import "core:slice"
 
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
@@ -21,6 +22,9 @@ fake_draw_batch_count: int
 // engine getter.
 fake_shader_load_ok: bool
 fake_shader_error: string
+// fake_read_backbuffer_ok makes the fake readback succeed and fill a top-down
+// pattern where red is the column and green is the row.
+fake_read_backbuffer_ok: bool
 // fake_texture_load_ok makes the fake texture creation and update procs succeed.
 fake_texture_load_ok: bool
 fake_next_handle_idx: u32
@@ -85,8 +89,16 @@ _init_fake_k2_interfaces :: proc() {
 		shutdown = proc(_: ^k2.Render_Backend_State) {},
 		clear = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle, _: k2.Color) {},
 		present = proc(_: ^k2.Render_Backend_State) {},
-		read_backbuffer = proc(_: ^k2.Render_Backend_State, _: []u8) -> bool {
-			return false
+		read_backbuffer = proc(_: ^k2.Render_Backend_State, pixels: []u8) -> bool {
+			if !fake_read_backbuffer_ok {
+				return false
+			}
+			colors := slice.reinterpret([]k2.Color, pixels)
+			width := fake_platform_state.width
+			for _, index in colors {
+				colors[index] = k2.Color{u8(index % width), u8(index / width), 0, 255}
+			}
+			return true
 		},
 		read_render_texture = proc(
 			_: ^k2.Render_Backend_State,
@@ -237,6 +249,7 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_draw_batch_count = 0
 	fake_shader_load_ok = false
 	fake_shader_error = ""
+	fake_read_backbuffer_ok = false
 	fake_texture_load_ok = false
 	fake_next_handle_idx = 1
 	fake_render_backend_state = {}

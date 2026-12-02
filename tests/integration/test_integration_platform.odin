@@ -71,3 +71,40 @@ cursor_set_visibility_updates_the_null_platform_state :: proc(t: ^testing.T) {
 	testing.expect_value(t, hidden, true)
 	testing.expect_value(t, visible, true)
 }
+
+@(test)
+screen_read_backbuffer_copies_rows_top_down :: proc(t: ^testing.T) {
+	// Given a fake backend that fills a top-down pattern
+	setup_fake_k2(1, {0, 0})
+	fake_read_backbuffer_ok = true
+	width := under_test.screen_get_width()
+	height := under_test.screen_get_height()
+	pixels := make([]under_test.Color, width * height, context.temp_allocator)
+
+	// When the engine reads the backbuffer
+	ok := under_test.screen_read_backbuffer(pixels)
+
+	// Then every row is copied without a vertical flip
+	testing.expect(t, ok)
+	testing.expect_value(t, pixels[0], under_test.Color{0, 0, 0, 255})
+	testing.expect_value(t, pixels[width], under_test.Color{0, 1, 0, 255})
+	testing.expect_value(
+		t,
+		pixels[len(pixels) - width],
+		under_test.Color{0, u8(height - 1), 0, 255},
+	)
+}
+
+@(test)
+screen_read_backbuffer_rejects_a_short_buffer :: proc(t: ^testing.T) {
+	// Given a successful backend readback and a buffer that is too small
+	setup_fake_k2(1, {0, 0})
+	fake_read_backbuffer_ok = true
+	pixels := make([]under_test.Color, 4, context.temp_allocator)
+
+	// When the engine reads the backbuffer
+	ok := under_test.screen_read_backbuffer(pixels)
+
+	// Then the read is rejected
+	testing.expect(t, !ok)
+}

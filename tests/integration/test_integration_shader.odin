@@ -1,6 +1,7 @@
 package tests_integration
 
 import "base:runtime"
+import "core:strings"
 import "core:testing"
 
 import under_test "../../engine"
@@ -225,8 +226,9 @@ shader_set_constant_writes_i32 :: proc(t: ^testing.T) {
 
 @(test)
 shader_load_compile_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
-	// Given a fake renderer and invalid shader source
+	// Given a fake renderer that would accept a compiled shader and invalid source
 	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
 	previous_logger := context.logger
 	context.logger = {
 		procedure = _shader_test_quiet_logger,
@@ -239,10 +241,58 @@ shader_load_compile_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
 		_shader_test_bytes("bad"),
 	)
 
-	// Then the zero shader comes back with a non-empty compiler message
+	// Then the zero shader comes back with a compiler message from the vertex stage
 	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
 	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
-	testing.expectf(t, under_test.shader_get_last_error() != "", "compiler message was empty")
+	message := under_test.shader_get_last_error()
+	testing.expectf(t, strings.contains(message, "vertex"), "compiler message was %q", message)
+}
+
+@(test)
+shader_layout_formats_follow_attribute_locations :: proc(t: ^testing.T) {
+	// Given a vertex shader whose locations differ from declaration order
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	vertex_source := `
+uniform mat4 view_projection;
+
+layout(location = 1) in vec2 texcoord;
+layout(location = 0) in vec3 position;
+layout(location = 2) in vec4 color;
+
+out vec2 frag_texcoord;
+out vec4 frag_color;
+
+void main() {
+	frag_texcoord = texcoord;
+	frag_color = color;
+	gl_Position = view_projection * vec4(position, 1.0);
+}
+`
+
+	// When the callers pass formats by location
+	shader, err := under_test.shader_load_from_bytes(
+		_shader_test_bytes(vertex_source),
+		k2.DEFAULT_FRAGMENT_SHADER,
+		[]under_test.Pixel_Format{.RGBA_8_Norm, .RG_32_Float, .RGBA_8_Norm},
+	)
+	if !testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None) {
+		return
+	}
+	defer under_test.shader_destroy(shader)
+
+	// Then each input keeps the format from its location, not its declaration slot
+	position_format, texcoord_format: under_test.Pixel_Format
+	for input in shader.inputs {
+		switch input.name {
+		case "position":
+			position_format = input.format
+		case "texcoord":
+			texcoord_format = input.format
+		}
+	}
+	testing.expect_value(t, position_format, under_test.Pixel_Format.RGBA_8_Norm)
+	testing.expect_value(t, texcoord_format, under_test.Pixel_Format.RG_32_Float)
 }
 
 @(test)

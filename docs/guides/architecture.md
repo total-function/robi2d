@@ -126,8 +126,9 @@ ui_render
 
 The `engine` package does not import another engine package. Files share the
 `engine` namespace, so a name only needs its file prefix. The engine imports
-karl2d for windowing, rendering, audio, and events. It imports
-`vendor:stb/image` for the desktop screenshot writer. The rest of its imports
+karl2d for windowing, rendering, audio, and events. It imports karl2d's
+`shader_compiler` package to read vertex input locations from compiled shaders.
+It imports `vendor:stb/image` for the desktop screenshot writer. The rest of its imports
 are Odin core packages from `base:` and `core:`. `engine_sdl3` is optional and
 drives the gamepad and clipboard hooks on desktop. `engine_runtime` imports
 `engine` and calls the game's `init`, `step`, and `shutdown`.
@@ -212,7 +213,7 @@ no other package.
 | `engine/screenshot_capture_web.odin` | none |
 | `engine/screenshot_platform.odin` | none |
 | `engine/screenshot_platform_web.odin` | none |
-| `engine/shader.odin` | `../vendor/karl2d` |
+| `engine/shader.odin` | `../vendor/karl2d`, `../vendor/karl2d/shader_compiler` |
 | `engine/shapes.odin` | `../vendor/karl2d`, `core:math` |
 | `engine/skeleton.odin` | `base:runtime`, `core:encoding/json`, `core:math`, `core:strings` |
 | `engine/skeleton_animation.odin` | `core:math` |
@@ -228,7 +229,7 @@ no other package.
 | `engine/touch.odin` | `../vendor/karl2d` |
 | `engine/ui_containers.odin` | none |
 | `engine/ui_core.odin` | `core:strings` |
-| `engine/ui_engine.odin` | `core:sort`, `core:strings` |
+| `engine/ui_engine.odin` | `core:sort`, `core:strings`, `core:text/edit` |
 | `engine/ui_layout.odin` | none |
 | `engine/ui_types.odin` | `core:strings`, `core:text/edit` |
 | `engine/ui_widgets.odin` | `core:fmt`, `core:math`, `core:strconv`, `core:strings`, `core:text/edit` |

@@ -18,9 +18,10 @@ extracted tag. The engine does not build against them. The examples also carry
 third-party art and audio with separate terms, so the repository and the engine
 archives do not ship them. Keep this list in sync with `tools/sync_vendor.sh`.
 
-The sync keeps `default_fonts/`, `default_shaders/`, `build_web/`,
-`font_cache/`, `log/`, and `platform_bindings/`. The Roboto notice for the
-default font is in `license/roboto-license`.
+The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
+`default_shaders/`, `font_cache/`, `log/`, `opentype/`,
+`platform_bindings/`, and `vorbis/`. The Roboto notice for the default font is in
+`license/roboto-license`.
 
 ## Local changes
 
@@ -32,10 +33,10 @@ Six local changes are needed on top of `beta-2026-12`.
   Forwarding Control as well made Ctrl+C and Ctrl+V beep, so Control stays in
   karl2d too.
 - `platform_linux_window_wayland.odin:634-635` has a trailing comma before `)`
-  in the `xdg_toplevel_listener` callbacks. `make check` runs `-vet-style` over
-  the whole program, so the gate fails on Linux with a syntax error. Remove the
-  two commas. The `dev-2026-12` compiler still rejects this form, so the patch
-  stays. Verify it with `make check`.
+  in the `xdg_toplevel_listener` callbacks. The gate's `-vet-style` rejects this
+  form as a syntax error, so the gate fails on Linux. A plain `odin check`
+  accepts it. Remove the two commas. The patch stays with `dev-2026-12`. Verify
+  it with `make check`.
 - `platform_null.odin` adds a null platform, selected with
   `-define:KARL2D_PLATFORM=null`. It reports the requested screen size, scale
   `1`, and no events. Every window operation is a no-op. Pair it with

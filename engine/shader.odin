@@ -87,9 +87,9 @@ shader_load_from_bytes :: proc(
 	return loaded, {}
 }
 
-// _shader_input_formats pairs the caller's positional formats with the vertex
-// input names in the compiled shader. karl2d matches formats by name, so the
-// engine keeps its positional API and builds the names here.
+// _shader_input_formats pairs each positional format with the vertex input at
+// that attribute location. karl2d matches formats by name, so the engine keeps
+// its positional API and builds the names here.
 @(private)
 _shader_input_formats :: proc(
 	compiled: k2.Compiled_Shader,
@@ -102,15 +102,22 @@ _shader_input_formats :: proc(
 	if !info_ok {
 		return nil
 	}
-	count := min(len(layout_formats), info.num_inputs)
-	formats := make([]k2.Shader_Input_Format, count, context.temp_allocator)
-	for format, index in layout_formats[:count] {
-		formats[index] = {
-			name   = sc.compiled_shader_input(info, index).name,
-			format = format,
+	formats := make(
+		[dynamic]k2.Shader_Input_Format,
+		0,
+		len(layout_formats),
+		context.temp_allocator,
+	)
+	for format, location in layout_formats {
+		for index in 0 ..< info.num_inputs {
+			input := sc.compiled_shader_input(info, index)
+			if input.location == location {
+				append(&formats, k2.Shader_Input_Format{name = input.name, format = format})
+				break
+			}
 		}
 	}
-	return formats
+	return formats[:]
 }
 
 // shader_get_last_error returns the compiler or linker log from the most recent
