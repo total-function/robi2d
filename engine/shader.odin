@@ -1,6 +1,7 @@
 package engine
 
 import k2 "../vendor/karl2d"
+import sc "../vendor/karl2d/shader_compiler"
 
 // Shader is a compiled vertex and fragment shader program.
 // It holds constant values, texture bindings, and vertex input descriptions.
@@ -70,15 +71,46 @@ shader_load_from_bytes :: proc(
 	shader: Shader,
 	err: Asset_Error,
 ) {
-	loaded, ok := k2.load_shader_from_bytes(
+	compiled, compiled_ok := k2.compile_shader_from_bytes(
 		vertex_shader_bytes,
 		fragment_shader_bytes,
-		layout_formats,
+		context.temp_allocator,
 	)
+	if !compiled_ok {
+		return {}, Asset_Error{kind = .Invalid_Data}
+	}
+
+	loaded, ok := k2.load_shader(compiled, _shader_input_formats(compiled, layout_formats))
 	if !ok {
 		return {}, Asset_Error{kind = .Invalid_Data}
 	}
 	return loaded, {}
+}
+
+// _shader_input_formats pairs the caller's positional formats with the vertex
+// input names in the compiled shader. karl2d matches formats by name, so the
+// engine keeps its positional API and builds the names here.
+@(private)
+_shader_input_formats :: proc(
+	compiled: k2.Compiled_Shader,
+	layout_formats: []Pixel_Format,
+) -> []k2.Shader_Input_Format {
+	if len(layout_formats) == 0 {
+		return nil
+	}
+	info, info_ok := sc.compiled_shader_info(compiled)
+	if !info_ok {
+		return nil
+	}
+	count := min(len(layout_formats), info.num_inputs)
+	formats := make([]k2.Shader_Input_Format, count, context.temp_allocator)
+	for format, index in layout_formats[:count] {
+		formats[index] = {
+			name   = sc.compiled_shader_input(info, index).name,
+			format = format,
+		}
+	}
+	return formats
 }
 
 // shader_get_last_error returns the compiler or linker log from the most recent

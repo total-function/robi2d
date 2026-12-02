@@ -21,9 +21,6 @@ _SKELETON_DRAW_TEST_DOCUMENT ::
 @(private)
 _skeleton_draw_test_prepare :: proc() {
 	setup_fake_k2(1, {0, 0})
-	fake_state.current_shader = k2.Shader {
-		vertex_size = 16,
-	}
 	fake_state.vertex_buffer_cpu = make([]u8, 4096)
 	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
 }
@@ -59,7 +56,7 @@ skeleton_draw_queues_every_slot_in_one_batch :: proc(t: ^testing.T) {
 	under_test.skeleton_draw(&skeleton, texture, {10, 20})
 
 	// Then both slots queued six vertices each in the same draw call
-	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 16 * 12)
+	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 20 * 12)
 	testing.expect_value(t, fake_state.current_draw_call.vertex_count, 12)
 
 	// When the batch flushes
@@ -85,7 +82,7 @@ skeleton_draw_skips_a_zero_size_slot :: proc(t: ^testing.T) {
 	under_test.skeleton_draw(&skeleton, texture)
 
 	// Then only the first slot queued vertices
-	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 16 * 6)
+	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 20 * 6)
 	testing.expect_value(t, fake_state.current_draw_call.vertex_count, 6)
 }
 

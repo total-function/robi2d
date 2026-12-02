@@ -12,9 +12,6 @@ import k2 "../../vendor/karl2d"
 @(private)
 _setup_draw_options_fake :: proc() {
 	setup_fake_k2(1, {0, 0})
-	fake_state.current_shader = k2.Shader {
-		vertex_size = 16,
-	}
 	fake_state.vertex_buffer_cpu = make([]u8, 4096)
 	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
 }

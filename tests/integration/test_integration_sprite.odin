@@ -9,9 +9,6 @@ import k2 "../../vendor/karl2d"
 sprite_draw_queues_vertices_and_flushes_with_the_fake :: proc(t: ^testing.T) {
 	// Given the fake renderer has a shader and room for vertices
 	setup_fake_k2(1, {0, 0})
-	fake_state.current_shader = k2.Shader {
-		vertex_size = 16,
-	}
 	fake_state.vertex_buffer_cpu = make([]u8, 4096)
 	defer delete(fake_state.vertex_buffer_cpu)
 	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
@@ -25,7 +22,7 @@ sprite_draw_queues_vertices_and_flushes_with_the_fake :: proc(t: ^testing.T) {
 	under_test.sprite_draw(sprite, {10, 20}, 2)
 
 	// Then six vertices were queued
-	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 16 * 6)
+	testing.expect_value(t, fake_state.vertex_buffer_cpu_used, 20 * 6)
 	testing.expect_value(t, fake_state.current_draw_call.vertex_count, 6)
 
 	// When the batch is flushed

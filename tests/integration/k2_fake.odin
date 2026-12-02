@@ -5,6 +5,7 @@ import hm "core:container/handle_map"
 
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
+import sc "../../vendor/karl2d/shader_compiler"
 
 fake_window_scale: f32
 fake_state: k2.State
@@ -38,6 +39,27 @@ fake_next_handle_idx: u32
 fake_render_backend: k2.Render_Backend_Interface
 fake_audio_backend: k2.Audio_Backend_Interface
 
+// _fake_vertex_template backs the fake default shader. Its size matches the
+// default layout: Vec2 position, Vec2 texcoord, and RGBA8 color.
+@(private)
+_fake_vertex_template: [20]u8
+
+// _fake_default_shader returns a shader with the default vertex layout. The
+// fake skips k2.init, so it supplies the shader that drawing needs.
+@(private)
+_fake_default_shader :: proc() -> k2.Shader {
+	offsets: [k2.Shader_Default_Inputs]int
+	offsets[.Position] = 0
+	offsets[.UV] = 8
+	offsets[.Color] = 16
+	return {
+		handle = k2.Shader_Handle{idx = 100},
+		vertex_template = _fake_vertex_template[:],
+		default_input_offsets = offsets,
+		vertex_size = 20,
+	}
+}
+
 @(private)
 _fake_next_backend_texture :: proc() -> k2.Render_Backend_Texture {
 	handle := k2.Render_Backend_Texture {
@@ -63,7 +85,17 @@ _init_fake_k2_interfaces :: proc() {
 		shutdown = proc(_: ^k2.Render_Backend_State) {},
 		clear = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle, _: k2.Color) {},
 		present = proc(_: ^k2.Render_Backend_State) {},
-		read_backbuffer = proc(_: ^k2.Render_Backend_State, _: []k2.Color) -> bool {
+		read_backbuffer = proc(_: ^k2.Render_Backend_State, _: []u8) -> bool {
+			return false
+		},
+		read_render_texture = proc(
+			_: ^k2.Render_Backend_State,
+			_: k2.Render_Backend_Texture,
+			_: int,
+			_: int,
+			_: int,
+			_: []f32,
+		) -> bool {
 			return false
 		},
 		set_vsync = proc(_: ^k2.Render_Backend_State, _: bool) {},
@@ -136,33 +168,27 @@ _init_fake_k2_interfaces :: proc() {
 			return _fake_next_backend_texture(), target, true
 		},
 		destroy_render_target = proc(_: ^k2.Render_Backend_State, _: k2.Render_Target_Handle) {},
+		shader_format = .GLSL_330,
 		load_shader = proc(
 			state: ^k2.Render_Backend_State,
-			_: []byte,
-			_: []byte,
-			_: runtime.Allocator,
-			_: []k2.Pixel_Format = {},
+			_: sc.Compiled_Shader_Info,
+			_: []k2.Shader_Input,
 		) -> (
 			k2.Shader_Handle,
-			k2.Shader_Desc,
 			bool,
 		) {
 			if fake_shader_load_ok {
-				return {idx = 1}, {}, true
+				return {idx = 1}, true
 			}
 			message := fake_shader_error
 			if message == "" {
 				message = "fake shader error"
 			}
 			state.last_shader_error_length = copy(state.last_shader_error_buffer[:], message)
-			return {}, {}, false
+			return {}, false
 		},
 		destroy_shader = proc(_: ^k2.Render_Backend_State, _: k2.Shader_Handle) {},
 		resize_swapchain = proc(_: ^k2.Render_Backend_State, _: int, _: int) {},
-		get_swapchain_width = proc(_: ^k2.Render_Backend_State) -> int {return 1920},
-		get_swapchain_height = proc(_: ^k2.Render_Backend_State) -> int {return 1080},
-		default_shader_vertex_source = proc() -> []byte {return {}},
-		default_shader_fragment_source = proc() -> []byte {return {}},
 		get_depth_clip_range = proc() -> (min: f32, max: f32) {return 0, 1},
 	}
 
@@ -174,6 +200,8 @@ _init_fake_k2_interfaces :: proc() {
 		has_mixer_thread = false,
 		push_samples = proc(_: ^k2.Audio_Backend_State, _: [][2]k2.Audio_Sample) {},
 		pushed_samples_remaining = proc(_: ^k2.Audio_Backend_State) -> int {return 0},
+		suspend = proc(_: ^k2.Audio_Backend_State) {},
+		resume = proc(_: ^k2.Audio_Backend_State) {},
 	}
 
 	fake_interfaces_ready = true
@@ -227,7 +255,10 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_state.mouse_position = mouse_position
 	fake_state.mouse_delta = {}
 	fake_state.key_is_held[.Left_Shift] = shift_held
+	fake_state.default_shader = _fake_default_shader()
+	fake_state.current_shader = {}
 	hm.dynamic_init(&fake_state.textures, context.temp_allocator)
 	fake_state.shape_drawing_texture = register_fake_texture(16, 16)
 	under_test.engine_set_runtime_state(&fake_state)
+	k2.set_shader(fake_state.default_shader)
 }
