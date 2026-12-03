@@ -35,6 +35,19 @@ before the call.
 Run both with `make test`. Run one suite with `make test-unit` or
 `make test-integration`.
 
+## Audio decode test
+
+`tests/audio_stream/` decodes the OGG fixture under `tests/data/`. The test
+initializes karl2d with the null platform and the nil audio backend. It checks a
+non-zero duration and a seek time, so it needs no sound device.
+
+```sh
+make test-audio
+```
+
+`make test` runs it with the other suites. The test does not play sound. A
+manual playback check still uses `make run` on a machine with audio.
+
 ## Tool package tests
 
 `tools/assetlib/` holds the deterministic asset helpers. It parses and marshals
@@ -146,9 +159,10 @@ make fmt
 
 `make gate` runs `make check`, `make check-fmt`, `make test`,
 `make test-game`, `make check-assets`, and `make check-tracks`.
-`make check` vets the game, integration tests, API index, template, and tool
-programs. `make test` runs the engine unit tests, the integration tests, and
-the tool package tests. `make check-fmt` reports a file that needs formatting.
+`make check` vets the game, integration tests, audio decode tests, API index,
+template, and tool programs. `make test` runs the engine unit tests, the
+integration tests, the audio decode test, and the tool package tests.
+`make check-fmt` reports a file that needs formatting.
 `make fmt` rewrites the source and must leave no diff.
 
 ## Leaks

@@ -75,7 +75,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
 
 all: run
 
@@ -547,6 +547,13 @@ check-tests: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tests/audio_stream -no-entry-point \
+		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 # Standalone tools are not in the game package, so check them on their own.
 check-tools: odin
@@ -583,7 +590,7 @@ check-tools: odin
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
-test: test-unit test-integration test-tools
+test: test-unit test-integration test-audio test-tools
 ifeq ($(SDL3),1)
 test: check test-sdl3
 endif
@@ -606,6 +613,16 @@ test-integration: odin
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		$(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
+
+# The audio decode test initializes karl2d with the null platform and the nil
+# audio backend, so it needs no display and no sound device.
+test-audio: odin
+	mkdir -p bin
+	$(ODIN) test tests/audio_stream -out:bin/test_audio_stream \
+		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_RENDER_BACKEND=nil \
+		-define:KARL2D_AUDIO_BACKEND=nil \
+		$(ODIN_FLAGS)
 
 # The standalone tool packages have tests. Keep them in the gate with the
 # engine unit tests. Three trackc tests set the process-global
