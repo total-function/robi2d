@@ -11,6 +11,7 @@
 - `[x]`: implemented
 - `[ ]`: planned
 - `[~]`: in progress
+- **Trigger:** the event that makes a planned item worth scheduling.
 
 ---
 
@@ -29,6 +30,7 @@
 #### Desktop input backend (SDL3)
 
 - [ ] **Event translation**: Phase 4.7 used `Gamepad_Backend` and a clipboard hook instead of translating `SDL_Event` into karl2d's `Event`. A full event bridge is deferred until karl2d blocks keyboard, mouse, or text input.
+  **Trigger:** a karl2d input API cannot express an SDL3 event the game needs.
 
 #### Web build
 
@@ -57,11 +59,15 @@
 - [x] **Texture atlas packer**: `atlas_pack` shelves entry sizes into rows no wider than `max_width`, with an optional gap between placements. It is a pure function with no GPU calls, so it runs headless. `atlas_pack_destroy` frees the placements.
 - [x] **Shader error diagnostics**: A vendored karl2d patch keeps the last compiler or linker log and `shader_get_last_error` returns it. A successful load clears the log. See `docs/vendor/karl2d_changes.md`.
 - [ ] **Shader uniform introspection**: No way to enumerate uniforms or query attributes at runtime. karl2d looks up named constants only, so this stays blocked until a vendor patch.
+  **Trigger:** a game needs a uniform or attribute list, and a vendor patch adds
+  introspection.
 
 #### Audio gaps
 
 - [ ] **Audio occlusion**: `audio_spatial_placement` returns pan and distance attenuation only. It has no wall or line-of-sight term, so a sound behind a wall is quieter only because it is farther away. The stealth guards show the gap. A small helper could scale attenuation by a `ray_world_map` result. Keep it in `engine/` only when a second example needs it.
+  **Trigger:** a second example needs a wall or line-of-sight term.
 - [ ] **Microphone / audio capture**: Blocked. karl2d has no recording API, so the engine cannot expose capture.
+  **Trigger:** karl2d adds a recording API.
 
 #### Physics engine (XPBD softbody)
 
@@ -108,6 +114,8 @@ The engine has its own physics plan. It does not wrap a third-party rigid-body e
 - [x] **Shape matching**: `physics_soft_set_shape_stiffness` fits a rest shape to a rigid rotation and pulls free particles toward it each substep. A pinned particle stays put, and the body center still moves. See `docs/guides/physics.md`.
 
 - [ ] **Per-body rigid body removal**: The engine removes no single rigid body. The physics puzzle resets the world to restore its crate. A `physics_rigid_remove` that also unlinks contacts and joints would let a scene drop one body without a world reset.
+  **Trigger:** a game removes bodies often enough that a world reset is too slow
+  or loses state.
 
 #### Pathfinding
 
@@ -409,6 +417,7 @@ M6 is complete. See `docs/archive/asset_pipeline.md`.
   match the code.
 - [ ] **SF2 feature gaps (trigger-based)**: Do not schedule these until a song
   or font needs them.
+  **Trigger:** a chosen preset, font, or song uses a missing feature.
   - [ ] Modulators and filter generators: when a chosen preset relies on them.
   - [ ] Stereo-linked samples: when a stereo font is used or the mix needs
     width.
@@ -432,6 +441,7 @@ M6 is complete. See `docs/archive/asset_pipeline.md`.
 #### Asset preview
 
 - [ ] **Inline preview thumbnails**: Show preview thumbnails in a panel via `ui_image`. The file-watcher reload half is the engine "Asset hot-reload" item.
+  **Trigger:** asset hot-reload (11.2) lands.
 
 #### Input debug panel
 
