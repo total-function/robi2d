@@ -25,7 +25,10 @@ The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
 
 ## Local changes
 
-Six local changes are needed on top of `beta-2026-12`.
+Six local changes are needed on top of `beta-2026-12`. Two are submitted
+upstream as draft pull requests: #344 removes the Wayland trailing commas and
+#345 adds the shader error getter. Their patches stay in `tools/patches/` until
+a karl2d tag includes both fixes.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.

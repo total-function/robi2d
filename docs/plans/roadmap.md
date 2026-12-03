@@ -11,10 +11,10 @@
   assets, and tracks. `make SDL3=1 check` also passes.
 - The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
-  14.1, and 17.1 to 17.5. The examples and `game_test` link for js/wasm, and a
+  14.1, and 17.1 to 17.6. The examples and `game_test` link for js/wasm, and a
   browser run confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.6, 18.1 to 18.4,
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 18.1 to 18.4,
   19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -1028,19 +1028,20 @@ recipe list, release notes, testing guide, and vendor notes match the code.
 
 ### 17.6 Upstream patch cleanup (S)
 
-Reduce the local patch set when upstream accepts the fixes.
+Send the two general fixes to karl2d as draft pull requests.
 
-- Submit the Wayland trailing-comma fix upstream. Drop `0002` when a release
-  includes it.
-- Submit the rewritten shader error getter against upstream `master`. Drop
-  `0006` when a release includes it.
+- Open a draft pull request for the Wayland trailing-comma fix (`0002`).
+- Open a draft pull request for the shader error getter against upstream
+  `master` (`0006`).
 
 **Files:** `tools/patches/`, `docs/vendor/karl2d_changes.md`.
 
-**Done when:** the patches are merged upstream and removed from the local sync.
+**Done when:** both draft pull requests exist.
 
-**Blocked:** the Wayland and shader-error patches are not in an upstream release
-yet. This item stays open until upstream merges them.
+**Done:** Draft pull requests are open upstream: #344 for the Wayland trailing
+commas and #345 for the shader error getter. `0002` and `0006` stay in
+`tools/patches/` until a karl2d tag includes the fixes. A later tag update drops
+them, so no further plan item is needed.
 
 ---
 
@@ -1513,24 +1514,24 @@ correct, and the example shows a blended path.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 17.6 Karl2D patch cleanup | upstream merges | P1 |
-| 2 | 18.1 CI foundation | 17.x | P1 |
-| 3 | 18.2 Windows | 18.1 | P1 |
-| 4 | 18.3 macOS | 18.1 | P1 |
-| 5 | 18.4 Android | 18.1 | P1 |
-| 6 | 19.x Isometric tile support | none | P2 |
-| 7 | 20.x Elevation and cliffs | 19.x | P2 |
-| 8 | 21.x Isometric terrain physics | 20.x | P2 |
-| 9 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
-| 10 | 9.2 SAT if needed | 9.1 | P1 |
-| 11 | 11.x Assets | game need | P2 |
-| 12 | 12.x UI | game need | P2 |
-| 13 | 14.2 Browser screenshots | game need | P2 |
-| 14 | 14.3 Offscreen capture | none | P2 |
-| 15 | 15.x Scene graph and prefabs | game need | P3 |
-| 16 | 16.x ECS | game need | P3 |
+| 1 | 18.1 CI foundation | 17.x | P1 |
+| 2 | 18.2 Windows | 18.1 | P1 |
+| 3 | 18.3 macOS | 18.1 | P1 |
+| 4 | 18.4 Android | 18.1 | P1 |
+| 5 | 19.x Isometric tile support | none | P2 |
+| 6 | 20.x Elevation and cliffs | 19.x | P2 |
+| 7 | 21.x Isometric terrain physics | 20.x | P2 |
+| 8 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
+| 9 | 9.2 SAT if needed | 9.1 | P1 |
+| 10 | 11.x Assets | game need | P2 |
+| 11 | 12.x UI | game need | P2 |
+| 12 | 14.2 Browser screenshots | game need | P2 |
+| 13 | 14.3 Offscreen capture | none | P2 |
+| 14 | 15.x Scene graph and prefabs | game need | P3 |
+| 15 | 16.x ECS | game need | P3 |
 
-Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
+17.6.
 
 ## Decision log
 
@@ -1702,3 +1703,6 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, and 14.1.
   isometric phases, then 9.2. CI covers Windows, macOS, and Android. Karl2D and
   CI are the P1 unblockers, the isometric work is the active request, and 9.2 is
   conditional, so it waits.
+- 2026-12-03: 17.6 is done. The Wayland trailing-comma fix and the shader error
+  getter are draft pull requests upstream (#344 and #345). The local patches
+  stay until a karl2d tag includes both fixes. Phase 17 is complete.
