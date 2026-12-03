@@ -211,3 +211,27 @@ rect_split_with_negative_size_normalizes_the_parts :: proc(t: ^testing.T) {
 	testing.expect_value(t, first, Rect{0, 0, 50, 40})
 	testing.expect_value(t, second, Rect{50, 0, 50, 40})
 }
+
+@(test)
+rect_left_middle_point_sits_on_the_left_edge :: proc(t: ^testing.T) {
+	// Given a rectangle at 10, 20
+	rect := Rect{10, 20, 40, 30}
+
+	// When
+	point := rect_left_middle_point(rect)
+
+	// Then
+	testing.expect_value(t, point, Vec2{10, 35})
+}
+
+@(test)
+rect_right_middle_point_sits_on_the_right_edge :: proc(t: ^testing.T) {
+	// Given a rectangle at 10, 20
+	rect := Rect{10, 20, 40, 30}
+
+	// When
+	point := rect_right_middle_point(rect)
+
+	// Then
+	testing.expect_value(t, point, Vec2{50, 35})
+}

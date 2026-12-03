@@ -11,10 +11,10 @@
   assets, and tracks. `make SDL3=1 check` also passes.
 - The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
-  and 14.1. The examples and `game_test` link for js/wasm, and a browser run
-  confirmed the examples launcher and the Stealth shader.
+  14.1, and 17.1. The examples and `game_test` link for js/wasm, and a browser
+  run confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.1 to 17.6, 18.1 to 18.4,
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.2 to 17.6, 18.1 to 18.4,
   19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -915,6 +915,11 @@ Expose the new outline options and the two new rectangle helpers.
 **Done when:** existing callers compile unchanged, rect points have unit tests,
 a screenshot shows the three placements, and the API index is regenerated.
 
+**Done:** `Outline_Placement` and `Draw_Options.placement` carry the new
+placement. The rectangle outline takes placement, origin, and rotation, and a
+vector form draws from position and size. Circle outlines keep `.Center` as the
+nil default. A fake-backend test checks all three placements for both shapes.
+
 ### 17.2 Image module (M)
 
 Wrap every new image procedure in a new `engine/image.odin`.
@@ -1480,7 +1485,7 @@ correct, and the example shows a blended path.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 17.x Karl2D adoption | sync merged | P1 |
+| 1 | 17.2 to 17.6 Karl2D adoption | sync merged | P1 |
 | 2 | 18.1 CI foundation | 17.x | P1 |
 | 3 | 18.2 Windows | 18.1 | P1 |
 | 4 | 18.3 macOS | 18.1 | P1 |

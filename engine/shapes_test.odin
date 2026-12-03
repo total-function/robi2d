@@ -145,3 +145,31 @@ shapes_arc_points_with_no_segments_is_empty :: proc(t: ^testing.T) {
 	// Then
 	testing.expect_value(t, len(points), 0)
 }
+
+@(test)
+shapes_outline_placement_defaults_per_shape :: proc(t: ^testing.T) {
+	// Given options with no placement
+	options := Draw_Options{}
+
+	// When the rectangle and circle defaults are read
+	rectangle := _draw_options_placement(options, .Inside)
+	circle := _draw_options_placement(options, .Center)
+
+	// Then each keeps its old default
+	testing.expect_value(t, rectangle, Outline_Placement.Inside)
+	testing.expect_value(t, circle, Outline_Placement.Center)
+}
+
+@(test)
+shapes_outline_placement_uses_the_option_value :: proc(t: ^testing.T) {
+	// Given options with an outside placement
+	options := Draw_Options {
+		placement = Outline_Placement.Outside,
+	}
+
+	// When the placement is read
+	placement := _draw_options_placement(options, .Center)
+
+	// Then the option wins over the default
+	testing.expect_value(t, placement, Outline_Placement.Outside)
+}

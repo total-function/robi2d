@@ -2,18 +2,36 @@ package engine
 
 import k2 "../vendor/karl2d"
 
+// Outline_Placement selects where a shape outline sits relative to its edge.
+Outline_Placement :: k2.Outline_Placement
+
 // Draw_Options holds the optional values for one shape, texture, or sprite draw.
 // The zero value means no origin shift, no rotation, the proc's default curve
 // detail, and COLOR_WHITE tint.
 Draw_Options :: struct {
 	// origin shifts the draw position and is the rotation pivot.
-	origin:   Vec2,
+	origin:    Vec2,
 	// rotation is in radians.
-	rotation: f32,
+	rotation:  f32,
 	// tint multiplies texture colors. nil means COLOR_WHITE.
-	tint:     Maybe(Color),
+	tint:      Maybe(Color),
 	// segments is the curve detail for shapes. 0 means the proc default.
-	segments: int,
+	segments:  int,
+	// placement sets where an outline sits. nil keeps the proc default: .Inside
+	// for rectangles and .Center for circles.
+	placement: Maybe(Outline_Placement),
+}
+
+// _draw_options_placement returns the outline placement, or `default` when unset.
+@(private)
+_draw_options_placement :: proc(
+	options: Draw_Options,
+	default: Outline_Placement,
+) -> Outline_Placement {
+	if placement, ok := options.placement.?; ok {
+		return placement
+	}
+	return default
 }
 
 // _draw_options_tint returns the texture tint, or COLOR_WHITE when unset.

@@ -33,8 +33,32 @@ shapes_draw_rectangle_with_options :: proc(rect: Rect, color: Color, options: Dr
 }
 
 // shapes_draw_rectangle_outline draws a rect border thickness pixels wide.
-shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color) {
-	k2.draw_rect_outline(rect, thickness, color)
+// placement defaults to .Inside. origin is the rotation pivot and rotation is
+// in radians.
+shapes_draw_rectangle_outline :: proc(
+	rect: Rect,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+) {
+	k2.draw_rect_outline(rect, thickness, color, placement, origin, rotation)
+}
+
+// shapes_draw_rectangle_outline_vec draws a rect border from its top-left
+// position and size. placement defaults to .Inside. origin is the rotation
+// pivot and rotation is in radians.
+shapes_draw_rectangle_outline_vec :: proc(
+	position: Vec2,
+	size: Vec2,
+	thickness: f32,
+	color: Color,
+	placement := Outline_Placement.Inside,
+	origin: Vec2 = {},
+	rotation: f32 = 0,
+) {
+	k2.draw_rect_outline_vec(position, size, thickness, color, placement, origin, rotation)
 }
 
 // shapes_draw_circle fills a circle from segments triangle wedges.
@@ -57,25 +81,27 @@ shapes_draw_circle_with_options :: proc(
 	k2.draw_circle(center, radius, color, segments)
 }
 
-// shapes_draw_circle_outline draws a ring thickness pixels wide.
+// shapes_draw_circle_outline draws a ring thickness pixels wide. placement
+// defaults to .Center.
 shapes_draw_circle_outline :: proc(
 	center: Vec2,
 	radius: f32,
 	thickness: f32,
 	color: Color,
 	segments := 16,
+	placement := Outline_Placement.Center,
 ) {
 	shapes_draw_circle_outline_with_options(
 		center,
 		radius,
 		thickness,
 		color,
-		{segments = segments},
+		{segments = segments, placement = placement},
 	)
 }
 
 // shapes_draw_circle_outline_with_options draws a ring. options.segments sets the
-// wedge count, and 0 uses 16.
+// wedge count, and 0 uses 16. options.placement defaults to .Center.
 shapes_draw_circle_outline_with_options :: proc(
 	center: Vec2,
 	radius: f32,
@@ -87,7 +113,8 @@ shapes_draw_circle_outline_with_options :: proc(
 	if segments <= 0 {
 		segments = 16
 	}
-	k2.draw_circle_outline(center, radius, thickness, color, .Center, segments)
+	placement := _draw_options_placement(options, .Center)
+	k2.draw_circle_outline(center, radius, thickness, color, placement, segments)
 }
 
 // shapes_draw_line draws a line from start to end, thickness pixels wide.

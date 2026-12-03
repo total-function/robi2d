@@ -226,7 +226,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shapes_draw_arc :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_arc draws a line along an arc of a circle. |
 | `shapes_draw_arc_with_options :: proc( center: Vec2, radius: f32, start_angle: f32, end_angle: f32, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_arc_with_options draws a line along an arc. |
 | `shapes_draw_circle :: proc(center: Vec2, radius: f32, color: Color, segments := 16)` | shapes_draw_circle fills a circle from segments triangle wedges. |
-| `shapes_draw_circle_outline :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16, )` | shapes_draw_circle_outline draws a ring thickness pixels wide. |
+| `shapes_draw_circle_outline :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, segments := 16, placement := Outline_Placement.Center, )` | shapes_draw_circle_outline draws a ring thickness pixels wide. |
 | `shapes_draw_circle_outline_with_options :: proc( center: Vec2, radius: f32, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_circle_outline_with_options draws a ring. |
 | `shapes_draw_circle_with_options :: proc( center: Vec2, radius: f32, color: Color, options: Draw_Options, )` | shapes_draw_circle_with_options fills a circle. |
 | `shapes_draw_ellipse :: proc(center: Vec2, radius: Vec2, color: Color, segments := 32)` | shapes_draw_ellipse fills an ellipse. |
@@ -238,7 +238,8 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shapes_draw_polygon_outline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polygon_outline draws the closed edge of a polygon. |
 | `shapes_draw_polyline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polyline draws connected lines through the points. |
 | `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect. |
-| `shapes_draw_rectangle_outline :: proc(rect: Rect, thickness: f32, color: Color)` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
+| `shapes_draw_rectangle_outline :: proc( rect: Rect, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
+| `shapes_draw_rectangle_outline_vec :: proc( position: Vec2, size: Vec2, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline_vec draws a rect border from its top-left position and size. |
 | `shapes_draw_rectangle_with_options :: proc(rect: Rect, color: Color, options: Draw_Options)` | shapes_draw_rectangle_with_options fills rect with the transform in options. |
 | `shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4)` | shapes_draw_rounded_rect fills a rounded rectangle. |
 | `shapes_draw_rounded_rect_outline :: proc( rect: Rect, radius: f32, thickness: f32, color: Color, segments_per_corner := 4, )` | shapes_draw_rounded_rect_outline draws the edge of a rounded rectangle. |
@@ -578,8 +579,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `rect_from_min_max :: proc(corner_a, corner_b: Vec2) -> Rect` | rect_from_min_max builds a rectangle from two opposite corners. |
 | `rect_is_overlapping :: proc(rect_a: Rect, rect_b: Rect) -> bool` | rect_is_overlapping returns true when the two rectangles share area. |
 | `rect_is_point_in :: proc(point: Vec2, rect: Rect) -> bool` | rect_is_point_in returns true when point is inside rect. |
+| `rect_left_middle_point :: proc(rect: Rect) -> Vec2` | rect_left_middle_point returns the middle of the left edge. |
 | `rect_middle_point :: proc(rect: Rect) -> Vec2` | rect_middle_point returns the center of the rectangle. |
 | `rect_overlap :: proc(rect_a: Rect, rect_b: Rect) -> (rect: Rect, found: bool)` | rect_overlap returns the shared rectangle. |
+| `rect_right_middle_point :: proc(rect: Rect) -> Vec2` | rect_right_middle_point returns the middle of the right edge. |
 | `rect_shrink :: proc(rect: Rect, width: f32, height: f32) -> Rect` | rect_shrink moves each edge inward by width pixels horizontally and height pixels vertically. |
 | `rect_split :: proc( rect: Rect, ratio: f32, direction := Rect_Split_Direction.Vertical, ) -> ( first: Rect, second: Rect, )` | rect_split cuts a rectangle in two at `ratio` from 0 to 1. |
 | `rect_top_left_point :: proc(rect: Rect) -> Vec2` | rect_top_left_point returns the top-left corner. |

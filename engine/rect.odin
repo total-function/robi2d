@@ -39,6 +39,16 @@ rect_top_middle_point :: proc(rect: Rect) -> Vec2 {
 	return k2.rect_top_middle(rect)
 }
 
+// rect_left_middle_point returns the middle of the left edge.
+rect_left_middle_point :: proc(rect: Rect) -> Vec2 {
+	return k2.rect_left_middle(rect)
+}
+
+// rect_right_middle_point returns the middle of the right edge.
+rect_right_middle_point :: proc(rect: Rect) -> Vec2 {
+	return k2.rect_right_middle(rect)
+}
+
 // rect_top_right_point returns the top-right corner.
 rect_top_right_point :: proc(rect: Rect) -> Vec2 {
 	return k2.rect_top_right(rect)
