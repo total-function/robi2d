@@ -264,6 +264,12 @@ shader_load_compile_failure_reports_the_compiler_log :: proc(t: ^testing.T) {
 	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
 	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
 	message := under_test.shader_get_last_error()
+	testing.expectf(
+		t,
+		strings.has_prefix(message, "Failed compiling shader:"),
+		"compiler message was %q",
+		message,
+	)
 	testing.expectf(t, strings.contains(message, "vertex"), "compiler message was %q", message)
 }
 

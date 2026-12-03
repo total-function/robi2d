@@ -6886,7 +6886,7 @@ compile_shader_from_files :: proc(
 
 	if !ok {
 		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
-		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
+		_set_shader_errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
 	}
 
 	return compiled, ok
@@ -6924,7 +6924,7 @@ compile_shader_from_bytes :: proc(
 
 	if !ok {
 		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
-		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
+		_set_shader_errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
 	}
 
 	return compiled, ok

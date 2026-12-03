@@ -60,7 +60,7 @@ index db641dd..257f830 100644
  
  	if !ok {
  		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
-+		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
++		_set_shader_errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
  	}
  
  	return compiled, ok
@@ -77,7 +77,7 @@ index db641dd..257f830 100644
  
  	if !ok {
  		log.errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
-+		_set_shader_errorf("%s(%d): %s", error.file, error.line, error.message)
++		_set_shader_errorf("Failed compiling shader: %s(%d): %s", error.file, error.line, error.message)
  	}
  
  	return compiled, ok
