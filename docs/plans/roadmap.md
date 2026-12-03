@@ -1002,14 +1002,14 @@ bytes exist.
 **Files:** `tests/data/`, `tests/audio_stream/`, `Makefile`,
 `docs/guides/testing.md`.
 
-**Done when:** the decode test runs headless and a real audio device plays the
-stream without errors.
+**Done when:** the decode test runs headless, a real audio device plays the
+stream without errors, and the backlog tracks the manual device check.
 
 **Done:** `tests/data/audio_stream_fixture.ogg` is a short generated sine. The
 `tests/audio_stream/` package initializes karl2d with the null platform and nil
 audio, then checks a non-zero duration and seek time. `make test-audio` runs it
-and `make test` includes it. A manual playback check on a real device is still
-open.
+and `make test` includes it. The real-device playback check stays open in
+`docs/plans/backlog.md`.
 
 ### 17.5 Docs and API index (S)
 

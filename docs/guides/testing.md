@@ -158,7 +158,8 @@ make fmt
 ```
 
 `make gate` runs `make check`, `make check-fmt`, `make test`,
-`make test-game`, `make check-assets`, and `make check-tracks`.
+`make test-game`, `make check-assets`, `make check-tracks`,
+`make check-dist`, and `make check-game`.
 `make check` vets the game, integration tests, audio decode tests, API index,
 template, and tool programs. `make test` runs the engine unit tests, the
 integration tests, the audio decode test, and the tool package tests.
