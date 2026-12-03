@@ -37,7 +37,7 @@ fake_next_handle_idx: u32
 // tests/integration), so no mutex guards it. The load-bearing invariant is: every test that
 // touches the fake must call setup_fake_k2 first, resetting the global before use.
 //
-// The platform backend is the null platform, selected by `-define:KARL2D_PLATFORM=null`.
+// The platform backend is the nil platform, selected by `-define:KARL2D_PLATFORM=nil`.
 // It supplies real window and screen procedures with no display server. karl2d stores the
 // backend in the package constant `pf`, but it reads the state from `State.pf_state`, so
 // `setup_fake_k2` points `pf_state` at `fake_platform_state`. Tests can then call procs such

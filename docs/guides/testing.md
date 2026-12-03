@@ -5,7 +5,7 @@ Robi2D has four test levels. Pick the lowest one that proves the behavior.
 | Level | Runs | Needs a device | Command |
 |---|---|---|---|
 | Unit | Pure procs and state | No | `make test-unit` |
-| Integration | Drawing and input through a fake backend, window and screen through the null platform | No | `make test-integration` |
+| Integration | Drawing and input through a fake backend, window and screen through the nil platform | No | `make test-integration` |
 | Game | Your game package | No, for pure logic | `make test-game GAME=my_game` |
 | Headless smoke | The full frame loop | No | `make headless GAME=my_game` |
 
@@ -26,8 +26,8 @@ world_map_set_rejects_a_position_outside_the_extent :: proc(t: ^testing.T) {
 
 `tests/integration/` covers the karl2d boundary. It replaces the render and
 audio backend with `tests/integration/k2_fake.odin`, so it needs no GPU or audio
-device. It builds with karl2d's null platform
-(`-define:KARL2D_PLATFORM=null`), which supplies the window and screen
+device. It builds with karl2d's nil platform
+(`-define:KARL2D_PLATFORM=nil`), which supplies the window and screen
 procedures with no display server. `setup_fake_k2` points karl2d at
 `fake_platform_state`, so a test can set `width`, `height`, and `window_mode`
 before the call.
@@ -38,7 +38,7 @@ Run both with `make test`. Run one suite with `make test-unit` or
 ## Audio decode test
 
 `tests/audio_stream/` decodes the OGG fixture under `tests/data/`. The test
-initializes karl2d with the null platform and the nil audio backend. It checks a
+initializes karl2d with the nil platform and the nil audio backend. It checks a
 non-zero duration and a seek time, so it needs no sound device.
 
 ```sh
@@ -79,7 +79,7 @@ the headless level below.
 
 ## Headless smoke test
 
-`make headless` builds the game with a null platform and the nil render and
+`make headless` builds the game with a nil platform and the nil render and
 audio backends. It opens no window, needs no GPU, and needs no audio device.
 
 ```sh
@@ -181,5 +181,5 @@ These modules have no automated coverage beyond the fake backend: `texture`,
 `render_texture`, `shader` outside the fake, audio playback, `mouse`, `keyboard`,
 and `gamepad`. Check them by hand with `make run` and `make SDL3=1 run`.
 Integration tests reach `window_get_scale`, `window_set_mode`, and the screen
-size getters through the null platform. The null platform returns a fixed scale
+size getters through the nil platform. The nil platform returns a fixed scale
 of 1, and other window calls are no-ops.

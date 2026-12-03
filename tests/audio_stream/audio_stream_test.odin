@@ -6,12 +6,12 @@ import "core:testing"
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 
-// The null platform and the nil audio backend decode the stream with no window
+// The nil platform and the nil audio backend decode the stream with no window
 // or sound device. This package runs from the repository root, so the fixture
 // path is relative to it.
 @(test)
 audio_stream_load_from_bytes_reports_duration_and_time :: proc(t: ^testing.T) {
-	// Given karl2d with the null platform and nil audio backend
+	// Given karl2d with the nil platform and nil audio backend
 	k2.init(64, 64, "audio stream test")
 	defer k2.shutdown()
 

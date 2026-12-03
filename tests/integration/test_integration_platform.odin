@@ -5,24 +5,24 @@ import "core:testing"
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 
-// The null platform supplies real window and screen procedures with no display
+// The nil platform supplies real window and screen procedures with no display
 // server. setup_fake_k2 points karl2d at fake_platform_state, so these tests run
 // without a window.
 
 @(test)
-window_get_scale_returns_one_on_the_null_platform :: proc(t: ^testing.T) {
-	// Given the null platform
+window_get_scale_returns_one_on_the_nil_platform :: proc(t: ^testing.T) {
+	// Given the nil platform
 	setup_fake_k2(1, {0, 0})
 
 	// When the engine reads the window scale
 	scale := under_test.window_get_scale()
 
-	// Then the null platform reports 100% scale
+	// Then the nil platform reports 100% scale
 	testing.expect_value(t, scale, f32(1))
 }
 
 @(test)
-screen_size_reads_the_null_platform_state :: proc(t: ^testing.T) {
+screen_size_reads_the_nil_platform_state :: proc(t: ^testing.T) {
 	// Given a 1600 by 900 platform state, which differs from the setup default
 	setup_fake_k2(1, {0, 0})
 	fake_platform_state.width = 1600
@@ -41,7 +41,7 @@ screen_size_reads_the_null_platform_state :: proc(t: ^testing.T) {
 
 @(test)
 window_set_mode_writes_the_mode_to_the_platform_state :: proc(t: ^testing.T) {
-	// Given a windowed null platform and a window record
+	// Given a windowed nil platform and a window record
 	setup_fake_k2(1, {0, 0})
 	window: under_test.Window
 	testing.expect_value(t, k2.get_window_mode(), k2.Window_Mode.Windowed)
@@ -56,8 +56,8 @@ window_set_mode_writes_the_mode_to_the_platform_state :: proc(t: ^testing.T) {
 }
 
 @(test)
-cursor_set_visibility_updates_the_null_platform_state :: proc(t: ^testing.T) {
-	// Given a visible cursor on the null platform
+cursor_set_visibility_updates_the_nil_platform_state :: proc(t: ^testing.T) {
+	// Given a visible cursor on the nil platform
 	setup_fake_k2(1, {0, 0})
 	testing.expect_value(t, fake_platform_state.cursor_hidden, false)
 

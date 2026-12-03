@@ -25,10 +25,10 @@ The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
 
 ## Local changes
 
-Six local changes are needed on top of `beta-2026-12`. Two are submitted
-upstream as draft pull requests: #344 removes the Wayland trailing commas and
-#345 adds the shader error getter. Their patches stay in `tools/patches/` until
-a karl2d tag includes both fixes.
+Six local changes are needed on top of `beta-2026-12`. Three are submitted
+upstream: #341 adds the nil platform, #344 removes the Wayland trailing commas,
+and #345 adds the shader error getter. #344 and #345 are drafts. The patches
+stay in `tools/patches/` until a karl2d tag includes them.
 
 - `platform_mac.odin` forwards only Command-modified key events to AppKit, and
   it skips Cmd+A, Cmd+C, Cmd+V, and Cmd+X. The UI handles those shortcuts.
@@ -40,8 +40,8 @@ a karl2d tag includes both fixes.
   form as a syntax error, so the gate fails on Linux. A plain `odin check`
   accepts it. Remove the two commas. The patch stays with `dev-2026-12`. Verify
   it with `make check`.
-- `platform_null.odin` adds a null platform, selected with
-  `-define:KARL2D_PLATFORM=null`. It reports the requested screen size, scale
+- `platform_nil.odin` adds a nil platform, selected with
+  `-define:KARL2D_PLATFORM=nil`. It reports the requested screen size, scale
   `1`, and no events. Every window operation is a no-op. Pair it with
   `KARL2D_RENDER_BACKEND=nil` and `KARL2D_AUDIO_BACKEND=nil` for a run without
   a window, GPU, or audio device. `karl2d.odin` selects it before the OS

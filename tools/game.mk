@@ -148,7 +148,7 @@ headless: vendor odin
 	$(ODIN) build $(GAME_DIR) -out:$(BIN_DIR)/$(GAME_NAME)_headless \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) \
 		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
 	./$(BIN_DIR)/$(GAME_NAME)_headless $(ARGS)

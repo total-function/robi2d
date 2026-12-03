@@ -230,26 +230,26 @@ shots-ui: build
 	./$(GAME_BIN) --example Bullet_Heaven --paused --shot shots/examples/ui/paused.png --shot-frame 120
 
 # Runs without a window, GPU, or audio device. The loop stops after
-# HEADLESS_FRAMES frames. Pair the null platform with the nil backends.
+# HEADLESS_FRAMES frames. Pair the nil platform with the nil backends.
 build-headless: odin
 	mkdir -p bin
 	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN)_headless \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) \
 		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 headless: build-headless
 	./$(GAME_BIN)_headless $(ARGS)
 
-# Scripted play uses the null platform and no frame cap. A scenario stops it.
+# Scripted play uses the nil platform and no frame cap. A scenario stops it.
 build-play: odin
 	mkdir -p bin
 	$(ODIN) build game/$(GAME) -out:$(PLAY_BIN) \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
-		-define:KARL2D_PLATFORM=null $(ROBI2D_FLAGS) $(ODIN_FLAGS)
+		-define:KARL2D_PLATFORM=nil $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
 CHECK_TRACE_TOOL := bin/check_trace
@@ -541,14 +541,14 @@ entity: odin
 # not see them. This target keeps them under the same vet flags.
 check-tests: odin
 	$(ODIN) check tests/integration -no-entry-point \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
 	$(ODIN) check tests/audio_stream -no-entry-point \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
@@ -609,17 +609,17 @@ test-unit: odin
 test-integration: odin
 	mkdir -p bin
 	$(ODIN) test tests/integration -out:bin/test_integration \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		$(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
-# The audio decode test initializes karl2d with the null platform and the nil
+# The audio decode test initializes karl2d with the nil platform and the nil
 # audio backend, so it needs no display and no sound device.
 test-audio: odin
 	mkdir -p bin
 	$(ODIN) test tests/audio_stream -out:bin/test_audio_stream \
-		-define:KARL2D_PLATFORM=null \
+		-define:KARL2D_PLATFORM=nil \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		$(ODIN_FLAGS)

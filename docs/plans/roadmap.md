@@ -993,7 +993,7 @@ bytes exist.
 
 - Add a small generated OGG fixture under `tests/data/`.
 - Add `tests/audio_stream/audio_stream_test.odin`. It initializes karl2d with
-  the null platform and nil audio, loads the fixture with
+  the nil platform and nil audio, loads the fixture with
   `audio_stream_load_from_bytes`, and checks a non-zero duration and stream
   time.
 - Add `make test-audio` and include it in `make test`.
@@ -1006,7 +1006,7 @@ bytes exist.
 stream without errors, and the backlog tracks the manual device check.
 
 **Done:** `tests/data/audio_stream_fixture.ogg` is a short generated sine. The
-`tests/audio_stream/` package initializes karl2d with the null platform and nil
+`tests/audio_stream/` package initializes karl2d with the nil platform and nil
 audio, then checks a non-zero duration and seek time. `make test-audio` runs it
 and `make test` includes it. The real-device playback check stays open in
 `docs/plans/backlog.md`.
@@ -1662,7 +1662,7 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
   `// Use:` examples, and the architecture guide lists imports for all 95
   non-test files. 13.3 is partly done: the allocator audit is complete, and the
   parameter order and boolean rules remain.
-- 2026-11-16: Integration tests use `KARL2D_PLATFORM=null` with the nil render
+- 2026-11-16: Integration tests use `KARL2D_PLATFORM=nil` with the nil render
   and audio backends. A test-owned platform state covers the window and screen
   calls, including a `ui_render` draw. They no longer need a display.
 - 2026-11-16: The allocator audit found two latent defects. The tracker is
@@ -1706,3 +1706,7 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
 - 2026-12-03: 17.6 is done. The Wayland trailing-comma fix and the shader error
   getter are draft pull requests upstream (#344 and #345). The local patches
   stay until a karl2d tag includes both fixes. Phase 17 is complete.
+- 2026-12-03: The null platform is renamed to nil to match karl2d pull request
+  #341. The define is now `KARL2D_PLATFORM=nil` and the file is
+  `platform_nil.odin`. The local patch keeps the name until a karl2d tag
+  includes the platform.

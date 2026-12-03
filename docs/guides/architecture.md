@@ -46,9 +46,9 @@ final.
 
 ## Headless mode
 
-`make headless` builds the game with `KARL2D_PLATFORM=null`,
+`make headless` builds the game with `KARL2D_PLATFORM=nil`,
 `KARL2D_RENDER_BACKEND=nil`, and `KARL2D_AUDIO_BACKEND=nil`. karl2d then creates
-no window, no GPU context, and no audio device. The null platform reports the
+no window, no GPU context, and no audio device. The nil platform reports the
 requested screen size, scale `1`, and no events.
 
 `HEADLESS_FRAMES` caps the loop, so the run exits by itself. Use it to check

@@ -292,7 +292,7 @@ Run it on the desktop:
 make run ARGS="--example Skeleton_Demo"
 ```
 
-Run it headless, with the null platform:
+Run it headless, with the nil platform:
 
 ```sh
 make headless GAME=examples ARGS="--example Skeleton_Demo --frames 120"
