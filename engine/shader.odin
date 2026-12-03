@@ -97,7 +97,8 @@ shader_compile_from_bytes :: proc(
 
 // shader_load_compiled uploads compiled bytecode to the render backend.
 // layout_formats describes the CPU-side format of vertex inputs.
-// On failure it returns a zero Shader and .Invalid_Data. Call
+// On failure it returns a zero Shader and .Invalid_Data. An empty compiled
+// shader also returns .Invalid_Data and sets the error. Call
 // shader_get_last_error for the backend log. A successful load clears that log.
 @(require_results)
 shader_load_compiled :: proc(
@@ -107,9 +108,6 @@ shader_load_compiled :: proc(
 	shader: Shader,
 	err: Asset_Error,
 ) {
-	if len(compiled) == 0 {
-		return {}, Asset_Error{kind = .Invalid_Data}
-	}
 	loaded, ok := k2.load_shader(compiled, _shader_input_formats(compiled, layout_formats))
 	if !ok {
 		return {}, Asset_Error{kind = .Invalid_Data}
@@ -362,8 +360,12 @@ _shader_set_array_bytes :: proc(
 	bytes: []u8,
 	element_size: int,
 ) {
+	if shader.handle == SHADER_NONE {
+		logger_error("shader: invalid shader handle")
+		return
+	}
 	if location.offset < 0 ||
-	   location.size < 0 ||
+	   location.size <= 0 ||
 	   location.offset + location.size > len(shader.constants_data) {
 		logger_error("shader: constant is out of bounds")
 		return

@@ -975,15 +975,16 @@ that a karl2d tag change requires a shader rebuild.
 `Makefile`, `docs/recipes/shader.md`, `docs/guides/architecture.md`.
 
 **Done when:** compile-only, load-compiled, include, and precompiled-file paths
-have tests, a matrix and a float-array constant land in the expected bytes, an
-example shows the optional precompile path, and existing shader wrappers keep
-their signatures.
+have tests, a matrix and a float-array constant land in the expected bytes, the
+shader recipe shows the optional precompile path, and existing shader wrappers
+keep their signatures.
 
 **Done:** `Compiled_Shader`, `Shader_Input_Format`, `Mat4`, and
 `Shader_Include_Resolver` are exported. Compile, load, include, and precompiled
 file paths have tests. Matrix and array constants write the expected bytes. A
 `make shaders` target compiles `assets/shaders/*.vert` with its `.frag` pair.
-The recipe notes that a karl2d tag change needs a shader rebuild.
+The recipe shows the optional precompile path and notes that a karl2d tag change
+needs a shader rebuild.
 
 ### 17.4 Audio decode test (S)
 

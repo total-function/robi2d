@@ -8,7 +8,14 @@ compilation is the default. Precompiled `.k2shader` files are optional.
 ```odin
 shader, err := engine.shader_load_from_file("assets/effect.vert", "assets/effect.frag")
 if !engine.asset_error_ok(err) {
-	engine.logger_errorf("effect: %s", engine.shader_get_last_error())
+	message_buf: [256]u8
+	engine.logger_errorf(
+		"effect: %s",
+		engine.asset_error_format(err, message_buf[:]),
+	)
+	if log := engine.shader_get_last_error(); len(log) > 0 {
+		engine.logger_errorf("effect compiler: %s", log)
+	}
 	return
 }
 defer engine.shader_destroy(shader)
@@ -16,6 +23,10 @@ defer engine.shader_destroy(shader)
 engine.shader_set(shader)
 defer engine.shader_set(nil)
 ```
+
+A missing or unreadable file sets the `Asset_Error` path and kind. Use
+`asset_error_format` for that text. A compile or link failure sets
+`shader_get_last_error`; show that text too when it is not empty.
 
 `shader_load_from_file` and `shader_load_from_bytes` compile and load in one
 call. To keep the two steps apart, use `shader_compile_from_file` or

@@ -557,3 +557,219 @@ shader_set_mat4_array_writes_each_matrix :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+shader_set_float_array_rejects_an_unset_location :: proc(t: ^testing.T) {
+	// Given a filled constant buffer and an unset location
+	setup_fake_k2(1, {0, 0})
+	storage: [64]u8
+	for &byte in storage {
+		byte = 0xAA
+	}
+	shader := _shader_with_storage(storage[:])
+	previous_logger := context.logger
+	context.logger = {
+		procedure = _shader_test_quiet_logger,
+	}
+	defer context.logger = previous_logger
+
+	// When the array setter runs with a zero location
+	under_test.shader_set_float_array(shader, {}, []f32{1.5})
+
+	// Then the buffer is unchanged
+	for byte in storage {
+		testing.expect_value(t, byte, u8(0xAA))
+	}
+}
+
+@(test)
+shader_set_float_array_rejects_a_zero_handle :: proc(t: ^testing.T) {
+	// Given a filled constant buffer and a shader with no handle
+	setup_fake_k2(1, {0, 0})
+	storage: [64]u8
+	for &byte in storage {
+		byte = 0xAA
+	}
+	shader := _shader_with_storage(storage[:])
+	shader.handle = under_test.SHADER_NONE
+	previous_logger := context.logger
+	context.logger = {
+		procedure = _shader_test_quiet_logger,
+	}
+	defer context.logger = previous_logger
+
+	// When the array setter runs
+	under_test.shader_set_float_array(
+		shader,
+		{offset = 0, size = 16, rows = 1, columns = 1, array_len = 1, array_stride = 16},
+		[]f32{1.5},
+	)
+
+	// Then the buffer is unchanged
+	for byte in storage {
+		testing.expect_value(t, byte, u8(0xAA))
+	}
+}
+
+@(test)
+shader_set_float_array_leaves_bytes_on_a_short_slice :: proc(t: ^testing.T) {
+	// Given a filled buffer and a four-float array location
+	setup_fake_k2(1, {0, 0})
+	storage: [64]u8
+	for &byte in storage {
+		byte = 0xAA
+	}
+	shader := _shader_with_storage(storage[:])
+	previous_logger := context.logger
+	context.logger = {
+		procedure = _shader_test_quiet_logger,
+	}
+	defer context.logger = previous_logger
+	location := under_test.Shader_Constant_Location {
+		offset       = 0,
+		size         = 64,
+		rows         = 1,
+		columns      = 1,
+		array_len    = 4,
+		array_stride = 16,
+	}
+
+	// When a short slice is written
+	under_test.shader_set_float_array(shader, location, []f32{1.5})
+
+	// Then no partial array is written
+	for byte in storage {
+		testing.expect_value(t, byte, u8(0xAA))
+	}
+}
+
+@(test)
+shader_set_float_array_flushes_a_queued_draw :: proc(t: ^testing.T) {
+	// Given a fake renderer with a queued rectangle draw
+	_setup_draw_options_fake()
+	defer _free_draw_options_fake()
+	defer under_test.draw_flush()
+	under_test.shapes_draw_rectangle({0, 0, 10, 10}, under_test.COLOR_RED)
+	storage: [64]u8
+	shader := _shader_with_storage(storage[:])
+	before := fake_draw_batch_count
+
+	// When an array constant changes
+	under_test.shader_set_float_array(
+		shader,
+		{offset = 0, size = 16, rows = 1, columns = 1, array_len = 1, array_stride = 16},
+		[]f32{1.5},
+	)
+
+	// Then the queued draw flushes before the new value applies
+	testing.expectf(
+		t,
+		fake_draw_batch_count > before,
+		"draw count was %d, expected more than %d",
+		fake_draw_batch_count,
+		before,
+	)
+}
+
+@(test)
+shader_load_compiled_empty_reports_the_empty_error :: proc(t: ^testing.T) {
+	// Given a failed load that left a backend message
+	setup_fake_k2(1, {0, 0})
+	previous_logger := context.logger
+	context.logger = {
+		procedure = _shader_test_quiet_logger,
+	}
+	defer context.logger = previous_logger
+	_, first_err := under_test.shader_load_from_bytes(
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
+	)
+	testing.expect_value(t, first_err.kind, under_test.Asset_Error_Kind.Invalid_Data)
+	previous_message := under_test.shader_get_last_error()
+	testing.expect(t, len(previous_message) > 0, "expected a previous shader error")
+
+	// When an empty compiled shader is loaded
+	shader, err := under_test.shader_load_compiled(nil)
+
+	// Then karl2d replaces the old error with the empty-shader message
+	testing.expect_value(t, shader.handle, under_test.SHADER_NONE)
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.Invalid_Data)
+	message := under_test.shader_get_last_error()
+	testing.expect(t, strings.contains(message, "empty"), "message was %q", message)
+	testing.expect(t, message != previous_message, "old shader error was not cleared")
+}
+
+@(test)
+shader_compile_and_load_from_file_reads_temp_files :: proc(t: ^testing.T) {
+	// Given separate vertex and fragment files
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	directory := "bin/shader_file_test"
+	_ = os.remove_all(directory)
+	defer _ = os.remove_all(directory)
+	if make_err := os.make_directory_all(directory); make_err != nil && make_err != .Exist {
+		testing.expectf(t, false, "cannot create %s: %v", directory, make_err)
+		return
+	}
+	vertex_path := "bin/shader_file_test/effect.vert"
+	fragment_path := "bin/shader_file_test/effect.frag"
+	testing.expect_value(
+		t,
+		os.write_entire_file(vertex_path, k2.DEFAULT_VERTEX_SHADER),
+		os.Error(nil),
+	)
+	testing.expect_value(
+		t,
+		os.write_entire_file(fragment_path, k2.DEFAULT_FRAGMENT_SHADER),
+		os.Error(nil),
+	)
+
+	// When the files compile and then load
+	compiled, compile_err := under_test.shader_compile_from_file(
+		vertex_path,
+		fragment_path,
+		context.allocator,
+	)
+	defer delete(([]u8)(compiled), context.allocator)
+	testing.expect_value(t, compile_err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, len(compiled) > 0, "expected compiled shader bytes")
+	shader, load_err := under_test.shader_load_from_file(vertex_path, fragment_path)
+	defer under_test.shader_destroy(shader)
+
+	// Then both steps succeed
+	testing.expect_value(t, load_err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, shader.handle != under_test.SHADER_NONE, "expected a shader handle")
+}
+
+@(test)
+shader_compile_and_load_from_file_accepts_one_shared_file :: proc(t: ^testing.T) {
+	// Given one source file that compiles as both stages
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	directory := "bin/shader_shared_file_test"
+	_ = os.remove_all(directory)
+	defer _ = os.remove_all(directory)
+	if make_err := os.make_directory_all(directory); make_err != nil && make_err != .Exist {
+		testing.expectf(t, false, "cannot create %s: %v", directory, make_err)
+		return
+	}
+	path := "bin/shader_shared_file_test/shared.glsl"
+	source := `
+out vec4 final_color;
+void main() {
+	final_color = vec4(1.0);
+}
+`
+	testing.expect_value(t, os.write_entire_file(path, _shader_test_bytes(source)), os.Error(nil))
+
+	// When the same path fills both arguments
+	compiled, compile_err := under_test.shader_compile_from_file(path, path, context.allocator)
+	defer delete(([]u8)(compiled), context.allocator)
+	testing.expect_value(t, compile_err.kind, under_test.Asset_Error_Kind.None)
+	shader, load_err := under_test.shader_load_from_file(path, path)
+	defer under_test.shader_destroy(shader)
+
+	// Then compile and load both succeed
+	testing.expect_value(t, load_err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, shader.handle != under_test.SHADER_NONE, "expected a shader handle")
+}
