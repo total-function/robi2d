@@ -2,6 +2,7 @@ package engine
 
 import k2 "../vendor/karl2d"
 import sc "../vendor/karl2d/shader_compiler"
+import "core:mem"
 
 // Shader is a compiled vertex and fragment shader program.
 // It holds constant values, texture bindings, and vertex input descriptions.
@@ -15,19 +16,135 @@ Shader_Constant_Location :: k2.Shader_Constant_Location
 Shader_Input :: k2.Shader_Input
 // Shader_Input_Type is the value type of a shader input: F32, Vec2, Vec3, or Vec4.
 Shader_Input_Type :: k2.Shader_Input_Type
+// Shader_Input_Format pairs a vertex input name with the CPU-side pixel format.
+Shader_Input_Format :: k2.Shader_Input_Format
 // Shader_Builtin_Constant lists constants that the renderer fills in. It currently has
 // View_Projection_Matrix.
 Shader_Builtin_Constant :: k2.Shader_Builtin_Constant
 // Shader_Default_Inputs names vertex input roles, including Position, UV, and Color.
 Shader_Default_Inputs :: k2.Shader_Default_Inputs
+// Compiled_Shader is bytecode from the shader compiler. Load it with shader_load_compiled.
+Compiled_Shader :: k2.Compiled_Shader
+// Shader_Include_Resolver loads an included shader file for shader_compile_from_bytes.
+Shader_Include_Resolver :: k2.Compile_Shader_From_Bytes_Find_Include
+// Mat4 is a four by four float matrix for matrix constants.
+Mat4 :: k2.Mat4
 
 // SHADER_NONE is the zero shader handle.
 SHADER_NONE :: k2.SHADER_NONE
 
-// shader_load_from_file reads vertex and fragment source files and compiles them.
-// Pass the same filename for both when the shaders share one file.
+// shader_compile_from_file compiles vertex and fragment source files without
+// loading them. Pass the same filename for both when the shaders share one
+// file. The caller owns the compiled bytes and frees them with
+// `delete(([]u8)(compiled), allocator)`.
+// On failure it returns an empty shader and an Asset_Error from the read or
+// compile step. Call shader_get_last_error for the compiler log.
+@(require_results)
+shader_compile_from_file :: proc(
+	vertex_filename: string,
+	fragment_filename: string,
+	allocator := context.allocator,
+) -> (
+	compiled: Compiled_Shader,
+	err: Asset_Error,
+) {
+	vertex_source, vertex_err := _asset_read_file(vertex_filename)
+	if !asset_error_ok(vertex_err) {
+		return nil, vertex_err
+	}
+	delete(vertex_source, context.temp_allocator)
+	if fragment_filename != vertex_filename {
+		fragment_source, fragment_err := _asset_read_file(fragment_filename)
+		if !asset_error_ok(fragment_err) {
+			return nil, fragment_err
+		}
+		delete(fragment_source, context.temp_allocator)
+	}
+	result, ok := k2.compile_shader_from_files(vertex_filename, fragment_filename, allocator)
+	if !ok {
+		return nil, Asset_Error{kind = .Invalid_Data}
+	}
+	return result, {}
+}
+
+// shader_compile_from_bytes compiles vertex and fragment shader source from
+// memory without loading it. resolver loads `#include` files and may be nil
+// when the source has no includes. The caller owns the compiled bytes and
+// frees them with `delete(([]u8)(compiled), allocator)`.
+// On failure it returns an empty shader and .Invalid_Data. Call
+// shader_get_last_error for the compiler log.
+@(require_results)
+shader_compile_from_bytes :: proc(
+	vertex_shader_bytes: []byte,
+	fragment_shader_bytes: []byte,
+	resolver: Shader_Include_Resolver = nil,
+	allocator := context.allocator,
+) -> (
+	compiled: Compiled_Shader,
+	err: Asset_Error,
+) {
+	result, ok := k2.compile_shader_from_bytes(
+		vertex_shader_bytes,
+		fragment_shader_bytes,
+		allocator,
+		resolver,
+	)
+	if !ok {
+		return nil, Asset_Error{kind = .Invalid_Data}
+	}
+	return result, {}
+}
+
+// shader_load_compiled uploads compiled bytecode to the render backend.
 // layout_formats describes the CPU-side format of vertex inputs.
-// On failure it returns a zero Shader and an Asset_Error from the read or compile step.
+// On failure it returns a zero Shader and .Invalid_Data. Call
+// shader_get_last_error for the backend log. A successful load clears that log.
+@(require_results)
+shader_load_compiled :: proc(
+	compiled: Compiled_Shader,
+	layout_formats: []Pixel_Format = {},
+) -> (
+	shader: Shader,
+	err: Asset_Error,
+) {
+	if len(compiled) == 0 {
+		return {}, Asset_Error{kind = .Invalid_Data}
+	}
+	loaded, ok := k2.load_shader(compiled, _shader_input_formats(compiled, layout_formats))
+	if !ok {
+		return {}, Asset_Error{kind = .Invalid_Data}
+	}
+	return loaded, {}
+}
+
+// shader_load_precompiled_from_file reads a `.k2shader` file and uploads it to
+// the render backend. layout_formats describes the CPU-side format of vertex
+// inputs. On failure it returns a zero Shader and an Asset_Error from the read
+// or load step.
+//
+// A karl2d tag change needs a shader rebuild, because the file format is tied
+// to the compiler version.
+@(require_results)
+shader_load_precompiled_from_file :: proc(
+	filename: string,
+	layout_formats: []Pixel_Format = {},
+) -> (
+	shader: Shader,
+	err: Asset_Error,
+) {
+	data, read_err := _asset_read_file(filename)
+	if !asset_error_ok(read_err) {
+		return {}, read_err
+	}
+	defer delete(data, context.temp_allocator)
+	return shader_load_compiled(Compiled_Shader(data), layout_formats)
+}
+
+// shader_load_from_file compiles vertex and fragment source files and loads
+// them. Pass the same filename for both when the shaders share one file.
+// layout_formats describes the CPU-side format of vertex inputs.
+// On failure it returns a zero Shader and an Asset_Error from the read or
+// compile step.
 @(require_results)
 shader_load_from_file :: proc(
 	vertex_filename: string,
@@ -37,28 +154,19 @@ shader_load_from_file :: proc(
 	shader: Shader,
 	err: Asset_Error,
 ) {
-	vertex_source, vertex_err := _asset_read_file(vertex_filename)
-	if !asset_error_ok(vertex_err) {
-		return {}, vertex_err
+	compiled, compile_err := shader_compile_from_file(
+		vertex_filename,
+		fragment_filename,
+		context.temp_allocator,
+	)
+	if !asset_error_ok(compile_err) {
+		return {}, compile_err
 	}
-	defer delete(vertex_source, context.temp_allocator)
-
-	fragment_source := vertex_source
-	fragment_read: []byte
-	if fragment_filename != vertex_filename {
-		read, fragment_err := _asset_read_file(fragment_filename)
-		if !asset_error_ok(fragment_err) {
-			return {}, fragment_err
-		}
-		fragment_read = read
-		fragment_source = fragment_read
-		defer delete(fragment_read, context.temp_allocator)
-	}
-	return shader_load_from_bytes(vertex_source, fragment_source, layout_formats)
+	return shader_load_compiled(compiled, layout_formats)
 }
 
-// shader_load_from_bytes compiles vertex and fragment shader source from memory.
-// layout_formats describes the CPU-side format of vertex inputs.
+// shader_load_from_bytes compiles vertex and fragment shader source from memory
+// and loads it. layout_formats describes the CPU-side format of vertex inputs.
 // On failure it returns a zero Shader and .Invalid_Data. Call
 // shader_get_last_error for the compiler or linker log. A successful load
 // clears that log.
@@ -71,20 +179,16 @@ shader_load_from_bytes :: proc(
 	shader: Shader,
 	err: Asset_Error,
 ) {
-	compiled, compiled_ok := k2.compile_shader_from_bytes(
+	compiled, compile_err := shader_compile_from_bytes(
 		vertex_shader_bytes,
 		fragment_shader_bytes,
+		nil,
 		context.temp_allocator,
 	)
-	if !compiled_ok {
-		return {}, Asset_Error{kind = .Invalid_Data}
+	if !asset_error_ok(compile_err) {
+		return {}, compile_err
 	}
-
-	loaded, ok := k2.load_shader(compiled, _shader_input_formats(compiled, layout_formats))
-	if !ok {
-		return {}, Asset_Error{kind = .Invalid_Data}
-	}
-	return loaded, {}
+	return shader_load_compiled(compiled, layout_formats)
 }
 
 // _shader_input_formats pairs each positional format with the vertex input at
@@ -224,6 +328,68 @@ shader_set_vec3 :: proc(shader: Shader, location: Shader_Constant_Location, valu
 // shader_set_vec4 writes a four-component float uniform.
 shader_set_vec4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec4) {
 	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_mat4 writes a four by four matrix uniform. The matrix is copied in
+// column-major order, which matches the karl2d Mat4 layout.
+shader_set_mat4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Mat4) {
+	k2.set_shader_constant(shader, location, value)
+}
+
+// shader_set_float_array writes a float array uniform. `values` must hold at
+// least `location.array_len` entries. Each entry uses the array stride that the
+// shader compiler reports, so padded std140 arrays land correctly. It flushes
+// queued draws when needed, so later draws see the new values.
+shader_set_float_array :: proc(shader: Shader, location: Shader_Constant_Location, values: []f32) {
+	_shader_set_array_bytes(shader, location, mem.slice_to_bytes(values), size_of(f32))
+}
+
+// shader_set_mat4_array writes a four by four matrix array uniform. `values`
+// must hold at least `location.array_len` matrices. Each matrix uses the array
+// stride that the shader compiler reports. It flushes queued draws when needed,
+// so later draws see the new values.
+shader_set_mat4_array :: proc(shader: Shader, location: Shader_Constant_Location, values: []Mat4) {
+	_shader_set_array_bytes(shader, location, mem.slice_to_bytes(values), size_of(Mat4))
+}
+
+// _shader_set_array_bytes copies array elements into the shader constant buffer
+// at the reported stride. It flushes queued draws so the new values apply to
+// later draws, not to draws already queued.
+@(private)
+_shader_set_array_bytes :: proc(
+	shader: Shader,
+	location: Shader_Constant_Location,
+	bytes: []u8,
+	element_size: int,
+) {
+	if location.offset < 0 ||
+	   location.size < 0 ||
+	   location.offset + location.size > len(shader.constants_data) {
+		logger_error("shader: constant is out of bounds")
+		return
+	}
+	element_count := max(location.array_len, 1)
+	if len(bytes) < element_count * element_size {
+		logger_errorf(
+			"shader: expected %d array elements, got %d bytes",
+			element_count,
+			len(bytes),
+		)
+		return
+	}
+	stride := location.array_stride > 0 ? location.array_stride : element_size
+	for element in 0 ..< element_count {
+		dst := location.offset + element * stride
+		if dst + element_size > len(shader.constants_data) {
+			logger_error("shader: constant array is out of bounds")
+			return
+		}
+		source := bytes[element * element_size:][:element_size]
+		mem.copy(&shader.constants_data[dst], raw_data(source), element_size)
+	}
+	if k2.get_batch_state().vertex_count > 0 {
+		k2.draw_current_batch()
+	}
 }
 
 // shader_set_int writes a signed 32-bit integer uniform.

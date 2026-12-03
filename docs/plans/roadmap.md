@@ -11,10 +11,10 @@
   assets, and tracks. `make SDL3=1 check` also passes.
 - The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
-  14.1, 17.1, and 17.2. The examples and `game_test` link for js/wasm, and a
+  14.1, 17.1 to 17.3. The examples and `game_test` link for js/wasm, and a
   browser run confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.3 to 17.6, 18.1 to 18.4,
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.4 to 17.6, 18.1 to 18.4,
   19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -976,6 +976,12 @@ have tests, a matrix and a float-array constant land in the expected bytes, an
 example shows the optional precompile path, and existing shader wrappers keep
 their signatures.
 
+**Done:** `Compiled_Shader`, `Shader_Input_Format`, `Mat4`, and
+`Shader_Include_Resolver` are exported. Compile, load, include, and precompiled
+file paths have tests. Matrix and array constants write the expected bytes. A
+`make shaders` target compiles `assets/shaders/*.vert` with its `.frag` pair.
+The recipe notes that a karl2d tag change needs a shader rebuild.
+
 ### 17.4 Audio decode test (S)
 
 Exercise the new Vorbis decoder. The current tests only check that OGG asset
@@ -1490,7 +1496,7 @@ correct, and the example shows a blended path.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 17.2 to 17.6 Karl2D adoption | sync merged | P1 |
+| 1 | 17.4 to 17.6 Karl2D adoption | sync merged | P1 |
 | 2 | 18.1 CI foundation | 17.x | P1 |
 | 3 | 18.2 Windows | 18.1 | P1 |
 | 4 | 18.3 macOS | 18.1 | P1 |

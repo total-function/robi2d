@@ -8,6 +8,8 @@ SDL3       ?= 0
 HEADLESS_FRAMES ?= 120
 SCREENSHOT_FRAME ?= 60
 SHOT_PATH ?= shots/$(GAME).png
+SHADER_SOURCE_DIR ?= assets/shaders
+SHADER_OUTPUT_DIR ?= assets/shaders/compiled
 
 # Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
 ODIN_VERSION ?=
@@ -73,7 +75,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
 
 all: run
 
@@ -468,6 +470,29 @@ check-api-index: odin
 	mkdir -p bin
 	$(ODIN) build tools/generate_api_index.odin -out:$(API_INDEX_TOOL) -file
 	./$(API_INDEX_TOOL) -check
+
+# Optional precompile pass. It compiles each assets/shaders/<name>.vert with a
+# matching .frag into assets/shaders/compiled/<name>.k2shader. Rebuild after a
+# karl2d tag change, because the file format follows the shader compiler.
+shaders: odin
+	@mkdir -p "$(SHADER_OUTPUT_DIR)"
+	@set -eu; \
+	found=0; \
+	for vertex in "$(SHADER_SOURCE_DIR)"/*.vert; do \
+		test -e "$$vertex" || continue; \
+		fragment="$${vertex%.vert}.frag"; \
+		if test ! -f "$$fragment"; then \
+			echo "shaders: missing $$fragment"; \
+			exit 1; \
+		fi; \
+		name="$$(basename "$${vertex%.vert}")"; \
+		$(ODIN) run vendor/karl2d/shader_compiler -- \
+			"$$vertex" "$$fragment" -out:"$(SHADER_OUTPUT_DIR)/$$name.k2shader"; \
+		found=1; \
+	done; \
+	if test "$$found" = 0; then \
+		echo "shaders: no $(SHADER_SOURCE_DIR)/*.vert files"; \
+	fi
 
 # The starter template must keep compiling, so a copy of it works.
 check-template: odin

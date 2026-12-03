@@ -214,7 +214,7 @@ no other package.
 | `engine/screenshot_capture_web.odin` | none |
 | `engine/screenshot_platform.odin` | none |
 | `engine/screenshot_platform_web.odin` | none |
-| `engine/shader.odin` | `../vendor/karl2d`, `../vendor/karl2d/shader_compiler` |
+| `engine/shader.odin` | `../vendor/karl2d`, `../vendor/karl2d/shader_compiler`, `core:mem` |
 | `engine/shapes.odin` | `../vendor/karl2d`, `core:math` |
 | `engine/skeleton.odin` | `base:runtime`, `core:encoding/json`, `core:math`, `core:strings` |
 | `engine/skeleton_animation.odin` | `core:math` |

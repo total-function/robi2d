@@ -1,6 +1,7 @@
 package tests_integration
 
 import "base:runtime"
+import "core:os"
 import "core:strings"
 import "core:testing"
 
@@ -15,6 +16,24 @@ _shader_test_quiet_logger :: proc(
 	_: runtime.Logger_Options,
 	_ := #caller_location,
 ) {}
+
+@(private)
+_shader_test_include_name: string
+
+@(private)
+_shader_test_include :: proc(
+	filename: string,
+	allocator: runtime.Allocator,
+) -> (
+	data: []u8,
+	ok: bool,
+) {
+	_shader_test_include_name = filename
+	text := "uniform float included_value;\n"
+	data = make([]u8, len(text), allocator)
+	copy(data, text)
+	return data, true
+}
 
 @(private)
 _shader_with_storage :: proc(storage: []u8) -> under_test.Shader {
@@ -336,4 +355,205 @@ shader_load_success_clears_the_last_error :: proc(t: ^testing.T) {
 	testing.expect_value(t, ok_err.kind, under_test.Asset_Error_Kind.None)
 	testing.expect_value(t, under_test.shader_get_last_error(), "")
 	under_test.shader_destroy(shader)
+}
+
+@(test)
+shader_compile_from_bytes_returns_bytecode :: proc(t: ^testing.T) {
+	// Given a fake renderer with a GLSL target
+	setup_fake_k2(1, {0, 0})
+
+	// When the default shaders compile without loading
+	compiled, err := under_test.shader_compile_from_bytes(
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
+		nil,
+		context.allocator,
+	)
+	defer delete(([]u8)(compiled), context.allocator)
+
+	// Then the compiler produced bytecode and no error
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, len(compiled) > 0, "expected compiled shader bytes")
+}
+
+@(test)
+shader_load_compiled_uploads_the_bytecode :: proc(t: ^testing.T) {
+	// Given compiled default shaders and a backend that accepts them
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	compiled, compile_err := under_test.shader_compile_from_bytes(
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
+		nil,
+		context.allocator,
+	)
+	defer delete(([]u8)(compiled), context.allocator)
+	if !testing.expect_value(t, compile_err.kind, under_test.Asset_Error_Kind.None) {
+		return
+	}
+
+	// When the bytecode is loaded
+	shader, err := under_test.shader_load_compiled(compiled)
+	defer under_test.shader_destroy(shader)
+
+	// Then the backend returned a live shader
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, shader.handle != under_test.SHADER_NONE, "expected a shader handle")
+}
+
+@(test)
+shader_compile_from_bytes_resolves_includes :: proc(t: ^testing.T) {
+	// Given vertex source with an include and a resolver for that file
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	_shader_test_include_name = ""
+	vertex_source := `
+#include "common.glsl"
+uniform mat4 view_projection;
+in vec3 position;
+in vec2 texcoord;
+in vec4 color;
+out vec2 frag_texcoord;
+out vec4 frag_color;
+void main() {
+	frag_texcoord = texcoord;
+	frag_color = color * included_value;
+	gl_Position = view_projection * vec4(position, 1.0);
+}
+`
+
+	// When the source compiles through the resolver
+	compiled, err := under_test.shader_compile_from_bytes(
+		_shader_test_bytes(vertex_source),
+		k2.DEFAULT_FRAGMENT_SHADER,
+		_shader_test_include,
+		context.allocator,
+	)
+	defer delete(([]u8)(compiled), context.allocator)
+
+	// Then the include was requested and the shader loads
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect_value(t, _shader_test_include_name, "common.glsl")
+	shader, load_err := under_test.shader_load_compiled(compiled)
+	defer under_test.shader_destroy(shader)
+	testing.expect_value(t, load_err.kind, under_test.Asset_Error_Kind.None)
+}
+
+@(test)
+shader_load_precompiled_from_file_reads_a_k2shader :: proc(t: ^testing.T) {
+	// Given compiled default shaders written to a file
+	setup_fake_k2(1, {0, 0})
+	fake_shader_load_ok = true
+	compiled, compile_err := under_test.shader_compile_from_bytes(
+		k2.DEFAULT_VERTEX_SHADER,
+		k2.DEFAULT_FRAGMENT_SHADER,
+		nil,
+		context.allocator,
+	)
+	defer delete(([]u8)(compiled), context.allocator)
+	if !testing.expect_value(t, compile_err.kind, under_test.Asset_Error_Kind.None) {
+		return
+	}
+	path := "bin/shader_test_precompiled.k2shader"
+	testing.expect_value(t, os.write_entire_file(path, ([]u8)(compiled)), os.Error(nil))
+	defer _ = os.remove(path)
+
+	// When the file is loaded from disk
+	shader, err := under_test.shader_load_precompiled_from_file(path)
+	defer under_test.shader_destroy(shader)
+
+	// Then the backend returned a live shader
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect(t, shader.handle != under_test.SHADER_NONE, "expected a shader handle")
+}
+
+@(test)
+shader_set_mat4_writes_the_matrix_bytes :: proc(t: ^testing.T) {
+	// Given a shader data buffer and a distinct matrix
+	setup_fake_k2(1, {0, 0})
+	storage: [64]u8
+	shader := _shader_with_storage(storage[:])
+	value: under_test.Mat4
+	value[0, 0] = 1
+	value[1, 1] = 2
+	value[2, 2] = 3
+	value[3, 3] = 4
+
+	// When the matrix is written
+	under_test.shader_set_mat4(shader, {offset = 0, size = 64, rows = 4, columns = 4}, value)
+
+	// Then the constant buffer holds the exact matrix bytes
+	expected := ([^]u8)(&value)[:size_of(under_test.Mat4)]
+	for index in 0 ..< size_of(under_test.Mat4) {
+		testing.expectf(
+			t,
+			shader.constants_data[index] == expected[index],
+			"matrix byte %d differs",
+			index,
+		)
+	}
+}
+
+@(test)
+shader_set_float_array_writes_each_stride :: proc(t: ^testing.T) {
+	// Given a padded four-float array constant
+	setup_fake_k2(1, {0, 0})
+	storage: [64]u8
+	shader := _shader_with_storage(storage[:])
+	values := []f32{1.5, 2.5, 3.5, 4.5}
+	location := under_test.Shader_Constant_Location {
+		offset       = 0,
+		size         = 64,
+		rows         = 1,
+		columns      = 1,
+		array_len    = 4,
+		array_stride = 16,
+	}
+
+	// When the array is written
+	under_test.shader_set_float_array(shader, location, values)
+
+	// Then each float lands at its std140 stride
+	floats := ([^]f32)(raw_data(shader.constants_data))
+	testing.expect_value(t, floats[0], f32(1.5))
+	testing.expect_value(t, floats[4], f32(2.5))
+	testing.expect_value(t, floats[8], f32(3.5))
+	testing.expect_value(t, floats[12], f32(4.5))
+}
+
+@(test)
+shader_set_mat4_array_writes_each_matrix :: proc(t: ^testing.T) {
+	// Given two distinct matrices in one array constant
+	setup_fake_k2(1, {0, 0})
+	storage: [128]u8
+	shader := _shader_with_storage(storage[:])
+	values: [2]under_test.Mat4
+	values[0][0, 0] = 5
+	values[1][1, 1] = 6
+	location := under_test.Shader_Constant_Location {
+		offset       = 0,
+		size         = 128,
+		rows         = 4,
+		columns      = 4,
+		array_len    = 2,
+		array_stride = 64,
+	}
+
+	// When the matrix array is written
+	under_test.shader_set_mat4_array(shader, location, values[:])
+
+	// Then each matrix lands at its stride
+	for element in 0 ..< 2 {
+		expected := ([^]u8)(&values[element])[:size_of(under_test.Mat4)]
+		for index in 0 ..< size_of(under_test.Mat4) {
+			dst := element * size_of(under_test.Mat4) + index
+			testing.expectf(
+				t,
+				shader.constants_data[dst] == expected[index],
+				"matrix %d byte %d differs",
+				element,
+				index,
+			)
+		}
+	}
 }

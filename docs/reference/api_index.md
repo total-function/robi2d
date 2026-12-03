@@ -221,19 +221,26 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `render_texture_create :: proc( width: int, height: int, mip_levels := 1, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size and mip level count. |
 | `render_texture_destroy :: proc(render_texture: Render_Texture)` | render_texture_destroy frees the GPU texture and render target. |
 | `render_texture_set :: proc(render_texture: Maybe(Render_Texture))` | render_texture_set directs later draws into render_texture. |
+| `shader_compile_from_bytes :: proc( vertex_shader_bytes: []byte, fragment_shader_bytes: []byte, resolver: Shader_Include_Resolver = nil, allocator := context.allocator, ) -> ( compiled: Compiled_Shader, err: Asset_Error, )` | shader_compile_from_bytes compiles vertex and fragment shader source from memory without loading it. |
+| `shader_compile_from_file :: proc( vertex_filename: string, fragment_filename: string, allocator := context.allocator, ) -> ( compiled: Compiled_Shader, err: Asset_Error, )` | shader_compile_from_file compiles vertex and fragment source files without loading them. |
 | `shader_destroy :: proc(shader: Shader)` | shader_destroy frees the shader and its CPU-side buffers. |
 | `shader_get_constant_location :: proc( shader: Shader, name: string, ) -> ( location: Shader_Constant_Location, found: bool, )` | shader_get_constant_location looks up a named uniform. |
 | `shader_get_default :: proc() -> Shader` | shader_get_default returns the shader that the renderer uses by default. |
 | `shader_get_last_error :: proc() -> string` | shader_get_last_error returns the compiler or linker log from the most recent failed shader load. |
 | `shader_get_texture_bindpoint :: proc( shader: Shader, name: string, ) -> ( bindpoint: int, found: bool, )` | shader_get_texture_bindpoint looks up a named texture input. |
-| `shader_load_from_bytes :: proc( vertex_shader_bytes: []byte, fragment_shader_bytes: []byte, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_bytes compiles vertex and fragment shader source from memory. |
-| `shader_load_from_file :: proc( vertex_filename: string, fragment_filename: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_file reads vertex and fragment source files and compiles them. |
+| `shader_load_compiled :: proc( compiled: Compiled_Shader, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_compiled uploads compiled bytecode to the render backend. |
+| `shader_load_from_bytes :: proc( vertex_shader_bytes: []byte, fragment_shader_bytes: []byte, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_bytes compiles vertex and fragment shader source from memory and loads it. |
+| `shader_load_from_file :: proc( vertex_filename: string, fragment_filename: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_from_file compiles vertex and fragment source files and loads them. |
+| `shader_load_precompiled_from_file :: proc( filename: string, layout_formats: []Pixel_Format = {}, ) -> ( shader: Shader, err: Asset_Error, )` | shader_load_precompiled_from_file reads a `.k2shader` file and uploads it to the render backend. |
 | `shader_override_input :: proc(shader: Shader, input: int, val: any)` | shader_override_input sets an override value for one shader input. |
 | `shader_set :: proc(shader: Maybe(Shader))` | shader_set uses shader for later draws. |
 | `shader_set_color :: proc(shader: Shader, location: Shader_Constant_Location, value: Color)` | shader_set_color writes a color as a vec4 uniform with channels from 0 to 1. |
 | `shader_set_constant :: proc(shader: Shader, location: Shader_Constant_Location, value: $T)` | shader_set_constant copies a typed value into a shader constant. |
 | `shader_set_float :: proc(shader: Shader, location: Shader_Constant_Location, value: f32)` | shader_set_float writes a float uniform. |
+| `shader_set_float_array :: proc(shader: Shader, location: Shader_Constant_Location, values: []f32)` | shader_set_float_array writes a float array uniform. |
 | `shader_set_int :: proc(shader: Shader, location: Shader_Constant_Location, value: i32)` | shader_set_int writes a signed 32-bit integer uniform. |
+| `shader_set_mat4 :: proc(shader: Shader, location: Shader_Constant_Location, value: Mat4)` | shader_set_mat4 writes a four by four matrix uniform. |
+| `shader_set_mat4_array :: proc(shader: Shader, location: Shader_Constant_Location, values: []Mat4)` | shader_set_mat4_array writes a four by four matrix array uniform. |
 | `shader_set_texture :: proc(shader: Shader, bindpoint: int, texture: Texture)` | shader_set_texture binds a texture to an input. |
 | `shader_set_vec2 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec2)` | shader_set_vec2 writes a two-component float uniform. |
 | `shader_set_vec3 :: proc(shader: Shader, location: Shader_Constant_Location, value: Vec3)` | shader_set_vec3 writes a three-component float uniform. |
