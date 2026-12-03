@@ -73,6 +73,14 @@ screenshot_capture_pixels_writes_a_png_file :: proc(t: ^testing.T) {
 		testing.expect_value(t, bytes[2], u8('N'))
 		testing.expect_value(t, bytes[3], u8('G'))
 	}
+
+	// And the encoded PNG loads back with the original size and color
+	loaded, load_err := image_load_from_file(path)
+	defer image_destroy(loaded)
+	testing.expect_value(t, load_err.kind, Asset_Error_Kind.None)
+	testing.expect_value(t, loaded.width, 4)
+	testing.expect_value(t, loaded.height, 4)
+	testing.expect_value(t, image_get_pixel(loaded, 0, 0), COLOR_RED)
 }
 
 @(test)

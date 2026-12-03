@@ -137,9 +137,8 @@ imports `engine` and calls the game's `init`, `step`, and `shutdown`.
 
 These tables list every non-test file in `engine/`, `engine_runtime/`, and
 `engine_sdl3/` and the packages each file imports. A file's own package is not an
-import, so it never appears. karl2d is shown as `../vendor/karl2d`, stb as
-`vendor:stb/image`, and the core packages by name. `none` means the file imports
-no other package.
+import, so it never appears. karl2d is shown as `../vendor/karl2d`, and the
+core packages by name. `none` means the file imports no other package.
 
 **`engine/`**
 

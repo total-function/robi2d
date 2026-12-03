@@ -45,6 +45,49 @@ image_load_from_screen_reports_a_failed_read :: proc(t: ^testing.T) {
 }
 
 @(test)
+image_load_from_render_texture_reads_flipped_rows :: proc(t: ^testing.T) {
+	// Given a 2x2 fake render texture that flips its rows on readback
+	setup_fake_k2(1, {0, 0})
+	fake_read_render_texture_ok = true
+	render_texture := under_test.Render_Texture {
+		texture = register_fake_texture(2, 2, flip_y = true),
+	}
+
+	// When the render texture is read
+	image, err := under_test.image_load_from_render_texture(
+		render_texture,
+		0,
+		context.temp_allocator,
+	)
+	defer under_test.image_destroy(image, context.temp_allocator)
+
+	// Then the float channels convert to RGBA and the rows flip
+	testing.expect_value(t, err.kind, under_test.Asset_Error_Kind.None)
+	testing.expect_value(t, image.width, 2)
+	testing.expect_value(t, image.height, 2)
+	testing.expect_value(
+		t,
+		under_test.image_get_pixel(image, 0, 0),
+		under_test.Color{128, 0, 0, 255},
+	)
+	testing.expect_value(
+		t,
+		under_test.image_get_pixel(image, 1, 0),
+		under_test.Color{128, 128, 0, 255},
+	)
+	testing.expect_value(
+		t,
+		under_test.image_get_pixel(image, 0, 1),
+		under_test.Color{0, 0, 0, 255},
+	)
+	testing.expect_value(
+		t,
+		under_test.image_get_pixel(image, 1, 1),
+		under_test.Color{0, 128, 0, 255},
+	)
+}
+
+@(test)
 image_load_from_render_texture_rejects_an_empty_handle :: proc(t: ^testing.T) {
 	// Given a fake renderer and an empty render texture
 	setup_fake_k2(1, {0, 0})

@@ -25,6 +25,9 @@ fake_shader_error: string
 // fake_read_backbuffer_ok makes the fake readback succeed and fill a top-down
 // pattern where red is the column and green is the row.
 fake_read_backbuffer_ok: bool
+// fake_read_render_texture_ok makes the fake render texture read succeed. It
+// fills red from the row and green from the column, with full alpha.
+fake_read_render_texture_ok: bool
 // fake_texture_load_ok makes the fake texture creation and update procs succeed.
 fake_texture_load_ok: bool
 fake_next_handle_idx: u32
@@ -104,11 +107,26 @@ _init_fake_k2_interfaces :: proc() {
 			_: ^k2.Render_Backend_State,
 			_: k2.Render_Backend_Texture,
 			_: int,
-			_: int,
-			_: int,
-			_: []f32,
+			width: int,
+			height: int,
+			floats: []f32,
 		) -> bool {
-			return false
+			if !fake_read_render_texture_ok {
+				return false
+			}
+			for y in 0 ..< height {
+				for x in 0 ..< width {
+					index := (y * width + x) * 4
+					if index + 3 >= len(floats) {
+						return false
+					}
+					floats[index + 0] = f32(y) / f32(height)
+					floats[index + 1] = f32(x) / f32(width)
+					floats[index + 2] = 0
+					floats[index + 3] = 1
+				}
+			}
+			return true
 		},
 		set_vsync = proc(_: ^k2.Render_Backend_State, _: bool) {},
 		draw = proc(_: ^k2.Render_Backend_State, _: []u8, _: []k2.Draw_Call) {
@@ -226,6 +244,7 @@ register_fake_texture :: proc(
 	height: int,
 	format: k2.Pixel_Format = .RGBA_8_Norm,
 	mip_levels := 1,
+	flip_y := false,
 ) -> k2.Texture {
 	handle, err := hm.add(
 		&fake_state.textures,
@@ -235,6 +254,7 @@ register_fake_texture :: proc(
 			height = height,
 			format = format,
 			mip_levels = mip_levels,
+			flip_y = flip_y,
 		},
 	)
 	assert(err == nil, "register_fake_texture: failed to add texture to handle map")
@@ -250,6 +270,7 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_shader_load_ok = false
 	fake_shader_error = ""
 	fake_read_backbuffer_ok = false
+	fake_read_render_texture_ok = false
 	fake_texture_load_ok = false
 	fake_next_handle_idx = 1
 	fake_render_backend_state = {}

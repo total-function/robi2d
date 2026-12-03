@@ -9,7 +9,11 @@ back. Drawing goes through `texture`, `sprite`, or `ui_image`.
 ```odin
 image, err := engine.image_load_from_file("assets/icon.png")
 if !engine.asset_error_ok(err) {
-	engine.logger_errorf("icon: %s", engine.asset_error_format(err, buf[:]))
+	message_buf: [256]u8
+	engine.logger_errorf(
+		"icon: %s",
+		engine.asset_error_format(err, message_buf[:]),
+	)
 	return
 }
 defer engine.image_destroy(image)
