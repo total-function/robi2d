@@ -1,13 +1,10 @@
 #+build !js
 package engine
 
-import "core:c"
 import "core:os"
 import "core:path/filepath"
-import "core:strings"
 import "core:sync"
 import "core:thread"
-import stbi "vendor:stb/image"
 
 // screenshot_capture reads the current backbuffer and writes a PNG. Call it
 // after all drawing and before `screen_present`. It uses the window size in
@@ -50,9 +47,12 @@ screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: 
 		logger_errorf("screenshot %q: cannot create the parent directory", path)
 		return false
 	}
-	c_path := strings.clone_to_cstring(path, context.temp_allocator)
-	written := stbi.write_png(c_path, c.int(width), c.int(height), 4, raw_data(pixels), 0)
-	if written == 0 {
+	image := Image {
+		pixels = pixels[:width * height],
+		width  = width,
+		height = height,
+	}
+	if !image_save_to_file(image, path, .PNG) {
 		logger_errorf("screenshot %q: PNG write failed", path)
 		return false
 	}

@@ -11,10 +11,10 @@
   assets, and tracks. `make SDL3=1 check` also passes.
 - The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
-  14.1, and 17.1. The examples and `game_test` link for js/wasm, and a browser
-  run confirmed the examples launcher and the Stealth shader.
+  14.1, 17.1, and 17.2. The examples and `game_test` link for js/wasm, and a
+  browser run confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.2 to 17.6, 18.1 to 18.4,
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 17.3 to 17.6, 18.1 to 18.4,
   19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -944,6 +944,11 @@ Rebuild `screen_read_backbuffer` on `image_load_from_screen`. Replace the direct
 **Done when:** pixel, fill, blit, clip, save, and load round trips have tests,
 screenshots still write a correct PNG, the screenshot path no longer imports
 `vendor:stb/image`, and the API index and import table are current.
+
+**Done:** `engine/image.odin` wraps the karl2d RAM image API with an ownership
+note on each proc. Screenshots and screen readback use `image_load_from_screen`
+and `image_save_to_file(.PNG)`. The GIF recorder still works on raw pixels. The
+screenshot path no longer imports `vendor:stb/image`.
 
 ### 17.3 Shader module (M)
 

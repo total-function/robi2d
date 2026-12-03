@@ -202,6 +202,22 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `fade_finished :: proc(fade: Fade) -> bool` | fade_finished reports whether the fade reached its end value. |
 | `fade_start :: proc(fade: ^Fade, color: Color, from_alpha: f32, to_alpha: f32, duration: f32)` | fade_start sets up a fade of color from from_alpha to to_alpha over duration seconds. |
 | `fade_update :: proc(fade: ^Fade, delta_time: f32)` | fade_update advances the fade by delta_time seconds and marks it finished at the end. |
+| `image_blit :: proc(dst: Image, dst_pos: Vec2, src: Image)` | image_blit copies the whole of src into dst at dst_pos. |
+| `image_blit_fit :: proc(dst: Image, dst_rect: Rect, src: Image, src_rect: Rect)` | image_blit_fit copies src_rect from src into dst_rect. |
+| `image_blit_rect :: proc(dst: Image, dst_pos: Vec2, src: Image, src_rect: Rect)` | image_blit_rect copies src_rect from src into dst at dst_pos. |
+| `image_create :: proc(width: int, height: int, allocator := context.allocator) -> Image` | image_create allocates an empty image of width by height pixels. |
+| `image_destroy :: proc(image: Image, allocator := context.allocator)` | image_destroy frees the pixel buffer of an image created by this module. |
+| `image_fill :: proc(image: Image, color: Color)` | image_fill sets every pixel to color. |
+| `image_fill_rect :: proc(image: Image, rect: Rect, color: Color)` | image_fill_rect sets the pixels inside rect to color. |
+| `image_get_pixel :: proc(image: Image, x: int, y: int) -> Color` | image_get_pixel returns the color at x and y. |
+| `image_get_rect :: proc(image: Image) -> Rect` | image_get_rect returns the full image rectangle at {0, 0}. |
+| `image_load_from_bytes :: proc( bytes: []u8, allocator := context.allocator, ) -> ( image: Image, err: Asset_Error, )` | image_load_from_bytes decodes encoded image bytes into RAM. |
+| `image_load_from_file :: proc( filename: string, allocator := context.allocator, ) -> ( image: Image, err: Asset_Error, )` | image_load_from_file decodes an image file into RAM. |
+| `image_load_from_render_texture :: proc( render_texture: Render_Texture, mip_level := 0, allocator := context.allocator, ) -> ( image: Image, err: Asset_Error, )` | image_load_from_render_texture copies a render texture into RAM. |
+| `image_load_from_screen :: proc( allocator := context.allocator, ) -> ( image: Image, err: Asset_Error, )` | image_load_from_screen copies the current backbuffer into RAM. |
+| `image_save_to_bytes :: proc( image: Image, format: Image_File_Format, allocator := context.allocator, temp_allocator := context.temp_allocator, ) -> ( bytes: []u8, ok: bool, )` | image_save_to_bytes encodes image as format. |
+| `image_save_to_file :: proc( image: Image, filename: string, format: Image_File_Format, temp_allocator := context.temp_allocator, ) -> bool` | image_save_to_file encodes image as format and writes it to filename. |
+| `image_set_pixel :: proc(image: Image, x: int, y: int, color: Color)` | image_set_pixel writes color at x and y. |
 | `render_texture_create :: proc( width: int, height: int, mip_levels := 1, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size and mip level count. |
 | `render_texture_destroy :: proc(render_texture: Render_Texture)` | render_texture_destroy frees the GPU texture and render target. |
 | `render_texture_set :: proc(render_texture: Maybe(Render_Texture))` | render_texture_set directs later draws into render_texture. |

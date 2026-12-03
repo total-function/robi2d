@@ -91,6 +91,7 @@ FILE_GROUPS := []File_Group {
 	{"draw.odin", .Render},
 	{"effects.odin", .Render},
 	{"shapes.odin", .Render},
+	{"image.odin", .Render},
 	{"text.odin", .Render},
 	{"color.odin", .Render},
 	{"sprite_animation.odin", .Render},

@@ -2,15 +2,15 @@
 package engine
 
 // screenshot_capture returns false on web. The web build has no backbuffer
-// readback and stb_image_write has no stdio path there.
+// readback and cannot write image files to disk.
 @(require_results)
 screenshot_capture :: proc(path: string) -> bool {
 	logger_errorf("screenshot %q: the web build has no backbuffer readback", path)
 	return false
 }
 
-// screenshot_capture_pixels returns false on web because stb_image_write has no
-// filesystem output path there.
+// screenshot_capture_pixels returns false on web because image_save_to_file has
+// no filesystem output path there.
 @(require_results)
 screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: int) -> bool {
 	_ = pixels

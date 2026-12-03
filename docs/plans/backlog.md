@@ -243,7 +243,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 #### Agent visual feedback
 
 - [x] **Visible-window screenshots**: `engine/screenshot.odin` reads the
-  backbuffer after drawing and writes a PNG with `vendor:stb/image`.
+  backbuffer after drawing and writes a PNG through `engine/image.odin`.
   `make screenshot GAME=x` runs the game, captures after `SCREENSHOT_FRAME`,
   and exits. Any game built from the template reads `--shot <path>` and
   `--shot-frame <n>`. It needs a visible window and a real renderer.
@@ -279,7 +279,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### LLM context optimization
 
-- [x] **Import map**: `docs/guides/architecture.md` lists the imports for all 95 non-test files in `engine/`, `engine_runtime/`, and `engine_sdl3/`. The engine imports `vendor/karl2d`, `vendor:stb/image` for the screenshot writer, and the core library.
+- [x] **Import map**: `docs/guides/architecture.md` lists the imports for all 95 non-test files in `engine/`, `engine_runtime/`, and `engine_sdl3/`. The engine imports `vendor/karl2d` and the core library. Image loading and saving go through karl2d's image module.
 
 #### Documentation format
 

@@ -115,7 +115,7 @@ ui_render
 | Input | `input.odin`, `input_settings.odin`, `keyboard.odin`, `mouse.odin`, `gamepad.odin`, `gamepad_vibration.odin`, `touch.odin`, `event.odin`, `cursor.odin` | bindings, key chords, map swap, saved binding lines, layers, timed vibration, touch, device queries, events |
 | Desktop input | `engine_sdl3/` | optional gamepad, hotplug, vibration, and clipboard backend |
 | Desktop wrapper | `game/<game>/desktop/desktop.odin` | `game_desktop` package; imports the game, runtime, and `engine_sdl3` |
-| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `minimap.odin`, `screenshot.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts, minimap, screenshots |
+| Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `minimap.odin`, `screenshot.odin`, `image.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts, minimap, screenshots, RAM images |
 | Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin`, `audio_effect.odin`, `audio_spatial.odin` | clips, sounds, streams, buses, fades, built-in gain, spatial pan and distance |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
 | UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
@@ -128,10 +128,10 @@ The `engine` package does not import another engine package. Files share the
 `engine` namespace, so a name only needs its file prefix. The engine imports
 karl2d for windowing, rendering, audio, and events. It imports karl2d's
 `shader_compiler` package to read vertex input locations from compiled shaders.
-It imports `vendor:stb/image` for the desktop screenshot writer. The rest of its imports
-are Odin core packages from `base:` and `core:`. `engine_sdl3` is optional and
-drives the gamepad and clipboard hooks on desktop. `engine_runtime` imports
-`engine` and calls the game's `init`, `step`, and `shutdown`.
+Image loading and saving go through karl2d's image module. The rest of its
+imports are Odin core packages from `base:` and `core:`. `engine_sdl3` is
+optional and drives the gamepad and clipboard hooks on desktop. `engine_runtime`
+imports `engine` and calls the game's `init`, `step`, and `shutdown`.
 
 ## Import map
 
@@ -178,6 +178,7 @@ no other package.
 | `engine/gamepad.odin` | `../vendor/karl2d` |
 | `engine/gamepad_vibration.odin` | none |
 | `engine/gif.odin` | `base:runtime`, `core:strings` |
+| `engine/image.odin` | `../vendor/karl2d` |
 | `engine/input.odin` | `base:runtime`, `core:fmt`, `core:math`, `core:reflect`, `core:strconv`, `core:strings` |
 | `engine/input_script.odin` | none |
 | `engine/input_settings.odin` | `core:fmt`, `core:strings` |
@@ -209,7 +210,7 @@ no other package.
 | `engine/scene_manager.odin` | none |
 | `engine/screen.odin` | `../vendor/karl2d` |
 | `engine/screenshot.odin` | `core:fmt`, `core:strconv`, `core:strings` |
-| `engine/screenshot_capture.odin` | `core:c`, `core:os`, `core:path/filepath`, `core:strings`, `core:sync`, `core:thread`, `vendor:stb/image` |
+| `engine/screenshot_capture.odin` | `core:os`, `core:path/filepath`, `core:sync`, `core:thread` |
 | `engine/screenshot_capture_web.odin` | none |
 | `engine/screenshot_platform.odin` | none |
 | `engine/screenshot_platform_web.odin` | none |

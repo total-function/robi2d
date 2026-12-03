@@ -39,6 +39,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `recipes/ui_panel.md`
 - `recipes/input_action.md`
 - `recipes/asset_load.md`
+- `recipes/image.md`
 - `recipes/physics_body.md`
 - `recipes/save_file.md`
 - `recipes/settings_menu.md`

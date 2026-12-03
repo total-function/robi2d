@@ -59,11 +59,11 @@ screen_clear :: proc(clear_color: Color) {
 // cannot read pixels, for example the nil backend. Rows are top-down, matching
 // the image writers.
 screen_read_backbuffer :: proc(pixels: []Color) -> bool {
-	img, img_ok := k2.load_image_from_screen(context.temp_allocator)
-	if !img_ok {
+	img, img_err := image_load_from_screen(context.temp_allocator)
+	if !asset_error_ok(img_err) {
 		return false
 	}
-	defer k2.destroy_image(img, context.temp_allocator)
+	defer image_destroy(img, context.temp_allocator)
 	if len(pixels) < len(img.pixels) {
 		return false
 	}
