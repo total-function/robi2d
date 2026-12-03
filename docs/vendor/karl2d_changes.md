@@ -77,6 +77,12 @@ fails when one does not apply, so a vendor sync keeps every patch.
 `load_image_from_screen`, which copies the rows top-down. The old local
 `read_backbuffer_pixels` patch is gone.
 
+## Shader artifacts
+
+The shader compiler writes `.k2shader` files. The format carries a compiler
+version, so a karl2d tag change needs a rebuild with `make shaders`. The engine
+still compiles its default and post-process shaders from source at run time.
+
 ## Fixed upstream
 
 The patches below were needed for older tags and are fixed upstream, so do not

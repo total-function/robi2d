@@ -279,7 +279,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 
 #### LLM context optimization
 
-- [x] **Import map**: `docs/guides/architecture.md` lists the imports for all 95 non-test files in `engine/`, `engine_runtime/`, and `engine_sdl3/`. The engine imports `vendor/karl2d` and the core library. Image loading and saving go through karl2d's image module.
+- [x] **Import map**: `docs/guides/architecture.md` lists the imports for all 97 non-test files in `engine/`, `engine_runtime/`, and `engine_sdl3/`. The engine imports `vendor/karl2d` and the core library. Image loading and saving go through karl2d's image module.
 
 #### Documentation format
 
@@ -297,7 +297,7 @@ Display a scaled-down view of the game world as a texture within a UI panel.
 - **Panic-free defaults**: No engine proc calls `panic` on bad input. A recoverable failure returns an error, a `found` flag, or `false`; an `assert` covers a programmer error. `logger_panic` exists but no engine proc calls it. The rule is in `docs/guides/coding.md` section 7.
 - **Return value docs**: The `(T, bool)` procs name the condition in the doc comment, for example "returns found = false for a stale handle". No wrapper says only "returns true on success".
 - **Vet gate**: `make check` vets the game, the integration tests, and the standalone tools with the vet flags, and needs no suppressions. The one omitted compiler flag is `-disallow-do`, because `vendor/karl2d` uses `do`; the exception is in `docs/guides/coding.md` section 9.
-- **Tests as documentation**: `engine/` has 60 `*_test.odin` files: 58 hold the unit cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. The Linux gate runs 805 cases; one macOS-only case is skipped there. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 45 test cases that run with a karl2d fake for the render and audio backends and the null platform for window calls. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
+- **Tests as documentation**: `engine/` has 61 `*_test.odin` files: 59 hold the unit cases, `ui_test.odin` holds the shared UI test helpers, and `ui_api_test.odin` is the compile check. The Linux gate runs 831 cases; one macOS-only case is skipped there. Tests use `@(test)` + `core:testing` with Given/When/Then style in `package engine`; `tests/integration/` has 72 test cases that run with a karl2d fake for the render and audio backends and the null platform for window calls. `tests/audio_stream/` decodes an OGG fixture with the null platform and nil audio. Test procs follow `<subject>_<behavior>`, and files use `<subject>_test.odin`.
 - **Error annotations**: Every proc in `engine/` that returns an error or an error with a value carries `@(require_results)`. `engine_sdl3/` has no error-returning proc, and call sites handle or explicitly discard the result.
 - **Rejected patterns**: A new defect gets a regression test and a roadmap track, not a `// KNOWN BUG` comment, because the comment outlives the fix. No OpenCode skill copies the API into `.opencode/skills/`: the copy drifts from the code, so the repo stays the source.
 - **Cross-references**: The main entry procs name their recipe with `See docs/recipes/<name>.md` and carry a short `Example:` line. This is a plain comment convention; Odin has no example attribute.
