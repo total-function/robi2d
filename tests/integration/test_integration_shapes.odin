@@ -67,6 +67,69 @@ shapes_draw_rectangle_outline_defaults_to_inside :: proc(t: ^testing.T) {
 }
 
 @(test)
+shapes_draw_rectangle_outline_with_options_matches_the_rect_form :: proc(t: ^testing.T) {
+	// Given a fake renderer and a rectangle with a placement and transform
+	_setup_draw_options_fake()
+	defer _free_draw_options_fake()
+	defer under_test.draw_flush()
+	rect := under_test.Rect{10, 20, 80, 40}
+	origin := under_test.Vec2{5, 5}
+	rotation := f32(0.25)
+
+	// When the direct call draws
+	under_test.shapes_draw_rectangle_outline(
+		rect,
+		4,
+		under_test.COLOR_RED,
+		.Outside,
+		origin,
+		rotation,
+	)
+	direct := _draw_options_snapshot()
+	defer delete(direct)
+	under_test.draw_flush()
+
+	// And the options call draws
+	under_test.shapes_draw_rectangle_outline_with_options(
+		rect,
+		4,
+		under_test.COLOR_RED,
+		{placement = .Outside, origin = origin, rotation = rotation},
+	)
+	options := _draw_options_snapshot()
+	defer delete(options)
+
+	// Then both queue the same vertices
+	_expect_same_vertices(t, direct, options)
+}
+
+@(test)
+shapes_draw_rectangle_outline_with_options_defaults_to_inside :: proc(t: ^testing.T) {
+	// Given a fake renderer and options with no placement
+	_setup_draw_options_fake()
+	defer _free_draw_options_fake()
+	defer under_test.draw_flush()
+	rect := under_test.Rect{10, 20, 80, 40}
+
+	// When unset options and an explicit inside placement draw
+	under_test.shapes_draw_rectangle_outline_with_options(rect, 4, under_test.COLOR_RED, {})
+	unset := _draw_options_snapshot()
+	defer delete(unset)
+	under_test.draw_flush()
+	under_test.shapes_draw_rectangle_outline_with_options(
+		rect,
+		4,
+		under_test.COLOR_RED,
+		{placement = .Inside},
+	)
+	explicit := _draw_options_snapshot()
+	defer delete(explicit)
+
+	// Then both queue the same vertices
+	_expect_same_vertices(t, unset, explicit)
+}
+
+@(test)
 shapes_draw_rectangle_outline_vec_matches_the_rect_form :: proc(t: ^testing.T) {
 	// Given a fake renderer and the same rectangle in both forms
 	_setup_draw_options_fake()

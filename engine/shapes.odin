@@ -43,7 +43,24 @@ shapes_draw_rectangle_outline :: proc(
 	origin: Vec2 = {},
 	rotation: f32 = 0,
 ) {
-	k2.draw_rect_outline(rect, thickness, color, placement, origin, rotation)
+	shapes_draw_rectangle_outline_with_options(
+		rect,
+		thickness,
+		color,
+		{placement = placement, origin = origin, rotation = rotation},
+	)
+}
+
+// shapes_draw_rectangle_outline_with_options draws a rect border. The options
+// carry the placement, origin, and rotation. An unset placement means .Inside.
+shapes_draw_rectangle_outline_with_options :: proc(
+	rect: Rect,
+	thickness: f32,
+	color: Color,
+	options: Draw_Options,
+) {
+	placement := _draw_options_placement(options, .Inside)
+	k2.draw_rect_outline(rect, thickness, color, placement, options.origin, options.rotation)
 }
 
 // shapes_draw_rectangle_outline_vec draws a rect border from its top-left

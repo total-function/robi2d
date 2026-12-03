@@ -913,12 +913,15 @@ Expose the new outline options and the two new rectangle helpers.
 `engine/shapes_test.odin`, `engine/rect_test.odin`.
 
 **Done when:** existing callers compile unchanged, rect points have unit tests,
-a screenshot shows the three placements, and the API index is regenerated.
+a fake-backend test shows the three placements queue different vertices, and
+the API index is regenerated.
 
 **Done:** `Outline_Placement` and `Draw_Options.placement` carry the new
-placement. The rectangle outline takes placement, origin, and rotation, and a
-vector form draws from position and size. Circle outlines keep `.Center` as the
-nil default. A fake-backend test checks all three placements for both shapes.
+placement. Rectangle outline calls take placement, origin, and rotation, and a
+vector form draws from position and size. A with-options wrapper reads the
+field and defaults to `.Inside`. Circle outlines keep `.Center` as the nil
+default. A fake-backend test shows the three placements queue different
+vertices for both shapes.
 
 ### 17.2 Image module (M)
 

@@ -263,6 +263,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect. |
 | `shapes_draw_rectangle_outline :: proc( rect: Rect, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
 | `shapes_draw_rectangle_outline_vec :: proc( position: Vec2, size: Vec2, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline_vec draws a rect border from its top-left position and size. |
+| `shapes_draw_rectangle_outline_with_options :: proc( rect: Rect, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_rectangle_outline_with_options draws a rect border. |
 | `shapes_draw_rectangle_with_options :: proc(rect: Rect, color: Color, options: Draw_Options)` | shapes_draw_rectangle_with_options fills rect with the transform in options. |
 | `shapes_draw_rounded_rect :: proc(rect: Rect, radius: f32, color: Color, segments_per_corner := 4)` | shapes_draw_rounded_rect fills a rounded rectangle. |
 | `shapes_draw_rounded_rect_outline :: proc( rect: Rect, radius: f32, thickness: f32, color: Color, segments_per_corner := 4, )` | shapes_draw_rounded_rect_outline draws the edge of a rounded rectangle. |
