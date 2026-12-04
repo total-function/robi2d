@@ -476,14 +476,17 @@ check_index :: proc(expected: string) -> bool {
 		fmt.eprintf("api index: cannot read %s: %v\n", DEFAULT_OUTPUT, read_error)
 		return false
 	}
-	found := string(contents)
-	if found == expected {
+	// A Windows checkout can turn LF into CRLF. Compare the text, not the
+	// line endings.
+	found, _ := strings.replace_all(string(contents), "\r\n", "\n", context.temp_allocator)
+	expected_lf, _ := strings.replace_all(expected, "\r\n", "\n", context.temp_allocator)
+	if found == expected_lf {
 		return true
 	}
 
 	offset := 0
 	line := 1
-	for offset < len(found) && offset < len(expected) && found[offset] == expected[offset] {
+	for offset < len(found) && offset < len(expected_lf) && found[offset] == expected_lf[offset] {
 		if found[offset] == '\n' {
 			line += 1
 		}
@@ -491,7 +494,7 @@ check_index :: proc(expected: string) -> bool {
 	}
 
 	fmt.eprintf("api index: %s is stale at line %d\n", DEFAULT_OUTPUT, line)
-	fmt.eprintf("  expected: %s\n", line_at(expected, offset))
+	fmt.eprintf("  expected: %s\n", line_at(expected_lf, offset))
 	fmt.eprintf("  found:    %s\n", line_at(found, offset))
 	fmt.eprintln("run `make api-index` to regenerate the file")
 	return false

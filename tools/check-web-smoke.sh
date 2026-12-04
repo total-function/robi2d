@@ -84,11 +84,11 @@ if ! "$chrome" \
   --disable-gpu \
   --disable-dev-shm-usage \
   --enable-unsafe-swiftshader \
-  --enable-logging=stderr \
-  --v=1 \
   --user-data-dir="$tmp/profile" \
-  --virtual-time-budget=8000 \
+  --virtual-time-budget=15000 \
+  --window-size=1280,720 \
   --dump-dom \
+  --screenshot="$tmp/shot.png" \
   "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>"$tmp/chrome.log"; then
   cat "$tmp/chrome.log" >&2
   echo "check-web: the browser failed" >&2
@@ -100,9 +100,35 @@ if ! grep -q 'webgl-canvas' "$tmp/dom.html"; then
   exit 1
 fi
 
-if ! grep -q 'Info: music:' "$tmp/chrome.log"; then
-  grep -i 'error\|fatal' "$tmp/chrome.log" >&2 || true
-  echo "check-web: the game did not reach the launcher" >&2
+if [ ! -s "$tmp/shot.png" ]; then
+  echo "check-web: the browser wrote no screenshot" >&2
+  exit 1
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "check-web: ffmpeg is required to inspect the screenshot" >&2
+  exit 1
+fi
+
+ffmpeg -hide_banner -i "$tmp/shot.png" -vf signalstats,metadata=print \
+  -f null - >"$tmp/stats.log" 2>&1 || {
+  cat "$tmp/stats.log" >&2
+  echo "check-web: ffmpeg could not read the screenshot" >&2
+  exit 1
+}
+
+ymin="$(sed -n 's/.*lavfi\.signalstats\.YMIN=\([0-9.]*\).*/\1/p' "$tmp/stats.log" | head -n 1)"
+ymax="$(sed -n 's/.*lavfi\.signalstats\.YMAX=\([0-9.]*\).*/\1/p' "$tmp/stats.log" | head -n 1)"
+if [ -z "$ymin" ] || [ -z "$ymax" ]; then
+  echo "check-web: ffmpeg reported no luma bounds" >&2
+  exit 1
+fi
+
+# A blank canvas is pure black. A failed page is pure white. The launcher has
+# dark and light pixels, so require a spread and a bright pixel.
+if ! awk -v lo="$ymin" -v hi="$ymax" \
+  'BEGIN { exit !(hi > 60 && lo < 200 && hi - lo > 30) }'; then
+  echo "check-web: the frame is blank or uniform (YMIN=$ymin YMAX=$ymax)" >&2
   exit 1
 fi
 

@@ -182,8 +182,8 @@ check until phase 18.2.
 
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks
-the WebGL canvas and the launcher startup log. It needs `python3` and Chrome or
-Chromium. Set `CHROME_BIN` to use a specific browser.
+the WebGL canvas and a rendered frame. It needs `python3`, Chrome or Chromium,
+and `ffmpeg`. Set `CHROME_BIN` to use a specific browser.
 
 The workflow uses no repository secrets and sets `permissions: contents: read`.
 Checkout runs with `persist-credentials: false`, so the token is not left in the

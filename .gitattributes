@@ -1,0 +1,15 @@
+# Keep text files at LF on every platform. The API index check compares bytes,
+# so a CRLF checkout on Windows makes it fail.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.ogg binary
+*.wav binary
+*.ttf binary
+*.sf2 binary
+*.zip binary
+*.gz binary
+*.k2shader binary
