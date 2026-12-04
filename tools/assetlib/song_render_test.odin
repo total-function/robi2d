@@ -643,7 +643,7 @@ song_render_write_ogg_replaces_the_output_on_success :: proc(t: ^testing.T) {
 	if page == nil {
 		return
 	}
-	tool := _audio_test_fake_tool(t, directory, "ok", page)
+	tool := _audio_test_fake_tool(t, "ok")
 	if tool == "" {
 		return
 	}
@@ -689,7 +689,7 @@ song_render_write_ogg_keeps_the_output_when_the_tool_fails :: proc(t: ^testing.T
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_fake_tool(t, directory, "fail", nil)
+	tool := _audio_test_fake_tool(t, "fail")
 	if tool == "" {
 		return
 	}
@@ -733,7 +733,7 @@ song_render_write_ogg_rejects_a_bad_tool_output :: proc(t: ^testing.T) {
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_fake_tool(t, directory, "garbage", nil)
+	tool := _audio_test_fake_tool(t, "garbage")
 	if tool == "" {
 		return
 	}

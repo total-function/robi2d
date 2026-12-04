@@ -88,61 +88,20 @@ _audio_test_exe_suffix :: proc() -> string {
 	return ""
 }
 
-// _audio_test_fake_ffmpeg finds the fake encoder that `make test-tools` builds.
-// It checks the environment first, then the directory of the test binary.
+// _audio_test_fake_tool finds the fake encoder for one mode. `make test-tools`
+// builds bin/fake_ffmpeg_ok, _fail, and _garbage. The environment points at the
+// bin directory; otherwise the directory of the test binary is used.
 @(private)
-_audio_test_fake_ffmpeg :: proc(t: ^testing.T) -> string {
-	from_env := os.get_env("ROBI2D_FAKE_FFMPEG", context.temp_allocator)
-	if from_env != "" && os.exists(from_env) {
-		return from_env
-	}
-	name := fmt.tprintf("fake_ffmpeg%s", _audio_test_exe_suffix())
-	candidate, join_err := os.join_path({filepath.dir(os.args[0]), name}, context.temp_allocator)
-	if join_err == nil && os.exists(candidate) {
-		return candidate
-	}
-	testing.expectf(t, false, "the fake encoder is missing; run make test-tools")
-	return ""
-}
-
-// _audio_test_fake_tool copies the fake encoder into the test directory under a
-// name that selects its mode. The "ok" mode also writes the fixture beside it,
-// because the fake copies source.ogg to the encoder output.
-@(private)
-_audio_test_fake_tool :: proc(t: ^testing.T, directory, mode: string, page: []u8) -> string {
-	source := _audio_test_fake_ffmpeg(t)
-	if source == "" {
-		return ""
+_audio_test_fake_tool :: proc(t: ^testing.T, mode: string) -> string {
+	directory := os.get_env("ROBI2D_FAKE_FFMPEG_DIR", context.temp_allocator)
+	if directory == "" {
+		directory = filepath.dir(os.args[0])
 	}
 	name := fmt.tprintf("fake_ffmpeg_%s%s", mode, _audio_test_exe_suffix())
-	path := _audio_test_temp_path(t, directory, name)
-	if path == "" {
+	path, join_err := os.join_path({directory, name}, context.temp_allocator)
+	if join_err != nil || !os.exists(path) {
+		testing.expectf(t, false, "the fake encoder %s is missing; run make test-tools", name)
 		return ""
-	}
-	if !testing.expectf(t, os.copy_file(path, source) == nil, "cannot copy the fake encoder") {
-		return ""
-	}
-	when ODIN_OS != .Windows {
-		perms := os.Permissions_Read_All + os.Permissions_Write_All + os.Permissions_Execute_All
-		if !testing.expectf(t, os.chmod(path, perms) == nil, "cannot make %s executable", name) {
-			return ""
-		}
-	}
-	if mode == "ok" {
-		if !testing.expect(t, page != nil, "the ok mode needs a fixture") {
-			return ""
-		}
-		fixture := _audio_test_temp_path(t, directory, "source.ogg")
-		if fixture == "" {
-			return ""
-		}
-		if !testing.expect(
-			t,
-			os.write_entire_file(fixture, page) == nil,
-			"cannot write the fixture",
-		) {
-			return ""
-		}
 	}
 	return path
 }
@@ -462,7 +421,7 @@ audio_write_ogg_file_replaces_the_output_only_on_success :: proc(t: ^testing.T) 
 	if page == nil {
 		return
 	}
-	tool := _audio_test_fake_tool(t, directory, "ok", page)
+	tool := _audio_test_fake_tool(t, "ok")
 	if tool == "" {
 		return
 	}
@@ -494,7 +453,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_fails :: proc(t: ^testing.T)
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_fake_tool(t, directory, "fail", nil)
+	tool := _audio_test_fake_tool(t, "fail")
 	if tool == "" {
 		return
 	}
@@ -512,7 +471,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_writes_garbage :: proc(t: ^t
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_fake_tool(t, directory, "garbage", nil)
+	tool := _audio_test_fake_tool(t, "garbage")
 	if tool == "" {
 		return
 	}

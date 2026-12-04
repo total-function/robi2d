@@ -669,18 +669,21 @@ test-audio: odin
 # engine unit tests. Three trackc tests set the process-global
 # ROBI2D_SOUNDFONT, so trackc runs on one test thread.
 #
-# The assetlib OGG tests call an external encoder. build-fake-ffmpeg supplies a
-# real executable that copies a fixture, fails, or writes junk, so the tests
-# keep the process boundary and run on every platform.
-FAKE_FFMPEG_TOOL := bin/fake_ffmpeg$(EXE)
+# The assetlib OGG tests call an external encoder. build-fake-ffmpeg supplies
+# one binary per mode: copy a fixture, fail, or write junk. The tests run the
+# binaries directly, so they keep the process boundary and run on every
+# platform without copying an executable.
+FAKE_FFMPEG_MODES := ok fail garbage
 
 build-fake-ffmpeg: odin
 	mkdir -p bin
-	$(ODIN) build tests/fake_ffmpeg.odin -out:$(FAKE_FFMPEG_TOOL) -file
+	@for mode in $(FAKE_FFMPEG_MODES); do \
+		$(ODIN) build tests/fake_ffmpeg.odin -out:bin/fake_ffmpeg_$$mode$(EXE) -file || exit 1; \
+	done
 
 test-tools: odin build-fake-ffmpeg
 	mkdir -p bin
-	ROBI2D_FAKE_FFMPEG="$(WIN_CURDIR)/$(FAKE_FFMPEG_TOOL)" \
+	ROBI2D_FAKE_FFMPEG_DIR="$(WIN_CURDIR)/bin" \
 		$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
 	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
 	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1

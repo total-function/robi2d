@@ -60,8 +60,8 @@ make test-tools
 ```
 
 The OGG tests call a fake encoder built from `tests/fake_ffmpeg.odin`.
-`make test-tools` builds it into `bin/fake_ffmpeg`, so the tests run the real
-child-process path on every platform.
+`make test-tools` builds one binary per mode into `bin/fake_ffmpeg_*`, so the
+tests run the real child-process path on every platform.
 
 `tools/assetc/` holds the CLI, and its tests cover usage errors and the build,
 check, and preview exit codes. `make check` vets both packages with the same
