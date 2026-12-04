@@ -1099,6 +1099,8 @@ Offer a native MSYS2 path.
 - Extend `tools/doctor.sh` with MSYS2, gcc, make, tar, unzip, and SDL3 checks.
 - Add `docs/guides/platforms/windows.md` with pacman commands, SDL3 setup,
   line-ending notes, and the WSL2 alternative.
+- Restore the asset tool tests, formatting, assets, tracks, dist, and the
+  archive check in the Windows CI job.
 
 **Files:** `Makefile`, `tools/doctor.sh`, `docs/guides/platforms/windows.md`,
 `.github/workflows/gate.yml`.
@@ -1114,6 +1116,9 @@ macOS is listed as supported but has no CI.
   packages, and Apple Silicon and Intel notes.
 - Add a `macos-latest` CI job.
 - Verify `make run`, screenshots, the Command-key patch, and CoreAudio.
+- Restore the asset tool tests and the archive game build in CI. Homebrew's
+  ffmpeg has no `libvorbis` encoder, so those targets need another ffmpeg or a
+  skip when the encoder is missing.
 
 **Files:** `docs/guides/platforms/macos.md`, `.github/workflows/gate.yml`.
 

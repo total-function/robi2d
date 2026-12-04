@@ -680,11 +680,15 @@ check-fmt: ols
 # The fast local gate. Run it before you commit.
 gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
 
-# CI runs the gate plus the platform extras. The Windows job runs the subset
-# that works under MSYS2. Formatting, assets, dist, and the archive check wait
-# for phase 18.2.
+# CI runs the gate plus the platform extras. macOS leaves out the asset tool
+# tests and the archive game build because Homebrew's ffmpeg has no libvorbis
+# encoder. Phase 18.3 restores them. Windows leaves out the asset tools and
+# archive checks until phase 18.2.
 ifeq ($(MSYS),yes)
-CI_TARGETS := check test-unit test-integration test-audio test-tools test-game headless
+CI_TARGETS := check test-unit test-integration test-audio test-game headless
+else ifeq ($(UNAME_S),Darwin)
+CI_TARGETS := check check-fmt test-unit test-integration test-audio test-game \
+	check-assets check-tracks check-dist headless check-web
 else
 CI_TARGETS := gate headless check-web
 endif

@@ -174,11 +174,13 @@ every pull request and every push to `main`.
 | Job | Runs |
 |---|---|
 | Linux | `make ci`: the gate, a headless run, and the web build in headless Chromium |
-| macOS | the same as Linux |
-| Windows | `make ci` under MSYS2: the check, unit, integration, audio, tool, game, and headless targets |
+| macOS | the gate minus the asset tool tests and the archive game build, plus the headless run and web check |
+| Windows | `make ci` under MSYS2: the check, unit, integration, audio, game, and headless targets |
 
-The Windows job leaves out formatting, assets, tracks, dist, and the archive
-check until phase 18.2.
+macOS leaves those two targets out because Homebrew's ffmpeg has no
+`libvorbis` encoder. Phase 18.3 restores them. Windows leaves out the asset
+tools, formatting, assets, tracks, dist, and the archive check until phase
+18.2.
 
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks
