@@ -22,17 +22,26 @@ else
   WIN_CURDIR := $(CURDIR)
 endif
 
+UNAME_S := $(shell uname -s)
+MSYS := $(shell printf '%s' '$(UNAME_S)' | grep -Eq '^(MINGW|MSYS|CYGWIN)' && echo yes)
+ifeq ($(MSYS),yes)
+  EXE := .exe
+else
+  EXE :=
+endif
+
 # Locally downloaded toolchains (see tools/setup-odin.sh)
 TOOLS_DIR ?= $(WIN_CURDIR)/.tools
 ODIN_HOME ?= $(TOOLS_DIR)/odin
 OLS_HOME  ?= $(TOOLS_DIR)/ols
 
 # Prefer an Odin/odinfmt already on PATH; otherwise fall back to the local copy.
-ODIN    ?= $(shell command -v odin 2>/dev/null || echo $(ODIN_HOME)/odin)
-ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt)
+ODIN    ?= $(shell command -v odin 2>/dev/null || echo $(ODIN_HOME)/odin$(EXE))
+ODINFMT ?= $(shell command -v odinfmt 2>/dev/null || echo $(OLS_HOME)/odinfmt$(EXE))
 
 GAME_DIR   := game/$(GAME)
-GAME_BIN   := bin/$(GAME)
+GAME_BIN   := bin/$(GAME)$(EXE)
+GAME_HEADLESS := bin/$(GAME)_headless$(EXE)
 
 # Games import the engine through this collection. It lets the same game
 # source build here and from a vendored copy in another repository.
@@ -47,21 +56,21 @@ DIST_LABEL  ?= $(LABEL)
 # and clipboard support. The default build and tests stay SDL3-free.
 ifeq ($(SDL3),1)
   GAME_DIR        := game/$(GAME)/desktop
-  GAME_BIN        := bin/$(GAME)_desktop
+  GAME_BIN        := bin/$(GAME)_desktop$(EXE)
   SDL3_LINK_FLAGS := $(shell pkg-config --libs sdl3 2>/dev/null)
 endif
 
 # Scripted play always uses the plain game package, never the desktop wrapper.
-PLAY_BIN := bin/$(GAME)_play
+PLAY_BIN := bin/$(GAME)_play$(EXE)
 
-UNAME_S := $(shell uname -s)
-MSYS := $(shell printf '%s' '$(UNAME_S)' | grep -Eq '^(MINGW|MSYS|CYGWIN)' && echo yes)
-ifeq ($(UNAME_S),Linux)
-  RENDER_native := gl
-  AUDIO_native  := alsa
-else ifeq ($(UNAME_S),Darwin)
-  RENDER_native := gl
-  AUDIO_native  := core_audio
+ifneq ($(filter $(UNAME_S),Linux Darwin),)
+  ifeq ($(UNAME_S),Linux)
+    RENDER_native := gl
+    AUDIO_native  := alsa
+  else
+    RENDER_native := gl
+    AUDIO_native  := core_audio
+  endif
 else ifeq ($(MSYS),yes)
   RENDER_native := d3d11
   AUDIO_native  := waveout
@@ -86,7 +95,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
+.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
 
 all: run
 
@@ -130,6 +139,10 @@ check-dist: odin build-assetc
 	mkdir -p "$$unpack"; \
 	tar -xzf "$$tmp/dist/$$archive" -C "$$unpack"; \
 	root="$$(find "$$unpack" -mindepth 1 -maxdepth 1 -type d)"; \
+	collection="$$root"; \
+	if [ "$(MSYS)" = "yes" ]; then \
+		collection="$$(cygpath -m "$$root")"; \
+	fi; \
 	test -f "$$root/COMMIT"; \
 	test -f "$$root/LICENSE"; \
 	test -f "$$root/licenses/fluidr3_gm-license"; \
@@ -143,14 +156,14 @@ check-dist: odin build-assetc
 	test -f "$$root/game/_template/main_test.odin"; \
 	test ! -e "$$root/game/examples"; \
 	grep -qx "$$commit" "$$root/COMMIT"; \
-	./$(ASSETC_TOOL) check --pack "$$root/game/_template/assets/pack"; \
-	$(ODIN) check "$$root/game/_template" -collection:robi2d="$$root" \
+	./$(ASSETC_TOOL) check --pack "$$collection/game/_template/assets/pack"; \
+	$(ODIN) check "$$collection/game/_template" -collection:robi2d="$$collection" \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS); \
-	$(ODIN) check "$$root/game/_template/desktop" -collection:robi2d="$$root" \
+	$(ODIN) check "$$collection/game/_template/desktop" -collection:robi2d="$$collection" \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
@@ -175,16 +188,29 @@ AUDIO_BACKEND  := $(AUDIO_$(TARGET))
 
 build: odin
 ifeq ($(TARGET),web)
-	@command -v wasm-ld >/dev/null 2>&1 || { \
+	# build_web spawns `odin` from PATH. The Windows Odin archive also ships
+	# wasm-ld under <odin>/bin, so add both directories when they exist.
+	@set -eu; \
+	odin_root="$$($(ODIN) root 2>/dev/null || true)"; \
+	if [ -n "$$odin_root" ]; then \
+		if command -v cygpath >/dev/null 2>&1; then \
+			odin_root="$$(cygpath -u "$$odin_root")"; \
+		fi; \
+		odin_dir="$$odin_root"; \
+		if [ -x "$$odin_root/bin/wasm-ld$(EXE)" ]; then \
+			PATH="$$odin_root/bin:$$PATH"; \
+		fi; \
+	else \
+		odin_dir="$$(dirname "$(ODIN)")"; \
+	fi; \
+	command -v wasm-ld >/dev/null 2>&1 || { \
 		echo "web build needs wasm-ld (LLVM lld)."; \
 		echo "Arch: sudo pacman -S lld   Debian: sudo apt install lld   macOS: brew install llvm"; \
 		exit 1; \
-	}
-	# build_web spawns `odin` from PATH, so add the directory of $(ODIN).
-	@set -eu; \
+	}; \
 	trap 'rm -f build_web; rm -rf $(GAME_DIR)/bin $(GAME_DIR)/build' EXIT; \
 	rm -rf bin/web; \
-	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run vendor/karl2d/build_web -- \
+	PATH="$$odin_dir:$$PATH" $(ODIN) run vendor/karl2d/build_web -- \
 		$(GAME_DIR) $(ROBI2D_FLAGS) -o:size; \
 	mkdir -p bin; \
 	cp -r $(GAME_DIR)/bin/web bin/web
@@ -244,7 +270,7 @@ shots-ui: build
 # HEADLESS_FRAMES frames. Pair the nil platform with the nil backends.
 build-headless: odin
 	mkdir -p bin
-	$(ODIN) build $(GAME_DIR) -out:$(GAME_BIN)_headless \
+	$(ODIN) build $(GAME_DIR) -out:$(GAME_HEADLESS) \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-define:KARL2D_PLATFORM=nil \
@@ -252,7 +278,7 @@ build-headless: odin
 		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 headless: build-headless
-	./$(GAME_BIN)_headless $(ARGS)
+	./$(GAME_HEADLESS) $(ARGS)
 
 # Scripted play uses the nil platform and no frame cap. A scenario stops it.
 build-play: odin
@@ -263,7 +289,7 @@ build-play: odin
 		-define:KARL2D_PLATFORM=nil $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 SCENARIO ?= trials_finish
-CHECK_TRACE_TOOL := bin/check_trace
+CHECK_TRACE_TOOL := bin/check_trace$(EXE)
 
 build-check-trace: odin
 	mkdir -p bin
@@ -314,10 +340,10 @@ GAME_TEST_ASSET_PACK := assets/game_test/pack
 ASSET_PREVIEW_DIR := $(PREVIEW_DIR)
 
 # assetc builds a pack from .vec.json sheets, .rig.json rigs, and audio.json.
-ASSETC_TOOL := bin/assetc
+ASSETC_TOOL := bin/assetc$(EXE)
 
 # trackc builds, checks, and previews .song.json tracker sources.
-TRACKC_TOOL := bin/trackc
+TRACKC_TOOL := bin/trackc$(EXE)
 
 # The example music uses FluidR3_GM from a system package. Set SOUNDFONT or
 # ROBI2D_SOUNDFONT to another file. The flags fall back to the oscillator when
@@ -468,9 +494,9 @@ preview: build-assetc build-trackc
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
 # root stays clean.
-API_INDEX_TOOL := bin/generate_api_index
-GENERATE_GAME_TOOL := bin/generate_game
-GENERATE_ENTITY_TOOL := bin/generate_entity
+API_INDEX_TOOL := bin/generate_api_index$(EXE)
+GENERATE_GAME_TOOL := bin/generate_game$(EXE)
+GENERATE_ENTITY_TOOL := bin/generate_entity$(EXE)
 
 api-index: odin
 	mkdir -p bin
@@ -540,8 +566,8 @@ new: odin
 # Generators. Pass the scene name or entity spec with ARGS.
 scene: odin
 	mkdir -p bin
-	$(ODIN) build tools/generate_scene.odin -out:bin/generate_scene -file
-	./bin/generate_scene $(ARGS)
+	$(ODIN) build tools/generate_scene.odin -out:bin/generate_scene$(EXE) -file
+	./bin/generate_scene$(EXE) $(ARGS)
 
 entity: odin
 	mkdir -p bin
@@ -600,6 +626,10 @@ check-tools: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tests/fake_ffmpeg.odin -file \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 
 test: test-unit test-integration test-audio test-tools
 ifeq ($(SDL3),1)
@@ -638,9 +668,23 @@ test-audio: odin
 # The standalone tool packages have tests. Keep them in the gate with the
 # engine unit tests. Three trackc tests set the process-global
 # ROBI2D_SOUNDFONT, so trackc runs on one test thread.
-test-tools: odin
+#
+# The assetlib OGG tests call an external encoder. build-fake-ffmpeg supplies
+# one binary per mode: copy a fixture, fail, or write junk. The tests run the
+# binaries directly, so they keep the process boundary and run on every
+# platform without copying an executable.
+FAKE_FFMPEG_MODES := ok fail garbage
+
+build-fake-ffmpeg: odin
 	mkdir -p bin
-	$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
+	@for mode in $(FAKE_FFMPEG_MODES); do \
+		$(ODIN) build tests/fake_ffmpeg.odin -out:bin/fake_ffmpeg_$$mode$(EXE) -file || exit 1; \
+	done
+
+test-tools: odin build-fake-ffmpeg
+	mkdir -p bin
+	ROBI2D_FAKE_FFMPEG_DIR="$(WIN_CURDIR)/bin" \
+		$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
 	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
 	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
@@ -682,10 +726,10 @@ gate: check check-fmt test test-game check-assets check-tracks check-dist check-
 
 # CI runs the gate plus the platform extras. macOS leaves out the asset tool
 # tests and the archive game build because Homebrew's ffmpeg has no libvorbis
-# encoder. Phase 18.3 restores them. Windows leaves out the asset tools and
-# archive checks until phase 18.2.
+# encoder. Phase 18.3 restores them. Windows runs the gate, a headless run, and
+# the web check.
 ifeq ($(MSYS),yes)
-CI_TARGETS := check test-unit test-integration test-audio test-game headless
+CI_TARGETS := gate headless check-web
 else ifeq ($(UNAME_S),Darwin)
 CI_TARGETS := check check-fmt test-unit test-integration test-audio test-game \
 	check-assets check-tracks check-dist headless check-web

@@ -152,6 +152,8 @@ struct.
   hooks, the module graph, and the arena rules.
 - `docs/guides/distribution.md` covers game repositories, the engine archive,
   the lock file, and updates.
+- `docs/guides/platforms/windows.md` covers the native MSYS2 setup and the WSL2
+  fallback.
 - `docs/guides/asset_workflow.md` covers the asset build, check, preview, and
   repair loop. `docs/guides/vector_assets.md` and `docs/guides/music.md` cover
   the source formats. `docs/schemas/` holds the JSON schemas for editors.

@@ -3,6 +3,7 @@ package assetlib
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:path/filepath"
 import "core:slice"
 import "core:testing"
 
@@ -80,16 +81,26 @@ _audio_test_write_file :: proc(t: ^testing.T, path, text: string) -> bool {
 }
 
 @(private)
-_audio_test_write_tool :: proc(t: ^testing.T, directory, name, text: string) -> string {
-	path := _audio_test_temp_path(t, directory, name)
-	if path == "" {
-		return ""
+_audio_test_exe_suffix :: proc() -> string {
+	when ODIN_OS == .Windows {
+		return ".exe"
 	}
-	if !_audio_test_write_file(t, path, text) {
-		return ""
+	return ""
+}
+
+// _audio_test_fake_tool finds the fake encoder for one mode. `make test-tools`
+// builds bin/fake_ffmpeg_ok, _fail, and _garbage. The environment points at the
+// bin directory; otherwise the directory of the test binary is used.
+@(private)
+_audio_test_fake_tool :: proc(t: ^testing.T, mode: string) -> string {
+	directory := os.get_env("ROBI2D_FAKE_FFMPEG_DIR", context.temp_allocator)
+	if directory == "" {
+		directory = filepath.dir(os.args[0])
 	}
-	mode := os.Permissions_Read_All + os.Permissions_Write_All + os.Permissions_Execute_All
-	if !testing.expectf(t, os.chmod(path, mode) == nil, "cannot make %s executable", name) {
+	name := fmt.tprintf("fake_ffmpeg_%s%s", mode, _audio_test_exe_suffix())
+	path, join_err := os.join_path({directory, name}, context.temp_allocator)
+	if join_err != nil || !os.exists(path) {
+		testing.expectf(t, false, "the fake encoder %s is missing; run make test-tools", name)
 		return ""
 	}
 	return path
@@ -406,26 +417,11 @@ audio_write_ogg_file_replaces_the_output_only_on_success :: proc(t: ^testing.T) 
 		return
 	}
 	defer os.remove_all(directory)
-	fixture := _audio_test_temp_path(t, directory, "fixture.ogg")
-	if fixture == "" {
-		return
-	}
 	page := _audio_test_valid_ogg(t)
 	if page == nil {
 		return
 	}
-	if !testing.expect(t, os.write_entire_file(fixture, page) == nil, "cannot write the fixture") {
-		return
-	}
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		fmt.tprintf(
-			"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\ncp '%s' \"$last\"\n",
-			fixture,
-		),
-	)
+	tool := _audio_test_fake_tool(t, "ok")
 	if tool == "" {
 		return
 	}
@@ -457,7 +453,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_fails :: proc(t: ^testing.T)
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(t, directory, "fake_ffmpeg.sh", "#!/bin/sh\nexit 1\n")
+	tool := _audio_test_fake_tool(t, "fail")
 	if tool == "" {
 		return
 	}
@@ -475,12 +471,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_writes_garbage :: proc(t: ^t
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf 'garbage' > \"$last\"\n",
-	)
+	tool := _audio_test_fake_tool(t, "garbage")
 	if tool == "" {
 		return
 	}

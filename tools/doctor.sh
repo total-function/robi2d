@@ -3,6 +3,11 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+platform="$(uname -s)"
+msys=false
+case "$platform" in
+  MINGW* | MSYS* | CYGWIN*) msys=true ;;
+esac
 status=0
 optional_missing=0
 assets_missing=0
@@ -70,15 +75,45 @@ for tool in make bash git curl tar unzip; do
 done
 
 echo
+echo "Platform"
+if [ "$msys" = true ]; then
+  line msys2 ok "$platform"
+  check_required pacman pacman "install the MSYS2 pacman package"
+  if have gcc; then
+    gcc_path="$(command -v gcc)"
+    case "$gcc_path" in
+      */ucrt64/*) line gcc ok "$gcc_path" ;;
+      *) line gcc "warn" "run this from the MSYS2 UCRT64 shell; found $gcc_path" ;;
+    esac
+  else
+    line gcc missing "install mingw-w64-ucrt-x86_64-gcc"
+    status=1
+  fi
+  line backends ok "d3d11 render, waveout audio"
+else
+  line platform ok "$platform"
+fi
+
+echo
 echo "Build"
-check_required cc cc "install a C compiler"
-check_required ar ar "install binutils"
+if [ "$msys" = true ]; then
+  check_required ar ar "install mingw-w64-ucrt-x86_64-binutils"
+else
+  check_required cc cc "install a C compiler"
+  check_required ar ar "install binutils"
+fi
 odin="${ODIN:-}"
 if [ -z "$odin" ]; then
   if have odin; then
     odin="$(command -v odin)"
   else
-    odin="$root/.tools/odin/odin"
+    for candidate in "$root/.tools/odin/odin" "$root/.tools/odin/odin.exe"; do
+      if [ -x "$candidate" ]; then
+        odin="$candidate"
+        break
+      fi
+    done
+    odin="${odin:-$root/.tools/odin/odin}"
   fi
 fi
 if [ -x "$odin" ]; then
@@ -92,7 +127,13 @@ if [ -z "$odinfmt" ]; then
   if have odinfmt; then
     odinfmt="$(command -v odinfmt)"
   else
-    odinfmt="$root/.tools/ols/odinfmt"
+    for candidate in "$root/.tools/ols/odinfmt" "$root/.tools/ols/odinfmt.exe"; do
+      if [ -x "$candidate" ]; then
+        odinfmt="$candidate"
+        break
+      fi
+    done
+    odinfmt="${odinfmt:-$root/.tools/ols/odinfmt}"
   fi
 fi
 if [ -x "$odinfmt" ]; then
@@ -101,7 +142,7 @@ else
   line odinfmt missing "run make ols"
   status=1
 fi
-if [ "$(uname -s)" = "Linux" ]; then
+if [ "$platform" = "Linux" ]; then
   if pkg-config --exists alsa 2>/dev/null; then
     line alsa ok "pkg-config alsa"
   else
@@ -129,7 +170,7 @@ if [ -z "$soundfont" ] || [ ! -f "$soundfont" ]; then
     fi
   done
 fi
-soundfont_hint="install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian), or set SOUNDFONT"
+soundfont_hint="install a SoundFont or set SOUNDFONT to its path"
 if [ -f "$soundfont" ]; then
   line soundfont ok "$(basename "$soundfont")"
 else
@@ -144,13 +185,25 @@ check_optional patch patch "install patch for tools/sync_vendor.sh"
 
 echo
 echo "Review"
-if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  line display ok "${WAYLAND_DISPLAY:-$DISPLAY}"
+if [ "$platform" = "Linux" ]; then
+  if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    line display ok "${WAYLAND_DISPLAY:-$DISPLAY}"
+  else
+    line display optional "no DISPLAY or WAYLAND_DISPLAY; screenshots need one"
+    shots_missing=1
+  fi
+elif [ "$platform" = "Darwin" ]; then
+  line display ok "macOS window server"
 else
-  line display optional "no DISPLAY or WAYLAND_DISPLAY; screenshots need one"
-  shots_missing=1
+  line display ok "native Windows window"
 fi
-check_optional wasm-ld wasm-ld "install LLVM lld for the web build"
+if have wasm-ld; then
+  line wasm-ld ok "$(command -v wasm-ld)"
+elif [ -x "$root/.tools/odin/bin/wasm-ld.exe" ] || [ -x "$root/.tools/odin/bin/wasm-ld" ]; then
+  line wasm-ld ok "bundled with Odin"
+else
+  line wasm-ld optional "install LLVM lld for the web build"
+fi
 if have pkg-config && pkg-config --exists sdl3 2>/dev/null; then
   line sdl3 ok "pkg-config sdl3"
 else
@@ -164,11 +217,11 @@ else
   echo "Result: gate missing a required tool."
 fi
 if [ "$ffmpeg_missing" -eq 1 ] && [ "$font_missing" -eq 1 ]; then
-  echo "Assets not ready: install ffmpeg for make assets, and install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian) for the font."
+  echo "Assets not ready: install ffmpeg for make assets, and install a SoundFont or set SOUNDFONT."
 elif [ "$ffmpeg_missing" -eq 1 ]; then
   echo "Assets not ready: install ffmpeg for make assets."
 elif [ "$font_missing" -eq 1 ]; then
-  echo "Assets not ready: install soundfont-fluid (Arch) or fluid-soundfont-gm (Debian) for the font."
+  echo "Assets not ready: install a SoundFont or set SOUNDFONT."
 else
   echo "Assets ready."
 fi

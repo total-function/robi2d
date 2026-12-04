@@ -1,6 +1,5 @@
 package assetlib
 
-import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:slice"
@@ -640,26 +639,11 @@ song_render_write_ogg_replaces_the_output_on_success :: proc(t: ^testing.T) {
 		return
 	}
 	defer os.remove_all(directory)
-	fixture := _audio_test_temp_path(t, directory, "fixture.ogg")
-	if fixture == "" {
-		return
-	}
 	page := _audio_test_valid_ogg(t)
 	if page == nil {
 		return
 	}
-	if !testing.expect(t, os.write_entire_file(fixture, page) == nil, "cannot write the fixture") {
-		return
-	}
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		fmt.tprintf(
-			"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\ncp '%s' \"$last\"\n",
-			fixture,
-		),
-	)
+	tool := _audio_test_fake_tool(t, "ok")
 	if tool == "" {
 		return
 	}
@@ -705,7 +689,7 @@ song_render_write_ogg_keeps_the_output_when_the_tool_fails :: proc(t: ^testing.T
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(t, directory, "fake_ffmpeg.sh", "#!/bin/sh\nexit 1\n")
+	tool := _audio_test_fake_tool(t, "fail")
 	if tool == "" {
 		return
 	}
@@ -749,12 +733,7 @@ song_render_write_ogg_rejects_a_bad_tool_output :: proc(t: ^testing.T) {
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf 'garbage' > \"$last\"\n",
-	)
+	tool := _audio_test_fake_tool(t, "garbage")
 	if tool == "" {
 		return
 	}

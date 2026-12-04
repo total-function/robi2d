@@ -180,6 +180,7 @@ package manager:
 |---|---|
 | Arch | `soundfont-fluid` |
 | Debian, Ubuntu | `fluid-soundfont-gm` |
+| Windows | Download the file and set `SOUNDFONT` |
 
 The package writes the file under a system SoundFont directory, for example
 `/usr/share/soundfonts/FluidR3_GM.sf2` or

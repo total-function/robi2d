@@ -65,7 +65,12 @@ download() {
 	source="$1"
 	out="$2"
 	case "$source" in
-	file://*|http://*|https://*)
+	file://*)
+		# Copy local archives directly. A file URL built from an MSYS path
+		# does not open in every curl build.
+		cp "${source#file://}" "$out"
+		;;
+	http://*|https://*)
 		curl -fsSL "$source" -o "$out"
 		;;
 	*)

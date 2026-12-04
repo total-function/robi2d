@@ -69,12 +69,7 @@ _asset_pack_test_temp_directory :: proc(t: ^testing.T, pattern: string) -> strin
 
 @(private)
 _asset_pack_test_parent :: proc(path: string) -> string {
-	for index := len(path) - 1; index >= 0; index -= 1 {
-		if path[index] == '/' {
-			return path[:index]
-		}
-	}
-	return ""
+	return _asset_build_parent(path)
 }
 
 @(private)

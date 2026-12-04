@@ -894,12 +894,7 @@ _manifest_test_join :: proc(t: ^testing.T, directory, relative: string) -> strin
 
 @(private)
 _manifest_test_parent :: proc(path: string) -> string {
-	for index := len(path) - 1; index >= 0; index -= 1 {
-		if path[index] == '/' {
-			return path[:index]
-		}
-	}
-	return ""
+	return _asset_build_parent(path)
 }
 
 @(private)

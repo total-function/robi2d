@@ -59,6 +59,10 @@ check reports. OGG encoding goes through `ffmpeg`. The package has its own
 make test-tools
 ```
 
+The OGG tests call a fake encoder built from `tests/fake_ffmpeg.odin`.
+`make test-tools` builds one binary per mode into `bin/fake_ffmpeg_*`, so the
+tests run the real child-process path on every platform.
+
 `tools/assetc/` holds the CLI, and its tests cover usage errors and the build,
 check, and preview exit codes. `make check` vets both packages with the same
 flags as the other tools. `make test` runs `make test-tools`, so `make gate`
@@ -175,17 +179,17 @@ every pull request and every push to `main`.
 |---|---|
 | Linux | `make ci`: the gate, a headless run, and the web build in headless Chromium |
 | macOS | the gate minus the asset tool tests and the archive game build, plus the headless run and web check |
-| Windows | `make ci` under MSYS2: the check, unit, integration, audio, game, and headless targets |
+| Windows | `make ci` under MSYS2 UCRT64: the full gate, a headless run, and the web check |
 
 macOS leaves those two targets out because Homebrew's ffmpeg has no
-`libvorbis` encoder. Phase 18.3 restores them. Windows leaves out the asset
-tools, formatting, assets, tracks, dist, and the archive check until phase
-18.2.
+`libvorbis` encoder. Phase 18.3 restores them.
 
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks
-the WebGL canvas and a rendered frame. It needs `python3`, Chrome or Chromium,
-and `ffmpeg`. Set `CHROME_BIN` to use a specific browser.
+the WebGL canvas and a rendered frame. It needs `python3` or `python`, Chrome or
+Chromium, and `ffmpeg`. Set `CHROME_BIN` to use a specific browser. On Windows,
+the script finds Chrome in Program Files and converts the browser file
+arguments with `cygpath`.
 
 The workflow uses no repository secrets and sets `permissions: contents: read`.
 Checkout runs with `persist-credentials: false`, so the token is not left in the

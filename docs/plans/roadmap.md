@@ -1047,9 +1047,8 @@ them, so no further plan item is needed.
 
 ## Phase 18: Platform support, CI, and getting started (P1)
 
-**Problem:** CI runs Linux, macOS, and Windows, but the native Windows path and
-Android are still missing. macOS has no guide and its asset tool tests are not
-restored.
+**Problem:** CI runs Linux, macOS, and Windows. Android is still missing. macOS
+has no guide and its asset tool tests are not restored.
 
 **Entry criterion:** phase 17 is complete.
 
@@ -1100,18 +1099,35 @@ Offer a native MSYS2 path.
 
 - Detect MSYS/Cygwin in the Makefile.
 - Set `RENDER_native=d3d11` and `AUDIO_native=waveout`.
-- Handle `.exe` output and Windows paths.
+- Handle `.exe` output and Windows paths. The vendored game rules in
+  `tools/game.mk` need the same treatment, because `check-game` builds through
+  them.
 - Extend `tools/doctor.sh` with MSYS2, gcc, make, tar, unzip, and SDL3 checks.
 - Add `docs/guides/platforms/windows.md` with pacman commands, SDL3 setup,
   line-ending notes, and the WSL2 alternative.
 - Restore the asset tool tests, formatting, assets, tracks, dist, and the
-  archive check in the Windows CI job.
+  archive check. Run the full gate, a headless run, and the web check. The
+  assetlib OGG tests use a fake encoder built from `tests/fake_ffmpeg.odin`.
 
-**Files:** `Makefile`, `tools/doctor.sh`, `docs/guides/platforms/windows.md`,
-`.github/workflows/gate.yml`.
+**Files:** `Makefile`, `tools/game.mk`, `tools/doctor.sh`,
+`tools/check-web-smoke.sh`, `tests/fake_ffmpeg.odin`,
+`tools/assetlib/audio_test.odin`, `tools/assetlib/song_render_test.odin`,
+`docs/guides/platforms/windows.md`, `.github/workflows/gate.yml`, `README.md`,
+`docs/guides/testing.md`.
 
-**Done when:** the Windows CI job passes and a clean MSYS2 shell can run
-`make run`.
+**Done when:** the Windows CI job passes the full gate, a headless run, and the
+web check. A clean MSYS2 shell running `make run` stays a manual check until a
+Windows host is available.
+
+**Done:** The Windows job passes the full gate, a headless run, and the web
+check on https://github.com/total-function/robi2d/actions/runs/47438486700. The
+native path sets `.exe` outputs, d3d11, and waveout, and the vendored game rules
+use `pwd -W`. The assetlib tests run an Odin fake encoder, so they need no shell
+script and no C compiler. The run also found and fixed Windows path separator
+bugs in `asset_build` and a `file://` fetch issue in `tools/robi2d.sh`.
+`make assets` and `check-assets-repro` still need a SoundFont, so Windows CI
+runs `check-assets`. The manual `make run` check stays open until a Windows host
+is available.
 
 ### 18.3 macOS (S to M)
 
@@ -1533,23 +1549,22 @@ correct, and the example shows a blended path.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 18.2 Windows | 18.1 | P1 |
-| 2 | 18.3 macOS | 18.1 | P1 |
-| 3 | 18.4 Android | 18.1 | P1 |
-| 4 | 19.x Isometric tile support | none | P2 |
-| 5 | 20.x Elevation and cliffs | 19.x | P2 |
-| 6 | 21.x Isometric terrain physics | 20.x | P2 |
-| 7 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
-| 8 | 9.2 SAT if needed | 9.1 | P1 |
-| 9 | 11.x Assets | game need | P2 |
-| 10 | 12.x UI | game need | P2 |
-| 11 | 14.2 Browser screenshots | game need | P2 |
-| 12 | 14.3 Offscreen capture | none | P2 |
-| 13 | 15.x Scene graph and prefabs | game need | P3 |
-| 14 | 16.x ECS | game need | P3 |
+| 1 | 18.3 macOS | 18.1 | P1 |
+| 2 | 18.4 Android | 18.1 | P1 |
+| 3 | 19.x Isometric tile support | none | P2 |
+| 4 | 20.x Elevation and cliffs | 19.x | P2 |
+| 5 | 21.x Isometric terrain physics | 20.x | P2 |
+| 6 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
+| 7 | 9.2 SAT if needed | 9.1 | P1 |
+| 8 | 11.x Assets | game need | P2 |
+| 9 | 12.x UI | game need | P2 |
+| 10 | 14.2 Browser screenshots | game need | P2 |
+| 11 | 14.3 Offscreen capture | none | P2 |
+| 12 | 15.x Scene graph and prefabs | game need | P3 |
+| 13 | 16.x ECS | game need | P3 |
 
 Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, 17.1 to 17.6,
-and 18.1.
+18.1, and 18.2.
 
 ## Decision log
 
@@ -1735,3 +1750,16 @@ and 18.1.
 - 2026-12-04: 18.1 is done. All three jobs pass on run 47416240595. macOS needs
   `licenses/` instead of `license/` because APFS is case-insensitive, and the
   API index check now ignores CRLF so Windows checkouts pass.
+- 2026-12-04: 18.2 runs the full gate, a headless run, and the web check on
+  Windows. The Odin Windows archive ships `wasm-ld.exe`, and the Makefile adds
+  it to `PATH`. The assetlib OGG tests use a fake encoder built from
+  `tests/fake_ffmpeg.odin`, so they keep the child-process boundary without a
+  shell script or a C compiler. `make assets` and `check-assets-repro` still
+  need a SoundFont, so the Windows gate runs `check-assets` only. The manual
+  `make run` check stays open until a Windows host is available, and a
+  screenshot job waits because karl2d asks for a hardware D3D11 device.
+- 2026-12-04: 18.2 is done. The Windows job passes the full gate, a headless
+  run, and the web check on run 47438486700. The first runs found path
+  separator bugs in `asset_build`, a `file://` fetch failure in
+  `tools/robi2d.sh`, and an `ETXTBSY` race in the test fake encoder. The manual
+  `make run` check stays open.

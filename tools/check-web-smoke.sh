@@ -23,13 +23,29 @@ find_chrome() {
   done
   for candidate in \
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-    "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+    "/Applications/Chromium.app/Contents/MacOS/Chromium" \
+    "/c/Program Files/Google/Chrome/Application/chrome.exe" \
+    "/c/Program Files (x86)/Google/Chrome/Application/chrome.exe"; do
     if [ -x "$candidate" ]; then
       printf '%s\n' "$candidate"
       return 0
     fi
   done
   return 1
+}
+
+# Chrome is a native program on Windows, so its file arguments need Windows
+# paths. Elsewhere the path passes through unchanged.
+win_path() {
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -w "$1"
+        return 0
+      fi
+      ;;
+  esac
+  printf '%s\n' "$1"
 }
 
 if [ ! -f "$web_dir/index.html" ]; then
@@ -42,9 +58,14 @@ if ! chrome="$(find_chrome)"; then
   exit 1
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "check-web: python3 is required to serve the build" >&2
+if ! command -v python3 >/dev/null 2>&1 && ! command -v python >/dev/null 2>&1; then
+  echo "check-web: python3 or python is required to serve the build" >&2
   exit 1
+fi
+if command -v python3 >/dev/null 2>&1; then
+  python=python3
+else
+  python=python
 fi
 
 tmp="$(mktemp -d)"
@@ -58,7 +79,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 -m http.server "$port" --bind 127.0.0.1 --directory "$web_dir" \
+"$python" -m http.server "$port" --bind 127.0.0.1 --directory "$web_dir" \
   >"$tmp/server.log" 2>&1 &
 server_pid=$!
 
@@ -101,18 +122,22 @@ frame_ok() {
 # times before failing.
 rendered=false
 for attempt in 1 2 3; do
+  profile="$(win_path "$tmp/profile-$attempt")"
+  shot="$(win_path "$tmp/shot.png")"
   if "$chrome" \
     --headless=new \
     --no-sandbox \
+    --no-first-run \
+    --no-default-browser-check \
     --disable-gpu \
     --disable-dev-shm-usage \
     --enable-unsafe-swiftshader \
-    --user-data-dir="$tmp/profile-$attempt" \
+    --user-data-dir="$profile" \
     --virtual-time-budget=20000 \
     --window-size=1280,720 \
     --run-all-compositor-stages-before-draw \
     --dump-dom \
-    --screenshot="$tmp/shot.png" \
+    --screenshot="$shot" \
     "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>"$tmp/chrome.log"; then
     if ! grep -q 'webgl-canvas' "$tmp/dom.html"; then
       echo "check-web: attempt $attempt loaded no WebGL canvas" >&2
