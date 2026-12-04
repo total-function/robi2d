@@ -23,6 +23,16 @@ state lives.
 Coding rules are in `docs/guides/coding.md`. Testing is in
 `docs/guides/testing.md`.
 
+## Merging pull requests
+
+Use squash merge only. The pull request title becomes the commit subject, so
+write it in the repo style. GitHub appends the pull request number, for example
+`engine: add X (#42)`.
+
+Merge with `gh pr merge <n> --squash --delete-branch`. Do not use rebase merge
+or a merge commit. They drop the pull request number or the signature from the
+local history.
+
 ## Writing style
 
 Use simple English in chat replies, documentation, commit messages, and code comments. Format text so a reader understands it on one read.
