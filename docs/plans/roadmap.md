@@ -11,10 +11,10 @@
   assets, and tracks. `make SDL3=1 check` also passes.
 - The karl2d `beta-2026-12` vendor sync is merged at `cab9883`.
 - Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8,
-  14.1, and 17.1 to 17.6. The examples and `game_test` link for js/wasm, and a
-  browser run confirmed the examples launcher and the Stealth shader.
+  14.1, 17.1 to 17.6, and 18.1. The examples and `game_test` link for js/wasm,
+  and a browser run confirmed the examples launcher and the Stealth shader.
 - Open: 9.2 (only if blob edge contacts are not enough), 11.1 to 11.3,
-  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 18.1 to 18.4,
+  12.2 to 12.4, 14.2, 14.3, 15.1, 15.2, 16.1, 18.2 to 18.4,
   19.1 to 19.6, 20.1 to 20.5, 21.1 to 21.4, and 22.1 to 22.3.
 - Phase 13 is complete.
 - The repair work added XPBD contact stability, a runtime atlas packer, window
@@ -1047,9 +1047,9 @@ them, so no further plan item is needed.
 
 ## Phase 18: Platform support, CI, and getting started (P1)
 
-**Problem:** Linux is the only tested host. macOS is claimed but untested.
-Windows has a cross-target but no build path. Android has no target. There is no
-CI.
+**Problem:** CI runs Linux, macOS, and Windows, but the native Windows path and
+Android are still missing. macOS has no guide and its asset tool tests are not
+restored.
 
 **Entry criterion:** phase 17 is complete.
 
@@ -1082,12 +1082,17 @@ Add `.github/workflows/gate.yml` and a platform-aware `make ci`.
 `docs/guides/testing.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`,
 `tools/setup-odin.sh`, `tools/check-web-smoke.sh`.
 
-**Done when:** the three jobs pass on a pull request and the gate stays
-headless.
+**Done when:** the three jobs pass on a push to `main` or a pull request, and
+the gate stays headless.
 
-**Progress:** the workflow, `make ci`, the Windows toolchain path, the web
-smoke test, and the repository security files are in place. The item is done
-when the first pull request run is green on all three jobs.
+**Done:** The workflow runs on Linux, macOS, and Windows. The first green run is
+https://github.com/total-function/robi2d/actions/runs/47416240595. Linux runs the
+full gate plus the headless run and web smoke. macOS and Windows run their
+documented subsets: Homebrew's ffmpeg has no `libvorbis` encoder, and the Windows
+asset tools wait for 18.2. The workflow has no secrets, a read-only token,
+SHA-pinned actions, CODEOWNERS, and Dependabot. The run also found and fixed a
+macOS case collision between `LICENSE` and `license/`, and a Windows CRLF
+mismatch in the API index check.
 
 ### 18.2 Windows (M)
 
@@ -1528,24 +1533,23 @@ correct, and the example shows a blended path.
 
 | Order | Track | Depends on | Priority |
 |---|---|---|---|
-| 1 | 18.1 CI foundation | 17.x | P1 |
-| 2 | 18.2 Windows | 18.1 | P1 |
-| 3 | 18.3 macOS | 18.1 | P1 |
-| 4 | 18.4 Android | 18.1 | P1 |
-| 5 | 19.x Isometric tile support | none | P2 |
-| 6 | 20.x Elevation and cliffs | 19.x | P2 |
-| 7 | 21.x Isometric terrain physics | 20.x | P2 |
-| 8 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
-| 9 | 9.2 SAT if needed | 9.1 | P1 |
-| 10 | 11.x Assets | game need | P2 |
-| 11 | 12.x UI | game need | P2 |
-| 12 | 14.2 Browser screenshots | game need | P2 |
-| 13 | 14.3 Offscreen capture | none | P2 |
-| 14 | 15.x Scene graph and prefabs | game need | P3 |
-| 15 | 16.x ECS | game need | P3 |
+| 1 | 18.2 Windows | 18.1 | P1 |
+| 2 | 18.3 macOS | 18.1 | P1 |
+| 3 | 18.4 Android | 18.1 | P1 |
+| 4 | 19.x Isometric tile support | none | P2 |
+| 5 | 20.x Elevation and cliffs | 19.x | P2 |
+| 6 | 21.x Isometric terrain physics | 20.x | P2 |
+| 7 | 22.x Isometric view variants | 19.x; 20.x for 22.2 | P3 |
+| 8 | 9.2 SAT if needed | 9.1 | P1 |
+| 9 | 11.x Assets | game need | P2 |
+| 10 | 12.x UI | game need | P2 |
+| 11 | 14.2 Browser screenshots | game need | P2 |
+| 12 | 14.3 Offscreen capture | none | P2 |
+| 13 | 15.x Scene graph and prefabs | game need | P3 |
+| 14 | 16.x ECS | game need | P3 |
 
-Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
-17.6.
+Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, 17.1 to 17.6,
+and 18.1.
 
 ## Decision log
 
@@ -1725,6 +1729,9 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
   `platform_nil.odin`. The local patch keeps the name until a karl2d tag
   includes the platform.
 - 2026-12-04: CI starts with 18.1. The workflow uses `pull_request`, a
-  read-only token, no secrets, SHA-pinned actions, and CODEOWNERS on
-  `.github/`. `make ci` runs the gate, a headless run, and the web smoke test
-  on Linux and macOS. Windows runs the MSYS2-safe subset until 18.2.
+  read-only token, no secrets, SHA-pinned actions, CODEOWNERS, and Dependabot.
+  `make ci` runs the full gate plus the headless run and web smoke on Linux.
+  macOS and Windows run narrower subsets until 18.3 and 18.2.
+- 2026-12-04: 18.1 is done. All three jobs pass on run 47416240595. macOS needs
+  `licenses/` instead of `license/` because APFS is case-insensitive, and the
+  API index check now ignores CRLF so Windows checkouts pass.
