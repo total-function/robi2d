@@ -37,7 +37,7 @@ paths=(
 	docs/reference/api_index.md
 	docs/schemas
 	LICENSE
-	license
+	licenses
 	README.md
 )
 

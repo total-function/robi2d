@@ -21,7 +21,7 @@ archives do not ship them. Keep this list in sync with `tools/sync_vendor.sh`.
 The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
 `default_shaders/`, `font_cache/`, `log/`, `opentype/`,
 `platform_bindings/`, and `vorbis/`. The Roboto notice for the default font is in
-`license/roboto-license`.
+`licenses/roboto-license`.
 
 ## Local changes
 

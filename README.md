@@ -297,6 +297,6 @@ closed-source games with it. Keep the notice, and mark altered engine source.
 Bundled third-party work keeps its own terms:
 
 - karl2d: `vendor/karl2d/LICENSE` (zlib), covering the vendored tree and its examples
-- Roboto, the default karl2d font: `license/roboto-license` (Apache-2.0)
-- microui port: `license/microui-license` (MIT)
-- FluidR3_GM music renders: `license/fluidr3_gm-license` (MIT)
+- Roboto, the default karl2d font: `licenses/roboto-license` (Apache-2.0)
+- microui port: `licenses/microui-license` (MIT)
+- FluidR3_GM music renders: `licenses/fluidr3_gm-license` (MIT)

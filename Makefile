@@ -132,8 +132,8 @@ check-dist: odin build-assetc
 	root="$$(find "$$unpack" -mindepth 1 -maxdepth 1 -type d)"; \
 	test -f "$$root/COMMIT"; \
 	test -f "$$root/LICENSE"; \
-	test -f "$$root/license/fluidr3_gm-license"; \
-	test -f "$$root/license/roboto-license"; \
+	test -f "$$root/licenses/fluidr3_gm-license"; \
+	test -f "$$root/licenses/roboto-license"; \
 	test -f "$$root/engine/engine.odin"; \
 	test -d "$$root/vendor/karl2d"; \
 	test ! -e "$$root/vendor/karl2d/examples"; \

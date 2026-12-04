@@ -205,7 +205,7 @@ OGG bytes depend on the encoder version.
 All pack art is original. The music is rendered from FluidR3_GM, which is MIT
 licensed; the sources are the tracker files in
 `assets/examples/source/audio/music/`. The font notice is in
-`license/fluidr3_gm-license`.
+`licenses/fluidr3_gm-license`.
 
 ## Controls that load the pack
 

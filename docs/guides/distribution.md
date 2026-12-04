@@ -24,7 +24,7 @@ The archive holds:
 | `docs/reference/api_index.md` | Used for the API diff during an update |
 | `docs/schemas/` | Editor schemas for the asset sources |
 | `LICENSE` | Engine license |
-| `license/` | Third-party terms |
+| `licenses/` | Third-party terms |
 | `COMMIT` | Full commit hash, written by `dist.sh` |
 
 The archive keeps the engine and tool test files. `make check-dist` runs
