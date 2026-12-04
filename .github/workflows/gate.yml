@@ -1,0 +1,119 @@
+name: Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The gate needs no secrets and no write access. Every job runs untrusted PR
+# code, so keep this read-only.
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Cache toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            .tools
+            ~/.cache/odin
+          key: ${{ runner.os }}-odin-${{ hashFiles('tools/setup-odin.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-odin-
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            lld \
+            libasound2-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libxinerama-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            ffmpeg \
+            fluid-soundfont-gm
+      - name: Gate
+        run: make ci
+
+  macos:
+    name: macOS
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Cache toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            .tools
+            ~/.cache/odin
+          key: ${{ runner.os }}-odin-${{ hashFiles('tools/setup-odin.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-odin-
+      - name: Install packages
+        run: |
+          brew install lld ffmpeg
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: Gate
+        run: make ci
+
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Enable the MSVC linker and Windows SDK
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          echo %VCToolsInstallDir%bin\Hostx64\x64>> %GITHUB_PATH%
+          echo LIB=%LIB%>> %GITHUB_ENV%
+          echo INCLUDE=%INCLUDE%>> %GITHUB_ENV%
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            base-devel
+            git
+            curl
+            unzip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl3
+      - name: Cache toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .tools
+          key: ${{ runner.os }}-odin-${{ hashFiles('tools/setup-odin.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-odin-
+      - name: Gate
+        shell: msys2 {0}
+        run: make ci

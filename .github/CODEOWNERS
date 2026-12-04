@@ -1,0 +1,3 @@
+# Review CI changes like code. A same-repository pull request can change the
+# workflow it runs under, so a maintainer must approve it.
+/.github/ @total-function

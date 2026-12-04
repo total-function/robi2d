@@ -166,6 +166,32 @@ integration tests, the audio decode test, and the tool package tests.
 `make check-fmt` reports a file that needs formatting.
 `make fmt` rewrites the source and must leave no diff.
 
+## CI
+
+`.github/workflows/gate.yml` runs `make ci` on Linux, macOS, and Windows for
+every pull request and every push to `main`.
+
+| Job | Runs |
+|---|---|
+| Linux | `make ci`: the gate, a headless run, and the web build in headless Chromium |
+| macOS | the same as Linux |
+| Windows | `make ci` under MSYS2: the check, unit, integration, audio, tool, game, and headless targets |
+
+The Windows job leaves out formatting, assets, tracks, dist, and the archive
+check until phase 18.2.
+
+`make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
+script serves the build on localhost, loads it in headless Chromium, and checks
+the WebGL canvas and the launcher startup log. It needs `python3` and Chrome or
+Chromium. Set `CHROME_BIN` to use a specific browser.
+
+The workflow uses no repository secrets and sets `permissions: contents: read`.
+Checkout runs with `persist-credentials: false`, so the token is not left in the
+working tree for build scripts to read. Actions are pinned to full commit SHAs,
+and Dependabot updates those pins. `.github/CODEOWNERS` requires a maintainer
+review of workflow changes. Keep the `pull_request` trigger; `pull_request_target`
+gives PR code a write token.
+
 ## Leaks
 
 `make check-leaks` builds a debug demo, runs it for five seconds, sends SIGINT,

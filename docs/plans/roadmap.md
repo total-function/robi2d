@@ -1071,14 +1071,23 @@ Add `.github/workflows/gate.yml` and a platform-aware `make ci`.
   web check.
 - Windows: MSYS2 UCRT64 with make, gcc, curl, tar, unzip, pkgconf, and SDL3. Run
   the Windows-safe checks against D3D11.
-- Cache `.tools/`, the Odin build cache, and asset packs.
+- Cache `.tools/` and the Odin build cache. Asset packs are checked in, so they
+  need no cache.
 - Add status badges to `README.md`.
+- Security: `pull_request` only, `permissions: contents: read`, no secrets,
+  `persist-credentials: false`, actions pinned to commit SHAs, CODEOWNERS on
+  `.github/`, and Dependabot for action updates.
 
 **Files:** `.github/workflows/gate.yml`, `Makefile`, `README.md`,
-`docs/guides/testing.md`.
+`docs/guides/testing.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`,
+`tools/setup-odin.sh`, `tools/check-web-smoke.sh`.
 
 **Done when:** the three jobs pass on a pull request and the gate stays
 headless.
+
+**Progress:** the workflow, `make ci`, the Windows toolchain path, the web
+smoke test, and the repository security files are in place. The item is done
+when the first pull request run is green on all three jobs.
 
 ### 18.2 Windows (M)
 
@@ -1710,3 +1719,7 @@ Done: 9.1, 9.3 to 9.20, 10.1, 10.2, 12.1, 13.1 to 13.8, 14.1, and 17.1 to
   #341. The define is now `KARL2D_PLATFORM=nil` and the file is
   `platform_nil.odin`. The local patch keeps the name until a karl2d tag
   includes the platform.
+- 2026-12-04: CI starts with 18.1. The workflow uses `pull_request`, a
+  read-only token, no secrets, SHA-pinned actions, and CODEOWNERS on
+  `.github/`. `make ci` runs the gate, a headless run, and the web smoke test
+  on Linux and macOS. Windows runs the MSYS2-safe subset until 18.2.

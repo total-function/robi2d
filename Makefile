@@ -15,8 +15,15 @@ SHADER_OUTPUT_DIR ?= assets/shaders/compiled
 ODIN_VERSION ?=
 OLS_VERSION  ?=
 
+# MSYS2 reports POSIX paths, but the Windows Odin and linker need C:/ paths.
+ifeq ($(OS),Windows_NT)
+  WIN_CURDIR := $(shell pwd -W)
+else
+  WIN_CURDIR := $(CURDIR)
+endif
+
 # Locally downloaded toolchains (see tools/setup-odin.sh)
-TOOLS_DIR ?= $(CURDIR)/.tools
+TOOLS_DIR ?= $(WIN_CURDIR)/.tools
 ODIN_HOME ?= $(TOOLS_DIR)/odin
 OLS_HOME  ?= $(TOOLS_DIR)/ols
 
@@ -29,10 +36,10 @@ GAME_BIN   := bin/$(GAME)
 
 # Games import the engine through this collection. It lets the same game
 # source build here and from a vendored copy in another repository.
-ROBI2D_FLAGS := -collection:robi2d=$(CURDIR)
+ROBI2D_FLAGS := -collection:robi2d=$(WIN_CURDIR)
 
 # A game pins one engine archive by commit hash. See tools/dist.sh.
-DIST_DIR    ?= $(CURDIR)/dist
+DIST_DIR    ?= $(WIN_CURDIR)/dist
 DIST_COMMIT ?= $(if $(COMMIT),$(COMMIT),HEAD)
 DIST_LABEL  ?= $(LABEL)
 
@@ -48,12 +55,16 @@ endif
 PLAY_BIN := bin/$(GAME)_play
 
 UNAME_S := $(shell uname -s)
+MSYS := $(shell printf '%s' '$(UNAME_S)' | grep -Eq '^(MINGW|MSYS|CYGWIN)' && echo yes)
 ifeq ($(UNAME_S),Linux)
   RENDER_native := gl
   AUDIO_native  := alsa
 else ifeq ($(UNAME_S),Darwin)
   RENDER_native := gl
   AUDIO_native  := core_audio
+else ifeq ($(MSYS),yes)
+  RENDER_native := d3d11
+  AUDIO_native  := waveout
 else
   RENDER_native := gl
   AUDIO_native  := nil
@@ -75,7 +86,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
+.PHONY: all build run headless build-headless build-play build-check-trace check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
 
 all: run
 
@@ -269,13 +280,13 @@ check-play: build-play build-check-trace
 	@mkdir -p shots/traces
 	@set -eu; \
 	count=0; \
-	while IFS= read -r -d '' scenario; do \
+	while IFS= read -r scenario; do \
 		name="$$(basename "$$scenario" .json)"; \
 		echo "play: $$name"; \
 		./$(PLAY_BIN) --scenario "$$scenario" --trace "shots/traces/$$name.jsonl" || exit 1; \
 		./$(CHECK_TRACE_TOOL) "shots/traces/$$name.jsonl" "$$scenario" || exit 1; \
 		count=$$((count + 1)); \
-	done < <(find game/examples/scenarios -maxdepth 1 -name '*.json' -print0 | sort -z); \
+	done < <(find game/examples/scenarios -maxdepth 1 -name '*.json' -print | LC_ALL=C sort); \
 	if [ "$$count" -eq 0 ]; then \
 		echo "check-play: no scenarios under game/examples/scenarios" >&2; \
 		exit 1; \
@@ -336,13 +347,13 @@ check-tracks: build-trackc
 		echo "check-tracks: soundfont missing; checked the oscillator fallback"; \
 	fi; \
 	count=0; \
-	while IFS= read -r -d '' song; do \
+	while IFS= read -r song; do \
 		if ! report="$$(./$(TRACKC_TOOL) check --song "$$song" $(TRACK_SOUNDFONT_FLAGS) 2>&1)"; then \
 			printf '%s\n' "$$report" >&2; \
 			exit 1; \
 		fi; \
 		count=$$((count + 1)); \
-	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print0 | sort -z); \
+	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print | LC_ALL=C sort); \
 	if [ "$$count" -eq 0 ]; then \
 		echo "check-tracks: no songs under $(ASSET_SOURCE)/audio/music" >&2; \
 		exit 1; \
@@ -449,10 +460,10 @@ preview: build-assetc build-trackc
 	@mkdir -p $(ASSET_PREVIEW_DIR)/game_test
 	./$(ASSETC_TOOL) preview --pack $(GAME_TEST_ASSET_PACK) --out $(ASSET_PREVIEW_DIR)/game_test
 	@set -eu; \
-	while IFS= read -r -d '' song; do \
+	while IFS= read -r song; do \
 		./$(TRACKC_TOOL) preview --song "$$song" --out "$(ASSET_PREVIEW_DIR)/tracks" \
 			$(TRACK_SOUNDFONT_FLAGS); \
-	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print0 | sort -z)
+	done < <(find $(ASSET_SOURCE)/audio/music -maxdepth 1 -name '*.song.json' -print | LC_ALL=C sort)
 
 # docs/reference/api_index.md is generated from the engine package. A public API change
 # must regenerate it in the same commit. Build the tool into bin/ so the repo
@@ -668,6 +679,24 @@ check-fmt: ols
 
 # The fast local gate. Run it before you commit.
 gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
+
+# CI runs the gate plus the platform extras. The Windows job runs the subset
+# that works under MSYS2. Formatting, assets, dist, and the archive check wait
+# for phase 18.2.
+ifeq ($(MSYS),yes)
+CI_TARGETS := check test-unit test-integration test-audio test-tools test-game headless
+else
+CI_TARGETS := gate headless check-web
+endif
+
+ci: $(CI_TARGETS)
+
+# Build the examples for the web and render the launcher in a headless browser.
+WEB_GAME ?= examples
+
+check-web:
+	$(MAKE) build TARGET=web GAME=$(WEB_GAME) ODIN="$(ODIN)"
+	tools/check-web-smoke.sh
 
 clean:
 	rm -rf bin/

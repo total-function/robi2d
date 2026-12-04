@@ -1,7 +1,7 @@
 #!/bin/bash
 # setup-odin.sh - Provision a local Odin toolchain (and ols/odinfmt) for this repo
 #
-# Downloads the platform-specific Odin release tarball from GitHub into
+# Downloads the platform-specific Odin release archive from GitHub into
 # .tools/odin, and ols (which ships odinfmt) into .tools/ols. Safe to run
 # repeatedly: if a usable toolchain already exists (on PATH, or in .tools with
 # a matching version marker) the download is skipped.
@@ -27,9 +27,11 @@
 #
 # Requirements:
 #   - curl, tar
-#   - unzip (only needed for ols/odinfmt)
+#   - unzip (needed for ols/odinfmt and for the Windows Odin archive)
 #   - Linux: a C compiler (cc) and ar, to build the bundled STB libraries
 #   - macOS: Xcode command line tools (`xcode-select --install`) to link programs
+#   - Windows: MSYS2 with curl and unzip. The Odin archive bundles lld-link.
+#     Set LIB and INCLUDE from vcvars64.bat so the linker finds the SDK libs.
 #   - Source build: LLVM 17 to 22 and a C++ compiler, because upstream ships no
 #     macOS amd64 binary after dev-2026-09. With MacPorts:
 #     port install llvm-22 clang-20
@@ -154,9 +156,9 @@ detect_platform() {
   case "$os" in
   Linux) OS_NAME="linux" ;;
   Darwin) OS_NAME="macos" ;;
+  MINGW* | MSYS* | CYGWIN*) OS_NAME="windows" ;;
   *)
-    echo "Error: unsupported OS '$os'. This script supports Linux and macOS." >&2
-    echo "On Windows, download Odin manually." >&2
+    echo "Error: unsupported OS '$os'. This script supports Linux, macOS, and Windows." >&2
     exit 1
     ;;
   esac
@@ -185,6 +187,7 @@ detect_platform() {
   case "$OS_NAME" in
   macos) ols_os="darwin" ;;
   linux) ols_os="unknown-linux-gnu" ;;
+  windows) ols_os="pc-windows-msvc" ;;
   esac
   OLS_TARGET="$ols_arch-$ols_os"
 }
@@ -249,6 +252,9 @@ find_cxx() {
 
 odin_needs_source() { # <tag>
   local tag="$1"
+  if [ "$OS_NAME" = "windows" ]; then
+    return 1
+  fi
   case "$ODIN_FROM_SOURCE" in
   1 | true | yes) return 0 ;;
   0 | false | no) return 1 ;;
@@ -265,9 +271,14 @@ odin_needs_source() { # <tag>
 }
 
 install_odin_prebuilt() { # <tag> <marker>
-  local tag="$1" marker="$2" url archive
-  url="https://github.com/$ODIN_REPO/releases/download/$tag/odin-$OS_NAME-$ARCH_NAME-$tag.tar.gz"
-  archive="$TMP_DIR/odin.tar.gz"
+  local tag="$1" marker="$2" url archive extract
+  if [ "$OS_NAME" = "windows" ]; then
+    url="https://github.com/$ODIN_REPO/releases/download/$tag/odin-windows-$ARCH_NAME-$tag.zip"
+    archive="$TMP_DIR/odin.zip"
+  else
+    url="https://github.com/$ODIN_REPO/releases/download/$tag/odin-$OS_NAME-$ARCH_NAME-$tag.tar.gz"
+    archive="$TMP_DIR/odin.tar.gz"
+  fi
 
   echo "Downloading Odin $tag ($OS_NAME-$ARCH_NAME)..."
   if ! curl -fL --retry 3 --retry-delay 2 -o "$archive" "$url"; then
@@ -278,7 +289,15 @@ install_odin_prebuilt() { # <tag> <marker>
   echo "Extracting to $ODIN_HOME"
   rm -rf "$ODIN_HOME"
   mkdir -p "$ODIN_HOME"
-  tar -xzf "$archive" -C "$ODIN_HOME" --strip-components=1
+  if [ "$OS_NAME" = "windows" ]; then
+    extract="$TMP_DIR/odin-win"
+    rm -rf "$extract"
+    mkdir -p "$extract"
+    unzip -q "$archive" -d "$extract"
+    cp -R "$extract/dist/." "$ODIN_HOME/"
+  else
+    tar -xzf "$archive" -C "$ODIN_HOME" --strip-components=1
+  fi
   printf '%s\n' "$marker" >"$ODIN_HOME/.version"
 
   if [ "$OS_NAME" = "linux" ]; then
@@ -335,7 +354,11 @@ install_odin_source() { # <tag> <marker>
 }
 
 install_odin() {
-  local tag marker installed
+  local tag marker installed bin_name
+  bin_name="odin"
+  if [ "$OS_NAME" = "windows" ]; then
+    bin_name="odin.exe"
+  fi
   tag="$ODIN_VERSION"
   if [ "$tag" = "latest" ]; then
     tag="$(resolve_latest_tag "$ODIN_REPO")"
@@ -354,7 +377,7 @@ install_odin() {
       fi
       return 0
     fi
-    if [ -x "$ODIN_HOME/odin" ] && [ -f "$ODIN_HOME/.version" ] &&
+    if [ -x "$ODIN_HOME/$bin_name" ] && [ -f "$ODIN_HOME/.version" ] &&
       [ "$(cat "$ODIN_HOME/.version")" = "$marker" ]; then
       echo "Odin $tag ($OS_NAME-$ARCH_NAME) already installed: $ODIN_HOME"
       return 0
@@ -374,7 +397,7 @@ install_odin() {
     install_odin_prebuilt "$tag" "$marker"
   fi
 
-  if ! "$ODIN_HOME/odin" version; then
+  if ! "$ODIN_HOME/$bin_name" version; then
     echo "Error: the installed Odin binary failed to run (wrong architecture?)." >&2
     exit 1
   fi
@@ -382,7 +405,11 @@ install_odin() {
 }
 
 install_ols() {
-  local tag marker url archive
+  local tag marker url archive bin_name
+  bin_name="odinfmt"
+  if [ "$OS_NAME" = "windows" ]; then
+    bin_name="odinfmt.exe"
+  fi
   tag="$OLS_VERSION"
   if [ "$tag" = "latest" ]; then
     tag="$(resolve_latest_tag "$OLS_REPO")"
@@ -394,7 +421,7 @@ install_ols() {
       echo "odinfmt found on PATH: $(command -v odinfmt)"
       return 0
     fi
-    if [ -x "$OLS_HOME/odinfmt" ] && [ -f "$OLS_HOME/.version" ] &&
+    if [ -x "$OLS_HOME/$bin_name" ] && [ -f "$OLS_HOME/.version" ] &&
       [ "$(cat "$OLS_HOME/.version")" = "$marker" ]; then
       echo "ols $tag ($OLS_TARGET) already installed: $OLS_HOME"
       return 0
@@ -420,12 +447,17 @@ install_ols() {
   rm -rf "$OLS_HOME"
   mkdir -p "$OLS_HOME"
   unzip -q -o "$archive" -d "$OLS_HOME"
-  mv "$OLS_HOME/ols-$OLS_TARGET" "$OLS_HOME/ols"
-  mv "$OLS_HOME/odinfmt-$OLS_TARGET" "$OLS_HOME/odinfmt"
-  chmod +x "$OLS_HOME/ols" "$OLS_HOME/odinfmt"
+  if [ "$OS_NAME" = "windows" ]; then
+    mv "$OLS_HOME/ols-$OLS_TARGET.exe" "$OLS_HOME/ols.exe"
+    mv "$OLS_HOME/odinfmt-$OLS_TARGET.exe" "$OLS_HOME/odinfmt.exe"
+  else
+    mv "$OLS_HOME/ols-$OLS_TARGET" "$OLS_HOME/ols"
+    mv "$OLS_HOME/odinfmt-$OLS_TARGET" "$OLS_HOME/odinfmt"
+    chmod +x "$OLS_HOME/ols" "$OLS_HOME/odinfmt"
+  fi
   printf '%s\n' "$marker" >"$OLS_HOME/.version"
 
-  if ! printf 'package check\n' | "$OLS_HOME/odinfmt" -stdin >/dev/null 2>&1; then
+  if ! printf 'package check\n' | "$OLS_HOME/$bin_name" -stdin >/dev/null 2>&1; then
     echo "Warning: installed odinfmt failed a smoke test." >&2
   fi
   echo "ols $tag installed at $OLS_HOME"
@@ -438,6 +470,10 @@ require_command tar
 
 if [ "$DO_OLS" = true ]; then
   require_command unzip "Install unzip (e.g. 'dnf install unzip' or 'brew install unzip')."
+fi
+
+if [ "$OS_NAME" = "windows" ] && [ "$DO_ODIN" = true ]; then
+  require_command unzip "Install unzip (pacman -S unzip)."
 fi
 
 if [ "$OS_NAME" = "linux" ] && [ "$DO_ODIN" = true ]; then

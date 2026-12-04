@@ -2,6 +2,8 @@
 
 ![Robi2D](docs/brand/logo_bot_wordmark.svg)
 
+[![Gate](https://github.com/total-function/robi2d/actions/workflows/gate.yml/badge.svg?branch=main)](https://github.com/total-function/robi2d/actions/workflows/gate.yml)
+
 A small 2D game engine in Odin, built on [karl2d](https://github.com/karl-zylinski/karl2d).
 It gives a small game these pieces:
 
