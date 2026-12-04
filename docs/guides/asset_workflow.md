@@ -35,7 +35,7 @@ Run `make doctor` first. It reports each tool and never installs anything.
 |---|---|
 | `make`, `bash`, Odin | Build and check the tree. `make odin` fetches the pinned Odin |
 | `ffmpeg` | Encodes OGG. `make assets` and `make preview` need it |
-| FluidR3_GM | Install `soundfont-fluid` (Arch) or `fluid-soundfont-gm` (Debian), or set `SOUNDFONT` |
+| FluidR3_GM | Install `soundfont-fluid` (Arch) or `fluid-soundfont-gm` (Debian), download it on Windows, or set `SOUNDFONT` |
 
 `make gate` works without the font and checks every song with the oscillator
 fallback. `make assets` and `make check-assets-repro` stop when it is missing.

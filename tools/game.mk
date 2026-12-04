@@ -21,16 +21,37 @@ ROBI2D_DIR ?= vendor/robi2d
 GAME_DIR   ?= .
 GAME_NAME  ?= $(notdir $(CURDIR))
 BIN_DIR    ?= bin
-GAME_BIN   ?= $(BIN_DIR)/$(GAME_NAME)
+
+# MSYS2 reports POSIX paths, but the Windows Odin and linker need C:/ paths.
+ifeq ($(OS),Windows_NT)
+  WIN_CURDIR := $(shell pwd -W)
+else
+  WIN_CURDIR := $(CURDIR)
+endif
+UNAME_S := $(shell uname -s)
+MSYS := $(shell printf '%s' '$(UNAME_S)' | grep -Eq '^(MINGW|MSYS|CYGWIN)' && echo yes)
+ifeq ($(MSYS),yes)
+  EXE := .exe
+  ifneq ($(wildcard $(ROBI2D_DIR)),)
+    ROBI2D_ABS := $(shell cd $(ROBI2D_DIR) && pwd -W)
+  else
+    ROBI2D_ABS := $(abspath $(ROBI2D_DIR))
+  endif
+else
+  EXE :=
+  ROBI2D_ABS := $(abspath $(ROBI2D_DIR))
+endif
+
+GAME_BIN   ?= $(BIN_DIR)/$(GAME_NAME)$(EXE)
 
 LOCK        ?= robi2d.lock
 LOCK_ODIN   := $(shell sed -n 's/^odin[[:space:]]*=[[:space:]]*//p' $(LOCK) 2>/dev/null)
 LOCK_COMMIT := $(shell sed -n 's/^commit[[:space:]]*=[[:space:]]*//p' $(LOCK) 2>/dev/null)
 
-ROBI2D_FLAGS := -collection:robi2d=$(abspath $(ROBI2D_DIR))
+ROBI2D_FLAGS := -collection:robi2d=$(ROBI2D_ABS)
 
 # Prefer the compiler downloaded for the lock, then one on PATH.
-ODIN_LOCAL := $(CURDIR)/.tools/odin/odin
+ODIN_LOCAL := $(WIN_CURDIR)/.tools/odin/odin$(EXE)
 ODIN ?= $(shell if [ -x "$(ODIN_LOCAL)" ]; then echo "$(ODIN_LOCAL)"; elif command -v odin >/dev/null 2>&1; then command -v odin; else echo "$(ODIN_LOCAL)"; fi)
 
 ODIN_FLAGS ?=
@@ -44,18 +65,20 @@ TARGET ?= native
 
 ASSET_SOURCE ?= assets/source
 ASSET_PACK ?= assets/pack
-ASSETC ?= $(BIN_DIR)/assetc
-TRACKC ?= $(BIN_DIR)/trackc
+ASSETC ?= $(BIN_DIR)/assetc$(EXE)
+TRACKC ?= $(BIN_DIR)/trackc$(EXE)
 ASSET_BUILD_FLAGS ?=
 ASSET_CHECK_FLAGS ?=
 
-UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Linux)
   RENDER_native := gl
   AUDIO_native  := alsa
 else ifeq ($(UNAME_S),Darwin)
   RENDER_native := gl
   AUDIO_native  := core_audio
+else ifeq ($(MSYS),yes)
+  RENDER_native := d3d11
+  AUDIO_native  := waveout
 else
   RENDER_native := gl
   AUDIO_native  := nil
@@ -83,7 +106,7 @@ AUDIO_BACKEND  := $(AUDIO_$(TARGET))
 
 ifeq ($(SDL3),1)
   GAME_DIR        := $(GAME_DIR)/desktop
-  GAME_BIN        := $(BIN_DIR)/$(GAME_NAME)_desktop
+  GAME_BIN        := $(BIN_DIR)/$(GAME_NAME)_desktop$(EXE)
   SDL3_LINK_FLAGS := $(shell pkg-config --libs sdl3 2>/dev/null)
 endif
 
@@ -101,7 +124,7 @@ odin: vendor
 		echo "robi2d: using $(ODIN)"; \
 	else \
 		"$(ROBI2D_DIR)/tools/setup-odin.sh" --odin-only \
-			$(if $(LOCK_ODIN),--version "$(LOCK_ODIN)") --dir "$(CURDIR)/.tools"; \
+			$(if $(LOCK_ODIN),--version "$(LOCK_ODIN)") --dir "$(WIN_CURDIR)/.tools"; \
 	fi
 
 # Build the asset and trace tools from the vendored engine.
@@ -109,7 +132,7 @@ tools: vendor odin
 	@mkdir -p $(BIN_DIR)
 	$(ODIN) build $(ROBI2D_DIR)/tools/assetc -out:$(ASSETC) $(ODIN_FLAGS)
 	$(ODIN) build $(ROBI2D_DIR)/tools/trackc -out:$(TRACKC) $(ODIN_FLAGS)
-	$(ODIN) build $(ROBI2D_DIR)/tools/check_trace -out:$(BIN_DIR)/check_trace $(ODIN_FLAGS)
+	$(ODIN) build $(ROBI2D_DIR)/tools/check_trace -out:$(BIN_DIR)/check_trace$(EXE) $(ODIN_FLAGS)
 
 ifeq ($(TARGET),web)
 build: web
@@ -133,7 +156,7 @@ release: build
 
 test: vendor odin
 	@mkdir -p $(BIN_DIR)
-	$(ODIN) test $(GAME_DIR) -out:$(BIN_DIR)/test_$(GAME_NAME) $(ROBI2D_FLAGS) $(ODIN_FLAGS)
+	$(ODIN) test $(GAME_DIR) -out:$(BIN_DIR)/test_$(GAME_NAME)$(EXE) $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
 check: vendor odin
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
@@ -145,24 +168,36 @@ check: vendor odin
 
 headless: vendor odin
 	@mkdir -p $(BIN_DIR)
-	$(ODIN) build $(GAME_DIR) -out:$(BIN_DIR)/$(GAME_NAME)_headless \
+	$(ODIN) build $(GAME_DIR) -out:$(BIN_DIR)/$(GAME_NAME)_headless$(EXE) \
 		-define:KARL2D_RENDER_BACKEND=nil \
 		-define:KARL2D_AUDIO_BACKEND=nil \
 		-define:KARL2D_PLATFORM=nil \
 		-define:ROBI2D_HEADLESS_FRAMES=$(HEADLESS_FRAMES) \
 		$(ROBI2D_FLAGS) $(ODIN_FLAGS)
-	./$(BIN_DIR)/$(GAME_NAME)_headless $(ARGS)
+	./$(BIN_DIR)/$(GAME_NAME)_headless$(EXE) $(ARGS)
 
 web: vendor odin
-	@command -v wasm-ld >/dev/null 2>&1 || { \
+	@set -eu; \
+	odin_root="$$($(ODIN) root 2>/dev/null || true)"; \
+	if [ -n "$$odin_root" ]; then \
+		if command -v cygpath >/dev/null 2>&1; then \
+			odin_root="$$(cygpath -u "$$odin_root")"; \
+		fi; \
+		odin_dir="$$odin_root"; \
+		if [ -x "$$odin_root/bin/wasm-ld$(EXE)" ]; then \
+			PATH="$$odin_root/bin:$$PATH"; \
+		fi; \
+	else \
+		odin_dir="$$(dirname "$(ODIN)")"; \
+	fi; \
+	command -v wasm-ld >/dev/null 2>&1 || { \
 		echo "web build needs wasm-ld (LLVM lld)."; \
 		echo "Arch: sudo pacman -S lld   Debian: sudo apt install lld   macOS: brew install llvm"; \
 		exit 1; \
-	}
-	@set -eu; \
+	}; \
 	trap 'rm -rf build $(GAME_DIR)/bin/web' EXIT; \
 	rm -rf web; \
-	PATH="$(dir $(ODIN)):$$PATH" $(ODIN) run $(ROBI2D_DIR)/vendor/karl2d/build_web -- \
+	PATH="$$odin_dir:$$PATH" $(ODIN) run $(ROBI2D_DIR)/vendor/karl2d/build_web -- \
 		$(GAME_DIR) $(ROBI2D_FLAGS) -o:size; \
 	mkdir -p web; \
 	cp -r $(GAME_DIR)/bin/web/. web/

@@ -1100,18 +1100,25 @@ Offer a native MSYS2 path.
 
 - Detect MSYS/Cygwin in the Makefile.
 - Set `RENDER_native=d3d11` and `AUDIO_native=waveout`.
-- Handle `.exe` output and Windows paths.
+- Handle `.exe` output and Windows paths. The vendored game rules in
+  `tools/game.mk` need the same treatment, because `check-game` builds through
+  them.
 - Extend `tools/doctor.sh` with MSYS2, gcc, make, tar, unzip, and SDL3 checks.
 - Add `docs/guides/platforms/windows.md` with pacman commands, SDL3 setup,
   line-ending notes, and the WSL2 alternative.
 - Restore the asset tool tests, formatting, assets, tracks, dist, and the
-  archive check in the Windows CI job.
+  archive check. Run the full gate, a headless run, and the web check. The
+  assetlib OGG tests use a fake encoder built from `tests/fake_ffmpeg.odin`.
 
-**Files:** `Makefile`, `tools/doctor.sh`, `docs/guides/platforms/windows.md`,
-`.github/workflows/gate.yml`.
+**Files:** `Makefile`, `tools/game.mk`, `tools/doctor.sh`,
+`tools/check-web-smoke.sh`, `tests/fake_ffmpeg.odin`,
+`tools/assetlib/audio_test.odin`, `tools/assetlib/song_render_test.odin`,
+`docs/guides/platforms/windows.md`, `.github/workflows/gate.yml`, `README.md`,
+`docs/guides/testing.md`.
 
-**Done when:** the Windows CI job passes and a clean MSYS2 shell can run
-`make run`.
+**Done when:** the Windows CI job passes the full gate, a headless run, and the
+web check. A clean MSYS2 shell running `make run` stays a manual check until a
+Windows host is available.
 
 ### 18.3 macOS (S to M)
 
@@ -1735,3 +1742,11 @@ and 18.1.
 - 2026-12-04: 18.1 is done. All three jobs pass on run 47416240595. macOS needs
   `licenses/` instead of `license/` because APFS is case-insensitive, and the
   API index check now ignores CRLF so Windows checkouts pass.
+- 2026-12-04: 18.2 runs the full gate, a headless run, and the web check on
+  Windows. The Odin Windows archive ships `wasm-ld.exe`, and the Makefile adds
+  it to `PATH`. The assetlib OGG tests use a fake encoder built from
+  `tests/fake_ffmpeg.odin`, so they keep the child-process boundary without a
+  shell script or a C compiler. `make assets` and `check-assets-repro` still
+  need a SoundFont, so the Windows gate runs `check-assets` only. The manual
+  `make run` check stays open until a Windows host is available, and a
+  screenshot job waits because karl2d asks for a hardware D3D11 device.

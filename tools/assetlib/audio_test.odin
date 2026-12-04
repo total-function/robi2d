@@ -3,6 +3,7 @@ package assetlib
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:path/filepath"
 import "core:slice"
 import "core:testing"
 
@@ -80,17 +81,68 @@ _audio_test_write_file :: proc(t: ^testing.T, path, text: string) -> bool {
 }
 
 @(private)
-_audio_test_write_tool :: proc(t: ^testing.T, directory, name, text: string) -> string {
+_audio_test_exe_suffix :: proc() -> string {
+	when ODIN_OS == .Windows {
+		return ".exe"
+	}
+	return ""
+}
+
+// _audio_test_fake_ffmpeg finds the fake encoder that `make test-tools` builds.
+// It checks the environment first, then the directory of the test binary.
+@(private)
+_audio_test_fake_ffmpeg :: proc(t: ^testing.T) -> string {
+	from_env := os.get_env("ROBI2D_FAKE_FFMPEG", context.temp_allocator)
+	if from_env != "" && os.exists(from_env) {
+		return from_env
+	}
+	name := fmt.tprintf("fake_ffmpeg%s", _audio_test_exe_suffix())
+	candidate, join_err := os.join_path({filepath.dir(os.args[0]), name}, context.temp_allocator)
+	if join_err == nil && os.exists(candidate) {
+		return candidate
+	}
+	testing.expectf(t, false, "the fake encoder is missing; run make test-tools")
+	return ""
+}
+
+// _audio_test_fake_tool copies the fake encoder into the test directory under a
+// name that selects its mode. The "ok" mode also writes the fixture beside it,
+// because the fake copies source.ogg to the encoder output.
+@(private)
+_audio_test_fake_tool :: proc(t: ^testing.T, directory, mode: string, page: []u8) -> string {
+	source := _audio_test_fake_ffmpeg(t)
+	if source == "" {
+		return ""
+	}
+	name := fmt.tprintf("fake_ffmpeg_%s%s", mode, _audio_test_exe_suffix())
 	path := _audio_test_temp_path(t, directory, name)
 	if path == "" {
 		return ""
 	}
-	if !_audio_test_write_file(t, path, text) {
+	if !testing.expectf(t, os.copy_file(path, source) == nil, "cannot copy the fake encoder") {
 		return ""
 	}
-	mode := os.Permissions_Read_All + os.Permissions_Write_All + os.Permissions_Execute_All
-	if !testing.expectf(t, os.chmod(path, mode) == nil, "cannot make %s executable", name) {
-		return ""
+	when ODIN_OS != .Windows {
+		perms := os.Permissions_Read_All + os.Permissions_Write_All + os.Permissions_Execute_All
+		if !testing.expectf(t, os.chmod(path, perms) == nil, "cannot make %s executable", name) {
+			return ""
+		}
+	}
+	if mode == "ok" {
+		if !testing.expect(t, page != nil, "the ok mode needs a fixture") {
+			return ""
+		}
+		fixture := _audio_test_temp_path(t, directory, "source.ogg")
+		if fixture == "" {
+			return ""
+		}
+		if !testing.expect(
+			t,
+			os.write_entire_file(fixture, page) == nil,
+			"cannot write the fixture",
+		) {
+			return ""
+		}
 	}
 	return path
 }
@@ -406,26 +458,11 @@ audio_write_ogg_file_replaces_the_output_only_on_success :: proc(t: ^testing.T) 
 		return
 	}
 	defer os.remove_all(directory)
-	fixture := _audio_test_temp_path(t, directory, "fixture.ogg")
-	if fixture == "" {
-		return
-	}
 	page := _audio_test_valid_ogg(t)
 	if page == nil {
 		return
 	}
-	if !testing.expect(t, os.write_entire_file(fixture, page) == nil, "cannot write the fixture") {
-		return
-	}
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		fmt.tprintf(
-			"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\ncp '%s' \"$last\"\n",
-			fixture,
-		),
-	)
+	tool := _audio_test_fake_tool(t, directory, "ok", page)
 	if tool == "" {
 		return
 	}
@@ -457,7 +494,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_fails :: proc(t: ^testing.T)
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(t, directory, "fake_ffmpeg.sh", "#!/bin/sh\nexit 1\n")
+	tool := _audio_test_fake_tool(t, directory, "fail", nil)
 	if tool == "" {
 		return
 	}
@@ -475,12 +512,7 @@ audio_write_ogg_file_keeps_the_output_when_the_tool_writes_garbage :: proc(t: ^t
 		return
 	}
 	defer os.remove_all(directory)
-	tool := _audio_test_write_tool(
-		t,
-		directory,
-		"fake_ffmpeg.sh",
-		"#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf 'garbage' > \"$last\"\n",
-	)
+	tool := _audio_test_fake_tool(t, directory, "garbage", nil)
 	if tool == "" {
 		return
 	}
