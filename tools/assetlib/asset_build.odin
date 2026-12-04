@@ -1898,7 +1898,7 @@ _asset_build_join :: proc(directory, relative: string) -> string {
 @(private)
 _asset_build_base_name :: proc(path: string) -> string {
 	for index := len(path) - 1; index >= 0; index -= 1 {
-		if path[index] == '/' {
+		if os.is_path_separator(path[index]) {
 			return path[index + 1:]
 		}
 	}
@@ -1908,15 +1908,21 @@ _asset_build_base_name :: proc(path: string) -> string {
 @(private)
 _asset_build_parent :: proc(path: string) -> string {
 	trimmed := path
-	for len(trimmed) > 1 && trimmed[len(trimmed) - 1] == '/' {
+	for len(trimmed) > 1 && os.is_path_separator(trimmed[len(trimmed) - 1]) {
+		if len(trimmed) == 3 && trimmed[1] == ':' {
+			return trimmed
+		}
 		trimmed = trimmed[:len(trimmed) - 1]
 	}
 	for index := len(trimmed) - 1; index >= 0; index -= 1 {
-		if trimmed[index] != '/' {
+		if !os.is_path_separator(trimmed[index]) {
 			continue
 		}
 		if index == 0 {
-			return "/"
+			return trimmed[:1]
+		}
+		if index == 2 && trimmed[1] == ':' {
+			return trimmed[:3]
 		}
 		return trimmed[:index]
 	}
@@ -1981,6 +1987,9 @@ _asset_build_path_contains :: proc(parent, child: string) -> bool {
 		return false
 	}
 	if parent == "/" {
+		return true
+	}
+	if len(parent) == 3 && parent[1] == ':' && os.is_path_separator(parent[2]) {
 		return true
 	}
 	return child[len(parent)] == os.Path_Separator
