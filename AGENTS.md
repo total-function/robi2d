@@ -30,8 +30,9 @@ write it in the repo style. GitHub appends the pull request number, for example
 `engine: add X (#42)`.
 
 Merge with `gh pr merge <n> --squash --delete-branch`. Do not use rebase merge
-or a merge commit. They drop the pull request number or the signature from the
-local history.
+or a merge commit. Rebase merge drops the pull request number and the signature.
+A merge commit keeps both but makes the history non-linear, and this repo keeps
+it linear.
 
 ## Writing style
 
