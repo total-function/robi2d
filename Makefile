@@ -724,9 +724,10 @@ check-fmt: ols
 # The fast local gate. Run it before you commit.
 gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
 
-# CI runs the full gate plus the headless run and the web check. Every
-# platform runs the same targets; the scripts pick the platform browser.
-CI_TARGETS := gate headless check-web
+# CI runs the full gate plus the native build, the headless run, and the web
+# check. Every platform runs the same targets; the scripts pick the platform
+# browser.
+CI_TARGETS := gate headless check-web build
 
 ci: $(CI_TARGETS)
 

@@ -76,10 +76,6 @@ jobs:
           brew install lld ffmpeg-full
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
-      - name: Check the Vorbis encoder
-        run: ffmpeg -hide_banner -encoders | grep -q libvorbis
-      - name: Build native
-        run: make build
       - name: Gate
         run: make ci
 

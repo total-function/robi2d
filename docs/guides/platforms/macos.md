@@ -21,16 +21,8 @@ export PATH="$(brew --prefix lld)/bin:$(brew --prefix ffmpeg-full)/bin:$PATH"
 
 Both formulas are keg-only, so `PATH` must include their `bin` directories.
 `lld` provides `wasm-ld` for the web build. `ffmpeg-full` provides the
-`libvorbis` encoder for the asset tests and pack builds.
-
-Check the encoder:
-
-```sh
-ffmpeg -hide_banner -encoders | grep libvorbis
-```
-
-The base Homebrew `ffmpeg` does not include this encoder. Use `ffmpeg-full` for
-this repository. `make doctor` reports a missing encoder and names the fix.
+`libvorbis` encoder for the asset tests and pack builds. The base Homebrew
+`ffmpeg` does not include this encoder.
 
 ## Apple Silicon
 
@@ -146,10 +138,9 @@ oscillator fallback when no SoundFont is set.
 
 ## What CI runs
 
-The macOS job runs `make ci`: the full gate, a headless run, and the web check.
-It installs `lld` and `ffmpeg-full`, checks the encoder, and builds the native
-app to check that `platform_mac` and `core_audio` link. See
-`docs/guides/testing.md`.
+The macOS job runs `make ci`: the full gate, the native build, a headless run,
+and the web check. It installs `lld` and `ffmpeg-full`. The native build checks
+that `platform_mac` and `core_audio` link. See `docs/guides/testing.md`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
