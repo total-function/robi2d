@@ -634,6 +634,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 
 | Signature | Intent |
 |---|---|
+| `back_button_set_mode :: proc(mode: Back_Button_Mode)` | back_button_set_mode sets the Android back button mode. |
 | `frame_stats_add :: proc(stats: ^Frame_Stats, delta_time: f32)` | frame_stats_add adds one frame time in seconds. |
 | `frame_stats_average :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_average returns the mean frame time in seconds, or zero when no sample has been added. |
 | `frame_stats_fps :: proc(stats: ^Frame_Stats) -> f32` | frame_stats_fps returns the average frames per second, or zero when no sample has been added. |

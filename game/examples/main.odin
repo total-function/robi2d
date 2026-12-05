@@ -95,6 +95,7 @@ init :: proc() {
 			ui_theme = engine.DARK_THEME,
 		},
 	)
+	engine.back_button_set_mode(.Escape)
 	example_play_parse_args()
 
 	engine.input_map_init(

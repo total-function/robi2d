@@ -11,6 +11,12 @@ SHOT_PATH ?= shots/$(GAME).png
 SHADER_SOURCE_DIR ?= assets/shaders
 SHADER_OUTPUT_DIR ?= assets/shaders/compiled
 
+# Android builds use `make android`, which selects the ABI and karl2d's build
+# tool. TARGET=android would use the host target flags.
+ifeq ($(TARGET),android)
+  $(error use `make android`, not TARGET=android)
+endif
+
 # Toolchain versions default to the pins in tools/setup-odin.sh; override to bump.
 ODIN_VERSION ?=
 OLS_VERSION  ?=
@@ -95,7 +101,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders
+.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders android android-run
 
 all: run
 
@@ -152,6 +158,9 @@ check-dist: odin build-assetc
 	test ! -e "$$root/vendor/karl2d/examples"; \
 	test -f "$$root/vendor/karl2d/default_fonts/roboto.ttf"; \
 	test -d "$$root/vendor/karl2d/build_web"; \
+	test -d "$$root/vendor/karl2d/build_android"; \
+	test -f "$$root/tools/setup-android.sh"; \
+	test -f "$$root/tools/check-android-smoke.sh"; \
 	test -d "$$root/tools/assetlib"; \
 	test -f "$$root/game/_template/main_test.odin"; \
 	test ! -e "$$root/game/examples"; \
@@ -185,6 +194,14 @@ check-game: odin
 TARGET_FLAGS   := $(ODIN_TARGET_$(TARGET))
 RENDER_BACKEND := $(RENDER_$(TARGET))
 AUDIO_BACKEND  := $(AUDIO_$(TARGET))
+
+# Android defaults to the arm64 ABI. Set ANDROID_ABIS=x86_64 for an x86_64
+# emulator. ANDROID_ASSETS points at the checked-in pack when the game has one.
+# ANDROID_ARGS takes extra build flags; android-run adds -run to install on a
+# connected device.
+ANDROID_ABIS   ?=
+ANDROID_ASSETS ?= $(if $(wildcard $(GAME_DIR)/assets/pack),-assets:assets/pack)
+ANDROID_ARGS   ?=
 
 build: odin
 ifeq ($(TARGET),web)
@@ -229,6 +246,36 @@ ifeq ($(TARGET),web)
 else
 	./$(GAME_BIN) $(ARGS)
 endif
+
+# Build an APK with karl2d's build_android. It spawns `odin` from PATH, so add
+# the Odin directory first, as the web target does. The tool writes into the
+# game directory; copy the APK to bin/ and clean the rest.
+android: odin
+	@if [ "$(SDL3)" = "1" ]; then \
+		echo "android does not use the SDL3 desktop wrapper; run make android SDL3=0" >&2; \
+		exit 1; \
+	fi
+	@set -eu; \
+	odin_root="$$($(ODIN) root 2>/dev/null || true)"; \
+	if [ -n "$$odin_root" ]; then \
+		if command -v cygpath >/dev/null 2>&1; then \
+			odin_root="$$(cygpath -u "$$odin_root")"; \
+		fi; \
+		odin_dir="$$odin_root"; \
+	else \
+		odin_dir="$$(dirname "$(ODIN)")"; \
+	fi; \
+	trap 'rm -rf $(GAME_DIR)/bin/android $(GAME_DIR)/build/android' EXIT; \
+	PATH="$$odin_dir:$$PATH" $(ODIN) run vendor/karl2d/build_android -- \
+		$(GAME_DIR) $(ROBI2D_FLAGS) \
+		$(if $(ANDROID_ABIS),-abis:$(ANDROID_ABIS)) \
+		$(ANDROID_ASSETS) $(ANDROID_ARGS); \
+	mkdir -p bin/android; \
+	cp $(GAME_DIR)/bin/android/$(GAME).apk bin/android/$(GAME).apk; \
+	echo "Wrote bin/android/$(GAME).apk"
+
+android-run: ANDROID_ARGS += -run
+android-run: android
 
 # Captures the rendered window to a PNG after SCREENSHOT_FRAME frames. The
 # window must be visible. The game reads --shot and --shot-frame.

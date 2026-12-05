@@ -1078,6 +1078,16 @@ set_mouse_touch_emulation :: proc(emulation: Mouse_Touch_Emulation) {
 	s.mouse_touch_emulation = emulation
 }
 
+set_android_back_button_emulates_escape :: proc(enabled: bool) {
+	assert_initialized()
+
+	when ODIN_PLATFORM_SUBTARGET == .Android {
+		(^Android_State)(s.pf_state).back_button_emulates_escape = enabled
+	} else {
+		_ = enabled
+	}
+}
+
 @(deprecated="Use set_mouse_touch_emulation instead.")
 set_touch_events_from_mouse :: proc(enabled: bool) {
 	set_mouse_touch_emulation(enabled ? .Mouse_To_Touch : .None)
