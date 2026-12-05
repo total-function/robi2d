@@ -19,14 +19,25 @@ You do not need Android Studio.
 
 ## Install the SDK
 
+From this repository:
+
 ```sh
 tools/setup-android.sh
 ```
 
-The script runs karl2d's downloader. It asks before it accepts Google's Android
-SDK license. CI uses `tools/setup-android.sh --yes`.
+In a game repository that vendors the engine:
 
-The downloader installs into `vendor/karl2d/build_android/sdk`:
+```sh
+./vendor/robi2d/tools/setup-android.sh
+```
+
+The script runs karl2d's downloader. It asks before it accepts Google's Android
+SDK license. CI uses `--yes`.
+
+The downloader installs into the engine's `vendor/karl2d/build_android/sdk`.
+In this repository that is `vendor/karl2d/build_android/sdk`. In a game
+repository it is `vendor/robi2d/vendor/karl2d/build_android/sdk`. The table
+below lists the contents relative to that root:
 
 | Path | Contents |
 |---|---|
