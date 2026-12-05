@@ -25,7 +25,7 @@ The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
 
 ## Local changes
 
-Six local changes are needed on top of `beta-2026-12`. Three are submitted
+Seven local changes are needed on top of `beta-2026-12`. Three are submitted
 upstream: #341 adds the nil platform, #344 removes the Wayland trailing commas,
 and #345 adds the shader error getter. #344 and #345 are drafts. The patches
 stay in `tools/patches/` until a karl2d tag includes them.
@@ -68,6 +68,12 @@ stay in `tools/patches/` until a karl2d tag includes them.
   `clear` resets them for the next frame. The engine wraps them in
   `draw_get_frame_state` and `draw_frame_reset`. `draw_get_state` still reports
   only the queued batch.
+- `platform_android.odin` and `karl2d.odin` add Android back button emulation.
+  By default Back keeps Android's behavior: the activity finishes and karl2d
+  reports a close event. `set_android_back_button_emulates_escape(true)` makes
+  Back send Escape key events instead. The engine exposes this as
+  `back_button_set_mode`, with `.Quit` as the default and `.Escape` as the
+  opt-in.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script applies the patches in filename order and

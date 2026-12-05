@@ -58,6 +58,7 @@ Android_State :: struct {
 	height: int,
 	scale: f32,
 	mouse_buttons: android.AMotionEventButtons,
+	back_button_emulates_escape: bool,
 	gamepads: [MAX_GAMEPADS]Android_Gamepad,
 	input_device_ids: [dynamic]i32,
 }
@@ -198,6 +199,22 @@ android_on_input_event :: proc(app: ^app_glue.android_app, event: ^android.AInpu
 
 		if key_code < min(android.AKeyCode) || key_code > max(android.AKeyCode) {
 			return 0
+		}
+
+		if key_code == .BACK && s.back_button_emulates_escape {
+			#partial switch android.AKeyEvent_getAction(event) {
+			case .DOWN:
+				if android.AKeyEvent_getRepeatCount(event) > 0 {
+					append(&s.events, Event_Key_Repeat { key = .Escape })
+				} else {
+					append(&s.events, Event_Key_Went_Down { key = .Escape })
+				}
+
+			case .UP:
+				append(&s.events, Event_Key_Went_Up { key = .Escape })
+			}
+
+			return 1
 		}
 
 		gamepad_idx := android_find_gamepad(s, android.AInputEvent_getDeviceId(event))

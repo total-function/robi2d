@@ -181,9 +181,16 @@ every pull request and every push to `main`.
 | Linux | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
 | macOS | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
 | Windows | `make ci` under MSYS2 UCRT64: the full gate, the native build, a headless run, and the web check |
+| Android | `make android` builds the examples APK for `x86_64`, then an API 29 emulator installs it, renders it, pauses and resumes it, and presses Back |
 
 The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
 The base Homebrew `ffmpeg` does not.
+
+The Android job installs the SDK with `tools/setup-android.sh --yes`. The
+emulator step runs `tools/check-android-smoke.sh`, which checks the rendered
+frame with `ffmpeg` and fails on `FATAL EXCEPTION`, `Fatal signal`, or an ANR in
+`adb logcat`. The examples opt into `engine.Back_Button_Mode.Escape`, so Back
+must pause the app instead of ending it.
 
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks

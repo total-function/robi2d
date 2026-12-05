@@ -25,6 +25,7 @@ It gives a small game these pieces:
 | Headless and scripted play | zero-window/GPU/audio execution (`make headless`), deterministic JSON scenarios, scripted input, and JSONL trace checks | `docs/guides/testing.md` |
 | Codegen and tooling | Odin generators for new games, scenes, and pooled entities (`make new`, `make scene`, `make entity`), plus `make doctor` and a generated API index | `docs/start_here.md` |
 | Web | a `js_wasm32` WebGL and Web Audio build with embedded assets and localStorage saves | [Web build](#web-build) |
+| Android | an APK build with GL ES, AAudio, APK assets, touch, and a configurable back button | `docs/guides/platforms/android.md` |
 
 The repository has a 14-scene examples app, a demo game, and a starter template.
 
@@ -38,8 +39,9 @@ You need Linux, macOS, or Windows with MSYS2 UCRT64, `make`, `bash`, `curl`,
 `tar`, `unzip`, a C compiler, and `ar`. Linux also needs OpenGL, a window
 system, and ALSA headers. Windows setup is in
 `docs/guides/platforms/windows.md`. macOS setup is in
-`docs/guides/platforms/macos.md`. The first build downloads the pinned Odin
-compiler into `.tools/`, so Odin does not need to be on your `PATH`.
+`docs/guides/platforms/macos.md`. Android APKs build from Linux or macOS; setup
+is in `docs/guides/platforms/android.md`. The first build downloads the pinned
+Odin compiler into `.tools/`, so Odin does not need to be on your `PATH`.
 
 ```sh
 git clone https://github.com/total-function/robi2d.git
