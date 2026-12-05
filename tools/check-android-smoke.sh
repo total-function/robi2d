@@ -90,8 +90,16 @@ frame_ok() {
   awk -v lo="$ymin" -v hi="$ymax" 'BEGIN { exit !(hi > 60 && lo < 200 && hi - lo > 30) }'
 }
 
+app_running() {
+  adb_shell ps -A 2>/dev/null | grep -q "${package:0:15}"
+}
+
+dump_logcat() {
+  "$adb" logcat -d -v brief 2>/dev/null | tail -n 80 >&2 || true
+}
+
 check_no_crash() {
-  "$adb" logcat -d -v brief >"$tmp/logcat.txt"
+  "$adb" logcat -d -v brief >"$tmp/logcat.txt" 2>/dev/null || true
   if grep -Eq 'Fatal signal|FATAL EXCEPTION|ANR in |Force finishing' "$tmp/logcat.txt"; then
     grep -E 'Fatal signal|FATAL EXCEPTION|ANR in |Force finishing' "$tmp/logcat.txt" >&2
     echo "android-smoke: the app crashed" >&2
@@ -99,27 +107,34 @@ check_no_crash() {
   fi
 }
 
+seen=false
 rendered=false
 for _ in $(seq 1 "$wait_seconds"); do
-  if [ -z "$(adb_shell pidof "$package" || true)" ]; then
-    check_no_crash || true
-    echo "android-smoke: the app is not running" >&2
-    exit 1
-  fi
-  "$adb" exec-out screencap -p >"$tmp/shot.png" 2>/dev/null || true
-  if [ -s "$tmp/shot.png" ] && frame_ok "$tmp/shot.png"; then
-    rendered=true
-    break
+  if app_running; then
+    seen=true
+    "$adb" exec-out screencap -p >"$tmp/shot.png" 2>/dev/null || true
+    if [ -s "$tmp/shot.png" ] && frame_ok "$tmp/shot.png"; then
+      rendered=true
+      break
+    fi
   fi
   sleep 1
 done
 
+if [ "$seen" != true ]; then
+  dump_logcat
+  echo "android-smoke: the app is not running" >&2
+  exit 1
+fi
 if [ "$rendered" != true ]; then
-  check_no_crash || true
+  dump_logcat
   echo "android-smoke: the app did not render a frame" >&2
   exit 1
 fi
-check_no_crash
+if ! check_no_crash; then
+  dump_logcat
+  exit 1
+fi
 
 echo "android-smoke: the app rendered"
 
@@ -127,23 +142,36 @@ echo "android-smoke: pausing and resuming"
 "$adb" shell input keyevent KEYCODE_HOME >/dev/null
 sleep 2
 "$adb" shell am start -n "$component" >/dev/null
-sleep 2
-if [ -z "$(adb_shell pidof "$package" || true)" ]; then
-  check_no_crash || true
+resumed=false
+for _ in $(seq 1 10); do
+  if app_running; then
+    resumed=true
+    break
+  fi
+  sleep 1
+done
+if [ "$resumed" != true ]; then
+  dump_logcat
   echo "android-smoke: the app did not resume" >&2
   exit 1
 fi
-check_no_crash
+if ! check_no_crash; then
+  dump_logcat
+  exit 1
+fi
 
 echo "android-smoke: pressing back"
 "$adb" shell input keyevent KEYCODE_BACK >/dev/null
 sleep 2
-if [ -z "$(adb_shell pidof "$package" || true)" ]; then
-  check_no_crash || true
+if ! app_running; then
+  dump_logcat
   echo "android-smoke: back ended the app; the examples should use Escape mode" >&2
   exit 1
 fi
-check_no_crash
+if ! check_no_crash; then
+  dump_logcat
+  exit 1
+fi
 
 "$adb" shell am force-stop "$package" >/dev/null
 echo "android-smoke: render, pause/resume, and back button ok"
