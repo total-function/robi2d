@@ -154,6 +154,8 @@ struct.
   the lock file, and updates.
 - `docs/guides/platforms/windows.md` covers the native MSYS2 setup and the WSL2
   fallback.
+- `docs/guides/platforms/macos.md` covers Xcode tools, Homebrew packages, Apple
+  Silicon and Intel, screenshots, the Command-key patch, and CoreAudio.
 - `docs/guides/asset_workflow.md` covers the asset build, check, preview, and
   repair loop. `docs/guides/vector_assets.md` and `docs/guides/music.md` cover
   the source formats. `docs/schemas/` holds the JSON schemas for editors.

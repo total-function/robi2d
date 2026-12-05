@@ -61,7 +61,8 @@ make test-tools
 
 The OGG tests call a fake encoder built from `tests/fake_ffmpeg.odin`.
 `make test-tools` builds one binary per mode into `bin/fake_ffmpeg_*`, so the
-tests run the real child-process path on every platform.
+tests run the real child-process path on every platform. The pack build tests
+call the real `ffmpeg`, so they need an ffmpeg with the `libvorbis` encoder.
 
 `tools/assetc/` holds the CLI, and its tests cover usage errors and the build,
 check, and preview exit codes. `make check` vets both packages with the same
@@ -178,11 +179,11 @@ every pull request and every push to `main`.
 | Job | Runs |
 |---|---|
 | Linux | `make ci`: the gate, a headless run, and the web build in headless Chromium |
-| macOS | the gate minus the asset tool tests and the archive game build, plus the headless run and web check |
+| macOS | `make ci`: the full gate, a headless run, and the web build in headless Chromium |
 | Windows | `make ci` under MSYS2 UCRT64: the full gate, a headless run, and the web check |
 
-macOS leaves those two targets out because Homebrew's ffmpeg has no
-`libvorbis` encoder. Phase 18.3 restores them.
+The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
+The base Homebrew `ffmpeg` does not.
 
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks
