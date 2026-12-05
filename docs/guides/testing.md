@@ -178,9 +178,9 @@ every pull request and every push to `main`.
 
 | Job | Runs |
 |---|---|
-| Linux | `make ci`: the gate, a headless run, and the web build in headless Chromium |
-| macOS | `make ci`: the full gate, a headless run, and the web build in headless Chromium |
-| Windows | `make ci` under MSYS2 UCRT64: the full gate, a headless run, and the web check |
+| Linux | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
+| macOS | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
+| Windows | `make ci` under MSYS2 UCRT64: the full gate, the native build, a headless run, and the web check |
 
 The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
 The base Homebrew `ffmpeg` does not.
