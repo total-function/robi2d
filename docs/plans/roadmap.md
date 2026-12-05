@@ -1145,6 +1145,15 @@ macOS is listed as supported but has no CI.
 
 **Done when:** the macOS CI job passes and a game runs from a clean checkout.
 
+**Done:** The macOS job runs the full gate, a headless run, and the web check on
+https://github.com/total-function/robi2d/actions/runs/47535817609. It installs
+`lld` and `ffmpeg-full` for the `libvorbis` encoder, checks the encoder, and
+builds the native app to check that `platform_mac` and `core_audio` link.
+`docs/guides/platforms/macos.md` covers Xcode tools, Homebrew packages, Apple
+Silicon and Intel, screenshots, the Command-key patch, and CoreAudio. The manual
+checks passed on a Mac: `make run`, screenshots, Cmd+C in a text box, and audio
+playback through CoreAudio. `make ci` now runs the full gate on every platform.
+
 ### 18.4 Android (XL)
 
 Treat Android as a platform project, not a vendor sync.
