@@ -12,6 +12,7 @@ status=0
 optional_missing=0
 assets_missing=0
 ffmpeg_missing=0
+encoder_missing=0
 font_missing=0
 shots_missing=0
 
@@ -153,9 +154,19 @@ fi
 
 echo
 echo "Assets"
-check_asset ffmpeg ffmpeg "install ffmpeg; optional for the gate, required for make assets and make preview"
+check_required ffmpeg ffmpeg "install ffmpeg with libvorbis (macOS: brew install ffmpeg-full)"
 if ! have ffmpeg; then
   ffmpeg_missing=1
+  encoder_missing=1
+  status=1
+else
+  if ffmpeg -hide_banner -encoders 2>/dev/null | grep -q 'libvorbis'; then
+    line vorbis ok "libvorbis encoder"
+  else
+    line vorbis "warn" "install ffmpeg-full on macOS, or an ffmpeg with libvorbis"
+    encoder_missing=1
+    status=1
+  fi
 fi
 soundfont="${SOUNDFONT:-${ROBI2D_SOUNDFONT:-}}"
 if [ -z "$soundfont" ] || [ ! -f "$soundfont" ]; then
@@ -220,6 +231,10 @@ if [ "$ffmpeg_missing" -eq 1 ] && [ "$font_missing" -eq 1 ]; then
   echo "Assets not ready: install ffmpeg for make assets, and install a SoundFont or set SOUNDFONT."
 elif [ "$ffmpeg_missing" -eq 1 ]; then
   echo "Assets not ready: install ffmpeg for make assets."
+elif [ "$encoder_missing" -eq 1 ] && [ "$font_missing" -eq 1 ]; then
+  echo "Assets not ready: install ffmpeg with libvorbis (macOS: brew install ffmpeg-full), and install a SoundFont or set SOUNDFONT."
+elif [ "$encoder_missing" -eq 1 ]; then
+  echo "Assets not ready: install ffmpeg with libvorbis (macOS: brew install ffmpeg-full)."
 elif [ "$font_missing" -eq 1 ]; then
   echo "Assets not ready: install a SoundFont or set SOUNDFONT."
 else

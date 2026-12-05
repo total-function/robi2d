@@ -128,5 +128,5 @@ machines that cannot run MSYS2.
 
 ## What CI runs
 
-The Windows job runs `make ci` under MSYS2 UCRT64: the full gate, a headless
-run, and the web check. See `docs/guides/testing.md`.
+The Windows job runs `make ci` under MSYS2 UCRT64: the full gate, the native
+build, a headless run, and the web check. See `docs/guides/testing.md`.

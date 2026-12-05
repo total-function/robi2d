@@ -205,7 +205,7 @@ ifeq ($(TARGET),web)
 	fi; \
 	command -v wasm-ld >/dev/null 2>&1 || { \
 		echo "web build needs wasm-ld (LLVM lld)."; \
-		echo "Arch: sudo pacman -S lld   Debian: sudo apt install lld   macOS: brew install llvm"; \
+		echo "Arch: sudo pacman -S lld   Debian: sudo apt install lld   macOS: brew install lld"; \
 		exit 1; \
 	}; \
 	trap 'rm -f build_web; rm -rf $(GAME_DIR)/bin $(GAME_DIR)/build' EXIT; \
@@ -724,18 +724,10 @@ check-fmt: ols
 # The fast local gate. Run it before you commit.
 gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
 
-# CI runs the gate plus the platform extras. macOS leaves out the asset tool
-# tests and the archive game build because Homebrew's ffmpeg has no libvorbis
-# encoder. Phase 18.3 restores them. Windows runs the gate, a headless run, and
-# the web check.
-ifeq ($(MSYS),yes)
-CI_TARGETS := gate headless check-web
-else ifeq ($(UNAME_S),Darwin)
-CI_TARGETS := check check-fmt test-unit test-integration test-audio test-game \
-	check-assets check-tracks check-dist headless check-web
-else
-CI_TARGETS := gate headless check-web
-endif
+# CI runs the full gate plus the native build, the headless run, and the web
+# check. Every platform runs the same targets; the scripts pick the platform
+# browser.
+CI_TARGETS := gate headless check-web build
 
 ci: $(CI_TARGETS)
 

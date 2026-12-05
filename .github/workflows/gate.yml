@@ -73,8 +73,9 @@ jobs:
             ${{ runner.os }}-odin-
       - name: Install packages
         run: |
-          brew install lld ffmpeg
+          brew install lld ffmpeg-full
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - name: Gate
         run: make ci
 

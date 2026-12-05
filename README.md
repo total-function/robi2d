@@ -37,7 +37,8 @@ Robi2D is in beta. The API may change.
 You need Linux, macOS, or Windows with MSYS2 UCRT64, `make`, `bash`, `curl`,
 `tar`, `unzip`, a C compiler, and `ar`. Linux also needs OpenGL, a window
 system, and ALSA headers. Windows setup is in
-`docs/guides/platforms/windows.md`. The first build downloads the pinned Odin
+`docs/guides/platforms/windows.md`. macOS setup is in
+`docs/guides/platforms/macos.md`. The first build downloads the pinned Odin
 compiler into `.tools/`, so Odin does not need to be on your `PATH`.
 
 ```sh
