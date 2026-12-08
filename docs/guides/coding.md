@@ -361,6 +361,7 @@ Do not leave a `TODO` comment in engine code. Open a checkbox in
 | World position, velocity, acceleration | `f32` (`Vec2`) | world pixels, pixels per second |
 | Time, frame time, fixed step | `f32` | seconds |
 | UI layout and UI mouse coordinates | `i32` (`UI_Rect`, `UI_Vec2`) | logical pixels |
+| Raw draw positions and sizes outside a camera | `f32` (`Vec2`, `Rect`) | physical pixels |
 | Tile and chunk coordinates | `int` | tiles |
 | Color channels | `u8` | 0 to 255 |
 
@@ -369,6 +370,10 @@ Rules:
 > Name the space when a value crosses a boundary. `camera_world_to_screen` returns
 > physical pixels. `mouse_get_position` returns logical pixels. Multiply by
 > `window_get_scale` before mixing them.
+
+> `screen_get_size` returns logical pixels for UI layout and mouse coordinates.
+> Raw draw calls outside a camera use physical pixels. Multiply logical layout by
+> `window_get_scale` before drawing it, or use `screen_get_physical_size`.
 
 > Physics runs in world pixels, not meters. The demo defines 32 pixels per meter
 > and derives gravity from it. Keep compliance and spacing at the same scale. See

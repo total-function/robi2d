@@ -3,6 +3,10 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math"
 
+// Shapes draw in the current draw space. Outside camera_begin, that space is
+// physical screen pixels. The engine's screen_get_size returns logical pixels;
+// multiply by window_get_scale before drawing, or use screen_get_physical_size.
+
 // shapes_draw_triangle_vertices fills the triangle a, b, c with color.
 shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color) {
 	k2.draw_triangle([3]Vec2{a, b, c}, color)

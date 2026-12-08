@@ -348,19 +348,26 @@ _platformer_scene_touch_zones :: proc(
 	return left, right, jump, interact
 }
 
+@(private)
+_platformer_scene_physical_rect :: proc(rect: engine.Rect, scale: f32) -> engine.Rect {
+	return {rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale}
+}
+
 @(private = "file")
 _platformer_scene_draw_touch_hints :: proc(screen_size: engine.Vec2) {
 	left, right, jump, interact := _platformer_scene_touch_zones(screen_size)
 	tint := engine.Color{255, 255, 255, 42}
 	edge := engine.Color{255, 255, 255, 90}
-	engine.shapes_draw_rectangle(left, tint)
-	engine.shapes_draw_rectangle(right, tint)
-	engine.shapes_draw_rectangle(jump, tint)
-	engine.shapes_draw_rectangle(interact, tint)
-	engine.shapes_draw_rectangle_outline(left, 2, edge)
-	engine.shapes_draw_rectangle_outline(right, 2, edge)
-	engine.shapes_draw_rectangle_outline(jump, 2, edge)
-	engine.shapes_draw_rectangle_outline(interact, 2, edge)
+	scale := engine.window_get_scale()
+	if scale <= 0 {
+		scale = 1
+	}
+	touch_rects := [4]engine.Rect{left, right, jump, interact}
+	for rect in touch_rects {
+		physical := _platformer_scene_physical_rect(rect, scale)
+		engine.shapes_draw_rectangle(physical, tint)
+		engine.shapes_draw_rectangle_outline(physical, 2 * scale, edge)
+	}
 }
 
 @(private = "file")

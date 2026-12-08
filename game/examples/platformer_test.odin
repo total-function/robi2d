@@ -275,3 +275,18 @@ platformer_chunk_and_step_cost_report :: proc(t: ^testing.T) {
 		step_ms,
 	)
 }
+
+@(test)
+platformer_touch_hint_rects_scale_to_physical :: proc(t: ^testing.T) {
+	// Given a logical touch zone
+	rect := engine.Rect{10, 20, 30, 40}
+
+	// When it is converted to physical pixels
+	physical := _platformer_scene_physical_rect(rect, 2.5)
+
+	// Then every edge scales
+	testing.expect_value(t, physical.x, f32(25))
+	testing.expect_value(t, physical.y, f32(50))
+	testing.expect_value(t, physical.w, f32(75))
+	testing.expect_value(t, physical.h, f32(100))
+}
