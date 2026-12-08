@@ -61,6 +61,10 @@ The UI draws in logical pixels, and the drawing area changes when the user or a
 tiling window manager resizes the window. Do not place a panel at a fixed x for a
 1280 px screen.
 
+Raw shapes and textures outside `camera_begin` draw in physical pixels. Use
+`screen_get_physical_size` for a full-screen raw overlay, or multiply logical
+layout by `window_get_scale` before drawing it.
+
 - `ui_screen_size` returns the logical drawing area as `UI_Vec2`.
 - `ui_anchor_rect(screen, size, anchor, margin)` places the size at a screen edge
   or corner, keeps the margin, and clamps the size to the screen. A panel stays

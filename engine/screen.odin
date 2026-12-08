@@ -42,7 +42,9 @@ screen_get_physical_size :: proc() -> Vec2 {
 }
 
 // screen_get_size returns the drawing area size in logical pixels.
-// It divides the physical size by window_get_scale.
+// It divides the physical size by window_get_scale. Use it for UI layout and
+// mouse coordinates. Raw draws outside a camera use physical pixels; use
+// screen_get_physical_size for those.
 screen_get_size :: proc() -> Vec2 {
 	return screen_get_physical_size() / window_get_scale()
 }
