@@ -58,6 +58,8 @@ if [ "$(adb_shell getprop sys.boot_completed)" != "1" ]; then
 fi
 
 adb_shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+adb_shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb_shell wm dismiss-keyguard >/dev/null 2>&1 || true
 
 echo "android-smoke: installing $apk"
 "$adb" uninstall "$package" >/dev/null 2>&1 || true

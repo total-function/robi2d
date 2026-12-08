@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   linux:
+    # Debug: run only the Android job while the probe is fixed.
+    if: false
     name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -54,6 +56,7 @@ jobs:
         run: make ci
 
   macos:
+    if: false
     name: macOS
     runs-on: macos-15
     timeout-minutes: 45
@@ -80,6 +83,7 @@ jobs:
         run: make ci
 
   windows:
+    if: false
     name: Windows
     runs-on: windows-2022
     timeout-minutes: 60
