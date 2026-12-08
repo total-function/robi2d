@@ -55,6 +55,8 @@ dump_app_log() {
 
 dump_frame_stats() {
   shot="$1"
+  mkdir -p bin/android
+  cp "$shot" bin/android/android_probe-failure.png 2>/dev/null || true
   for entry in "red:iw/4:ih/4:iw/8:ih/8" \
     "green:iw/4:ih/4:5*iw/8:ih/8" \
     "blue:iw/4:ih/4:iw/8:5*ih/8" \
@@ -182,7 +184,7 @@ if ! wait_for_log "probe frame ok" "$wait_seconds"; then
   echo "android-probe: the probe did not present a frame" >&2
   exit 1
 fi
-sleep 1
+sleep 5
 
 for marker in "probe image ok" "probe audio ok"; do
   if ! wait_for_log "$marker" 5; then
@@ -224,6 +226,7 @@ if [ "$rendered" != true ]; then
   dump_app_log
   echo "android-probe: focus: $(adb_shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tr '\n' ' ')" >&2
   echo "android-probe: resumed: $(adb_shell dumpsys activity activities | grep -E 'mResumedActivity' | tail -n 1)" >&2
+  echo "android-probe: power: $(adb_shell dumpsys power | grep -E 'mWakefulness|Display Power' | tr '\n' ' ')" >&2
   dump_logcat
   echo "android-probe: the probe frame is not the expected color pattern" >&2
   exit 1
