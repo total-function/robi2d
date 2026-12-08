@@ -121,7 +121,7 @@ step :: proc() -> bool {
 	engine.screen_present()
 	if !probe_frame_logged {
 		probe_frame_logged = true
-		size := engine.screen_get_size()
+		size := engine.screen_get_physical_size()
 		fmt.printfln("probe frame ok: %.1fx%.1f", size.x, size.y)
 	}
 	free_all(context.temp_allocator)
@@ -161,7 +161,7 @@ probe_read_touches :: proc() {
 }
 
 probe_draw :: proc() {
-	size := engine.screen_get_size()
+	size := engine.screen_get_physical_size()
 	half := size / 2
 	engine.screen_clear(engine.COLOR_BLACK)
 	engine.shapes_draw_rectangle({x = 0, y = 0, w = half.x, h = half.y}, PROBE_RED)
