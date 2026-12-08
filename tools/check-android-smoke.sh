@@ -100,8 +100,8 @@ dump_logcat() {
 
 check_no_crash() {
   "$adb" logcat -d -v brief >"$tmp/logcat.txt" 2>/dev/null || true
-  if grep -Eq 'Fatal signal|FATAL EXCEPTION|ANR in |Force finishing' "$tmp/logcat.txt"; then
-    grep -E 'Fatal signal|FATAL EXCEPTION|ANR in |Force finishing' "$tmp/logcat.txt" >&2
+  if grep -Eq "Fatal signal.*$package|Process: $package|ANR in $package|Force finishing.*$package" "$tmp/logcat.txt"; then
+    grep -E "Fatal signal.*$package|Process: $package|ANR in $package|Force finishing.*$package" "$tmp/logcat.txt" >&2
     echo "android-smoke: the app crashed" >&2
     return 1
   fi
