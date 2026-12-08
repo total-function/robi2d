@@ -163,7 +163,7 @@ if [ -z "$component" ]; then
 fi
 
 echo "android-probe: starting $component"
-if ! "$adb" shell am start -n "$component" >"$tmp/start.log" 2>&1; then
+if ! "$adb" shell am start -W -n "$component" >"$tmp/start.log" 2>&1; then
   cat "$tmp/start.log" >&2
   echo "android-probe: the app did not start" >&2
   exit 1
@@ -180,6 +180,7 @@ if ! wait_for_log "probe frame ok" "$wait_seconds"; then
   echo "android-probe: the probe did not present a frame" >&2
   exit 1
 fi
+sleep 1
 
 for marker in "probe image ok" "probe audio ok"; do
   if ! wait_for_log "$marker" 5; then

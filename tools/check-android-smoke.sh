@@ -75,7 +75,7 @@ if [ -z "$component" ]; then
 fi
 
 echo "android-smoke: starting $component"
-if ! "$adb" shell am start -n "$component" >"$tmp/start.log" 2>&1; then
+if ! "$adb" shell am start -W -n "$component" >"$tmp/start.log" 2>&1; then
   cat "$tmp/start.log" >&2
   echo "android-smoke: the app did not start" >&2
   exit 1
