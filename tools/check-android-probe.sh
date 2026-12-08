@@ -174,6 +174,12 @@ if ! wait_for_log "probe ready" "$wait_seconds"; then
   echo "android-probe: the probe did not reach ready" >&2
   exit 1
 fi
+if ! wait_for_log "probe frame ok" "$wait_seconds"; then
+  dump_app_log
+  dump_logcat
+  echo "android-probe: the probe did not present a frame" >&2
+  exit 1
+fi
 
 for marker in "probe image ok" "probe audio ok"; do
   if ! wait_for_log "$marker" 5; then

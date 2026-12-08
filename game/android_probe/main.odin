@@ -29,6 +29,7 @@ probe_texture: engine.Texture
 probe_has_texture: bool
 probe_touch_logged: bool
 probe_escape_logged: bool
+probe_frame_logged: bool
 
 init :: proc() {
 	engine.engine_start(
@@ -118,6 +119,10 @@ step :: proc() -> bool {
 	probe_read_touches()
 	probe_draw()
 	engine.screen_present()
+	if !probe_frame_logged {
+		probe_frame_logged = true
+		fmt.println("probe frame ok")
+	}
 	free_all(context.temp_allocator)
 	return true
 }
