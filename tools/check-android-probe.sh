@@ -49,6 +49,24 @@ dump_logcat() {
   "$adb" logcat -d -v brief 2>/dev/null | tail -n 100 >&2 || true
 }
 
+dump_app_log() {
+  "$adb" logcat -d -v brief 2>/dev/null | grep -F "android_probe" | tail -n 60 >&2 || true
+}
+
+dump_frame_stats() {
+  shot="$1"
+  for entry in "red:iw/4:ih/4:iw/8:ih/8" \
+    "green:iw/4:ih/4:5*iw/8:ih/8" \
+    "blue:iw/4:ih/4:iw/8:5*ih/8" \
+    "white:iw/4:ih/4:5*iw/8:5*ih/8"; do
+    label="${entry%%:*}"
+    crop="${entry#*:}"
+    if read_stats "$shot" "$crop"; then
+      echo "android-probe: $label Y=$stat_y U=$stat_u V=$stat_v" >&2
+    fi
+  done
+}
+
 check_no_crash() {
   "$adb" logcat -d -v brief >"$tmp/logcat.txt" 2>/dev/null || true
   if grep -Eq "Fatal signal.*$package|Process: $package|ANR in $package|Force finishing.*$package" "$tmp/logcat.txt"; then
@@ -127,6 +145,8 @@ if [ "$(adb_shell getprop sys.boot_completed)" != "1" ]; then
   exit 1
 fi
 
+adb_shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+
 echo "android-probe: installing $apk"
 "$adb" uninstall "$package" >/dev/null 2>&1 || true
 if ! "$adb" install "$apk" >"$tmp/install.log" 2>&1; then
@@ -185,11 +205,15 @@ for _ in $(seq 1 "$wait_seconds"); do
 done
 
 if [ "$seen" != true ]; then
+  dump_app_log
   dump_logcat
   echo "android-probe: the app is not running" >&2
   exit 1
 fi
 if [ "$rendered" != true ]; then
+  dump_frame_stats "$tmp/shot.png"
+  dump_app_log
+  echo "android-probe: focus: $(adb_shell dumpsys window windows | grep -F mCurrentFocus | tail -n 1)" >&2
   dump_logcat
   echo "android-probe: the probe frame is not the expected color pattern" >&2
   exit 1
@@ -235,6 +259,8 @@ if [ "$resumed" != true ]; then
 fi
 "$adb" exec-out screencap -p >"$tmp/resume.png" 2>/dev/null || true
 if [ ! -s "$tmp/resume.png" ] || ! probe_frame_ok "$tmp/resume.png"; then
+  dump_frame_stats "$tmp/resume.png"
+  dump_app_log
   dump_logcat
   echo "android-probe: the probe did not render after resume" >&2
   exit 1

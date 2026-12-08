@@ -57,6 +57,8 @@ if [ "$(adb_shell getprop sys.boot_completed)" != "1" ]; then
   exit 1
 fi
 
+adb_shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+
 echo "android-smoke: installing $apk"
 "$adb" uninstall "$package" >/dev/null 2>&1 || true
 if ! "$adb" install "$apk" >"$tmp/install.log" 2>&1; then
