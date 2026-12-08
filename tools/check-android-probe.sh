@@ -247,6 +247,19 @@ if ! wait_for_log "probe touch ok" 10; then
   exit 1
 fi
 
+echo "android-probe: pressing back for Escape"
+"$adb" shell input keyevent KEYCODE_BACK >/dev/null
+if ! wait_for_log "probe escape ok" 10; then
+  dump_logcat
+  echo "android-probe: the probe did not receive Escape from Back" >&2
+  exit 1
+fi
+if ! app_running; then
+  dump_logcat
+  echo "android-probe: Back ended the app in Escape mode" >&2
+  exit 1
+fi
+
 echo "android-probe: pausing and resuming"
 "$adb" shell input keyevent KEYCODE_HOME >/dev/null
 sleep 2
@@ -264,6 +277,7 @@ if [ "$resumed" != true ]; then
   echo "android-probe: the app did not resume" >&2
   exit 1
 fi
+sleep 1
 "$adb" exec-out screencap -p >"$tmp/resume.png" 2>/dev/null || true
 if [ ! -s "$tmp/resume.png" ] || ! probe_frame_ok "$tmp/resume.png"; then
   dump_frame_stats "$tmp/resume.png"
@@ -274,19 +288,6 @@ if [ ! -s "$tmp/resume.png" ] || ! probe_frame_ok "$tmp/resume.png"; then
 fi
 if ! check_no_crash; then
   dump_logcat
-  exit 1
-fi
-
-echo "android-probe: pressing back for Escape"
-"$adb" shell input keyevent KEYCODE_BACK >/dev/null
-if ! wait_for_log "probe escape ok" 10; then
-  dump_logcat
-  echo "android-probe: the probe did not receive Escape from Back" >&2
-  exit 1
-fi
-if ! app_running; then
-  dump_logcat
-  echo "android-probe: Back ended the app in Escape mode" >&2
   exit 1
 fi
 

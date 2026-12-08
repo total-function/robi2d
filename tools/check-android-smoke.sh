@@ -140,6 +140,19 @@ fi
 
 echo "android-smoke: the app rendered"
 
+echo "android-smoke: pressing back"
+"$adb" shell input keyevent KEYCODE_BACK >/dev/null
+sleep 2
+if ! app_running; then
+  dump_logcat
+  echo "android-smoke: back ended the app; the examples should use Escape mode" >&2
+  exit 1
+fi
+if ! check_no_crash; then
+  dump_logcat
+  exit 1
+fi
+
 echo "android-smoke: pausing and resuming"
 "$adb" shell input keyevent KEYCODE_HOME >/dev/null
 sleep 2
@@ -162,18 +175,5 @@ if ! check_no_crash; then
   exit 1
 fi
 
-echo "android-smoke: pressing back"
-"$adb" shell input keyevent KEYCODE_BACK >/dev/null
-sleep 2
-if ! app_running; then
-  dump_logcat
-  echo "android-smoke: back ended the app; the examples should use Escape mode" >&2
-  exit 1
-fi
-if ! check_no_crash; then
-  dump_logcat
-  exit 1
-fi
-
 "$adb" shell am force-stop "$package" >/dev/null
-echo "android-smoke: render, pause/resume, and back button ok"
+echo "android-smoke: render, back button, and pause/resume ok"
