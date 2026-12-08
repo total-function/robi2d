@@ -297,8 +297,13 @@ if ! check_no_crash; then
   exit 1
 fi
 
-echo "android-probe: pressing back for Quit"
+echo "android-probe: pressing back to quit"
 "$adb" shell input keyevent KEYCODE_BACK >/dev/null
+if ! wait_for_log "probe quit ok" 10; then
+  dump_logcat
+  echo "android-probe: the probe did not receive the second Escape" >&2
+  exit 1
+fi
 exited=false
 for _ in $(seq 1 15); do
   if ! app_running; then
@@ -309,7 +314,7 @@ for _ in $(seq 1 15); do
 done
 if [ "$exited" != true ]; then
   dump_logcat
-  echo "android-probe: the app did not quit after the second Back" >&2
+  echo "android-probe: the app did not quit after the second Escape" >&2
   exit 1
 fi
 if ! wait_for_log "probe shutdown ok" 5; then

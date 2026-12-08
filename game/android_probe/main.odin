@@ -30,6 +30,7 @@ probe_has_texture: bool
 probe_touch_logged: bool
 probe_escape_logged: bool
 probe_frame_logged: bool
+probe_quit: bool
 
 init :: proc() {
 	engine.engine_start(
@@ -117,6 +118,9 @@ step :: proc() -> bool {
 	engine_runtime.platform_update(&engine_state)
 	probe_read_events()
 	probe_read_touches()
+	if probe_quit {
+		return false
+	}
 	probe_draw()
 	engine.screen_present()
 	if !probe_frame_logged {
@@ -129,18 +133,19 @@ step :: proc() -> bool {
 }
 
 probe_read_events :: proc() {
-	if probe_escape_logged {
-		return
-	}
 	for event in engine.event_get_events() {
 		#partial switch event_variant in event {
 		case engine.Event_Key_Went_Down:
 			if event_variant.key != .Escape {
 				continue
 			}
-			probe_escape_logged = true
-			fmt.println("probe escape ok")
-			engine.back_button_set_mode(.Quit)
+			if !probe_escape_logged {
+				probe_escape_logged = true
+				fmt.println("probe escape ok")
+			} else if !probe_quit {
+				probe_quit = true
+				fmt.println("probe quit ok")
+			}
 			return
 		}
 	}
