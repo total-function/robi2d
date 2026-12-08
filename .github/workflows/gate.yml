@@ -177,5 +177,5 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -no-boot-anim
           script: |
             set -e
-            tools/check-android-smoke.sh bin/android/examples.apk
             tools/check-android-probe.sh bin/android/android_probe.apk
+            tools/check-android-smoke.sh bin/android/examples.apk
