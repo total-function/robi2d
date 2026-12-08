@@ -1160,24 +1160,51 @@ playback through CoreAudio. `make ci` now runs the full gate on every platform.
 
 Treat Android as a platform project, not a vendor sync.
 
-- Build rules: `TARGET=android` using `vendor/karl2d/build_android`, GL ES, and
+- Build rules: `make android` using `vendor/karl2d/build_android`, GL ES, and
   AAudio.
 - Asset loading: add an Android adapter for `/android_asset/`.
-- Saves: use an Android app storage root instead of `.saves`.
-- Input and lifecycle: touch, back button, suspend, and resume.
+- Saves: keep `.saves`. Android sets the working directory to the app files
+  directory, so the default root already resolves under app storage.
+- Input and lifecycle: touch, a two-mode back button, suspend, and resume. A
+  small karl2d patch adds the opt-in Escape mode.
 - Tooling: `tools/setup-android.sh` using karl2d's SDK/NDK/Java setup.
 - Commands: `make android` and `make android-run`.
 - Docs: `docs/guides/platforms/android.md`.
 - CI: build the APK on `ubuntu-latest`, then run an emulator job with
   `reactivecircus/android-emulator-runner`. Install with `adb`, launch, check
-  logcat, and capture a screenshot.
+  logcat, capture a screenshot, and press Back.
 
-**Files:** `Makefile`, `engine/asset_file*.odin`, `engine/save_path*.odin`,
-`tools/setup-android.sh`, `docs/guides/platforms/android.md`,
+**Files:** `Makefile`, `tools/game.mk`, `engine/asset_file*.odin`,
+`engine/back_button*.odin`, `game/examples/main.odin`,
+`game/android_probe/main.odin`, `tools/patches/0009-android-back-button.patch`,
+`tools/setup-android.sh`, `tools/check-android-smoke.sh`,
+`tools/check-android-probe.sh`, `docs/guides/platforms/android.md`,
 `.github/workflows/gate.yml`.
 
 **Done when:** the examples app builds an APK, installs on an emulator, starts,
 and renders without a crash.
+
+**Done:** The `android` job builds the examples APK for `x86_64` and runs it on
+an API 30 `aosp_atd` emulator in
+https://github.com/total-function/robi2d/actions/runs/48170774368. The smoke
+script confirms a rendered frame, a pause and resume, and the Back button. The
+job also builds and runs `game/android_probe`. The probe confirms APK asset
+reads, saves under app storage, audio clip loading, touch, Escape from Back,
+clean quit from Back, a known color pattern, and no leaked allocations in the
+debug build. The job enables KVM before the emulator and allows software
+emulation as a fallback. `tools/setup-android.sh` installs the SDK, NDK, and
+Java into `vendor/karl2d/build_android/sdk`, which CI caches.
+
+`engine/asset_file_android.odin` reads APK assets under `/android_asset`.
+`engine.back_button_set_mode` defaults to `.Quit`; the examples opt into
+`.Escape`, and patch `0009` adds the karl2d path. Saves keep the relative
+`.saves` root, which resolves under the app files directory on Android. The
+guide covers setup, ABIs, assets, saves, input, lifecycle, CI, and
+troubleshooting.
+
+`make gate`, `make android` for `examples` and `game_test`, and the web build
+pass locally. The local machine has no KVM, so the emulator check ran in CI. A
+physical arm64 device check stays open.
 
 ---
 

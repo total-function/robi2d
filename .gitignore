@@ -5,6 +5,7 @@ dist
 game/*/build
 game/*/bin
 .tools
+vendor/karl2d/build_android/sdk
 **/.DS_Store
 input_bindings.txt
 .saves

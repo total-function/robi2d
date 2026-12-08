@@ -62,5 +62,6 @@ _asset_error_kind_text :: proc(kind: Asset_Error_Kind) -> string {
 	return "unknown error"
 }
 
-// Reads and OS error helpers live in asset_file.odin (desktop) and
-// asset_file_web.odin (web stub), because core:os is not available on js/wasm.
+// Reads and OS error helpers live in asset_file_desktop.odin,
+// asset_file_android.odin, and asset_file_web.odin, because core:os is not
+// available on js/wasm and Android reads APK assets under `/android_asset`.

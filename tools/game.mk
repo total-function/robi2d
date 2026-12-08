@@ -63,12 +63,25 @@ SHOT_PATH ?= shots/$(GAME_NAME).png
 SDL3 ?= 0
 TARGET ?= native
 
+ifeq ($(TARGET),android)
+  $(error use `make android`, not TARGET=android)
+endif
+
 ASSET_SOURCE ?= assets/source
 ASSET_PACK ?= assets/pack
 ASSETC ?= $(BIN_DIR)/assetc$(EXE)
 TRACKC ?= $(BIN_DIR)/trackc$(EXE)
 ASSET_BUILD_FLAGS ?=
 ASSET_CHECK_FLAGS ?=
+
+# Android defaults to the arm64 ABI. Set ANDROID_ABIS=x86_64 for an x86_64
+# emulator. ANDROID_ASSETS defaults to the checked-in pack; set it empty when
+# the game has no pack. ANDROID_ARGS takes extra build flags; android-run adds
+# -run to install on a connected device.
+ANDROID_ABIS   ?=
+ANDROID_ASSETS ?= -assets:$(ASSET_PACK)
+ANDROID_ARGS   ?=
+ANDROID_APK_NAME := $(notdir $(WIN_CURDIR))
 
 ifeq ($(UNAME_S),Linux)
   RENDER_native := gl
@@ -112,7 +125,7 @@ endif
 
 SDL3_FLAGS := $(if $(SDL3_LINK_FLAGS),-extra-linker-flags:"$(SDL3_LINK_FLAGS)")
 
-.PHONY: vendor odin tools build run debug release test check headless web assets check-assets screenshot update version doctor clean
+.PHONY: vendor odin tools build run debug release test check headless web assets check-assets screenshot update version doctor clean android android-run
 
 # Fetch the engine archive named by the lock.
 vendor:
@@ -202,6 +215,39 @@ web: vendor odin
 	mkdir -p web; \
 	cp -r $(GAME_DIR)/bin/web/. web/
 	@echo "web: serve web/ with a static file server"
+
+# Build an APK with the karl2d build tool. The absolute game root keeps the
+# package and APK names, because the tool takes them from the directory name.
+android: vendor odin
+	@if [ "$(SDL3)" = "1" ]; then \
+		echo "android does not use the SDL3 desktop wrapper; run make android SDL3=0" >&2; \
+		exit 1; \
+	fi
+	@set -eu; \
+	odin_root="$$($(ODIN) root 2>/dev/null || true)"; \
+	if [ -n "$$odin_root" ]; then \
+		if command -v cygpath >/dev/null 2>&1; then \
+			odin_root="$$(cygpath -u "$$odin_root")"; \
+		fi; \
+		odin_dir="$$odin_root"; \
+	else \
+		odin_dir="$$(dirname "$(ODIN)")"; \
+	fi; \
+	trap 'rm -rf "$(WIN_CURDIR)/build/android"' EXIT; \
+	PATH="$$odin_dir:$$PATH" $(ODIN) run $(ROBI2D_DIR)/vendor/karl2d/build_android -- \
+		"$(WIN_CURDIR)" $(ROBI2D_FLAGS) \
+		$(if $(ANDROID_ABIS),-abis:$(ANDROID_ABIS)) \
+		$(ANDROID_ASSETS) $(ANDROID_ARGS); \
+	if [ "$(BIN_DIR)" = "bin" ]; then \
+		echo "Wrote bin/android/$(ANDROID_APK_NAME).apk"; \
+	else \
+		mkdir -p "$(BIN_DIR)/android"; \
+		cp "bin/android/$(ANDROID_APK_NAME).apk" "$(BIN_DIR)/android/$(ANDROID_APK_NAME).apk"; \
+		echo "Wrote $(BIN_DIR)/android/$(ANDROID_APK_NAME).apk"; \
+	fi
+
+android-run: ANDROID_ARGS += -run
+android-run: android
 
 assets: tools
 	$(ASSETC) build --source $(ASSET_SOURCE) --out $(ASSET_PACK) --root $(ASSET_PACK) $(ASSET_BUILD_FLAGS)

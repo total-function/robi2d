@@ -2,6 +2,7 @@
 package engine
 
 import "base:runtime"
+import "core:os"
 import "core:strings"
 import "core:testing"
 
@@ -35,6 +36,27 @@ asset_error_when_file_missing_reports_not_found :: proc(t: ^testing.T) {
 	testing.expect_value(t, err.kind, Asset_Error_Kind.File_Not_Found)
 	testing.expect_value(t, err.path, MISSING_ASSET_PATH)
 	testing.expect(t, texture == {}, "expected the zero texture on failure")
+}
+
+@(test)
+asset_error_from_os_when_not_exist_reports_not_found :: proc(t: ^testing.T) {
+	// Given a missing file error from core:os
+	// When
+	err := _asset_error_from_os("player.png", os.General_Error.Not_Exist)
+
+	// Then the path stays as given
+	testing.expect_value(t, err.kind, Asset_Error_Kind.File_Not_Found)
+	testing.expect_value(t, err.path, "player.png")
+}
+
+@(test)
+asset_error_from_os_when_other_error_reports_unreadable :: proc(t: ^testing.T) {
+	// Given an OS error that is not a missing file
+	// When
+	err := _asset_error_from_os("player.png", os.General_Error.Exist)
+
+	// Then
+	testing.expect_value(t, err.kind, Asset_Error_Kind.File_Unreadable)
 }
 
 @(test)

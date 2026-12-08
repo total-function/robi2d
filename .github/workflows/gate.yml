@@ -120,3 +120,69 @@ jobs:
       - name: Gate
         shell: msys2 {0}
         run: make ci
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            .tools
+            ~/.cache/odin
+          key: ${{ runner.os }}-odin-${{ hashFiles('tools/setup-odin.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-odin-
+      - name: Cache Android SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: vendor/karl2d/build_android/sdk
+          key: ${{ runner.os }}-android-sdk-${{ hashFiles('vendor/karl2d/build_android/setup/setup.odin') }}
+          restore-keys: |
+            ${{ runner.os }}-android-sdk-
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcurl4-openssl-dev \
+            ffmpeg
+      - name: Set up the Android SDK
+        run: tools/setup-android.sh --yes
+      - name: Build the APKs
+        run: |
+          make android GAME=examples ANDROID_ABIS=x86_64
+          make android GAME=android_probe ANDROID_ABIS=x86_64 ANDROID_ARGS=-debug
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
+        with:
+          api-level: 30
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_5
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: |
+            set -e
+            tools/check-android-smoke.sh bin/android/examples.apk
+            tools/check-android-probe.sh bin/android/android_probe.apk
+      - name: Upload Android failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-failure
+          path: bin/android/android_probe-failure.png
+          if-no-files-found: ignore
