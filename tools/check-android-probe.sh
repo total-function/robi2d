@@ -250,9 +250,9 @@ fi
 echo "android-probe: pausing and resuming"
 "$adb" shell input keyevent KEYCODE_HOME >/dev/null
 sleep 2
-"$adb" shell am start -n "$component" >/dev/null
+"$adb" shell am start -W -n "$component" >/dev/null
 resumed=false
-for _ in $(seq 1 10); do
+for _ in $(seq 1 "$wait_seconds"); do
   if app_running; then
     resumed=true
     break
