@@ -1176,8 +1176,9 @@ Treat Android as a platform project, not a vendor sync.
 
 **Files:** `Makefile`, `tools/game.mk`, `engine/asset_file*.odin`,
 `engine/back_button*.odin`, `game/examples/main.odin`,
-`tools/patches/0009-android-back-button.patch`, `tools/setup-android.sh`,
-`tools/check-android-smoke.sh`, `docs/guides/platforms/android.md`,
+`game/android_probe/main.odin`, `tools/patches/0009-android-back-button.patch`,
+`tools/setup-android.sh`, `tools/check-android-smoke.sh`,
+`tools/check-android-probe.sh`, `docs/guides/platforms/android.md`,
 `.github/workflows/gate.yml`.
 
 **Done when:** the examples app builds an APK, installs on an emulator, starts,
@@ -1187,9 +1188,12 @@ and renders without a crash.
 an API 29 emulator in
 https://github.com/total-function/robi2d/actions/runs/47560859303. The smoke
 script confirms a rendered frame, a pause and resume, and the Back button. The
-job enables KVM before the emulator and allows software emulation as a fallback.
-`tools/setup-android.sh` installs the SDK, NDK, and Java into
-`vendor/karl2d/build_android/sdk`, which CI caches.
+job also builds and runs `game/android_probe`. The probe confirms APK asset
+reads, saves under app storage, audio clip loading, touch, Escape from Back,
+clean quit from Back, a known color pattern, and no leaked allocations in the
+debug build. The job enables KVM before the emulator and allows software
+emulation as a fallback. `tools/setup-android.sh` installs the SDK, NDK, and
+Java into `vendor/karl2d/build_android/sdk`, which CI caches.
 
 `engine/asset_file_android.odin` reads APK assets under `/android_asset`.
 `engine.back_button_set_mode` defaults to `.Quit`; the examples opt into

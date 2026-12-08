@@ -192,6 +192,12 @@ frame with `ffmpeg` and fails on `FATAL EXCEPTION`, `Fatal signal`, or an ANR in
 `adb logcat`. The examples opt into `engine.Back_Button_Mode.Escape`, so Back
 must pause the app instead of ending it.
 
+The step also runs `tools/check-android-probe.sh`. The probe app checks APK
+asset reads, saves under app storage, audio clip loading, touch, both Back
+modes, the rendered color pattern, clean shutdown, and leaked allocations in a
+debug build. The probe is in `game/android_probe/` and `make check` compiles it
+on the host.
+
 `make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
 script serves the build on localhost, loads it in headless Chromium, and checks
 the WebGL canvas and a rendered frame. It needs `python3` or `python`, Chrome or

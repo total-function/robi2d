@@ -101,7 +101,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders android android-run
+.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders android android-run check-android-probe
 
 all: run
 
@@ -161,6 +161,7 @@ check-dist: odin build-assetc
 	test -d "$$root/vendor/karl2d/build_android"; \
 	test -f "$$root/tools/setup-android.sh"; \
 	test -f "$$root/tools/check-android-smoke.sh"; \
+	test -f "$$root/tools/check-android-probe.sh"; \
 	test -d "$$root/tools/assetlib"; \
 	test -f "$$root/game/_template/main_test.odin"; \
 	test ! -e "$$root/game/examples"; \
@@ -368,8 +369,18 @@ check-play: build-play build-check-trace
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
-check: odin check-tests check-tools check-api-index check-template
+check: odin check-tests check-tools check-api-index check-template check-android-probe
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
+		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
+		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ROBI2D_FLAGS) $(ODIN_FLAGS)
+
+# The Android probe must keep compiling on the host so the emulator job cannot
+# rot behind a stale game package.
+check-android-probe: odin
+	$(ODIN) check game/android_probe $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \

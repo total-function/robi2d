@@ -201,9 +201,20 @@ the game reads at startup.
 ## CI
 
 `.github/workflows/gate.yml` has an `android` job. It runs on `ubuntu-24.04`,
-installs the SDK with `tools/setup-android.sh --yes`, builds the examples APK
-for `x86_64`, and runs it on an API 29 emulator. The job checks a rendered
-frame, a pause and resume, and the Back button.
+installs the SDK with `tools/setup-android.sh --yes`, and builds the examples
+APK and the probe APK for `x86_64`.
+
+The emulator runs two checks:
+
+- `tools/check-android-smoke.sh` starts the examples app and checks a rendered
+  frame, pause and resume, and the Back button.
+- `tools/check-android-probe.sh` starts `game/android_probe` and checks APK
+  asset reads, saves under app storage, audio clip loading, touch, Escape from
+  Back, clean quit from Back, the rendered color pattern, and leaked
+  allocations in the debug build.
+
+The job enables KVM before the emulator and allows software emulation as a
+fallback.
 
 ## Troubleshooting
 
