@@ -1185,8 +1185,8 @@ Treat Android as a platform project, not a vendor sync.
 and renders without a crash.
 
 **Done:** The `android` job builds the examples APK for `x86_64` and runs it on
-an API 29 emulator in
-https://github.com/total-function/robi2d/actions/runs/47560859303. The smoke
+an API 30 `aosp_atd` emulator in
+https://github.com/total-function/robi2d/actions/runs/48170774368. The smoke
 script confirms a rendered frame, a pause and resume, and the Back button. The
 job also builds and runs `game/android_probe`. The probe confirms APK asset
 reads, saves under app storage, audio clip loading, touch, Escape from Back,

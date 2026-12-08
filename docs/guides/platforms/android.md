@@ -202,7 +202,8 @@ the game reads at startup.
 
 `.github/workflows/gate.yml` has an `android` job. It runs on `ubuntu-24.04`,
 installs the SDK with `tools/setup-android.sh --yes`, and builds the examples
-APK and the probe APK for `x86_64`.
+APK and the probe APK for `x86_64`. The emulator uses the API 30 `aosp_atd`
+image, which is lighter and faster than a full Google APIs image.
 
 The emulator runs two checks:
 

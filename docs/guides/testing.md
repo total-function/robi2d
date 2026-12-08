@@ -181,7 +181,7 @@ every pull request and every push to `main`.
 | Linux | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
 | macOS | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
 | Windows | `make ci` under MSYS2 UCRT64: the full gate, the native build, a headless run, and the web check |
-| Android | `make android` builds the examples APK for `x86_64`, then an API 29 emulator installs it, renders it, pauses and resumes it, and presses Back |
+| Android | `make android` builds the examples APK for `x86_64`, then an API 30 ATD emulator installs it, renders it, pauses and resumes it, and presses Back |
 
 The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
 The base Homebrew `ffmpeg` does not.
