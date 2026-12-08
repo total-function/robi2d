@@ -121,7 +121,8 @@ step :: proc() -> bool {
 	engine.screen_present()
 	if !probe_frame_logged {
 		probe_frame_logged = true
-		fmt.println("probe frame ok")
+		size := engine.screen_get_size()
+		fmt.printfln("probe frame ok: %.1fx%.1f", size.x, size.y)
 	}
 	free_all(context.temp_allocator)
 	return true

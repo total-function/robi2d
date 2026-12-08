@@ -220,7 +220,8 @@ fi
 if [ "$rendered" != true ]; then
   dump_frame_stats "$tmp/shot.png"
   dump_app_log
-  echo "android-probe: focus: $(adb_shell dumpsys window windows | grep -F mCurrentFocus | tail -n 1)" >&2
+  echo "android-probe: focus: $(adb_shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tr '\n' ' ')" >&2
+  echo "android-probe: resumed: $(adb_shell dumpsys activity activities | grep -E 'mResumedActivity' | tail -n 1)" >&2
   dump_logcat
   echo "android-probe: the probe frame is not the expected color pattern" >&2
   exit 1
