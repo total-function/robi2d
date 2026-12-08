@@ -15,6 +15,10 @@ PROBE_SAVE_APP :: "android_probe"
 PROBE_SAVE_FILE :: "probe.json"
 PROBE_IMAGE :: "assets/pack/probe.png"
 PROBE_AUDIO :: "assets/pack/probe.wav"
+PROBE_RED :: engine.Color{255, 0, 0, 255}
+PROBE_GREEN :: engine.Color{0, 255, 0, 255}
+PROBE_BLUE :: engine.Color{0, 0, 255, 255}
+PROBE_WHITE :: engine.Color{255, 255, 255, 255}
 
 Probe_Save :: struct {
 	value: int,
@@ -154,13 +158,10 @@ probe_draw :: proc() {
 	size := engine.screen_get_size()
 	half := size / 2
 	engine.screen_clear(engine.COLOR_BLACK)
-	engine.shapes_draw_rectangle({x = 0, y = 0, w = half.x, h = half.y}, engine.COLOR_RED)
-	engine.shapes_draw_rectangle({x = half.x, y = 0, w = half.x, h = half.y}, engine.COLOR_GREEN)
-	engine.shapes_draw_rectangle({x = 0, y = half.y, w = half.x, h = half.y}, engine.COLOR_BLUE)
-	engine.shapes_draw_rectangle(
-		{x = half.x, y = half.y, w = half.x, h = half.y},
-		engine.COLOR_WHITE,
-	)
+	engine.shapes_draw_rectangle({x = 0, y = 0, w = half.x, h = half.y}, PROBE_RED)
+	engine.shapes_draw_rectangle({x = half.x, y = 0, w = half.x, h = half.y}, PROBE_GREEN)
+	engine.shapes_draw_rectangle({x = 0, y = half.y, w = half.x, h = half.y}, PROBE_BLUE)
+	engine.shapes_draw_rectangle({x = half.x, y = half.y, w = half.x, h = half.y}, PROBE_WHITE)
 	if probe_has_texture {
 		engine.texture_draw(probe_texture, half)
 	}
