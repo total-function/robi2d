@@ -5,9 +5,10 @@ import "core:testing"
 import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 
-// `ui_render` calls `window_get_scale` and `screen_set_scissor_rect`. The null
-// platform supplies the scale without a window. karl2d stores the scissor rect
-// in its state, and the fake render backend records the queued vertices.
+// `ui_render` draws in logical pixels and calls `screen_set_scissor_rect`. The
+// null platform supplies the screen size without a window. karl2d stores the
+// scissor rect in its state, and the fake render backend records the queued
+// vertices.
 
 @(test)
 test_integration_ui_text_width_and_height_without_loaded_fonts :: proc(t: ^testing.T) {

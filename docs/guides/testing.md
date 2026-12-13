@@ -227,5 +227,5 @@ These modules have no automated coverage beyond the fake backend: `texture`,
 `render_texture`, `shader` outside the fake, audio playback, `mouse`, `keyboard`,
 and `gamepad`. Check them by hand with `make run` and `make SDL3=1 run`.
 Integration tests reach `window_get_scale`, `window_set_mode`, and the screen
-size getters through the nil platform. The nil platform returns a fixed scale
-of 1, and other window calls are no-ops.
+size getters through the nil platform. `setup_fake_k2` sets the fake window
+scale, so a test can run at scale 2. Other window calls are no-ops.

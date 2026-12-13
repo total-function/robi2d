@@ -29,7 +29,7 @@ optional platform hooks.
 11. `post_process_end` and `post_process_draw` run the passes and draw the
     final texture to the screen.
 12. `fade_draw` draws a scene transition overlay after `camera_end` and before
-    the UI render. It uses physical screen pixels, so it covers the whole frame.
+    the UI render. It uses logical screen pixels, so it covers the whole frame.
 13. `ui_end` lays out the frame and `ui_render` draws the UI.
 14. `screen_present` shows the frame.
 15. `free_all(context.temp_allocator)` releases frame data.
@@ -54,6 +54,21 @@ requested screen size, scale `1`, and no events.
 `HEADLESS_FRAMES` caps the loop, so the run exits by itself. Use it to check
 that init, step, and shutdown complete without a crash. It cannot check pixels
 or input. See `docs/guides/testing.md`.
+
+## Screen space
+
+The window has one screen space for game drawing: logical pixels. The camera
+projects world units into that space, and raw shapes, sprites, text, and UI draw
+in the same space. `screen_get_size`, `camera_world_to_screen`,
+`camera_screen_to_world`, `mouse_get_position`, and `touch_get_all` all use
+logical pixels on the window.
+
+Physical pixels appear only at a real boundary: framebuffer readback,
+screenshots, GIF capture, render texture allocation, and the GPU scissor rect.
+`screen_set_scissor_rect` takes logical coordinates and scales them for the GPU.
+A render texture keeps its own pixel space by default. A screen-sized
+post-process texture binds with the window scale, so the scene camera stays in
+logical pixels.
 
 ## Responsive UI
 

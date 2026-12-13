@@ -281,9 +281,9 @@ rts_scene_enemy_at :: proc(scene: ^Rts_Scene_Data, position: engine.Vec2) -> int
 // rts_scene_camera_view returns the world rectangle the camera sees.
 @(private)
 rts_scene_camera_view :: proc(engine_state: ^engine.Engine_State) -> engine.Rect {
-	physical := engine.screen_get_physical_size()
+	screen := engine.screen_get_size()
 	top_left := engine.camera_screen_to_world(engine_state.camera, {0, 0})
-	bottom_right := engine.camera_screen_to_world(engine_state.camera, physical)
+	bottom_right := engine.camera_screen_to_world(engine_state.camera, screen)
 	minimum := engine.Vec2{min(top_left.x, bottom_right.x), min(top_left.y, bottom_right.y)}
 	maximum := engine.Vec2{max(top_left.x, bottom_right.x), max(top_left.y, bottom_right.y)}
 	return {minimum.x, minimum.y, maximum.x - minimum.x, maximum.y - minimum.y}

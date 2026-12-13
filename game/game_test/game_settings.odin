@@ -108,7 +108,7 @@ game_settings_apply :: proc(
 
 	if settings.width > 0 && settings.height > 0 {
 		engine.screen_set_size(settings.width, settings.height)
-		engine_state.camera.offset = engine.screen_get_physical_size() / 2
+		engine_state.camera.offset = engine.screen_get_size() / 2
 		dropdown_selected_resolution_index = _game_settings_resolution_index(
 			settings.width,
 			settings.height,

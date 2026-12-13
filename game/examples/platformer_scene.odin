@@ -304,15 +304,11 @@ platformer_scene_reset :: proc(scene: ^Platformer_Scene_Data) {
 platformer_scene_touch_input :: proc(screen_size: engine.Vec2) -> Platformer_Touch_Input {
 	result := Platformer_Touch_Input{}
 	left, right, jump, interact := _platformer_scene_touch_zones(screen_size)
-	scale := engine.window_get_scale()
-	if scale <= 0 {
-		scale = 1
-	}
 	for touch in engine.touch_get_all() {
 		if touch.went_up {
 			continue
 		}
-		point := touch.position / scale
+		point := touch.position
 		if engine.rect_is_point_in(point, left) {
 			result.move_x = -1
 		} else if engine.rect_is_point_in(point, right) {

@@ -238,31 +238,27 @@ ui_color_to_engine_opaque_white :: proc(t: ^testing.T) {
 
 Rect_To_Engine_Test_Case :: struct {
 	rect:     UI_Rect,
-	scale:    f32,
 	expected: Rect,
 }
 
 rect_to_engine_test_cases := []Rect_To_Engine_Test_Case {
-	{rect = {2, 3, 4, 5}, scale = 1, expected = {2, 3, 4, 5}},
-	{rect = {2, 3, 4, 5}, scale = 2, expected = {4, 6, 8, 10}},
-	{rect = {2, 3, 4, 5}, scale = 0.5, expected = {1, 1.5, 2, 2.5}},
-	{rect = {2, 3, 4, 5}, scale = 0, expected = {0, 0, 0, 0}},
-	{rect = {-2, -3, 4, 5}, scale = 2, expected = {-4, -6, 8, 10}},
+	{rect = {2, 3, 4, 5}, expected = {2, 3, 4, 5}},
+	{rect = {-2, -3, 4, 5}, expected = {-2, -3, 4, 5}},
+	{rect = {0, 0, 0, 0}, expected = {0, 0, 0, 0}},
 }
 
 @(test)
-ui_rect_to_engine_scales_rect :: proc(t: ^testing.T) {
+ui_rect_to_engine_keeps_logical_units :: proc(t: ^testing.T) {
 	for test_case in rect_to_engine_test_cases {
 		// When
-		result := _ui_rect_to_engine(test_case.rect, test_case.scale)
+		result := _ui_rect_to_engine(test_case.rect)
 
 		// Then
 		testing.expectf(
 			t,
 			result == test_case.expected,
-			"expected rect %v at scale %v to become %v but got %v",
+			"expected rect %v to become %v but got %v",
 			test_case.rect,
-			test_case.scale,
 			test_case.expected,
 			result,
 		)

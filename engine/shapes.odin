@@ -3,6 +3,9 @@ package engine
 import k2 "../vendor/karl2d"
 import "core:math"
 
+// Shape draws use the active target's content space. On the window that is
+// logical pixels.
+
 // shapes_draw_triangle_vertices fills the triangle a, b, c with color.
 shapes_draw_triangle_vertices :: proc(a, b, c: Vec2, color: Color) {
 	k2.draw_triangle([3]Vec2{a, b, c}, color)
@@ -21,8 +24,8 @@ shapes_draw_triangle :: proc(position: Vec2, radiuses: Vec3, direction: f32, col
 	k2.draw_triangle(vertices, color)
 }
 
-// shapes_draw_rectangle fills rect. origin is the rotation pivot and rotation is
-// in radians.
+// shapes_draw_rectangle fills rect in logical pixels on the window. origin is
+// the rotation pivot and rotation is in radians.
 shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0) {
 	shapes_draw_rectangle_with_options(rect, color, {origin = origin, rotation = rotation})
 }

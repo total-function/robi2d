@@ -360,15 +360,28 @@ Do not leave a `TODO` comment in engine code. Open a checkbox in
 |---|---|---|
 | World position, velocity, acceleration | `f32` (`Vec2`) | world pixels, pixels per second |
 | Time, frame time, fixed step | `f32` | seconds |
+| Screen-space draws, mouse, and touch | `f32` (`Vec2`, `Rect`) | logical pixels |
+| Framebuffer readback, screenshots, GIF capture, render texture allocation, GPU scissor | `int`, `f32` | physical pixels |
 | UI layout and UI mouse coordinates | `i32` (`UI_Rect`, `UI_Vec2`) | logical pixels |
 | Tile and chunk coordinates | `int` | tiles |
 | Color channels | `u8` | 0 to 255 |
 
 Rules:
 
-> Name the space when a value crosses a boundary. `camera_world_to_screen` returns
-> physical pixels. `mouse_get_position` returns logical pixels. Multiply by
-> `window_get_scale` before mixing them.
+> The window has one screen space for games: logical pixels. `screen_get_size`,
+> raw shapes, texture, sprite, and text draws, `camera_world_to_screen`,
+> `camera_screen_to_world`, `mouse_get_position`, and `touch_get_all` all use
+> logical pixels on the window.
+
+> Physical pixels appear only at a real boundary: framebuffer readback,
+> screenshots, GIF capture, render texture allocation, and the GPU scissor rect.
+> `screen_set_scissor_rect` converts logical coordinates to physical itself.
+> `screen_get_width`, `screen_get_height`, `screen_get_physical_size`, and
+> `mouse_get_physical_position` stay physical. Use them only at those boundaries.
+
+> A render texture uses its own pixel space by default. Bind a screen-sized
+> target with `render_texture_set_scaled(texture, window_get_scale())` when the
+> same logical camera should fill it.
 
 > Physics runs in world pixels, not meters. The demo defines 32 pixels per meter
 > and derives gravity from it. Keep compliance and spacing at the same scale. See
@@ -478,9 +491,9 @@ The comment answers what the reader cannot see from the signature:
 - the valid range of an index or a value.
 
 ```odin
-// camera_screen_to_world converts a physical screen pixel to world coordinates.
-// It is the inverse of camera_world_to_screen. Multiply a logical mouse position
-// by `window_get_scale` before the call.
+// camera_screen_to_world converts a point in the active target's content space
+// to world coordinates. On the window that is logical pixels, the same space as
+// mouse_get_position.
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 ```
 

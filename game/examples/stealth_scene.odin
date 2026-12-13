@@ -534,7 +534,7 @@ _stealth_scene_draw_player :: proc(scene: ^Stealth_Scene_Data) {
 
 @(private)
 _stealth_scene_draw_vignette :: proc() {
-	screen := engine.screen_get_physical_size()
+	screen := engine.screen_get_size()
 	if screen.x <= 0 || screen.y <= 0 {
 		return
 	}
@@ -562,8 +562,8 @@ _stealth_scene_update_light_uniforms :: proc(
 	if shader.handle == engine.SHADER_NONE {
 		return
 	}
-	physical := engine.screen_get_physical_size()
-	if physical.x <= 0 || physical.y <= 0 {
+	screen := engine.screen_get_size()
+	if screen.x <= 0 || screen.y <= 0 {
 		return
 	}
 
@@ -574,7 +574,7 @@ _stealth_scene_update_light_uniforms :: proc(
 			engine_state.camera,
 			world.lights[0].position,
 			world.lights[0].radius,
-			physical,
+			screen,
 		)
 	}
 	east_light := engine.Vec4{}
@@ -583,7 +583,7 @@ _stealth_scene_update_light_uniforms :: proc(
 			engine_state.camera,
 			world.lights[1].position,
 			world.lights[1].radius,
-			physical,
+			screen,
 		)
 	}
 	_stealth_scene_set_shader_vec4(shader, "params0", west_light)
@@ -592,7 +592,7 @@ _stealth_scene_update_light_uniforms :: proc(
 	_stealth_scene_set_shader_vec4(
 		shader,
 		"params3",
-		{STEALTH_DARKNESS, physical.y / physical.x, 0, 0},
+		{STEALTH_DARKNESS, screen.y / screen.x, 0, 0},
 	)
 }
 
@@ -601,12 +601,12 @@ _stealth_scene_light_uv :: proc(
 	camera: engine.Camera,
 	position: engine.Vec2,
 	radius: f32,
-	physical: engine.Vec2,
+	screen: engine.Vec2,
 ) -> engine.Vec4 {
 	center := engine.camera_world_to_screen(camera, position)
 	edge := engine.camera_world_to_screen(camera, position + engine.Vec2{radius, 0})
 	radius_pixels := abs(edge.x - center.x)
-	return {center.x / physical.x, 1 - center.y / physical.y, radius_pixels / physical.x, 0}
+	return {center.x / screen.x, 1 - center.y / screen.y, radius_pixels / screen.x, 0}
 }
 
 @(private)

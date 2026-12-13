@@ -166,7 +166,7 @@ probe_read_touches :: proc() {
 }
 
 probe_draw :: proc() {
-	size := engine.screen_get_physical_size()
+	size := engine.screen_get_size()
 	half := size / 2
 	engine.screen_clear(engine.COLOR_BLACK)
 	engine.shapes_draw_rectangle({x = 0, y = 0, w = half.x, h = half.y}, PROBE_RED)

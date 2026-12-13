@@ -24,7 +24,7 @@ Camera :: struct {
 	offset:             Vec2,
 	// rotation is the view angle in radians.
 	rotation:           f32,
-	// zoom scales world units to screen pixels. It is clamped by min_zoom and max_zoom.
+	// zoom scales world units to content pixels. It is clamped by min_zoom and max_zoom.
 	zoom:               f32,
 	// move_speed is the target speed in world units per second at zoom 1.
 	move_speed:         f32,
@@ -37,8 +37,6 @@ Camera :: struct {
 	// min_zoom and max_zoom clamp zoom.
 	min_zoom:           f32,
 	max_zoom:           f32,
-	// camera_scale is the window scale factor, set from window_get_scale.
-	camera_scale:       f32,
 	// visibility_padding adds world units to each side of the visible area for culling.
 	visibility_padding: f32,
 	// off_target_padding limits target.x and target.y to plus or minus this value.
@@ -82,7 +80,6 @@ DEFAULT_CAMERA :: Camera {
 	default_zoom       = 1,
 	min_zoom           = 0.25,
 	max_zoom           = 4,
-	camera_scale       = 1,
 	visibility_padding = 100,
 	off_target_padding = 1000,
 	mode               = .Interactive,
@@ -103,17 +100,17 @@ _camera_as_k2 :: proc(camera: Camera) -> k2.Camera {
 		target = camera.target + camera.shake_offset,
 		offset = camera.offset,
 		rotation = camera.rotation,
-		zoom = camera.zoom * camera.camera_scale,
+		zoom = camera.zoom,
 	}
 }
 
 // camera_init resets the camera to DEFAULT_CAMERA and applies default_zoom.
-// It then reads the current window scale and physical screen size.
+// It then centers the camera on the logical window size.
 // The initial_screen_size argument is not used.
 camera_init :: proc(camera: ^Camera, initial_screen_size: Vec2) {
 	camera^ = DEFAULT_CAMERA
 	camera.zoom = camera.default_zoom
-	_camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
+	_camera_apply_resize(camera, screen_get_size())
 }
 
 // camera_new returns a camera initialized like camera_init.
@@ -136,22 +133,20 @@ _camera_apply_target_movement :: proc(camera: ^Camera, world_delta: Vec2) {
 
 @(private)
 _camera_handle_movement :: proc(camera: ^Camera, engine_state: ^Engine_State) {
-	physical_zoom := camera.zoom * camera.camera_scale
 	world_delta: Vec2
 	if mouse_button_is_held(&engine_state.input_manager, .Gameplay, .Left) {
-		world_delta -= mouse_get_delta() / physical_zoom
+		world_delta -= mouse_get_delta() / camera.zoom
 	}
 
 	_camera_apply_target_movement(camera, world_delta)
 }
 
 @(private)
-_camera_apply_reset :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
+_camera_apply_reset :: proc(camera: ^Camera, screen_size: Vec2) {
 	camera.target = {}
 	camera.rotation = camera.default_rotation
 	camera.zoom = camera.default_zoom
-	camera.camera_scale = scale
-	camera.offset = screen_physical_size / 2
+	camera.offset = screen_size / 2
 	camera.shake_offset = {}
 	camera.shake_strength = 0
 	camera.shake_duration = 0
@@ -280,9 +275,8 @@ _camera_handle_actions :: proc(camera: ^Camera, engine_state: ^Engine_State) {
 }
 
 @(private)
-_camera_apply_resize :: proc(camera: ^Camera, scale: f32, screen_physical_size: Vec2) {
-	camera.camera_scale = scale
-	camera.offset = screen_physical_size / 2
+_camera_apply_resize :: proc(camera: ^Camera, screen_size: Vec2) {
+	camera.offset = screen_size / 2
 }
 
 @(private)
@@ -290,7 +284,7 @@ _camera_handle_screen_resize :: proc(camera: ^Camera, events: []Event) {
 	for event in events {
 		#partial switch _ in event {
 		case Event_Screen_Resize, Event_Window_Scale_Changed:
-			_camera_apply_resize(camera, window_get_scale(), screen_get_physical_size())
+			_camera_apply_resize(camera, screen_get_size())
 		}
 	}
 }
@@ -341,8 +335,7 @@ camera_move :: proc(camera: ^Camera, move_x: f32, move_y: f32, delta_time: f32) 
 		return
 	}
 
-	physical_zoom := camera.zoom * camera.camera_scale
-	move_delta := camera.move_speed * delta_time / physical_zoom
+	move_delta := camera.move_speed * delta_time / camera.zoom
 	_camera_apply_target_movement(camera, {move_x * move_delta, move_y * move_delta})
 }
 
@@ -362,9 +355,9 @@ camera_zoom_step :: proc(camera: ^Camera, direction: f32) {
 }
 
 // camera_reset restores target, rotation, and zoom to their defaults.
-// It also applies the current window scale and centers offset on the physical screen.
+// It also centers offset on the logical window size.
 camera_reset :: proc(camera: ^Camera) {
-	_camera_apply_reset(camera, window_get_scale(), screen_get_physical_size())
+	_camera_apply_reset(camera, screen_get_size())
 }
 
 // camera_shake starts a shake that decays to zero over duration seconds.
@@ -434,16 +427,16 @@ camera_is_target_visible :: proc(camera: Camera, target: Vec2, screen_size: Vec2
 	)
 }
 
-// camera_world_to_screen converts a world point to physical screen pixels.
-// It applies target, offset, rotation, zoom, and camera_scale. Mouse input is
-// logical, so divide the result by `window_get_scale` to compare with it.
+// camera_world_to_screen converts a world point to the active target's content
+// space. On the window that is logical pixels, the same space as
+// mouse_get_position and screen_get_size.
 camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2 {
 	return k2.camera_to_screen(world_pos, _camera_as_k2(camera))
 }
 
-// camera_screen_to_world converts a physical screen pixel to world coordinates.
-// It is the inverse of camera_world_to_screen. Multiply a logical mouse position
-// by `window_get_scale` before the call.
+// camera_screen_to_world converts a point in the active target's content space
+// to world coordinates. On the window that is logical pixels. It is the inverse
+// of camera_world_to_screen.
 camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2 {
 	return k2.screen_to_camera(screen_pos, _camera_as_k2(camera))
 }
