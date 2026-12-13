@@ -5,8 +5,25 @@ import k2 "../vendor/karl2d"
 // Blend_Mode selects how drawn colors mix with pixels already on the target.
 Blend_Mode :: k2.Blend_Mode
 
-// screen_set_size resizes the drawing area of the window to width and height.
-// Before engine_init, it is a no-op so headless tests can apply settings safely.
+// _screen_content_scale stores the content scale of the active render target.
+// Zero means the window scale. render_texture_set keeps it in sync.
+@(private)
+_screen_content_scale: f32
+
+// _screen_target_scale returns the content scale of the active target. The
+// window uses the OS scale; a render texture defaults to 1.
+@(private)
+_screen_target_scale :: proc() -> f32 {
+	if _screen_content_scale > 0 {
+		return _screen_content_scale
+	}
+	return window_get_scale()
+}
+
+// screen_set_size passes width and height to karl2d unchanged. The platform
+// interprets them: X11 and Windows use physical pixels, Wayland and macOS
+// multiply by the OS scale, and Android ignores the request. Before engine_init,
+// it is a no-op so headless tests can apply settings safely.
 screen_set_size :: proc(width: int, height: int) {
 	if !_engine_initialized {
 		return
@@ -41,8 +58,8 @@ screen_get_physical_size :: proc() -> Vec2 {
 	return k2.get_screen_size()
 }
 
-// screen_get_size returns the drawing area size in logical pixels.
-// It divides the physical size by window_get_scale.
+// screen_get_size returns the window drawing area in logical pixels. It
+// divides the physical size by window_get_scale. Game drawing uses this space.
 screen_get_size :: proc() -> Vec2 {
 	return screen_get_physical_size() / window_get_scale()
 }
@@ -77,10 +94,17 @@ screen_present :: proc() {
 	k2.present()
 }
 
-// screen_set_scissor_rect stops later draws outside scissor_rect.
-// Pass nil to turn clipping off.
+// screen_set_scissor_rect stops later draws outside scissor_rect. Pass nil to
+// turn clipping off. scissor_rect is in the active target's content space, so
+// window coordinates are logical pixels. The GPU scissor is physical, so this
+// scales the rect before the call.
 screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect)) {
-	k2.set_scissor_rect(scissor_rect)
+	if rect, ok := scissor_rect.?; ok {
+		scale := _screen_target_scale()
+		k2.set_scissor_rect(Rect{rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale})
+		return
+	}
+	k2.set_scissor_rect(nil)
 }
 
 // screen_set_blend_mode sets how later draws blend with the target.

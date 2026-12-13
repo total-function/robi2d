@@ -38,6 +38,25 @@ touch_event_and_touches_reach_the_engine :: proc(t: ^testing.T) {
 }
 
 @(test)
+touch_positions_are_logical_on_a_scaled_window :: proc(t: ^testing.T) {
+	// Given a scale-2 window with one physical touch
+	setup_fake_k2(2, {0, 0})
+	append(
+		&fake_state.touches,
+		k2.Touch{id = 3, position = {200, 100}, delta = {4, 6}, went_down = true},
+	)
+	defer fake_state.touches = {}
+
+	// When the engine reads the touches
+	touches := under_test.touch_get_all()
+
+	// Then the position and delta are logical pixels
+	testing.expect_value(t, len(touches), 1)
+	testing.expect_value(t, touches[0].position, k2.Vec2{100, 50})
+	testing.expect_value(t, touches[0].delta, k2.Vec2{2, 3})
+}
+
+@(test)
 touch_mouse_emulation_switch_reaches_karl2d :: proc(t: ^testing.T) {
 	// Given a frame with touch-to-mouse emulation off
 	setup_fake_k2(1, {0, 0})

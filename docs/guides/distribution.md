@@ -149,7 +149,7 @@ make dist LABEL=beta-2026-12
 (cd dist && sha256sum robi2d-beta-2026-12.tar.gz > robi2d-beta-2026-12.tar.gz.sha256)
 gh release create beta-2026-12 \
   --title "Robi2D beta-2026-12" \
-  --notes-file docs/releases/beta-2026-12.md \
+  --notes-file docs/releases/next-release.md \
   dist/robi2d-beta-2026-12.tar.gz \
   dist/robi2d-beta-2026-12.tar.gz.sha256
 ```

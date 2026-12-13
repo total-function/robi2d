@@ -97,16 +97,10 @@ debug_overlay_draw :: proc(engine_state: ^engine.Engine_State) {
 	// Outline the inspected widget before the overlay draws its own widgets,
 	// which would replace the inspector record.
 	if debug_overlay_inspected_id != 0 {
-		scale := engine.window_get_scale()
 		rect := debug_overlay_inspected_rect
 		engine.shapes_draw_rectangle_outline(
-			engine.Rect {
-				f32(rect.x) * scale,
-				f32(rect.y) * scale,
-				f32(rect.w) * scale,
-				f32(rect.h) * scale,
-			},
-			2 * scale,
+			engine.Rect{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)},
+			2,
 			engine.Color{255, 220, 0, 255},
 		)
 	}

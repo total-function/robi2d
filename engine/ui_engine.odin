@@ -117,9 +117,8 @@ UI :: struct {
 
 // Input snapshot passed to `_ui_begin`.
 UI_Input_State :: struct {
+	// Logical position of the pointer in the drawing area.
 	mouse_position: Vec2,
-	// Ratio between physical pixels and UI pixels.
-	window_scale:   f32,
 	// Held modifiers, used for the key-to-char fallback.
 	modifiers:      bit_set[Keyboard_Modifier],
 	// Logical size of the drawing area, used to place toasts.
@@ -204,11 +203,10 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 		ui,
 		input_manager,
 		UI_Input_State {
-			mouse_get_position(),
-			window_get_scale(),
-			keyboard_get_held_modifiers(),
-			screen_get_size(),
-			engine_get_time(),
+			mouse_position = mouse_get_position(),
+			modifiers = keyboard_get_held_modifiers(),
+			screen_size = screen_get_size(),
+			time = engine_get_time(),
 		},
 	)
 }
@@ -266,8 +264,11 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 				ctx.hover_id = 0
 				_ui_set_focus(ctx, 0)
 			case Event_Mouse_Move:
-				move_position := event_variant.position / input_state.window_scale
-				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
+				_ui_input_mouse_move(
+					ctx,
+					i32(event_variant.position.x),
+					i32(event_variant.position.y),
+				)
 			case Event_Text_Input:
 				if text_input_allowed {
 					_ui_input_rune(ctx, event_variant.typed)
@@ -513,47 +514,45 @@ _ui_clipboard_get :: proc(user_data: rawptr) -> (text: string, ok: bool) {
 	return "", false
 }
 
-// Draws the frame command list through the engine renderer. Resets the scissor
-// rect when it finishes.
+// Draws the frame command list through the engine renderer in logical pixels.
+// Resets the scissor rect when it finishes.
 ui_render :: proc(ui: ^UI) {
-	scale := window_get_scale()
 	command: ^UI_Command = nil
 	for _ui_next_command(&ui.ctx, &command) {
 		#partial switch command_variant in command.variant {
 		case ^UI_Command_Clip:
-			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect, scale))
+			screen_set_scissor_rect(_ui_rect_to_engine(command_variant.rect))
 		case ^UI_Command_Rect:
-			rect := _ui_rect_to_engine(command_variant.rect, scale)
+			rect := _ui_rect_to_engine(command_variant.rect)
 			color := _ui_color_to_engine(command_variant.color)
 			if command_variant.corner_radius > 0 {
-				shapes_draw_rounded_rect(rect, f32(command_variant.corner_radius) * scale, color)
+				shapes_draw_rounded_rect(rect, f32(command_variant.corner_radius), color)
 			} else {
 				shapes_draw_rectangle(rect, color)
 			}
 		case ^UI_Command_Text:
 			font := Text_Font(uintptr(command_variant.font))
-			pos := Vec2{f32(command_variant.pos.x) * scale, f32(command_variant.pos.y) * scale}
+			pos := Vec2{f32(command_variant.pos.x), f32(command_variant.pos.y)}
 			text_draw(
 				command_variant.str,
 				pos,
-				command_variant.size * scale,
+				command_variant.size,
 				_ui_color_to_engine(command_variant.color),
 				font,
 			)
 		case ^UI_Command_Icon:
 			_ui_render_icon(
 				command_variant.id,
-				_ui_rect_to_engine(command_variant.rect, scale),
+				_ui_rect_to_engine(command_variant.rect),
 				_ui_color_to_engine(command_variant.color),
-				scale,
 			)
 		case ^UI_Command_Arc:
 			shapes_draw_arc(
-				Vec2{f32(command_variant.center.x) * scale, f32(command_variant.center.y) * scale},
-				f32(command_variant.radius) * scale,
+				Vec2{f32(command_variant.center.x), f32(command_variant.center.y)},
+				f32(command_variant.radius),
 				command_variant.start_angle,
 				command_variant.end_angle,
-				f32(command_variant.thickness) * scale,
+				f32(command_variant.thickness),
 				_ui_color_to_engine(command_variant.color),
 				24,
 			)
@@ -561,7 +560,7 @@ ui_render :: proc(ui: ^UI) {
 			texture_draw_fit(
 				command_variant.texture,
 				command_variant.source,
-				_ui_rect_to_engine(command_variant.rect, scale),
+				_ui_rect_to_engine(command_variant.rect),
 				{},
 				0,
 				_ui_color_to_engine(command_variant.tint),
@@ -591,8 +590,8 @@ _ui_color_to_engine :: proc(color: UI_Color) -> Color {
 }
 
 @(private)
-_ui_rect_to_engine :: proc(rect: UI_Rect, scale: f32) -> Rect {
-	return Rect{f32(rect.x) * scale, f32(rect.y) * scale, f32(rect.w) * scale, f32(rect.h) * scale}
+_ui_rect_to_engine :: proc(rect: UI_Rect) -> Rect {
+	return Rect{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)}
 }
 
 @(private)
@@ -647,8 +646,8 @@ _ui_icon_lines :: proc(id: UI_Icon, rect: Rect) -> (line_points: [8]Vec2, line_c
 }
 
 @(private)
-_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color, scale: f32) {
-	thickness := _UI_ICON_LINE_THICKNESS * scale
+_ui_render_icon :: proc(id: UI_Icon, rect: Rect, color: Color) {
+	thickness := f32(_UI_ICON_LINE_THICKNESS)
 	line_points, line_count := _ui_icon_lines(id, rect)
 	for index in 0 ..< line_count {
 		shapes_draw_line(line_points[index * 2], line_points[index * 2 + 1], thickness, color)

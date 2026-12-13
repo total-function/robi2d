@@ -217,7 +217,7 @@ test_ui_settings :: proc(
 		dropdown_previous_selected_resolution_index = dropdown_selected_resolution_index
 		resolution := dropdown_resolutions[dropdown_selected_resolution_index]
 		engine.screen_set_size(resolution.w, resolution.h)
-		engine_state.camera.offset = engine.screen_get_physical_size() / 2
+		engine_state.camera.offset = engine.screen_get_size() / 2
 	}
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_textbox(ctx, textbox_buf[:], &textbox_len)

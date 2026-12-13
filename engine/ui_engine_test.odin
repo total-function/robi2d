@@ -238,31 +238,27 @@ ui_color_to_engine_opaque_white :: proc(t: ^testing.T) {
 
 Rect_To_Engine_Test_Case :: struct {
 	rect:     UI_Rect,
-	scale:    f32,
 	expected: Rect,
 }
 
 rect_to_engine_test_cases := []Rect_To_Engine_Test_Case {
-	{rect = {2, 3, 4, 5}, scale = 1, expected = {2, 3, 4, 5}},
-	{rect = {2, 3, 4, 5}, scale = 2, expected = {4, 6, 8, 10}},
-	{rect = {2, 3, 4, 5}, scale = 0.5, expected = {1, 1.5, 2, 2.5}},
-	{rect = {2, 3, 4, 5}, scale = 0, expected = {0, 0, 0, 0}},
-	{rect = {-2, -3, 4, 5}, scale = 2, expected = {-4, -6, 8, 10}},
+	{rect = {2, 3, 4, 5}, expected = {2, 3, 4, 5}},
+	{rect = {-2, -3, 4, 5}, expected = {-2, -3, 4, 5}},
+	{rect = {0, 0, 0, 0}, expected = {0, 0, 0, 0}},
 }
 
 @(test)
-ui_rect_to_engine_scales_rect :: proc(t: ^testing.T) {
+ui_rect_to_engine_keeps_logical_units :: proc(t: ^testing.T) {
 	for test_case in rect_to_engine_test_cases {
 		// When
-		result := _ui_rect_to_engine(test_case.rect, test_case.scale)
+		result := _ui_rect_to_engine(test_case.rect)
 
 		// Then
 		testing.expectf(
 			t,
 			result == test_case.expected,
-			"expected rect %v at scale %v to become %v but got %v",
+			"expected rect %v to become %v but got %v",
 			test_case.rect,
-			test_case.scale,
 			test_case.expected,
 			result,
 		)
@@ -591,7 +587,6 @@ ui_begin_updates_mouse_position_and_frame :: proc(t: ^testing.T) {
 	input_manager: Input_Manager
 	input_state := UI_Input_State {
 		mouse_position = {20, 10},
-		window_scale   = 2,
 	}
 
 	// When
@@ -626,7 +621,6 @@ ui_begin_dispatches_input_events :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When
@@ -674,7 +668,6 @@ ui_begin_text_input_respects_shift :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 		modifiers      = {.Shift},
 	}
 
@@ -696,7 +689,6 @@ ui_begin_ignores_events_when_ui_layer_blocked :: proc(t: ^testing.T) {
 	input_block_layers(&input_manager, {.UI})
 	input_state := UI_Input_State {
 		mouse_position = {20, 10},
-		window_scale   = 2,
 	}
 
 	// When
@@ -727,7 +719,6 @@ ui_begin_consumes_input_and_blocks_gameplay_when_hovered_and_focused :: proc(t: 
 	ui.ctx.focus_id = 42
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When
@@ -765,7 +756,6 @@ ui_begin_and_end_reset_input_state :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When
@@ -839,7 +829,6 @@ ui_begin_text_input_uses_typed_runes :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When
@@ -859,7 +848,6 @@ ui_begin_text_input_ignores_typed_runes_while_control_is_held :: proc(t: ^testin
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 		modifiers      = {.Control},
 	}
 
@@ -880,7 +868,6 @@ ui_begin_text_input_ignores_typed_runes_while_super_is_held :: proc(t: ^testing.
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 		modifiers      = {.Super},
 	}
 
@@ -901,7 +888,6 @@ ui_begin_text_input_allows_alt_gr_runes :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 		modifiers      = {.Control, .Alt},
 	}
 
@@ -922,7 +908,6 @@ ui_begin_text_input_ignores_key_code_fallback_while_shortcut_is_held :: proc(t: 
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 		modifiers      = {.Control},
 	}
 
@@ -954,11 +939,7 @@ ui_textbox_shortcut_copies_without_inserting_the_key :: proc(t: ^testing.T) {
 	_ui_begin(
 		ui,
 		&input_manager,
-		UI_Input_State {
-			mouse_position = {0, 0},
-			window_scale = 1,
-			modifiers = _UI_TEST_SHORTCUT_MODIFIERS,
-		},
+		UI_Input_State{mouse_position = {0, 0}, modifiers = _UI_TEST_SHORTCUT_MODIFIERS},
 	)
 
 	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
@@ -997,11 +978,7 @@ ui_textbox_shortcut_pastes_without_inserting_the_key :: proc(t: ^testing.T) {
 	_ui_begin(
 		ui,
 		&input_manager,
-		UI_Input_State {
-			mouse_position = {0, 0},
-			window_scale = 1,
-			modifiers = _UI_TEST_SHORTCUT_MODIFIERS,
-		},
+		UI_Input_State{mouse_position = {0, 0}, modifiers = _UI_TEST_SHORTCUT_MODIFIERS},
 	)
 
 	id := _ui_get_id(ctx, uintptr(&text_buf[0]))
@@ -1028,7 +1005,6 @@ ui_begin_text_input_typed_runes_win_over_key_codes :: proc(t: ^testing.T) {
 	_input_begin(&input_manager, events)
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When
@@ -1049,7 +1025,6 @@ ui_begin_text_input_ignores_typed_runes_when_ui_layer_blocked :: proc(t: ^testin
 	input_block_layers(&input_manager, {.UI})
 	input_state := UI_Input_State {
 		mouse_position = {0, 0},
-		window_scale   = 1,
 	}
 
 	// When

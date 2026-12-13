@@ -39,6 +39,7 @@ engine_init :: proc(
 	state := k2.init(screen_width, screen_height, window_title, options, allocator, loc)
 	_engine_initialized = true
 	_engine_frame_stats = {}
+	_screen_content_scale = 0
 	return state
 }
 
@@ -91,6 +92,11 @@ engine_init_options_build :: proc(builder: ^Engine_Init_Options_Builder) -> Engi
 engine_set_runtime_state :: proc(state: ^Engine_Runtime_State) {
 	k2.set_internal_state(state)
 	_engine_initialized = state != nil
+	_screen_content_scale = 0
+	if _engine_initialized {
+		k2.set_render_texture(nil)
+		k2.set_content_scale(0)
+	}
 }
 
 // Engine_Start_Config holds the common startup values. engine_start uses it to

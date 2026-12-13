@@ -52,13 +52,13 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `screen_clear :: proc(clear_color: Color)` | screen_clear fills the current target with clear_color. |
 | `screen_get_height :: proc() -> int` | screen_get_height returns the drawing area height in physical pixels, or 0 before engine_init. |
 | `screen_get_physical_size :: proc() -> Vec2` | screen_get_physical_size returns the drawing area size in physical pixels. |
-| `screen_get_size :: proc() -> Vec2` | screen_get_size returns the drawing area size in logical pixels. |
+| `screen_get_size :: proc() -> Vec2` | screen_get_size returns the window drawing area in logical pixels. |
 | `screen_get_width :: proc() -> int` | screen_get_width returns the drawing area width in physical pixels, or 0 before engine_init. |
 | `screen_present :: proc()` | screen_present shows the finished frame and applies the FPS limit. |
 | `screen_read_backbuffer :: proc(pixels: []Color) -> bool` | screen_read_backbuffer copies the current backbuffer into `pixels`. |
 | `screen_set_blend_mode :: proc(mode: Blend_Mode)` | screen_set_blend_mode sets how later draws blend with the target. |
 | `screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect))` | screen_set_scissor_rect stops later draws outside scissor_rect. |
-| `screen_set_size :: proc(width: int, height: int)` | screen_set_size resizes the drawing area of the window to width and height. |
+| `screen_set_size :: proc(width: int, height: int)` | screen_set_size passes width and height to karl2d unchanged. |
 | `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
 | `screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: int) -> bool` | screenshot_capture_pixels writes a caller-supplied `width * height` RGBA buffer to `path` as a PNG. |
 | `screenshot_parse_args :: proc(args: []string = nil) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>`, `--shot-frame <n>`, and `--shot-frames <count>` from the process arguments. |
@@ -85,12 +85,12 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `camera_new :: proc(initial_screen_size: Vec2) -> Camera` | camera_new returns a camera initialized like camera_init. |
 | `camera_reset :: proc(camera: ^Camera)` | camera_reset restores target, rotation, and zoom to their defaults. |
 | `camera_rotate :: proc(camera: ^Camera, direction: f32, delta_time: f32)` | camera_rotate turns the camera by rotation_speed * delta_time * direction radians. |
-| `camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2` | camera_screen_to_world converts a physical screen pixel to world coordinates. |
+| `camera_screen_to_world :: proc(camera: Camera, screen_pos: Vec2) -> Vec2` | camera_screen_to_world converts a point in the active target's content space to world coordinates. |
 | `camera_shake :: proc(camera: ^Camera, strength: f32, duration: f32)` | camera_shake starts a shake that decays to zero over duration seconds. |
 | `camera_update :: proc(camera: ^Camera, engine_state: ^Engine_State)` | camera_update applies screen resizes, then updates the camera for its mode. |
 | `camera_visible_half_extents :: proc(camera: Camera, screen_size: Vec2) -> Vec2` | camera_visible_half_extents returns half the width and height of the visible world area. |
 | `camera_visible_tile_range :: proc( camera: Camera, screen_size: Vec2, tile_size: int, ) -> ( tile_min: Tile_Position, tile_max: Tile_Position, )` | camera_visible_tile_range returns the inclusive tile range that covers the padded visible area. |
-| `camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2` | camera_world_to_screen converts a world point to physical screen pixels. |
+| `camera_world_to_screen :: proc(camera: Camera, world_pos: Vec2) -> Vec2` | camera_world_to_screen converts a world point to the active target's content space. |
 | `camera_zoom_step :: proc(camera: ^Camera, direction: f32)` | camera_zoom_step changes zoom by zoom_delta * direction. |
 | `post_process_add_pass :: proc(post_process: ^Post_Process, pass: Post_Process_Pass) -> int` | post_process_add_pass appends a pass and returns its index. |
 | `post_process_begin :: proc(post_process: ^Post_Process, clear_color: Color)` | post_process_begin selects the first render texture and clears it. |
@@ -113,7 +113,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 
 | Signature | Intent |
 |---|---|
-| `event_get_events :: proc() -> []Event` | Returns the events karl2d collected for this frame. |
+| `event_get_events :: proc() -> []Event` | Returns the events karl2d collected for this frame in logical pixels. |
 | `gamepad_button_is_held :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_is_held returns true when the button is held on an active layer. |
 | `gamepad_button_went_down :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_went_down returns true when the button went down this frame on an active layer. |
 | `gamepad_button_went_up :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_went_up returns true when the button went up this frame on an active layer. |
@@ -171,12 +171,11 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `mouse_button_is_held :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button is held on an active layer. |
 | `mouse_button_went_down :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button went down this frame on an active layer. |
 | `mouse_button_went_up :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button went up this frame on an active layer. |
-| `mouse_get_delta :: proc() -> Vec2` | Returns the mouse movement since the previous frame. |
+| `mouse_get_delta :: proc() -> Vec2` | Returns the mouse movement since the previous frame in logical pixels. |
 | `mouse_get_physical_position :: proc() -> Vec2` | Returns the cursor position in physical pixels. |
-| `mouse_get_position :: proc() -> Vec2` | Returns the cursor position in logical units. |
+| `mouse_get_position :: proc() -> Vec2` | Returns the cursor position in logical pixels. |
 | `mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32` | Returns the vertical wheel movement for this frame. |
 | `mouse_get_world_position :: proc(camera: ^Camera) -> Vec2` | Returns the cursor position converted to world space through `camera`. |
-| `mouse_position_to_logical :: proc(position: Vec2) -> Vec2` | Converts a physical position to logical units by dividing by the window scale. |
 | `touch_get_all :: proc() -> []Touch` | touch_get_all returns every touch active this frame, including touches that ended this frame. |
 | `touch_set_mouse_emulation :: proc(emulation: Mouse_Touch_Emulation)` | touch_set_mouse_emulation changes how karl2d converts touches and mouse events. |
 
@@ -221,6 +220,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `render_texture_create :: proc( width: int, height: int, mip_levels := 1, ) -> ( render_texture: Render_Texture, err: Asset_Error, )` | render_texture_create allocates a render texture with the given size and mip level count. |
 | `render_texture_destroy :: proc(render_texture: Render_Texture)` | render_texture_destroy frees the GPU texture and render target. |
 | `render_texture_set :: proc(render_texture: Maybe(Render_Texture))` | render_texture_set directs later draws into render_texture. |
+| `render_texture_set_scaled :: proc(render_texture: Render_Texture, content_scale: f32)` | render_texture_set_scaled directs later draws into render_texture and uses content_scale as the ratio between content units and texture pixels. |
 | `shader_compile_from_bytes :: proc( vertex_shader_bytes: []byte, fragment_shader_bytes: []byte, resolver: Shader_Include_Resolver = nil, allocator := context.allocator, ) -> ( compiled: Compiled_Shader, err: Asset_Error, )` | shader_compile_from_bytes compiles vertex and fragment shader source from memory without loading it. |
 | `shader_compile_from_file :: proc( vertex_filename: string, fragment_filename: string, allocator := context.allocator, ) -> ( compiled: Compiled_Shader, err: Asset_Error, )` | shader_compile_from_file compiles vertex and fragment source files without loading them. |
 | `shader_destroy :: proc(shader: Shader)` | shader_destroy frees the shader and its CPU-side buffers. |
@@ -260,7 +260,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `shapes_draw_polygon :: proc(points: []Vec2, color: Color)` | shapes_draw_polygon fills a convex polygon with a triangle fan. |
 | `shapes_draw_polygon_outline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polygon_outline draws the closed edge of a polygon. |
 | `shapes_draw_polyline :: proc(points: []Vec2, thickness: f32, color: Color)` | shapes_draw_polyline draws connected lines through the points. |
-| `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect. |
+| `shapes_draw_rectangle :: proc(rect: Rect, color: Color, origin: Vec2 = {}, rotation: f32 = 0)` | shapes_draw_rectangle fills rect in logical pixels on the window. |
 | `shapes_draw_rectangle_outline :: proc( rect: Rect, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline draws a rect border thickness pixels wide. |
 | `shapes_draw_rectangle_outline_vec :: proc( position: Vec2, size: Vec2, thickness: f32, color: Color, placement := Outline_Placement.Inside, origin: Vec2 = {}, rotation: f32 = 0, )` | shapes_draw_rectangle_outline_vec draws a rect border from its top-left position and size. |
 | `shapes_draw_rectangle_outline_with_options :: proc( rect: Rect, thickness: f32, color: Color, options: Draw_Options, )` | shapes_draw_rectangle_outline_with_options draws a rect border. |
@@ -378,7 +378,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_progressbar :: proc(ctx: ^UI_Context, current_value, max_value: f32, overlay: string = "")` | Draws a progress bar filled by `current_value / max_value` and clamps the fill to the range 0 to 1. |
 | `ui_push_font :: proc(ctx: ^UI_Context, font: UI_Font, size: f32)` | Saves the current font and size, then uses `font` at `size` pixels for the widgets that follow. |
 | `ui_radio :: proc( ctx: ^UI_Context, label: string, selected_radio_option: ^$Radio_Option, current_radio_option: Radio_Option, options: UI_Options = {.ALIGN_CENTER}, ) -> ( result: UI_Result_Set, )` | Draws a radio button for `current_radio_option`. |
-| `ui_render :: proc(ui: ^UI)` | Draws the frame command list through the engine renderer. |
+| `ui_render :: proc(ui: ^UI)` | Draws the frame command list through the engine renderer in logical pixels. |
 | `ui_same_line :: proc(ctx: ^UI_Context, spacing: i32 = -1, y_offset: i32 = 0)` | Places the next widget on the current row instead of starting a new one. |
 | `ui_screen_size :: proc() -> UI_Vec2` | ui_screen_size returns the logical drawing area in UI pixels. |
 | `ui_separator :: proc(ctx: ^UI_Context)` | Draws a full-width horizontal line between sections. |

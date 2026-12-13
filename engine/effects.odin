@@ -61,7 +61,7 @@ fade_finished :: proc(fade: Fade) -> bool {
 }
 
 // fade_draw fills the whole frame with the fade color at the current alpha.
-// It draws in physical screen pixels, so call it after camera_end and before
+// It draws in logical screen pixels, so call it after camera_end and before
 // the UI render. An alpha of zero draws nothing.
 fade_draw :: proc(fade: Fade) {
 	alpha := fade_alpha(fade)
@@ -69,7 +69,7 @@ fade_draw :: proc(fade: Fade) {
 		return
 	}
 
-	size := screen_get_physical_size()
+	size := screen_get_size()
 	if size.x <= 0 || size.y <= 0 {
 		return
 	}

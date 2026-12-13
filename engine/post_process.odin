@@ -138,13 +138,15 @@ post_process_add_pass :: proc(post_process: ^Post_Process, pass: Post_Process_Pa
 	return len(post_process.passes) - 1
 }
 
-// post_process_begin selects the first render texture and clears it. It does
-// nothing when init failed, so the scene draws to the screen unchanged.
+// post_process_begin selects the first render texture and clears it. It binds
+// the texture at the window scale, so the scene camera keeps drawing in logical
+// pixels. It does nothing when init failed, so the scene draws to the screen
+// unchanged.
 post_process_begin :: proc(post_process: ^Post_Process, clear_color: Color) {
 	if !post_process.initialized {
 		return
 	}
-	render_texture_set(post_process.textures[0])
+	render_texture_set_scaled(post_process.textures[0], window_get_scale())
 	screen_clear(clear_color)
 }
 
@@ -158,7 +160,9 @@ post_process_end :: proc(post_process: ^Post_Process) {
 }
 
 // post_process_draw runs the enabled passes through the two textures, then
-// draws the final texture to the screen. It does nothing when init failed.
+// draws the final texture to the screen. Pass destinations use the target
+// content size. The final blit uses the logical screen size. It does nothing
+// when init failed.
 post_process_draw :: proc(post_process: ^Post_Process) {
 	if !post_process.initialized {
 		return
@@ -168,13 +172,18 @@ post_process_draw :: proc(post_process: ^Post_Process) {
 	shader_set(nil)
 	source_index := 0
 	target_index := 1
+	scale := window_get_scale()
+	if scale <= 0 {
+		scale = 1
+	}
+	target_size := Rect{0, 0, f32(post_process.width) / scale, f32(post_process.height) / scale}
 
 	for &pass in post_process.passes {
 		if !pass.enabled || pass.shader.handle == SHADER_NONE {
 			continue
 		}
 
-		render_texture_set(post_process.textures[target_index])
+		render_texture_set_scaled(post_process.textures[target_index], scale)
 		screen_clear(COLOR_TRANSPARENT)
 		shader_set(pass.shader)
 		if pass.uniforms != nil {
@@ -182,8 +191,7 @@ post_process_draw :: proc(post_process: ^Post_Process) {
 		}
 
 		source := post_process.textures[source_index].texture
-		destination := Rect{0, 0, f32(post_process.width), f32(post_process.height)}
-		texture_draw_fit(source, texture_get_rect(source), destination)
+		texture_draw_fit(source, texture_get_rect(source), target_size)
 
 		shader_set(nil)
 		render_texture_set(nil)
@@ -191,8 +199,8 @@ post_process_draw :: proc(post_process: ^Post_Process) {
 	}
 
 	final := post_process.textures[source_index].texture
-	destination := Rect{0, 0, f32(post_process.width), f32(post_process.height)}
-	texture_draw_fit(final, texture_get_rect(final), destination)
+	screen := screen_get_size()
+	texture_draw_fit(final, texture_get_rect(final), {0, 0, screen.x, screen.y})
 }
 
 // post_process_vignette_pass loads the built-in vignette shader. `intensity`

@@ -164,23 +164,6 @@ camera_is_target_visible_far_outside_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-camera_world_to_screen_applies_camera_scale :: proc(t: ^testing.T) {
-	// Given
-	camera := DEFAULT_CAMERA
-	camera.target = {0, 0}
-	camera.offset = {0, 0}
-	camera.zoom = 2
-	camera.camera_scale = 1.5
-
-	// When
-	result := camera_world_to_screen(camera, {10, 20})
-
-	// Then
-	testing.expect_value(t, result.x, f32(30))
-	testing.expect_value(t, result.y, f32(60))
-}
-
-@(test)
 camera_update_go_to_animates_zoom :: proc(t: ^testing.T) {
 	// Given
 	camera := DEFAULT_CAMERA
@@ -411,31 +394,28 @@ camera_apply_reset_restores_defaults :: proc(t: ^testing.T) {
 	camera.target = {500, 500}
 	camera.rotation = 2
 	camera.zoom = 3
-	camera.camera_scale = 2
 	camera.offset = {0, 0}
 
 	// When
-	_camera_apply_reset(&camera, 2, {1920, 1080})
+	_camera_apply_reset(&camera, {1920, 1080})
 
 	// Then
 	testing.expect_value(t, camera.target.x, f32(0))
 	testing.expect_value(t, camera.target.y, f32(0))
 	testing.expect_value(t, camera.rotation, DEFAULT_CAMERA.default_rotation)
 	testing.expect_value(t, camera.zoom, DEFAULT_CAMERA.default_zoom)
-	testing.expect_value(t, camera.camera_scale, f32(2))
 	testing.expect_value(t, camera.offset, Vec2{960, 540})
 }
 
 @(test)
-camera_apply_resize_sets_scale_and_offset :: proc(t: ^testing.T) {
+camera_apply_resize_centers_offset :: proc(t: ^testing.T) {
 	// Given
 	camera := DEFAULT_CAMERA
 
 	// When
-	_camera_apply_resize(&camera, 1.5, {1920, 1080})
+	_camera_apply_resize(&camera, {1920, 1080})
 
 	// Then
-	testing.expect_value(t, camera.camera_scale, f32(1.5))
 	testing.expect_value(t, camera.offset, Vec2{960, 540})
 }
 
@@ -490,7 +470,6 @@ camera_move_moves_target_along_axes :: proc(t: ^testing.T) {
 	camera := DEFAULT_CAMERA
 	camera.target = {0, 0}
 	camera.zoom = 1
-	camera.camera_scale = 1
 
 	// When: move_speed 300 * delta_time 1 / zoom 1 = 300 world units
 	camera_move(&camera, 1, -1, 1)
@@ -505,7 +484,6 @@ camera_move_scales_with_zoom :: proc(t: ^testing.T) {
 	// Given
 	camera := DEFAULT_CAMERA
 	camera.zoom = 2
-	camera.camera_scale = 1
 
 	// When
 	camera_move(&camera, 1, 0, 1)

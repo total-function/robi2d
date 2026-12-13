@@ -8,7 +8,6 @@ import under_test "../../engine"
 import k2 "../../vendor/karl2d"
 import sc "../../vendor/karl2d/shader_compiler"
 
-fake_window_scale: f32
 fake_state: k2.State
 fake_render_backend_state: k2.Render_Backend_State
 fake_audio_backend_state: k2.Audio_Backend_State
@@ -265,7 +264,6 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	if !fake_interfaces_ready {
 		_init_fake_k2_interfaces()
 	}
-	fake_window_scale = scale
 	fake_draw_batch_count = 0
 	fake_shader_load_ok = false
 	fake_shader_error = ""
@@ -277,6 +275,7 @@ setup_fake_k2 :: proc(scale: f32, mouse_position: k2.Vec2, shift_held := false) 
 	fake_platform_state = {}
 	fake_platform_state.width = 1280
 	fake_platform_state.height = 720
+	fake_platform_state.window_scale = scale
 	fake_platform_state.window_mode = .Windowed
 	fake_state = {}
 	fake_state.allocator = context.allocator

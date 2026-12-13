@@ -11,7 +11,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 | `guides/platforms/windows.md` | Game developer | Current |
 | `guides/platforms/macos.md` | Game developer | Current |
 | `guides/platforms/android.md` | Game developer | Current |
-| `releases/beta-2026-12.md` | Game developer, agent | Current |
+| `releases/next-release.md` | Game developer, agent | Unreleased |
 | `releases/beta-2026-11.md` | Game developer, agent | Previous |
 | `guides/coding.md` | Engine developer, agent | Current |
 | `guides/assets.md` | Game developer | Current |

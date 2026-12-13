@@ -18,6 +18,7 @@ Nil_State :: struct {
 	using _:         Platform_State,
 	width:           int,
 	height:          int,
+	window_scale:    f32,
 	window_mode:     Window_Mode,
 	cursor_hidden:   bool,
 	mouse_locked:    bool,
@@ -91,7 +92,12 @@ nil_get_screen_width :: proc(s: ^Nil_State) -> int {return s.width}
 
 nil_get_screen_height :: proc(s: ^Nil_State) -> int {return s.height}
 
-nil_get_window_scale :: proc(s: ^Nil_State) -> f32 {return 1}
+nil_get_window_scale :: proc(s: ^Nil_State) -> f32 {
+	if s.window_scale <= 0 {
+		return 1
+	}
+	return s.window_scale
+}
 
 nil_set_window_mode :: proc(s: ^Nil_State, window_mode: Window_Mode) {
 	s.window_mode = window_mode

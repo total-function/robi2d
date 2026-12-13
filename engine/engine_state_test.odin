@@ -34,11 +34,10 @@ mouse_get_world_position_uses_the_camera :: proc(t: ^testing.T) {
 	camera.zoom = 2
 	camera.rotation = 0.4
 	camera.offset = {640, 360}
-	camera.camera_scale = 1
 
 	// When the mouse is converted with that camera
 	got := mouse_get_world_position(&camera)
-	want := camera_screen_to_world(camera, mouse_get_physical_position())
+	want := camera_screen_to_world(camera, mouse_get_position())
 
 	// Then the result follows the same camera transform
 	testing.expect(t, math.abs(got.x - want.x) < 0.01 && math.abs(got.y - want.y) < 0.01)

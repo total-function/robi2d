@@ -25,7 +25,7 @@ The sync keeps `build_android/`, `build_web/`, `default_fonts/`,
 
 ## Local changes
 
-Seven local changes are needed on top of `beta-2026-12`. Three are submitted
+Eight local changes are needed on top of `beta-2026-12`. Three are submitted
 upstream: #341 adds the nil platform, #344 removes the Wayland trailing commas,
 and #345 adds the shader error getter. #344 and #345 are drafts. The patches
 stay in `tools/patches/` until a karl2d tag includes them.
@@ -41,8 +41,9 @@ stay in `tools/patches/` until a karl2d tag includes them.
   accepts it. Remove the two commas. The patch stays with `dev-2026-12`. Verify
   it with `make check`.
 - `platform_nil.odin` adds a nil platform, selected with
-  `-define:KARL2D_PLATFORM=nil`. It reports the requested screen size, scale
-  `1`, and no events. Every window operation is a no-op. Pair it with
+  `-define:KARL2D_PLATFORM=nil`. It reports the requested screen size, a default
+  scale of `1`, and no events. Every window operation is a no-op. The
+  integration fake sets the scale, so a test can run at 200%. Pair it with
   `KARL2D_RENDER_BACKEND=nil` and `KARL2D_AUDIO_BACKEND=nil` for a run without
   a window, GPU, or audio device. `karl2d.odin` selects it before the OS
   platform. `make headless` uses this combination and stops after
@@ -74,6 +75,17 @@ stay in `tools/patches/` until a karl2d tag includes them.
   Back send Escape key events instead. The engine exposes this as
   `back_button_set_mode`, with `.Quit` as the default and `.Escape` as the
   opt-in.
+- `karl2d.odin` adds `set_content_scale`, `get_content_scale`, and
+  `get_projection_matrix`. The projection divides the target size by the
+  content scale, so drawing uses content units. `0` means auto: the window uses
+  the OS scale and a render texture uses `1`. A window scale change rebuilds
+  the projection. Dynamic text includes the content scale in
+  `_font_render_size`, so glyphs stay crisp and `inv_render_scale` still cancels
+  the scale. `screen_to_camera` and `camera_to_screen` use the content height
+  for `flip_y`. The projection getter lets the integration test check the
+  divide. `platform_nil.odin` gains a `window_scale` field for the test fake.
+  The engine wraps the setter in `render_texture_set` and
+  `render_texture_set_scaled`.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script applies the patches in filename order and
