@@ -50,7 +50,8 @@ raw_full_window_rect_covers_the_logical_window :: proc(t: ^testing.T) {
 	// When a raw rectangle covers the logical screen
 	under_test.shapes_draw_rectangle({0, 0, screen.x, screen.y}, under_test.COLOR_RED)
 
-	// Then the projection divides physical pixels by the window scale
+	// Then the active scale is the window scale. The projection divide itself is
+	// checked in projection_divides_the_window_by_the_content_scale.
 	testing.expect_value(t, k2.get_content_scale(), f32(2))
 
 	// And the queued vertices span the logical window, not the physical one
@@ -167,7 +168,13 @@ render_texture_defaults_to_pixel_space_and_scaled_binding_restores_logical_space
 }
 
 @(private)
-_vertex_bounds :: proc(first: int, count: int) -> (minimum: k2.Vec2, maximum: k2.Vec2) {
+_screen_space_vertex_bounds :: proc(
+	first: int,
+	count: int,
+) -> (
+	minimum: k2.Vec2,
+	maximum: k2.Vec2,
+) {
 	minimum = {math.INF_F32, math.INF_F32}
 	maximum = {-math.INF_F32, -math.INF_F32}
 	for index in first ..< first + count {

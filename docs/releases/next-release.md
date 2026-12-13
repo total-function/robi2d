@@ -1,9 +1,39 @@
-# Robi2D beta-2027-01
+# Robi2D next release
 
-This release gives game drawing one screen space in logical pixels.
+This release moves the vendored karl2d to `beta-2026-12`, the pinned Odin
+toolchain to `dev-2026-12`, and game drawing to one screen space in logical
+pixels.
 
-## Changes from beta-2026-12
+## What is in this release
 
+- The engine, the runtime, and the optional SDL3 desktop wrapper
+- The 14-scene examples app and the starter game template
+- The asset tools: `assetc`, `trackc`, and `check_trace`
+- Linux, macOS, and Windows desktop builds, the Android target, and the web
+  build
+- Headless runs, scripted scenarios, and trace checks
+- A Windows native target with a CI job
+- An Android target with a CI job
+
+## Changes from beta-2026-11
+
+- karl2d `beta-2026-12`, including Android support and the new shader compiler.
+- Odin `dev-2026-12`.
+- Screenshots and GIF frames read the screen through karl2d's
+  `load_image_from_screen`.
+- Shader loads report the compiler, linker, or backend message through
+  `shader_get_last_error`.
+- Circle outlines keep the old center placement with the new outline API.
+- Rectangle outlines gain placement, origin, rotation, and a position and size
+  form. The two new rectangle middle points are available.
+- `engine/image.odin` wraps the karl2d RAM image API. Screenshots write PNG
+  through `image_save_to_file`, and the screenshot path no longer imports
+  `vendor:stb/image`.
+- `engine/shader.odin` exposes compiled shaders, include resolution, matrix and
+  array constants, and precompiled `.k2shader` loading.
+- The audio test decodes a short OGG stream with the nil platform and nil
+  audio backend.
+- The UI text box initializes its edit state with the UI allocator.
 - Window drawing uses logical pixels for raw shapes, textures, sprites, text,
   the camera, the mouse, touch, and the UI.
 - karl2d gains a target content scale. The window follows the OS scale, and a
@@ -41,6 +71,13 @@ render texture allocation, and the GPU scissor rect.
 ## Known limits
 
 - Beta. The API may change.
+- CI covers Linux, macOS, Windows, and Android x86_64. A physical arm64 Android
+  device check stays manual.
+- Games pin the engine by commit. The tag is a release label.
+- Precompiled `.k2shader` files must be rebuilt with `make shaders` after a
+  karl2d tag change.
+- The audio decode test needs no sound device. Playback on a real device stays
+  in the backlog as a manual check.
 - A static font still draws its pre-baked glyphs, so it can look soft on a
   high-DPI window. Dynamic fonts size their glyphs for the active scale.
 

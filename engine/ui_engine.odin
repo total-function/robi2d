@@ -117,6 +117,7 @@ UI :: struct {
 
 // Input snapshot passed to `_ui_begin`.
 UI_Input_State :: struct {
+	// Logical position of the pointer in the drawing area.
 	mouse_position: Vec2,
 	// Held modifiers, used for the key-to-char fallback.
 	modifiers:      bit_set[Keyboard_Modifier],

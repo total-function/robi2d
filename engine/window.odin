@@ -20,7 +20,8 @@ Window_Position :: struct {
 // nil to ignore that event. `user_data` is passed back unchanged.
 Window_Callbacks :: struct {
 	user_data: rawptr,
-	// resize runs when the drawable area changes size.
+	// resize runs when the drawable area changes size. width and height are
+	// logical pixels.
 	resize:    proc(user_data: rawptr, width: int, height: int),
 	// focus runs when the window gains or loses focus.
 	focus:     proc(user_data: rawptr, focused: bool),

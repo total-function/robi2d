@@ -60,8 +60,8 @@ or input. See `docs/guides/testing.md`.
 The window has one screen space for game drawing: logical pixels. The camera
 projects world units into that space, and raw shapes, sprites, text, and UI draw
 in the same space. `screen_get_size`, `camera_world_to_screen`,
-`camera_screen_to_world`, `mouse_get_position`, and `touch_get_all` all use
-logical pixels on the window.
+`camera_screen_to_world`, `mouse_get_position`, `mouse_get_delta`,
+`touch_get_all`, and `event_get_events` all use logical pixels on the window.
 
 Physical pixels appear only at a real boundary: framebuffer readback,
 screenshots, GIF capture, render texture allocation, and the GPU scissor rect.

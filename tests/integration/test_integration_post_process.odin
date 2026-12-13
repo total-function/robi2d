@@ -106,8 +106,8 @@ post_process_draw_uses_logical_content_sizes_on_a_scaled_window :: proc(t: ^test
 	// Then the pass quad uses width / scale and the final blit uses the logical screen
 	vertex_bytes := fake_state.vertex_buffer_cpu_used
 	testing.expectf(t, vertex_bytes >= 12 * 20, "queued %d vertex bytes", vertex_bytes)
-	pass_min, pass_max := _vertex_bounds(0, 6)
-	final_min, final_max := _vertex_bounds(6, 6)
+	pass_min, pass_max := _screen_space_vertex_bounds(0, 6)
+	final_min, final_max := _screen_space_vertex_bounds(6, 6)
 	testing.expectf(t, pass_min.x <= 0.001 && pass_min.y <= 0.001, "pass min was %v", pass_min)
 	testing.expectf(
 		t,

@@ -1016,7 +1016,7 @@ and `make test` includes it. The real-device playback check stays open in
 - Regenerate `docs/reference/api_index.md`.
 - Update `docs/guides/architecture.md` import tables.
 - Update `docs/README.md` with the new recipes.
-- Update `docs/releases/beta-2026-12.md` known limits when adoption is complete.
+- Update `docs/releases/next-release.md` known limits when adoption is complete.
 - Keep `docs/vendor/karl2d_changes.md` current.
 
 **Done when:** every new public proc appears in the API index and every changed
