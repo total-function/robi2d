@@ -14,7 +14,6 @@ _ui_container_test_begin :: proc(ui: ^UI, mouse: UI_Vec2) {
 		&input_manager,
 		UI_Input_State {
 			mouse_position = Vec2{f32(mouse.x), f32(mouse.y)},
-			window_scale = 1,
 			screen_size = Vec2{800, 600},
 		},
 	)

@@ -4,6 +4,7 @@ import "base:runtime"
 import "core:testing"
 
 import under_test "../../engine"
+import k2 "../../vendor/karl2d"
 
 @(private)
 _post_process_test_quiet_logger :: proc(
@@ -76,4 +77,49 @@ post_process_draw_skips_a_disabled_pass :: proc(t: ^testing.T) {
 
 	// Then the disabled pass did not run
 	testing.expect_value(t, disabled_pass_uniform_count, 0)
+}
+
+@(test)
+post_process_draw_uses_logical_content_sizes_on_a_scaled_window :: proc(t: ^testing.T) {
+	// Given a scale-2 window and a 1000 by 500 post-process target
+	setup_fake_k2(2, {0, 0})
+	fake_texture_load_ok = true
+	fake_state.vertex_buffer_cpu = make([]u8, 8192)
+	defer delete(fake_state.vertex_buffer_cpu)
+	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
+	defer delete(fake_state.batch_draw_calls)
+	post_process: under_test.Post_Process
+	defer under_test.post_process_destroy(&post_process)
+	initialized := under_test.post_process_init(&post_process, 1000, 500)
+	testing.expect(t, initialized, "the fake should create the post-process textures")
+	under_test.post_process_add_pass(
+		&post_process,
+		{shader = fake_state.default_shader, enabled = true},
+	)
+
+	// When the scene target is bound and the passes draw
+	under_test.post_process_begin(&post_process, under_test.COLOR_BLACK)
+	testing.expect_value(t, k2.get_content_scale(), f32(2))
+	under_test.post_process_end(&post_process)
+	under_test.post_process_draw(&post_process)
+
+	// Then the pass quad uses width / scale and the final blit uses the logical screen
+	vertex_bytes := fake_state.vertex_buffer_cpu_used
+	testing.expectf(t, vertex_bytes >= 12 * 20, "queued %d vertex bytes", vertex_bytes)
+	pass_min, pass_max := _vertex_bounds(0, 6)
+	final_min, final_max := _vertex_bounds(6, 6)
+	testing.expectf(t, pass_min.x <= 0.001 && pass_min.y <= 0.001, "pass min was %v", pass_min)
+	testing.expectf(
+		t,
+		abs(pass_max.x - 500) < 0.001 && abs(pass_max.y - 250) < 0.001,
+		"pass max was %v, want 500 by 250",
+		pass_max,
+	)
+	testing.expectf(t, final_min.x <= 0.001 && final_min.y <= 0.001, "final min was %v", final_min)
+	testing.expectf(
+		t,
+		abs(final_max.x - 640) < 0.001 && abs(final_max.y - 360) < 0.001,
+		"final max was %v, want 640 by 360",
+		final_max,
+	)
 }

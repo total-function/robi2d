@@ -75,15 +75,17 @@ stay in `tools/patches/` until a karl2d tag includes them.
   Back send Escape key events instead. The engine exposes this as
   `back_button_set_mode`, with `.Quit` as the default and `.Escape` as the
   opt-in.
-- `karl2d.odin` adds `set_content_scale` and `get_content_scale`. The projection
-  divides the target size by the content scale, so drawing uses content units.
-  `0` means auto: the window uses the OS scale and a render texture uses `1`.
-  A window scale change rebuilds the projection. Dynamic text includes the
-  content scale in `_font_render_size`, so glyphs stay crisp and
-  `inv_render_scale` still cancels the scale. `screen_to_camera` and
-  `camera_to_screen` use the content height for `flip_y`. `platform_nil.odin`
-  gains a `window_scale` field for the test fake. The engine wraps the setter in
-  `render_texture_set` and `render_texture_set_scaled`.
+- `karl2d.odin` adds `set_content_scale`, `get_content_scale`, and
+  `get_projection_matrix`. The projection divides the target size by the
+  content scale, so drawing uses content units. `0` means auto: the window uses
+  the OS scale and a render texture uses `1`. A window scale change rebuilds
+  the projection. Dynamic text includes the content scale in
+  `_font_render_size`, so glyphs stay crisp and `inv_render_scale` still cancels
+  the scale. `screen_to_camera` and `camera_to_screen` use the content height
+  for `flip_y`. The projection getter lets the integration test check the
+  divide. `platform_nil.odin` gains a `window_scale` field for the test fake.
+  The engine wraps the setter in `render_texture_set` and
+  `render_texture_set_scaled`.
 
 Each change is stored in `tools/patches/` and applied by `tools/sync_vendor.sh`
 after it extracts the tag. The script applies the patches in filename order and

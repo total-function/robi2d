@@ -41,6 +41,9 @@ render_texture_destroy :: proc(render_texture: Render_Texture) {
 // pixels. Returning to the window restores the window scale.
 render_texture_set :: proc(render_texture: Maybe(Render_Texture)) {
 	if texture, ok := render_texture.?; ok {
+		if !_render_texture_is_valid(texture) {
+			return
+		}
 		k2.set_render_texture(texture)
 		_screen_content_scale = 1
 		k2.set_content_scale(1)
@@ -57,7 +60,20 @@ render_texture_set :: proc(render_texture: Maybe(Render_Texture)) {
 // scale so the scene camera keeps drawing in logical pixels.
 render_texture_set_scaled :: proc(render_texture: Render_Texture, content_scale: f32) {
 	assert(content_scale > 0, "render_texture_set_scaled needs a positive content scale")
+	if !_render_texture_is_valid(render_texture) {
+		return
+	}
 	k2.set_render_texture(render_texture)
 	_screen_content_scale = content_scale
 	k2.set_content_scale(content_scale)
+}
+
+// _render_texture_is_valid reports whether karl2d can bind the target. An
+// invalid bind leaves the current target and content scale unchanged.
+@(private)
+_render_texture_is_valid :: proc(render_texture: Render_Texture) -> bool {
+	return(
+		render_texture.texture != TEXTURE_NONE &&
+		render_texture.render_target != k2.RENDER_TARGET_NONE \
+	)
 }

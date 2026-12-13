@@ -74,9 +74,15 @@ mouse_get_world_position :: proc(camera: ^Camera) -> Vec2 {
 	return camera_screen_to_world(camera^, mouse_get_position())
 }
 
-// Returns the mouse movement since the previous frame.
+// Returns the mouse movement since the previous frame in logical pixels. It
+// divides the physical delta by the window scale, the same space as
+// mouse_get_position.
 mouse_get_delta :: proc() -> Vec2 {
-	return k2.get_mouse_delta()
+	scale := window_get_scale()
+	if scale <= 0 {
+		return k2.get_mouse_delta()
+	}
+	return k2.get_mouse_delta() / scale
 }
 
 // Returns the vertical wheel movement for this frame. Positive means up.

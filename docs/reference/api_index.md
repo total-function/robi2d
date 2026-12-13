@@ -58,7 +58,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `screen_read_backbuffer :: proc(pixels: []Color) -> bool` | screen_read_backbuffer copies the current backbuffer into `pixels`. |
 | `screen_set_blend_mode :: proc(mode: Blend_Mode)` | screen_set_blend_mode sets how later draws blend with the target. |
 | `screen_set_scissor_rect :: proc(scissor_rect: Maybe(Rect))` | screen_set_scissor_rect stops later draws outside scissor_rect. |
-| `screen_set_size :: proc(width: int, height: int)` | screen_set_size requests a window drawing area of width by height physical pixels. |
+| `screen_set_size :: proc(width: int, height: int)` | screen_set_size passes width and height to karl2d unchanged. |
 | `screenshot_capture :: proc(path: string) -> bool` | screenshot_capture reads the current backbuffer and writes a PNG. |
 | `screenshot_capture_pixels :: proc(path: string, pixels: []Color, width, height: int) -> bool` | screenshot_capture_pixels writes a caller-supplied `width * height` RGBA buffer to `path` as a PNG. |
 | `screenshot_parse_args :: proc(args: []string = nil) -> Screenshot_Args` | screenshot_parse_args reads `--shot <path>`, `--shot-frame <n>`, and `--shot-frames <count>` from the process arguments. |
@@ -113,7 +113,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 
 | Signature | Intent |
 |---|---|
-| `event_get_events :: proc() -> []Event` | Returns the events karl2d collected for this frame. |
+| `event_get_events :: proc() -> []Event` | Returns the events karl2d collected for this frame in logical pixels. |
 | `gamepad_button_is_held :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_is_held returns true when the button is held on an active layer. |
 | `gamepad_button_went_down :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_went_down returns true when the button went down this frame on an active layer. |
 | `gamepad_button_went_up :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, gamepad_index: Gamepad_Index, gamepad_button: Gamepad_Button, ) -> bool` | gamepad_button_went_up returns true when the button went up this frame on an active layer. |
@@ -171,7 +171,7 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `mouse_button_is_held :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button is held on an active layer. |
 | `mouse_button_went_down :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button went down this frame on an active layer. |
 | `mouse_button_went_up :: proc( input_manager: ^Input_Manager, input_layer: Input_Layer, mouse_button: Mouse_Button, ) -> bool` | Returns true when the button went up this frame on an active layer. |
-| `mouse_get_delta :: proc() -> Vec2` | Returns the mouse movement since the previous frame. |
+| `mouse_get_delta :: proc() -> Vec2` | Returns the mouse movement since the previous frame in logical pixels. |
 | `mouse_get_physical_position :: proc() -> Vec2` | Returns the cursor position in physical pixels. |
 | `mouse_get_position :: proc() -> Vec2` | Returns the cursor position in logical pixels. |
 | `mouse_get_wheel_delta :: proc(input_manager: ^Input_Manager, input_layer: Input_Layer) -> f32` | Returns the vertical wheel movement for this frame. |

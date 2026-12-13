@@ -20,9 +20,10 @@ _screen_target_scale :: proc() -> f32 {
 	return window_get_scale()
 }
 
-// screen_set_size requests a window drawing area of width by height physical
-// pixels. The OS scale is applied on top of that size. Before engine_init, it
-// is a no-op so headless tests can apply settings safely.
+// screen_set_size passes width and height to karl2d unchanged. The platform
+// interprets them: X11 and Windows use physical pixels, Wayland and macOS
+// multiply by the OS scale, and Android ignores the request. Before engine_init,
+// it is a no-op so headless tests can apply settings safely.
 screen_set_size :: proc(width: int, height: int) {
 	if !_engine_initialized {
 		return

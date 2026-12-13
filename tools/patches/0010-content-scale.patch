@@ -1,5 +1,5 @@
 diff --git a/vendor/karl2d/karl2d.odin b/vendor/karl2d/karl2d.odin
-index 151e5aa..180c7d9 100644
+index 151e5aa..6434428 100644
 --- a/vendor/karl2d/karl2d.odin
 +++ b/vendor/karl2d/karl2d.odin
 @@ -708,6 +708,7 @@ process_events :: proc() {
@@ -10,7 +10,7 @@ index 151e5aa..180c7d9 100644
  		}
  	}
  }
-@@ -845,6 +846,32 @@ get_window_scale :: proc() -> f32 {
+@@ -845,6 +846,39 @@ get_window_scale :: proc() -> f32 {
  	return pf.get_window_scale(s.pf_state)
  }
  
@@ -40,10 +40,17 @@ index 151e5aa..180c7d9 100644
 +	return _content_scale()
 +}
 +
++// Get the projection matrix for the current render target and content scale. The matrix is rebuilt
++// when the target, the content scale, or the window scale changes.
++get_projection_matrix :: proc() -> Mat4 {
++	assert_initialized()
++	return s.proj_matrix
++}
++
  // Use to change between windowed mode, resizable windowed mode and fullscreen
  set_window_mode :: proc(window_mode: Window_Mode) {
  	assert_initialized()
-@@ -7355,6 +7382,7 @@ screen_to_camera :: proc(pos: Vec2, camera: Camera) -> Vec2 {
+@@ -7355,6 +7389,7 @@ screen_to_camera :: proc(pos: Vec2, camera: Camera) -> Vec2 {
  	pos := pos
  
  	// Screen Y counts down from the top. A flipped camera counts it from the bottom of the surface.
@@ -51,7 +58,7 @@ index 151e5aa..180c7d9 100644
  	if camera.flip_y {
  		surface_height := s.current_render_target_height
  
-@@ -7362,7 +7390,7 @@ screen_to_camera :: proc(pos: Vec2, camera: Camera) -> Vec2 {
+@@ -7362,7 +7397,7 @@ screen_to_camera :: proc(pos: Vec2, camera: Camera) -> Vec2 {
  			surface_height = pf.get_screen_height(s.pf_state)
  		}
  
@@ -60,7 +67,7 @@ index 151e5aa..180c7d9 100644
  	}
  
  	return (camera_inverse_view_matrix(camera) * Vec4 { pos.x, pos.y, 0, 1 }).xy
-@@ -7380,7 +7408,7 @@ camera_to_screen :: proc(pos: Vec2, camera: Camera) -> Vec2 {
+@@ -7380,7 +7415,7 @@ camera_to_screen :: proc(pos: Vec2, camera: Camera) -> Vec2 {
  			surface_height = pf.get_screen_height(s.pf_state)
  		}
  
@@ -69,7 +76,7 @@ index 151e5aa..180c7d9 100644
  	}
  
  	return res
-@@ -8545,6 +8573,9 @@ State :: struct {
+@@ -8545,6 +8580,9 @@ State :: struct {
  	// projection, and to measure Y up from the bottom of it, without asking the backend.
  	current_render_target_width: int,
  	current_render_target_height: int,
@@ -79,7 +86,7 @@ index 151e5aa..180c7d9 100644
  	current_blend_mode: Blend_Mode,
  
  	// Recorded but not drawn yet. They all point into `vertex_buffer_cpu`.
-@@ -9599,17 +9630,21 @@ _update_projection_matrix :: proc() {
+@@ -9599,17 +9637,21 @@ _update_projection_matrix :: proc() {
  		h = s.current_render_target_height
  	}
  
@@ -103,7 +110,7 @@ index 151e5aa..180c7d9 100644
  			s.depth_range_min, s.depth_range_max,
  			clip_z_min, clip_z_max,
  		)
-@@ -9619,6 +9654,21 @@ _update_projection_matrix :: proc() {
+@@ -9619,6 +9661,21 @@ _update_projection_matrix :: proc() {
  	s.draw_call_changes += { .Constants }
  }
  
@@ -125,7 +132,7 @@ index 151e5aa..180c7d9 100644
  // Returns true if the currently used camera wants the Y axis to be flipped.
  _camera_flip_y :: proc() -> bool {
  	if cam, cam_ok := s.current_camera.?; cam_ok {
-@@ -9635,7 +9685,7 @@ _font_render_size :: proc(font_size: f32) -> int {
+@@ -9635,7 +9692,7 @@ _font_render_size :: proc(font_size: f32) -> int {
  		camera_zoom = cam.zoom
  	}
  

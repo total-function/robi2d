@@ -1257,9 +1257,9 @@ negative, and edge tiles, and the polygon and depth sort have tests.
 
 ### 19.2 View range and streaming (S)
 
-Add `world_map_visible_tile_range`. In iso, multiply the logical screen size by
-`camera.camera_scale`, project the four corners through
-`camera_screen_to_world`, invert them, and pad the result by one tile. Change
+Add `world_map_visible_tile_range`. In iso, project the four corners of the
+logical screen size through `camera_screen_to_world`, invert them, and pad the
+result by one tile. Change
 the load and drop helpers to take a tile range. `world_map_update` picks the
 range by layout.
 

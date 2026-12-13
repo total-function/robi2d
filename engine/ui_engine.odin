@@ -118,9 +118,6 @@ UI :: struct {
 // Input snapshot passed to `_ui_begin`.
 UI_Input_State :: struct {
 	mouse_position: Vec2,
-	// window_scale converts raw mouse move event positions from physical to UI
-	// pixels. UI layout and draw commands already use logical pixels.
-	window_scale:   f32,
 	// Held modifiers, used for the key-to-char fallback.
 	modifiers:      bit_set[Keyboard_Modifier],
 	// Logical size of the drawing area, used to place toasts.
@@ -205,11 +202,10 @@ ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager) {
 		ui,
 		input_manager,
 		UI_Input_State {
-			mouse_get_position(),
-			window_get_scale(),
-			keyboard_get_held_modifiers(),
-			screen_get_size(),
-			engine_get_time(),
+			mouse_position = mouse_get_position(),
+			modifiers = keyboard_get_held_modifiers(),
+			screen_size = screen_get_size(),
+			time = engine_get_time(),
 		},
 	)
 }
@@ -267,8 +263,11 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 				ctx.hover_id = 0
 				_ui_set_focus(ctx, 0)
 			case Event_Mouse_Move:
-				move_position := event_variant.position / input_state.window_scale
-				_ui_input_mouse_move(ctx, i32(move_position.x), i32(move_position.y))
+				_ui_input_mouse_move(
+					ctx,
+					i32(event_variant.position.x),
+					i32(event_variant.position.y),
+				)
 			case Event_Text_Input:
 				if text_input_allowed {
 					_ui_input_rune(ctx, event_variant.typed)

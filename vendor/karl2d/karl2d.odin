@@ -872,6 +872,13 @@ get_content_scale :: proc() -> f32 {
 	return _content_scale()
 }
 
+// Get the projection matrix for the current render target and content scale. The matrix is rebuilt
+// when the target, the content scale, or the window scale changes.
+get_projection_matrix :: proc() -> Mat4 {
+	assert_initialized()
+	return s.proj_matrix
+}
+
 // Use to change between windowed mode, resizable windowed mode and fullscreen
 set_window_mode :: proc(window_mode: Window_Mode) {
 	assert_initialized()

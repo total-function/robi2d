@@ -67,3 +67,42 @@ test_integration_ui_render_queues_a_hud_window_with_the_fake_backend :: proc(t: 
 	// Then the fake backend received the draw call
 	testing.expect_value(t, fake_draw_batch_count, 1)
 }
+
+@(test)
+ui_render_at_scale_two_queues_logical_vertices_and_a_physical_scissor :: proc(t: ^testing.T) {
+	// Given a scale-2 window and a HUD at logical 10, 20 by 30 by 40
+	setup_fake_k2(2, {0, 0})
+	fake_state.vertex_buffer_cpu = make([]u8, 8192)
+	defer delete(fake_state.vertex_buffer_cpu)
+	fake_state.batch_draw_calls = make([dynamic]k2.Draw_Call)
+	defer delete(fake_state.batch_draw_calls)
+	ui := new(under_test.UI)
+	defer free(ui)
+	under_test.ui_init(ui)
+	input_manager: under_test.Input_Manager
+
+	// When the frame is drawn
+	under_test.ui_begin(ui, &input_manager)
+	{
+		under_test.ui_hud_window(&ui.ctx, "hud", {10, 20, 30, 40})
+	}
+	under_test.ui_end(ui)
+	under_test.ui_render(ui)
+
+	// Then the queued vertices stay in the logical rect, not twice its size
+	vertex_bytes := fake_state.vertex_buffer_cpu_used
+	testing.expectf(t, vertex_bytes > 0, "ui_render should queue vertices")
+	count := vertex_bytes / 20
+	minimum, maximum := _vertex_bounds(0, count)
+	testing.expectf(t, minimum.x >= 8 && minimum.y >= 18, "bounds min was %v", minimum)
+	testing.expectf(t, maximum.x <= 42 && maximum.y <= 62, "bounds max was %v", maximum)
+
+	// And a logical scissor becomes physical
+	defer under_test.screen_set_scissor_rect(nil)
+	under_test.screen_set_scissor_rect(under_test.Rect{10, 20, 30, 40})
+	physical, ok := fake_state.current_scissor.?
+	testing.expect(t, ok, "the scissor should be set")
+	if ok {
+		testing.expect_value(t, physical, k2.Rect{20, 40, 60, 80})
+	}
+}
