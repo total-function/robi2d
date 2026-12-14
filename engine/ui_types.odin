@@ -44,6 +44,16 @@ UI_WHEEL_SCROLL :: #config(UI_WHEEL_SCROLL, 40)
 UI_MAX_TOASTS :: #config(UI_MAX_TOASTS, 4)
 // Maximum tooltip text length. Longer text is truncated.
 UI_TOOLTIP_SIZE :: #config(UI_TOOLTIP_SIZE, 256)
+// Capacity of the per-frame focusable widget list used for keyboard and
+// gamepad navigation. Widgets past this count are skipped and counted in
+// `UI_Context.dropped_nav_items`.
+UI_NAV_ITEM_CAPACITY :: #config(UI_NAV_ITEM_CAPACITY, 128)
+// Seconds a held navigation direction waits before it repeats.
+UI_NAV_REPEAT_DELAY :: #config(UI_NAV_REPEAT_DELAY, 0.4)
+// Seconds between repeated navigation steps while a direction is held.
+UI_NAV_REPEAT_RATE :: #config(UI_NAV_REPEAT_RATE, 0.08)
+// Deadzone of the left stick for UI navigation, from 0 to 1.
+UI_NAV_STICK_DEADZONE :: #config(UI_NAV_STICK_DEADZONE, 0.35)
 
 //==============================================================================
 // ENUMS
@@ -82,6 +92,8 @@ UI_Color_Role :: enum u32 {
 	ON_ERROR,
 	// SHADOW backs widget and text drop shadows.
 	SHADOW,
+	// FOCUS_RING marks the widget with keyboard or gamepad focus.
+	FOCUS_RING,
 }
 
 // Identifies a widget for the debug inspector. Only widgets that call
@@ -143,6 +155,11 @@ UI_Opt :: enum u32 {
 	// frame. Use it for a rect computed from the screen size. The window is not
 	// dragged or resized by the user.
 	RESPONSIVE,
+	// NO_NAV removes the widget from keyboard and gamepad navigation. Mouse
+	// interaction still works.
+	NO_NAV,
+	// DEFAULT_FOCUS marks the preferred first focus for its window or popup.
+	DEFAULT_FOCUS,
 }
 // Set of `UI_Opt` flags.
 UI_Options :: distinct bit_set[UI_Opt;u32]
@@ -173,6 +190,11 @@ UI_Key :: enum u32 {
 	RETURN,
 	LEFT,
 	RIGHT,
+	UP,
+	DOWN,
+	TAB,
+	ESCAPE,
+	SPACE,
 	HOME,
 	END,
 	A,
@@ -373,17 +395,45 @@ UI_Layout :: struct {
 // A window, panel, popup, or listbox with its own scroll and draw order.
 UI_Container :: struct {
 	// Command range for root containers. `head` and `tail` are jump commands.
-	head, tail:   ^UI_Command,
+	head, tail:           ^UI_Command,
 	// Outer rect and content body rect.
-	rect, body:   UI_Rect,
+	rect, body:           UI_Rect,
 	// Size the content needs. Used for scrollbars and auto size.
-	content_size: UI_Vec2,
+	content_size:         UI_Vec2,
 	// Current scroll offset.
-	scroll:       UI_Vec2,
+	scroll:               UI_Vec2,
 	// Draw order. A higher value draws later.
-	zindex:       i32,
+	zindex:               i32,
 	// Whether the container is open.
-	open:         b32,
+	open:                 b32,
+	// Parent container in the current nesting, or nil for a root.
+	parent:               ^UI_Container,
+	// Last frame this container drew. Zero means it has not drawn yet.
+	last_frame:           UI_Frame_Index,
+	// True when scrollbars and scroll input are disabled for the container.
+	no_scroll:            bool,
+	// True when the root is a popup.
+	is_popup:             bool,
+	// True when the window opened this frame and may claim initial nav focus.
+	nav_initial_pending:  bool,
+	// True when the open scope must focus its first item without DEFAULT_FOCUS.
+	nav_initial_required: bool,
+	// Nav id to restore when the popup or modal closes.
+	nav_return_id:        UI_Id,
+}
+
+// One focusable widget recorded while it draws. Navigation reads the previous
+// frame list at `ui_begin` and the current list at `ui_end`.
+UI_Nav_Item :: struct {
+	id:            UI_Id,
+	rect:          UI_Rect,
+	kind:          UI_Widget_Kind,
+	// Root container that scopes navigation for this widget.
+	root:          ^UI_Container,
+	// Innermost container that holds the widget, used for scrolling it into view.
+	container:     ^UI_Container,
+	// True when the widget carries `.DEFAULT_FOCUS`.
+	default_focus: bool,
 }
 
 // A groupbox in progress. The begin call records the parent layout so the end
@@ -453,9 +503,39 @@ UI_Context :: struct {
 	// Saved font states. `ui_push_font` adds one and `ui_pop_font` restores it.
 	font_stack:                      UI_Stack(UI_Font_State, UI_FONT_STACK_SIZE),
 	style:                           UI_Style,
-	// `hover_id` is the widget under the mouse. `focus_id` holds focus.
-	// `last_id` is the last id returned by `_ui_get_id`.
+	// `hover_id` is the widget under the mouse. `focus_id` holds mouse capture
+	// and text edit focus. `last_id` is the last id returned by `_ui_get_id`.
 	hover_id, focus_id, last_id:     UI_Id,
+	// Keyboard and gamepad navigation focus. `nav_id` is the selected widget and
+	// `nav_active` is true while its focus style is shown. Mouse movement clears
+	// both. `nav_claimed` is true when the widget with `nav_id` draws this frame.
+	nav_id:                          UI_Id,
+	nav_active:                      bool,
+	nav_claimed:                     bool,
+	// Pending navigation actions for the selected widget this frame.
+	nav_confirm_pressed:             bool,
+	nav_adjust_pressed:              i32,
+	// Back or cancel was pressed this frame. `nav_back_handled` is set when
+	// editing or a popup consumed it.
+	nav_back_pressed:                bool,
+	nav_back_handled:                bool,
+	// Escape cancelled an inline number edit this frame.
+	nav_edit_cancelled:              bool,
+	// Widget id of an inline edit entered this frame. The textbox skips input
+	// for that frame, then clears the field.
+	textbox_entered_id:              UI_Id,
+	// Last held navigation direction and the time until it repeats.
+	nav_repeat_dx:                   i32,
+	nav_repeat_dy:                   i32,
+	nav_repeat_timer:                f32,
+	// Focusable widgets drawn this frame, and the previous frame list used to
+	// resolve directional navigation at `ui_begin`.
+	nav_items:                       [UI_NAV_ITEM_CAPACITY]UI_Nav_Item,
+	nav_item_count:                  i32,
+	nav_previous_items:              [UI_NAV_ITEM_CAPACITY]UI_Nav_Item,
+	nav_previous_count:              i32,
+	// Index in `nav_items` of the focused widget, or -1 when there is none.
+	nav_focused_index:               i32,
 	// Rect of the last layout slot.
 	last_rect:                       UI_Rect,
 	// Widget under the mouse, recorded for the debug inspector.
@@ -479,6 +559,11 @@ UI_Context :: struct {
 	dropped_containers:              i32,
 	// Dropped container count from the previous frame.
 	last_dropped_containers:         i32,
+	// Focusable widgets skipped this frame because the navigation list was
+	// full.
+	dropped_nav_items:               i32,
+	// Dropped navigation item count from the previous frame.
+	last_dropped_nav_items:          i32,
 	// `hover_root` is the root container under the mouse. `next_hover_root` is
 	// the one found while building this frame.
 	hover_root, next_hover_root:     ^UI_Container,

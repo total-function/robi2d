@@ -66,5 +66,11 @@ if engine.ui_hud_window(ctx, "Paused", pause_rect, {.RESPONSIVE}) {
 Draw the overlay after the world and before `ui_end` and `ui_render`. The game
 loop already opened the UI with `ui_begin`, so the scene can add widgets.
 
+While the pause panel has navigation focus, the UI consumes keyboard and gamepad
+events and blocks the `Gameplay` layer. The Pause action does not fire on that
+press. Resume with Confirm, or close the panel with Back or Escape. The Pause
+action works again after the panel closes. Use `.DEFAULT_FOCUS` on the Resume
+button so the panel opens with focus.
+
 Source: `game/_template/play_scene.odin` (`play_scene_update`,
 `play_scene_draw`).

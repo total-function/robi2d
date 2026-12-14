@@ -54,7 +54,7 @@ settings_ui_draw :: proc(
 
 	engine.ui_begin_groupbox(ctx, "Audio")
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_toggle(ctx, "Mute", &data.settings.muted)
+	engine.ui_toggle(ctx, "Mute", &data.settings.muted, {.ALIGN_CENTER, .DEFAULT_FOCUS})
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_label(ctx, "Music")
 	engine.ui_layout_row(ctx, {-1})

@@ -128,17 +128,16 @@ step :: proc() -> bool {
 	if game_data.quit_requested {
 		return false
 	}
-	if !settings_is_rebinding() &&
-	   engine.input_action_went_down(
-		   game_data.action_map,
-		   &engine_state.input_manager,
-		   .Global,
-		   .Quit,
-	   ) {
-		return false
-	}
 
+	// A rebind capture owns the keyboard, mouse, and gamepad for this frame.
+	rebinding := settings_is_rebinding()
+	if rebinding {
+		engine.input_block_layers(&engine_state.input_manager, {.UI})
+	}
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
+	if rebinding {
+		engine.input_unblock_layers(&engine_state.input_manager, {.UI})
+	}
 	settings_update(&game_data, &engine_state)
 	engine.camera_update(&engine_state.camera, &engine_state)
 	engine.scene_manager_update_scene(&game_data.scene_manager, &engine_state)

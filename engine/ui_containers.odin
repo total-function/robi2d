@@ -35,7 +35,7 @@ _ui_scrollbar :: proc(
 		bar_rect.pos[1 - axis] = rect_arr.pos[1 - axis] + rect_arr.size[1 - axis]
 		bar_rect.size[1 - axis] = ctx.style.scrollbar_size
 
-		_ui_update_control(ctx, id, transmute(UI_Rect)bar_rect, {}, .Scrollbar)
+		_ui_update_control(ctx, id, transmute(UI_Rect)bar_rect, {.NO_NAV}, .Scrollbar)
 		if ctx.focus_id == id && .LEFT in ctx.mouse_down_bits {
 			container.scroll[axis] +=
 				ctx.mouse_delta[axis] * content_size[axis] / bar_rect.size[axis]
@@ -87,6 +87,7 @@ _ui_push_container_body :: proc(
 	}
 	_ui_push_layout(ctx, _ui_expand_rect(body_rect, -ctx.style.padding), container.scroll)
 	container.body = body_rect
+	container.no_scroll = .NO_SCROLL in options
 }
 
 //==============================================================================
@@ -109,6 +110,7 @@ _ui_remove_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
 
 @(private)
 _ui_begin_root_container :: proc(ctx: ^UI_Context, container: ^UI_Container) {
+	container.parent = nil
 	_ui_push(&ctx.container_stack, container)
 	container.head = _ui_push_jump(ctx, nil)
 	if container.head != nil {
@@ -182,6 +184,15 @@ _ui_begin_window :: proc(
 		}
 	}
 
+	newly_shown := container.last_frame == 0 || ctx.frame - container.last_frame > 1
+	container.last_frame = ctx.frame
+	container.is_popup = .POPUP in options
+	if newly_shown {
+		container.nav_initial_pending = true
+		is_modal := ctx.modal_active && ctx.modal_container == container
+		container.nav_initial_required = container.is_popup || is_modal
+	}
+
 	_ui_begin_root_container(ctx, container)
 	if ctx.draw_modal_dim && container == ctx.modal_container {
 		ctx.draw_modal_dim = false
@@ -225,7 +236,7 @@ _ui_begin_window :: proc(
 
 		if .NO_TITLE not_in options {
 			title_id := _ui_get_id(ctx, "!title")
-			_ui_update_control(ctx, title_id, title_rect, options, .Window_Title)
+			_ui_update_control(ctx, title_id, title_rect, options | {.NO_NAV}, .Window_Title)
 			_ui_draw_control_text(ctx, title, title_rect, .ON_SURFACE_TITLE, options)
 			body_rect.y += title_rect.h
 			body_rect.h -= title_rect.h
@@ -241,7 +252,7 @@ _ui_begin_window :: proc(
 			}
 			title_rect.w -= close_rect.w
 			_ui_draw_icon(ctx, .CLOSE, close_rect, ctx.style.roles[.ON_SURFACE_TITLE])
-			_ui_update_control(ctx, close_id, close_rect, options, .Window_Close)
+			_ui_update_control(ctx, close_id, close_rect, options | {.NO_NAV}, .Window_Close)
 			if .LEFT in ctx.mouse_released_bits && close_id == ctx.hover_id {
 				container.open = false
 			}
@@ -258,7 +269,7 @@ _ui_begin_window :: proc(
 			footer_size,
 		}
 		_ui_draw_icon(ctx, .RESIZE, resize_rect, ctx.style.roles[.ON_SURFACE])
-		_ui_update_control(ctx, resize_id, resize_rect, options, .Window_Resize)
+		_ui_update_control(ctx, resize_id, resize_rect, options | {.NO_NAV}, .Window_Resize)
 		body_rect.h -= footer_size
 	}
 
@@ -366,6 +377,11 @@ ui_modal :: proc(
 	if first_frame {
 		ctx.focus_id = 0
 		ctx.hover_id = 0
+		if container != nil {
+			container.nav_return_id = ctx.nav_active ? ctx.nav_id : 0
+			container.nav_initial_pending = true
+			container.nav_initial_required = true
+		}
 	}
 	if first_frame && container != nil {
 		_ui_bring_to_front(ctx, container)
@@ -402,10 +418,17 @@ ui_modal :: proc(
 // `hover_root` and `next_hover_root` to the popup container.
 ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
 	container := _ui_get_container(ctx, name)
+	was_open := bool(container.open)
 	ctx.hover_root = container
 	ctx.next_hover_root = container
 	container.rect = UI_Rect{ctx.mouse_pos.x, ctx.mouse_pos.y, 1, 1}
 	container.open = true
+	container.is_popup = true
+	if !was_open {
+		container.nav_return_id = ctx.nav_active ? ctx.nav_id : 0
+		container.nav_initial_pending = true
+		container.nav_initial_required = true
+	}
 	_ui_bring_to_front(ctx, container)
 }
 
@@ -545,6 +568,7 @@ _ui_begin_panel_id :: proc(ctx: ^UI_Context, id: UI_Id, options := UI_Options{})
 @(private)
 _ui_begin_panel_pushed :: proc(ctx: ^UI_Context, options: UI_Options) {
 	container := _ui_internal_get_container(ctx, ctx.last_id, options)
+	container.parent = ctx.container_stack.idx > 0 ? _ui_get_current_container(ctx) : nil
 	container.rect = _ui_layout_next(ctx)
 	if .NO_FRAME not_in options {
 		ctx.draw_frame(ctx, container.rect, .SURFACE)

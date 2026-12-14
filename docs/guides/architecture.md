@@ -18,21 +18,22 @@ optional platform hooks.
    `Window_Callbacks` through `window_update`.
 3. `platform_update` runs the optional backend hook. The SDL3 wrapper uses it.
 4. `input_begin` snapshots the events and marks which peripherals produced one.
-5. Game input reads actions and UI layering. Edge-triggered input belongs here.
-6. `ui_begin` starts the immediate-mode UI frame.
-7. `camera_update` applies camera input, animation, and the screen size.
-8. `scene_manager_update_scene` runs pending scene switches, the fixed-step
-   hook, and `scene_update`.
-9. `post_process_begin` selects the first render texture and clears it, or
-    `screen_clear` clears the screen when post-processing is off.
-10. `scene_manager_draw_scene` draws the current scene.
-11. `post_process_end` and `post_process_draw` run the passes and draw the
+5. `ui_begin` starts the immediate-mode UI frame and grabs input for focused
+   widgets. Navigation back presses also consume input for that frame.
+6. `camera_update` applies camera input, animation, and the screen size.
+7. `scene_manager_update_scene` runs pending scene switches, the fixed-step
+   hook, and `scene_update`. Game actions that depend on UI grabs are read
+   here.
+8. `post_process_begin` selects the first render texture and clears it, or
+   `screen_clear` clears the screen when post-processing is off.
+9. `scene_manager_draw_scene` draws the current scene.
+10. `post_process_end` and `post_process_draw` run the passes and draw the
     final texture to the screen.
-12. `fade_draw` draws a scene transition overlay after `camera_end` and before
+11. `fade_draw` draws a scene transition overlay after `camera_end` and before
     the UI render. It uses logical screen pixels, so it covers the whole frame.
-13. `ui_end` lays out the frame and `ui_render` draws the UI.
-14. `screen_present` shows the frame.
-15. `free_all(context.temp_allocator)` releases frame data.
+12. `ui_end` lays out the frame and `ui_render` draws the UI.
+13. `screen_present` shows the frame.
+14. `free_all(context.temp_allocator)` releases frame data.
 
 A game may split simulation and drawing differently, but it must keep input
 before the scene update and UI drawing after the scene draw. The game also checks
@@ -133,7 +134,7 @@ ui_render
 | Render core | `camera.odin`, `texture.odin`, `texture_atlas.odin`, `sprite.odin`, `render_texture.odin`, `shader.odin`, `draw.odin`, `effects.odin`, `post_process.odin`, `text.odin`, `minimap.odin`, `screenshot.odin`, `image.odin`, `shaders/` | camera, textures, atlases, sprites, batch flush, fades, render targets, shaders, passes, fonts, minimap, screenshots, RAM images |
 | Audio | `audio_clip.odin`, `audio_sound.odin`, `audio_stream.odin`, `audio_bus.odin`, `audio_fade.odin`, `audio_effect.odin`, `audio_spatial.odin` | clips, sounds, streams, buses, fades, built-in gain, spatial pan and distance |
 | Shapes and math | `vec.odin`, `rect.odin`, `color.odin`, `shapes.odin`, `animation.odin`, `ease.odin` | value helpers and drawing primitives |
-| UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
+| UI | `ui_types.odin`, `ui_core.odin`, `ui_engine.odin`, `ui_layout.odin`, `ui_nav.odin`, `ui_containers.odin`, `ui_widgets.odin` | immediate-mode UI |
 | Assets | `asset.odin`, `asset_cache.odin`, `world_map_asset.odin` | load errors, reference-counted cache, map data |
 | Gameplay | `xpbd.odin`, `physics_rigid.odin`, `collision.odin`, `spatial_hash.odin`, `raycast.odin`, `pathfinding.odin`, `particles.odin`, `sprite_animation.odin`, `sprite_animation_state_machine.odin`, `world_map.odin`, `world_map_render.odin`, `dual_grid.odin` | soft and rigid physics, collision, particles, animation, tile map storage and rendering |
 | Objects | `object_pool.odin` | handle-based object storage |
@@ -246,6 +247,7 @@ core packages by name. `none` means the file imports no other package.
 | `engine/ui_core.odin` | `core:strings` |
 | `engine/ui_engine.odin` | `core:sort`, `core:strings`, `core:text/edit` |
 | `engine/ui_layout.odin` | none |
+| `engine/ui_nav.odin` | none |
 | `engine/ui_types.odin` | `core:strings`, `core:text/edit` |
 | `engine/ui_widgets.odin` | `core:fmt`, `core:math`, `core:strconv`, `core:strings`, `core:text/edit` |
 | `engine/vec.odin` | `../vendor/karl2d`, `core:math` |
@@ -636,9 +638,11 @@ Input_Manager
   input_layer_block_set
           |
           |  ui_begin: UI grab boundary
-          |    mouse over UI  --> input_consume_peripheral_event(.Mouse)
-          |    keyboard focus --> input_block_layers({.Gameplay})
-          |                       input_consume_peripheral_event(.Keyboard)
+          |    mouse over UI     --> input_consume_peripheral_event(.Mouse)
+          |    keyboard/gamepad focus or text edit
+          |                      --> input_block_layers({.Gameplay})
+          |                          input_consume_peripheral_event(.Keyboard)
+          |                          input_consume_peripheral_event(.Gamepad)
           v
 Input_Action_Map
   input_action_held / went_down / went_up / axis
@@ -658,8 +662,12 @@ layer reads as no input. Held checks still work after a consume.
   keyboard, or gamepad event.
 
 UI code blocks the layers below the active UI. Game code reads `Gameplay` for
-world actions and `Global` for actions such as quitting. Do not read input
-outside `scene_update` unless the callback documents it.
+world actions and `Global` for actions such as quitting. Keyboard and gamepad
+navigation focus uses the same grab boundary as text edit focus.
+`ui_nav_back_pressed` lets game code close a panel or modal on back or Escape.
+When it is true, `ui_begin` also consumes keyboard and gamepad events and blocks
+`Gameplay` for that frame. Do not read input outside `scene_update` unless the
+callback documents it.
 
 A `Gamepad_Backend` can replace the karl2d gamepad queries. The SDL3 backend
 reports its button edges to `input_begin`, so layers and capture work without

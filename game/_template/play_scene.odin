@@ -21,6 +21,21 @@ play_scene_update :: proc(
 	engine_state: ^engine.Engine_State,
 ) {
 	play := &scene_data.(Play_Scene_Data)
+	ctx := &engine_state.ui.ctx
+	back := engine.ui_nav_back_pressed(ctx)
+	if play.show_settings {
+		if back {
+			play.show_settings = false
+		}
+		return
+	}
+	if play.paused && back {
+		play.paused = false
+		return
+	}
+	// While the pause panel has navigation focus, the UI consumes keyboard and
+	// gamepad events. Use Confirm to resume or Back to close the panel. The
+	// Pause action resumes after the panel closes.
 	if engine.input_action_went_down(
 		game_data.action_map,
 		&engine_state.input_manager,
@@ -29,6 +44,17 @@ play_scene_update :: proc(
 	) {
 		play.paused = !play.paused
 		play.show_settings = false
+	}
+	if !play.paused &&
+	   !play.show_settings &&
+	   (back ||
+			   engine.input_action_went_down(
+				   game_data.action_map,
+				   &engine_state.input_manager,
+				   .Global,
+				   .Quit,
+			   )) {
+		game_data.quit_requested = true
 	}
 }
 
@@ -63,7 +89,7 @@ play_scene_draw :: proc(
 	)
 	if engine.ui_hud_window(ctx, "Paused", pause_rect, {.RESPONSIVE}) {
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Resume") {
+		if .SUBMIT in engine.ui_button(ctx, "Resume", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			play.paused = false
 		}
 		engine.ui_layout_row(ctx, {-1})

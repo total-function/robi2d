@@ -40,6 +40,7 @@ Start at the repository [README](../README.md) for install and run. Then read
 - `recipes/scene.md`
 - `recipes/sprite.md`
 - `recipes/ui_panel.md`
+- `recipes/ui_nav.md`
 - `recipes/input_action.md`
 - `recipes/asset_load.md`
 - `recipes/image.md`

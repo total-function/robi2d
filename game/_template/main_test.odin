@@ -21,3 +21,124 @@ template_wires_every_scene_callback :: proc(t: ^testing.T) {
 	_expect_scene_callbacks(t, menu_scene_create(), "menu")
 	_expect_scene_callbacks(t, play_scene_create(), "play")
 }
+
+@(test)
+template_panels_close_on_ui_back :: proc(t: ^testing.T) {
+	// Given an open settings panel in the menu
+	menu_data: Game_Scene_Data = Menu_Scene_Data {
+		show_settings = true,
+	}
+	game_data: Game_Data
+	engine_state := new(engine.Engine_State)
+	defer free(engine_state)
+	engine_state.ui.ctx.nav_back_pressed = true
+
+	// When the menu scene updates
+	menu_scene_update(&menu_data, &game_data, engine_state)
+
+	// Then the panel closes instead of quitting
+	menu := &menu_data.(Menu_Scene_Data)
+	testing.expect_value(t, menu.show_settings, false)
+	testing.expect_value(t, game_data.quit_requested, false)
+
+	// Given a paused play scene with settings open
+	play_data: Game_Scene_Data = Play_Scene_Data {
+		paused        = true,
+		show_settings = true,
+	}
+	engine_state.ui.ctx.nav_back_pressed = true
+	game_data.quit_requested = false
+
+	// When the play scene updates
+	play_scene_update(&play_data, &game_data, engine_state)
+
+	// Then only the settings panel closes
+	play := &play_data.(Play_Scene_Data)
+	testing.expect_value(t, play.show_settings, false)
+	testing.expect_value(t, play.paused, true)
+	testing.expect_value(t, game_data.quit_requested, false)
+
+	// And a second back press resumes the paused game
+	engine_state.ui.ctx.nav_back_pressed = true
+	play_scene_update(&play_data, &game_data, engine_state)
+	// Then the pause panel closes without quitting
+	testing.expect_value(t, play.paused, false)
+	testing.expect_value(t, game_data.quit_requested, false)
+}
+
+@(test)
+template_rebind_captures_and_cancels_real_input :: proc(t: ^testing.T) {
+	// Given an action map with default bindings and a Pause rebind waiting
+	game_data: Game_Data
+	engine.input_map_init(&game_data.action_map)
+	defer engine.input_map_destroy(&game_data.action_map)
+	game_action_bind_defaults(&game_data.action_map)
+	engine_state := new(engine.Engine_State)
+	defer free(engine_state)
+	defer {
+		settings_rebind_action = nil
+		settings_message = ""
+	}
+
+	settings_rebind_action = .Pause
+	settings_message = ""
+	key_events := [1]engine.Event{engine.Event_Key_Went_Down{key = .K}}
+	engine_state.input_manager.events = key_events[:]
+	engine_state.input_manager.held_modifiers = {}
+	engine_state.input_manager.peripheral_events_to_process = {.Keyboard}
+
+	// When the next key is captured
+	settings_update(&game_data, engine_state)
+
+	// Then Pause is rebound to K and the rebind ends
+	testing.expect(t, settings_rebind_action == nil, "expected the rebind to finish")
+	pause_bindings := engine.input_get_bindings(game_data.action_map, .Pause)
+	found := false
+	for binding in pause_bindings {
+		if binding == engine.Input_Binding(engine.input_keyboard_binding(.K)) {
+			found = true
+		}
+	}
+	testing.expect(t, found, "expected Pause to bind to K")
+
+	// Given a rebind waiting for Pause and an Escape key press
+	settings_rebind_action = .Pause
+	settings_message = ""
+	pause_count_before := len(pause_bindings)
+	escape_events := [1]engine.Event{engine.Event_Key_Went_Down{key = .Escape}}
+	engine_state.input_manager.events = escape_events[:]
+	engine_state.input_manager.peripheral_events_to_process = {.Keyboard}
+
+	// When the key is captured
+	settings_update(&game_data, engine_state)
+
+	// Then Escape cancels without changing the bindings
+	testing.expect(t, settings_rebind_action == nil, "expected Escape to cancel the rebind")
+	testing.expect_value(t, settings_message, "Rebind cancelled.")
+	testing.expect_value(
+		t,
+		len(engine.input_get_bindings(game_data.action_map, .Pause)),
+		pause_count_before,
+	)
+}
+
+@(test)
+template_pause_action_respects_consumed_keyboard_input :: proc(t: ^testing.T) {
+	// Given a play scene with default Pause bindings and consumed P input
+	game_data: Game_Data
+	engine.input_map_init(&game_data.action_map)
+	defer engine.input_map_destroy(&game_data.action_map)
+	game_action_bind_defaults(&game_data.action_map)
+	engine_state := new(engine.Engine_State)
+	defer free(engine_state)
+	play_data: Game_Scene_Data = Play_Scene_Data{}
+	engine.input_script_apply(&engine_state.input_manager, {}, pressed = {.P})
+	engine.input_consume_peripheral_event(&engine_state.input_manager, .Keyboard)
+
+	// When the scene update runs
+	play_scene_update(&play_data, &game_data, engine_state)
+
+	// Then the consumed press does not toggle pause
+	play := &play_data.(Play_Scene_Data)
+	testing.expect_value(t, play.paused, false)
+}

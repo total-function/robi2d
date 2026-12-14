@@ -39,6 +39,14 @@ _ui_in_hover_root :: proc(ctx: ^UI_Context) -> bool {
 }
 
 @(private)
+_ui_draw_focus_ring :: proc(ctx: ^UI_Context, rect: UI_Rect) {
+	offset := max(ctx.style.border_width, 1) + 2
+	ring_rect := _ui_expand_rect(rect, offset)
+	radius := ctx.style.corner_radius > 0 ? ctx.style.corner_radius + offset : 0
+	_ui_draw_rect(ctx, ring_rect, ctx.style.roles[.FOCUS_RING], radius)
+}
+
+@(private)
 _ui_draw_control_frame :: proc(
 	ctx: ^UI_Context,
 	id: UI_Id,
@@ -54,7 +62,7 @@ _ui_draw_control_frame :: proc(
 	}
 	role := base_role
 	if id != 0 {
-		if ctx.focus_id == id {
+		if ctx.focus_id == id || _ui_nav_is_focused(ctx, id) {
 			#partial switch base_role {
 			case .ACCENT:
 				role = .ACCENT_FOCUS
@@ -79,6 +87,9 @@ _ui_draw_control_frame :: proc(
 			ctx.style.roles[ctx.style.shadow_color],
 			ctx.style.corner_radius,
 		)
+	}
+	if _ui_nav_is_focused(ctx, id) && .NO_NAV not_in options {
+		_ui_draw_focus_ring(ctx, rect)
 	}
 	ctx.draw_frame(ctx, rect, role)
 }
@@ -122,7 +133,7 @@ _ui_draw_control_text :: proc(
 
 @(private)
 _ui_mouse_over :: proc(ctx: ^UI_Context, rect: UI_Rect) -> bool {
-	if ctx.modal_active && _ui_get_current_container(ctx) != ctx.modal_container {
+	if ctx.modal_active && _ui_current_root_container(ctx) != ctx.modal_container {
 		return false
 	}
 	return(
@@ -151,10 +162,11 @@ _ui_update_control :: proc(
 	}
 	// A modal owns the input while it is open. Widgets in other roots do not
 	// hover, take focus, or submit.
-	if ctx.modal_active && _ui_get_current_container(ctx) != ctx.modal_container {
+	if ctx.modal_active && _ui_current_root_container(ctx) != ctx.modal_container {
 		return
 	}
 
+	_ui_nav_register(ctx, id, rect, kind, options)
 	if ctx.focus_id == id {
 		ctx.updated_focus = true
 	}
@@ -232,20 +244,22 @@ ui_label :: proc(ctx: ^UI_Context, text: string) {
 	_ui_draw_control_text(ctx, text, _ui_layout_next(ctx), .ON_SURFACE)
 }
 
-// Draws a button. Returns `.SUBMIT` when the trigger event fires. Uses the label
-// as id, or the icon id when the label is empty. Updates hover and focus.
-ui_button :: proc(
+@(private)
+_ui_button_with_id :: proc(
 	ctx: ^UI_Context,
+	id: UI_Id,
 	label: string,
-	icon: UI_Icon = .NONE,
-	options: UI_Options = {.ALIGN_CENTER},
-	trigger := UI_Button_Trigger.PRESS,
+	icon: UI_Icon,
+	options: UI_Options,
+	trigger: UI_Button_Trigger,
 ) -> (
 	result: UI_Result_Set,
 ) {
-	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
 	base_rect := _ui_layout_next(ctx)
 	_ui_update_control(ctx, id, base_rect, options, .Button)
+	if _ui_nav_confirm(ctx, id) {
+		result += {.SUBMIT}
+	}
 	switch trigger {
 	case .RELEASE:
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
@@ -264,6 +278,21 @@ ui_button :: proc(
 		_ui_draw_icon(ctx, icon, base_rect, ctx.style.roles[.ON_ACCENT])
 	}
 	return result
+}
+
+// Draws a button. Returns `.SUBMIT` when the trigger event fires. Uses the label
+// as id, or the icon id when the label is empty. Updates hover and focus.
+ui_button :: proc(
+	ctx: ^UI_Context,
+	label: string,
+	icon: UI_Icon = .NONE,
+	options: UI_Options = {.ALIGN_CENTER},
+	trigger := UI_Button_Trigger.PRESS,
+) -> (
+	result: UI_Result_Set,
+) {
+	id := len(label) > 0 ? _ui_get_id(ctx, label) : _ui_get_id(ctx, uintptr(icon))
+	return _ui_button_with_id(ctx, id, label, icon, options, trigger)
 }
 
 // Closes the root container that holds the current widget. Used by
@@ -302,6 +331,10 @@ ui_checkbox :: proc(ctx: ^UI_Context, label: string, state: ^bool) -> (result: U
 		result += {.CHANGE}
 		state^ = !state^
 	}
+	if _ui_nav_confirm(ctx, id) {
+		state^ = !state^
+		result += {.CHANGE}
+	}
 	_ui_draw_control_frame(ctx, id, box_rect, .SURFACE, {})
 	if state^ {
 		_ui_draw_icon(ctx, .CHECK, box_rect, ctx.style.roles[.ON_SURFACE])
@@ -329,6 +362,19 @@ _ui_textbox_raw :: proc(
 ) {
 	_ui_update_control(ctx, id, base_rect, options | {.HOLD_FOCUS}, .Textbox)
 
+	entered_edit := false
+	if ctx.textbox_entered_id == id {
+		ctx.textbox_entered_id = 0
+		entered_edit = true
+	} else if ctx.focus_id != id && ctx.disabled_depth == 0 {
+		if _ui_nav_confirm(ctx, id) {
+			_ui_set_focus(ctx, id)
+			ctx.textbox_state.id = u64(id)
+			ctx.textbox_state.selection = {textlen^, textlen^}
+			entered_edit = true
+		}
+	}
+
 	font := ctx.font
 	size := ctx.font_size
 
@@ -346,82 +392,89 @@ _ui_textbox_raw :: proc(
 			ctx.textbox_state.selection = {}
 		}
 
-		if strings.builder_len(ctx.text_input) > 0 {
-			if textedit.input_text(&ctx.textbox_state, strings.to_string(ctx.text_input)) > 0 {
-				textlen^ = strings.builder_len(builder)
-				result += {.CHANGE}
-			}
-		}
-		shortcut: bool
-		when ODIN_OS == .Darwin {
-			// macOS uses Command. Ctrl+C and Ctrl+V stay ignored.
-			shortcut = .SUPER in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
-		} else {
-			shortcut = .CTRL in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
-		}
-		if shortcut && .A in ctx.key_pressed_bits {
-			ctx.textbox_state.selection = {textlen^, 0}
-		}
-		if shortcut && .X in ctx.key_pressed_bits {
-			if textedit.cut(&ctx.textbox_state) {
-				textlen^ = strings.builder_len(builder)
-				result += {.CHANGE}
-			}
-		}
-		if shortcut && .C in ctx.key_pressed_bits {
-			textedit.copy(&ctx.textbox_state)
-		}
-		if shortcut && .V in ctx.key_pressed_bits {
-			if textedit.paste(&ctx.textbox_state) {
-				textlen^ = strings.builder_len(builder)
-				result += {.CHANGE}
-			}
-		}
-		if .LEFT in ctx.key_pressed_bits {
-			move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
-			if .SHIFT in ctx.key_down_bits {
-				textedit.select_to(&ctx.textbox_state, move)
-			} else {
-				textedit.move_to(&ctx.textbox_state, move)
-			}
-		}
-		if .RIGHT in ctx.key_pressed_bits {
-			move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
-			if .SHIFT in ctx.key_down_bits {
-				textedit.select_to(&ctx.textbox_state, move)
-			} else {
-				textedit.move_to(&ctx.textbox_state, move)
-			}
-		}
-		if .HOME in ctx.key_pressed_bits {
-			if .SHIFT in ctx.key_down_bits {
-				textedit.select_to(&ctx.textbox_state, .Start)
-			} else {
-				textedit.move_to(&ctx.textbox_state, .Start)
-			}
-		}
-		if .END in ctx.key_pressed_bits {
-			if .SHIFT in ctx.key_down_bits {
-				textedit.select_to(&ctx.textbox_state, .End)
-			} else {
-				textedit.move_to(&ctx.textbox_state, .End)
-			}
-		}
-		if .BACKSPACE in ctx.key_pressed_bits && textlen^ > 0 {
-			move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
-			textedit.delete_to(&ctx.textbox_state, move)
-			textlen^ = strings.builder_len(builder)
-			result += {.CHANGE}
-		}
-		if .DELETE in ctx.key_pressed_bits && textlen^ > 0 {
-			move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
-			textedit.delete_to(&ctx.textbox_state, move)
-			textlen^ = strings.builder_len(builder)
-			result += {.CHANGE}
-		}
-		if .RETURN in ctx.key_pressed_bits {
+		if entered_edit {
+			// The confirm press that opened the edit must not submit it.
+		} else if .ESCAPE in ctx.key_pressed_bits {
+			ctx.nav_edit_cancelled = true
 			_ui_set_focus(ctx, 0)
-			result += {.SUBMIT}
+		} else {
+			if strings.builder_len(ctx.text_input) > 0 {
+				if textedit.input_text(&ctx.textbox_state, strings.to_string(ctx.text_input)) > 0 {
+					textlen^ = strings.builder_len(builder)
+					result += {.CHANGE}
+				}
+			}
+			shortcut: bool
+			when ODIN_OS == .Darwin {
+				// macOS uses Command. Ctrl+C and Ctrl+V stay ignored.
+				shortcut = .SUPER in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
+			} else {
+				shortcut = .CTRL in ctx.key_down_bits && .ALT not_in ctx.key_down_bits
+			}
+			if shortcut && .A in ctx.key_pressed_bits {
+				ctx.textbox_state.selection = {textlen^, 0}
+			}
+			if shortcut && .X in ctx.key_pressed_bits {
+				if textedit.cut(&ctx.textbox_state) {
+					textlen^ = strings.builder_len(builder)
+					result += {.CHANGE}
+				}
+			}
+			if shortcut && .C in ctx.key_pressed_bits {
+				textedit.copy(&ctx.textbox_state)
+			}
+			if shortcut && .V in ctx.key_pressed_bits {
+				if textedit.paste(&ctx.textbox_state) {
+					textlen^ = strings.builder_len(builder)
+					result += {.CHANGE}
+				}
+			}
+			if .LEFT in ctx.key_pressed_bits {
+				move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
+				if .SHIFT in ctx.key_down_bits {
+					textedit.select_to(&ctx.textbox_state, move)
+				} else {
+					textedit.move_to(&ctx.textbox_state, move)
+				}
+			}
+			if .RIGHT in ctx.key_pressed_bits {
+				move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
+				if .SHIFT in ctx.key_down_bits {
+					textedit.select_to(&ctx.textbox_state, move)
+				} else {
+					textedit.move_to(&ctx.textbox_state, move)
+				}
+			}
+			if .HOME in ctx.key_pressed_bits {
+				if .SHIFT in ctx.key_down_bits {
+					textedit.select_to(&ctx.textbox_state, .Start)
+				} else {
+					textedit.move_to(&ctx.textbox_state, .Start)
+				}
+			}
+			if .END in ctx.key_pressed_bits {
+				if .SHIFT in ctx.key_down_bits {
+					textedit.select_to(&ctx.textbox_state, .End)
+				} else {
+					textedit.move_to(&ctx.textbox_state, .End)
+				}
+			}
+			if .BACKSPACE in ctx.key_pressed_bits && textlen^ > 0 {
+				move: textedit.Translation = .Word_Left if .CTRL in ctx.key_down_bits else .Left
+				textedit.delete_to(&ctx.textbox_state, move)
+				textlen^ = strings.builder_len(builder)
+				result += {.CHANGE}
+			}
+			if .DELETE in ctx.key_pressed_bits && textlen^ > 0 {
+				move: textedit.Translation = .Word_Right if .CTRL in ctx.key_down_bits else .Right
+				textedit.delete_to(&ctx.textbox_state, move)
+				textlen^ = strings.builder_len(builder)
+				result += {.CHANGE}
+			}
+			if .RETURN in ctx.key_pressed_bits {
+				_ui_set_focus(ctx, 0)
+				result += {.SUBMIT}
+			}
 		}
 
 		if .LEFT in ctx.mouse_down_bits {
@@ -483,6 +536,17 @@ _ui_parse_real :: #force_inline proc(s: string) -> (UI_Real, bool) {
 }
 
 @(private)
+_ui_start_number_edit :: proc(ctx: ^UI_Context, value: UI_Real, id: UI_Id, fmt_string: string) {
+	ctx.number_edit_id = id
+	num_string := fmt.bprintf(ctx.number_edit_buf[:], fmt_string, value)
+	ctx.number_edit_len = len(num_string)
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {ctx.number_edit_len, ctx.number_edit_len}
+	ctx.textbox_entered_id = id
+	_ui_set_focus(ctx, id)
+}
+
+@(private)
 _ui_number_textbox :: proc(
 	ctx: ^UI_Context,
 	value: ^UI_Real,
@@ -505,9 +569,11 @@ _ui_number_textbox :: proc(
 			{},
 		)
 		if .SUBMIT in inner_result || ctx.focus_id != id {
-			if parsed, ok := _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]));
-			   ok {
-				value^ = parsed
+			if !ctx.nav_edit_cancelled {
+				if parsed, ok := _ui_parse_real(string(ctx.number_edit_buf[:ctx.number_edit_len]));
+				   ok {
+					value^ = parsed
+				}
 			}
 			ctx.number_edit_id = 0
 		} else {
@@ -549,12 +615,22 @@ ui_slider :: proc(
 	id := _ui_get_id(ctx, uintptr(value))
 	base_rect := _ui_layout_next(ctx)
 
+	if _ui_nav_confirm(ctx, id) {
+		_ui_start_number_edit(ctx, current_value, id, fmt_string)
+	}
 	if _ui_number_textbox(ctx, &current_value, base_rect, id, fmt_string) {
 		return result
 	}
 
 	_ui_update_control(ctx, id, base_rect, options, .Slider)
 
+	if adjust := _ui_nav_take_adjust(ctx, id); adjust != 0 {
+		delta := step != 0.0 ? step : (high - low) * UI_Real(0.05)
+		current_value += delta * UI_Real(adjust)
+		if step != 0.0 {
+			current_value = math.floor((current_value + step / 2) / step) * step
+		}
+	}
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		current_value =
 			low + UI_Real(ctx.mouse_pos.x - base_rect.x) * (high - low) / UI_Real(base_rect.w)
@@ -571,7 +647,8 @@ ui_slider :: proc(
 	thumb_width := ctx.style.thumb_size
 	thumb_x := i32((current_value - low) * UI_Real(base_rect.w - thumb_width) / (high - low))
 	thumb_rect := UI_Rect{base_rect.x + thumb_x, base_rect.y, thumb_width, base_rect.h}
-	_ui_draw_control_frame(ctx, id, thumb_rect, .ACCENT, options)
+	// The thumb reuses the slider id for its color but draws no second ring.
+	_ui_draw_control_frame(ctx, id, thumb_rect, .ACCENT, options | {.NO_NAV})
 	text_buf: [UI_MAX_FMT]u8
 	_ui_draw_control_text(
 		ctx,
@@ -600,12 +677,18 @@ ui_number :: proc(
 	base_rect := _ui_layout_next(ctx)
 	last_value := value^
 
+	if _ui_nav_confirm(ctx, id) {
+		_ui_start_number_edit(ctx, value^, id, fmt_string)
+	}
 	if _ui_number_textbox(ctx, value, base_rect, id, fmt_string) {
 		return result
 	}
 
 	_ui_update_control(ctx, id, base_rect, options, .Number)
 
+	if adjust := _ui_nav_take_adjust(ctx, id); adjust != 0 {
+		value^ += UI_Real(adjust) * step
+	}
 	if ctx.focus_id == id && ctx.mouse_down_bits == {.LEFT} && ctx.disabled_depth == 0 {
 		value^ += UI_Real(ctx.mouse_delta.x) * step
 	}
@@ -648,6 +731,17 @@ ui_toggle :: proc(
 		state^ = !state^
 		result += {.CHANGE}
 	}
+	if _ui_nav_confirm(ctx, id) {
+		state^ = !state^
+		result += {.CHANGE}
+	}
+	if adjust := _ui_nav_take_adjust(ctx, id); adjust != 0 {
+		wanted := adjust > 0
+		if state^ != wanted {
+			state^ = wanted
+			result += {.CHANGE}
+		}
+	}
 
 	if state^ {
 		_ui_draw_control_frame(ctx, id, base_rect, .ACCENT, options)
@@ -685,6 +779,12 @@ ui_radio :: proc(
 	_ui_update_control(ctx, id, base_rect, options, .Radio)
 
 	if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+		if selected_radio_option^ != current_radio_option {
+			selected_radio_option^ = current_radio_option
+			result += {.CHANGE}
+		}
+	}
+	if _ui_nav_confirm(ctx, id) {
 		if selected_radio_option^ != current_radio_option {
 			selected_radio_option^ = current_radio_option
 			result += {.CHANGE}
@@ -1149,7 +1249,16 @@ ui_listbox :: proc(
 				result += {.CHANGE}
 			}
 		}
+		if _ui_nav_confirm(ctx, id) {
+			if selected^ != idx {
+				selected^ = idx
+				result += {.CHANGE}
+			}
+		}
 
+		if _ui_nav_is_focused(ctx, id) {
+			_ui_draw_focus_ring(ctx, rect)
+		}
 		if selected^ == idx {
 			_ui_draw_rect(ctx, rect, ctx.style.roles[.SELECTION], ctx.style.corner_radius)
 		}
@@ -1232,10 +1341,14 @@ ui_dropdown :: proc(ctx: ^UI_Context, items: []string, selected: ^int, label: st
 	popup_id := _ui_get_id(ctx, popup_name)
 	item_height := _ui_dropdown_item_height(ctx)
 
-	if .SUBMIT in ui_button(ctx, full_label) {
+	button_buf: [256]byte
+	button_name := fmt.bprintf(button_buf[:], "dropdown_button_%s", label)
+	button_id := _ui_get_id(ctx, button_name)
+	if .SUBMIT in _ui_button_with_id(ctx, button_id, full_label, .NONE, {.ALIGN_CENTER}, .PRESS) {
 		ui_open_popup(ctx, popup_name)
 		if container := _ui_internal_get_container(ctx, popup_id, {}); container != nil {
 			_ui_dropdown_open(ctx, container, ctx.last_rect, len(items), selected^, item_height)
+			container.nav_return_id = button_id
 		}
 	}
 
@@ -1292,6 +1405,9 @@ ui_tab_bar :: proc(ctx: ^UI_Context, tabs: []string, active: ^int, widths: []i32
 		_ui_update_control(ctx, id, rect, {}, .Tab)
 
 		if .LEFT in ctx.mouse_released_bits && ctx.hover_id == id {
+			active^ = idx
+		}
+		if _ui_nav_confirm(ctx, id) {
 			active^ = idx
 		}
 
@@ -1367,8 +1483,12 @@ _ui_header_internal :: proc(
 	expanded := .EXPANDED in options ? !active : active
 	ui_layout_row(ctx, {-1})
 	rect := _ui_layout_next(ctx)
-	_ui_update_control(ctx, id, rect, {}, is_treenode ? .Treenode : .Header)
-	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+	_ui_update_control(ctx, id, rect, options, is_treenode ? .Treenode : .Header)
+	toggle_requested := ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+	if _ui_nav_confirm(ctx, id) {
+		toggle_requested = true
+	}
+	if toggle_requested {
 		active = !active
 	}
 	if index >= 0 {
@@ -1381,7 +1501,10 @@ _ui_header_internal :: proc(
 		_ui_pool_init(ctx, ctx.treenode_pool[:], id)
 	}
 	if is_treenode {
-		if ctx.hover_id == id {
+		if _ui_nav_is_focused(ctx, id) {
+			_ui_draw_focus_ring(ctx, rect)
+			ctx.draw_frame(ctx, rect, .ACCENT_FOCUS)
+		} else if ctx.hover_id == id {
 			ctx.draw_frame(ctx, rect, .ACCENT_HOVER)
 		}
 	} else {
