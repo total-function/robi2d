@@ -142,3 +142,71 @@ template_pause_action_respects_consumed_keyboard_input :: proc(t: ^testing.T) {
 	play := &play_data.(Play_Scene_Data)
 	testing.expect_value(t, play.paused, false)
 }
+
+@(test)
+template_unconsumed_pause_key_toggles_pause :: proc(t: ^testing.T) {
+	// Given a play scene with default Pause bindings and a scripted P press
+	game_data: Game_Data
+	engine.input_map_init(&game_data.action_map)
+	defer engine.input_map_destroy(&game_data.action_map)
+	game_action_bind_defaults(&game_data.action_map)
+	engine_state := new(engine.Engine_State)
+	defer free(engine_state)
+	play_data: Game_Scene_Data = Play_Scene_Data{}
+
+	// When P is pressed while the UI did not consume the keyboard
+	engine.input_script_apply(&engine_state.input_manager, {}, pressed = {.P})
+	play_scene_update(&play_data, &game_data, engine_state)
+	// Then the play scene pauses
+	play := &play_data.(Play_Scene_Data)
+	testing.expect_value(t, play.paused, true)
+
+	// Given the pause panel has navigation focus and P is pressed again
+	engine_state.ui.ctx.nav_active = true
+	engine_state.ui.ctx.nav_id = 1
+	engine.input_script_apply(&engine_state.input_manager, {}, pressed = {.P})
+
+	// When the scene update runs
+	play_scene_update(&play_data, &game_data, engine_state)
+
+	// Then the unconsumed P press resumes the game
+	testing.expect_value(t, play.paused, false)
+}
+
+@(test)
+template_hidden_nav_focus_still_closes_settings_and_resumes_pause :: proc(t: ^testing.T) {
+	// Given menu settings open with a remembered but hidden navigation focus
+	menu_data: Game_Scene_Data = Menu_Scene_Data {
+		show_settings = true,
+	}
+	game_data: Game_Data
+	state := new(engine.Engine_State)
+	defer free(state)
+	state.ui.ctx.nav_id = 41
+	state.ui.ctx.nav_active = false
+	state.ui.ctx.nav_back_pressed = true
+
+	// When the menu scene updates
+	menu_scene_update(&menu_data, &game_data, state)
+
+	// Then settings close and the game does not quit
+	menu := &menu_data.(Menu_Scene_Data)
+	testing.expect_value(t, menu.show_settings, false)
+	testing.expect_value(t, game_data.quit_requested, false)
+
+	// Given a paused play scene with a remembered but hidden navigation focus
+	play_data: Game_Scene_Data = Play_Scene_Data {
+		paused = true,
+	}
+	state.ui.ctx.nav_id = 42
+	state.ui.ctx.nav_active = false
+	state.ui.ctx.nav_back_pressed = true
+
+	// When the play scene updates
+	play_scene_update(&play_data, &game_data, state)
+
+	// Then pause resumes and the game does not quit
+	play := &play_data.(Play_Scene_Data)
+	testing.expect_value(t, play.paused, false)
+	testing.expect_value(t, game_data.quit_requested, false)
+}

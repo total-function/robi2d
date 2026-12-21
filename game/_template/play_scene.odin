@@ -33,9 +33,9 @@ play_scene_update :: proc(
 		play.paused = false
 		return
 	}
-	// While the pause panel has navigation focus, the UI consumes keyboard and
-	// gamepad events. Use Confirm to resume or Back to close the panel. The
-	// Pause action resumes after the panel closes.
+	// While the pause panel has navigation focus, the UI blocks Gameplay and
+	// consumes only navigation input. The Pause action still fires, so P or Start
+	// can resume it, and Confirm or Back also work.
 	if engine.input_action_went_down(
 		game_data.action_map,
 		&engine_state.input_manager,

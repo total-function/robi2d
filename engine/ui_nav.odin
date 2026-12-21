@@ -6,7 +6,9 @@ package engine
 
 // ui_nav_focus selects the widget with `id` for keyboard and gamepad
 // navigation. It sets the visible navigation focus and clears pending actions
-// for the previous widget. The widget claims the focus when it draws this frame.
+// for the previous widget. Mouse movement hides focus without clearing `nav_id`;
+// the next navigation key shows it again at that widget. The widget claims the
+// focus when it draws this frame.
 ui_nav_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 	ctx.nav_id = id
 	ctx.nav_active = id != 0
@@ -16,8 +18,8 @@ ui_nav_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 	_ui_nav_reset_repeat(ctx)
 }
 
-// ui_nav_clear removes keyboard and gamepad navigation focus and any pending
-// navigation action.
+// ui_nav_clear removes keyboard and gamepad navigation focus, including a
+// remembered hidden selection, and clears any pending navigation action.
 ui_nav_clear :: proc(ctx: ^UI_Context) {
 	ctx.nav_id = 0
 	ctx.nav_active = false
@@ -28,14 +30,19 @@ ui_nav_clear :: proc(ctx: ^UI_Context) {
 }
 
 // ui_nav_is_active reports whether keyboard or gamepad navigation currently
-// shows a focused widget.
+// shows a focused widget. Mouse movement hides the focus ring but keeps `nav_id`
+// remembered, so this returns false until a navigation key shows focus again.
 ui_nav_is_active :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.nav_id != 0 && ctx.nav_active
 }
 
-// ui_nav_back_pressed reports whether back or cancel was pressed this frame and
-// no textbox or popup consumed it. Game code reads it after `ui_begin` to close
-// a panel or a modal.
+// ui_nav_back_pressed reports whether back or cancel was pressed this frame in
+// a UI scope, including a remembered hidden navigation selection, and no
+// textbox or popup consumed it. A UI scope is a focused or remembered navigation
+// widget (even when mouse movement hid its focus ring), an open modal, a text
+// edit, or a popup that back closed. Game code reads it after `ui_begin` to
+// close a panel or a modal. With no UI scope, back is left to game input
+// actions.
 ui_nav_back_pressed :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.nav_back_pressed && !ctx.nav_back_handled
 }
@@ -363,39 +370,6 @@ _ui_nav_scope_root :: proc(ctx: ^UI_Context) -> ^UI_Container {
 }
 
 @(private)
-_ui_nav_choose_initial_id :: proc(ctx: ^UI_Context, scope: ^UI_Container) -> UI_Id {
-	if scope == nil {
-		return 0
-	}
-	first_id: UI_Id
-	for index in 0 ..< int(ctx.nav_previous_count) {
-		item := &ctx.nav_previous_items[index]
-		if item.root != scope {
-			continue
-		}
-		if first_id == 0 {
-			first_id = item.id
-		}
-		if item.default_focus {
-			return item.id
-		}
-	}
-	return first_id
-}
-
-@(private)
-_ui_nav_select_initial :: proc(ctx: ^UI_Context, scope: ^UI_Container) {
-	id := _ui_nav_choose_initial_id(ctx, scope)
-	if id == 0 {
-		return
-	}
-	ctx.nav_id = id
-	ctx.nav_active = true
-	ctx.nav_confirm_pressed = false
-	ctx.nav_adjust_pressed = 0
-}
-
-@(private)
 _ui_nav_kind_adjusts :: proc(kind: UI_Widget_Kind) -> bool {
 	#partial switch kind {
 	case .Slider, .Number, .Toggle:
@@ -486,27 +460,27 @@ _ui_nav_find_directional :: proc(
 }
 
 @(private)
-_ui_nav_apply_direction :: proc(ctx: ^UI_Context, dx, dy: i32) {
+_ui_nav_apply_direction :: proc(ctx: ^UI_Context, dx, dy: i32) -> bool {
+	if ctx.nav_id == 0 {
+		return false
+	}
 	scope := _ui_nav_scope_root(ctx)
 	if scope == nil {
-		return
+		// A remembered selection can outlive the previous frame's widget list,
+		// for example right after a modal stops drawing over a background panel.
+		ctx.nav_active = true
+		return true
 	}
-	current: ^UI_Nav_Item
-	found := false
-	if ctx.nav_id != 0 {
-		current, found = _ui_nav_find_previous(ctx, ctx.nav_id)
-		if found && current.root != scope {
-			found = false
-		}
+	current, found := _ui_nav_find_previous(ctx, ctx.nav_id)
+	if !found || current.root != scope {
+		ctx.nav_active = true
+		return true
 	}
-	if !found {
-		_ui_nav_select_initial(ctx, scope)
-		return
-	}
+	ctx.nav_active = true
 	if dx != 0 && dy == 0 && _ui_nav_kind_adjusts(current.kind) {
 		ctx.nav_adjust_pressed += dx
 		ctx.nav_active = true
-		return
+		return true
 	}
 	if target, target_found := _ui_nav_find_directional(ctx, current, scope, dx, dy);
 	   target_found {
@@ -515,13 +489,18 @@ _ui_nav_apply_direction :: proc(ctx: ^UI_Context, dx, dy: i32) {
 		ctx.nav_confirm_pressed = false
 		ctx.nav_adjust_pressed = 0
 	}
+	return true
 }
 
 @(private)
-_ui_nav_apply_linear :: proc(ctx: ^UI_Context, step: i32) {
+_ui_nav_apply_linear :: proc(ctx: ^UI_Context, step: i32) -> bool {
+	if ctx.nav_id == 0 {
+		return false
+	}
 	scope := _ui_nav_scope_root(ctx)
 	if scope == nil {
-		return
+		ctx.nav_active = true
+		return true
 	}
 	count := i32(0)
 	current_index := i32(-1)
@@ -535,12 +514,9 @@ _ui_nav_apply_linear :: proc(ctx: ^UI_Context, step: i32) {
 		}
 		count += 1
 	}
-	if count == 0 {
-		return
-	}
-	if current_index < 0 {
-		_ui_nav_select_initial(ctx, scope)
-		return
+	if count == 0 || current_index < 0 {
+		ctx.nav_active = true
+		return true
 	}
 	target_index := (current_index + step) % count
 	if target_index < 0 {
@@ -557,10 +533,24 @@ _ui_nav_apply_linear :: proc(ctx: ^UI_Context, step: i32) {
 			ctx.nav_active = true
 			ctx.nav_confirm_pressed = false
 			ctx.nav_adjust_pressed = 0
-			return
+			return true
 		}
 		walk += 1
 	}
+	return false
+}
+
+@(private)
+_ui_nav_has_current :: proc(ctx: ^UI_Context) -> bool {
+	if ctx.nav_id == 0 {
+		return false
+	}
+	scope := _ui_nav_scope_root(ctx)
+	if scope == nil {
+		return false
+	}
+	item, found := _ui_nav_find_previous(ctx, ctx.nav_id)
+	return found && item.root == scope
 }
 
 @(private)
@@ -587,9 +577,8 @@ _ui_nav_close_active_popup :: proc(ctx: ^UI_Context) -> bool {
 		focus_in_popup = true
 	}
 	if focus_in_popup {
-		if ctx.nav_active && popup.nav_return_id != 0 {
+		if popup.nav_return_id != 0 {
 			ctx.nav_id = popup.nav_return_id
-			ctx.nav_active = true
 		} else {
 			_ui_nav_clear_focus(ctx)
 		}
@@ -608,19 +597,44 @@ _UI_Nav_Input_Options :: struct {
 }
 
 @(private)
+_ui_nav_held_direction :: proc(
+	ctx: ^UI_Context,
+	input_manager: ^Input_Manager,
+) -> (
+	dx: i32,
+	dy: i32,
+) {
+	dx, dy = _ui_nav_keyboard_held_direction(ctx)
+	if dx == 0 && dy == 0 {
+		dx, dy = _ui_nav_gamepad_held_direction(input_manager)
+	}
+	return dx, dy
+}
+
+@(private)
 _ui_nav_process_input :: proc(
 	ctx: ^UI_Context,
 	input_manager: ^Input_Manager,
 	options: _UI_Nav_Input_Options,
-) {
+) -> bool {
 	if options.window_unfocused {
 		ui_nav_clear(ctx)
 		ctx.nav_back_pressed = false
 		ctx.nav_back_handled = false
-		return
+		return false
 	}
 	if options.mouse_took_over {
-		ui_nav_clear(ctx)
+		// Keep nav_id as the remembered selection so Back still finds the open
+		// panel and the next navigation key can show focus again. Remember the
+		// direction that is already held, so it does not reactivate focus.
+		ctx.nav_active = false
+		ctx.nav_claimed = false
+		ctx.nav_confirm_pressed = false
+		ctx.nav_adjust_pressed = 0
+		held_dx, held_dy := _ui_nav_held_direction(ctx, input_manager)
+		ctx.nav_repeat_dx = held_dx
+		ctx.nav_repeat_dy = held_dy
+		ctx.nav_repeat_timer = UI_NAV_REPEAT_DELAY
 	}
 
 	back_pressed :=
@@ -635,27 +649,31 @@ _ui_nav_process_input :: proc(
 			ctx.nav_adjust_pressed = 0
 			_ui_nav_reset_repeat(ctx)
 			_ui_set_focus(ctx, 0)
-			return
+			return true
 		}
 		if _ui_nav_close_active_popup(ctx) {
 			ctx.nav_back_pressed = true
 			ctx.nav_back_handled = true
-			return
+			return true
 		}
-		ctx.nav_back_pressed = true
-		ctx.nav_back_handled = false
-		ctx.nav_confirm_pressed = false
-		ctx.nav_adjust_pressed = 0
-		_ui_nav_reset_repeat(ctx)
-		return
+		if ctx.modal_active || ctx.nav_active || (ctx.nav_id != 0 && _ui_nav_has_current(ctx)) {
+			ctx.nav_back_pressed = true
+			ctx.nav_back_handled = false
+			ctx.nav_confirm_pressed = false
+			ctx.nav_adjust_pressed = 0
+			_ui_nav_reset_repeat(ctx)
+			return true
+		}
+		return false
 	}
 
 	text_editing := _ui_nav_is_text_editing(ctx)
 	if text_editing {
 		if _ui_nav_gamepad_button_went_down(input_manager, .Right_Face_Down) {
 			ctx.key_pressed_bits += {.RETURN}
+			return true
 		}
-		return
+		return false
 	}
 
 	confirm_edge :=
@@ -678,10 +696,7 @@ _ui_nav_process_input :: proc(
 		edge_dx, edge_dy = combined_x, combined_y
 	}
 
-	held_dx, held_dy := _ui_nav_keyboard_held_direction(ctx)
-	if held_dx == 0 && held_dy == 0 {
-		held_dx, held_dy = _ui_nav_gamepad_held_direction(input_manager)
-	}
+	held_dx, held_dy := _ui_nav_held_direction(ctx, input_manager)
 
 	has_direction := false
 	dir_dx, dir_dy: i32
@@ -692,7 +707,18 @@ _ui_nav_process_input :: proc(
 		ctx.nav_repeat_dy = held_dx != 0 || held_dy != 0 ? held_dy : edge_dy
 		ctx.nav_repeat_timer = UI_NAV_REPEAT_DELAY
 	} else if held_dx != 0 || held_dy != 0 {
-		if held_dx != ctx.nav_repeat_dx || held_dy != ctx.nav_repeat_dy {
+		direction_changed := held_dx != ctx.nav_repeat_dx || held_dy != ctx.nav_repeat_dy
+		if !ctx.nav_active {
+			// A direction that was already held when the mouse hid focus stays
+			// ignored. A fresh direction change shows focus again.
+			if direction_changed {
+				has_direction = true
+				dir_dx, dir_dy = held_dx, held_dy
+				ctx.nav_repeat_dx = held_dx
+				ctx.nav_repeat_dy = held_dy
+				ctx.nav_repeat_timer = UI_NAV_REPEAT_DELAY
+			}
+		} else if direction_changed {
 			has_direction = true
 			dir_dx, dir_dy = held_dx, held_dy
 			ctx.nav_repeat_dx = held_dx
@@ -710,25 +736,18 @@ _ui_nav_process_input :: proc(
 		_ui_nav_reset_repeat(ctx)
 	}
 
-	if confirm_edge {
-		scope := _ui_nav_scope_root(ctx)
-		if ctx.nav_id != 0 {
-			if _, found := _ui_nav_find_previous(ctx, ctx.nav_id); found {
-				ctx.nav_confirm_pressed = true
-				ctx.nav_active = true
-				return
-			}
-		}
-		_ui_nav_select_initial(ctx, scope)
-		return
+	if confirm_edge && _ui_nav_has_current(ctx) {
+		ctx.nav_confirm_pressed = true
+		ctx.nav_active = true
+		return true
 	}
-	if linear_step != 0 {
-		_ui_nav_apply_linear(ctx, linear_step)
-		return
+	if linear_step != 0 && _ui_nav_apply_linear(ctx, linear_step) {
+		return true
 	}
-	if has_direction {
-		_ui_nav_apply_direction(ctx, dir_dx, dir_dy)
+	if has_direction && _ui_nav_apply_direction(ctx, dir_dx, dir_dy) {
+		return true
 	}
+	return false
 }
 
 //==============================================================================
@@ -779,6 +798,52 @@ _ui_nav_scroll_item_into_view :: proc(ctx: ^UI_Context, item: ^UI_Nav_Item) {
 }
 
 @(private)
+_ui_nav_find_current_item :: proc(
+	ctx: ^UI_Context,
+	id: UI_Id,
+) -> (
+	item: ^UI_Nav_Item,
+	found: bool,
+) {
+	if id == 0 {
+		return nil, false
+	}
+	for index in 0 ..< int(ctx.nav_item_count) {
+		if ctx.nav_items[index].id == id {
+			return &ctx.nav_items[index], true
+		}
+	}
+	return nil, false
+}
+
+@(private)
+_ui_nav_root_is_drawn :: proc(ctx: ^UI_Context, root: ^UI_Container) -> bool {
+	if root == nil {
+		return false
+	}
+	for index in 0 ..< int(ctx.root_list.idx) {
+		if ctx.root_list.items[index] == root {
+			return true
+		}
+	}
+	return false
+}
+
+@(private)
+_ui_nav_focus_root :: proc(ctx: ^UI_Context) -> ^UI_Container {
+	if ctx.nav_id == 0 {
+		return nil
+	}
+	if item, found := _ui_nav_find_previous(ctx, ctx.nav_id); found {
+		return item.root
+	}
+	if item, found := _ui_nav_find_current_item(ctx, ctx.nav_id); found {
+		return item.root
+	}
+	return nil
+}
+
+@(private)
 _ui_nav_find_current_index :: proc(ctx: ^UI_Context, id: UI_Id) -> i32 {
 	if id == 0 {
 		return -1
@@ -801,31 +866,50 @@ _ui_nav_end_frame :: proc(ctx: ^UI_Context) {
 		item := &ctx.nav_items[ctx.nav_focused_index]
 		if item.root != nil && item.root.head != nil && !bool(item.root.open) {
 			root := item.root
-			restored := ctx.nav_active && root.nav_return_id != 0
+			restored := root.nav_return_id != 0
 			if restored {
 				ctx.nav_id = root.nav_return_id
-				ctx.nav_active = true
 				ctx.nav_claimed = true
 				ctx.nav_focused_index = _ui_nav_find_current_index(ctx, ctx.nav_id)
 				root.nav_return_id = 0
 				_ui_nav_reset_repeat(ctx)
 			} else {
+				root.nav_return_id = 0
 				_ui_nav_clear_focus(ctx)
 			}
 		}
 	}
 
 	if ctx.nav_id != 0 && !ctx.nav_claimed {
-		_ui_nav_clear_focus(ctx)
+		restored := false
+		if previous, found := _ui_nav_find_previous(ctx, ctx.nav_id);
+		   found && previous.root != nil {
+			root := previous.root
+			root_closed := !_ui_nav_root_is_drawn(ctx, root) || !bool(root.open)
+			if root_closed && root.nav_return_id != 0 {
+				restore_id := root.nav_return_id
+				root.nav_return_id = 0
+				ctx.nav_id = restore_id
+				ctx.nav_claimed = true
+				ctx.nav_focused_index = _ui_nav_find_current_index(ctx, restore_id)
+				_ui_nav_reset_repeat(ctx)
+				restored = true
+			}
+		}
+		if !restored {
+			_ui_nav_clear_focus(ctx)
+		}
 	}
 
-	// New windows with DEFAULT_FOCUS, popups, and modals claim initial focus.
+	// New windows claim focus when they have DEFAULT_FOCUS, are popups or
+	// modals, or open while another root owns navigation focus.
 	for index in 0 ..< int(ctx.root_list.idx) {
 		container := ctx.root_list.items[index]
 		if container == nil || !container.nav_initial_pending {
 			continue
 		}
 		container.nav_initial_pending = false
+		active_before := ctx.nav_active && ctx.nav_id != 0
 		chosen_id: UI_Id
 		first_id: UI_Id
 		chosen_index := i32(-1)
@@ -848,7 +932,21 @@ _ui_nav_end_frame :: proc(ctx: ^UI_Context) {
 			chosen_id = first_id
 			chosen_index = first_index
 		}
+		if chosen_id == 0 && active_before && ctx.nav_id != 0 {
+			previous_root := _ui_nav_focus_root(ctx)
+			if previous_root != container {
+				chosen_id = first_id
+				chosen_index = first_index
+			}
+		}
 		if chosen_id != 0 {
+			previous_root := _ui_nav_focus_root(ctx)
+			if ctx.nav_id != 0 &&
+			   ctx.nav_id != chosen_id &&
+			   previous_root != nil &&
+			   previous_root != container {
+				container.nav_return_id = ctx.nav_id
+			}
 			ctx.nav_id = chosen_id
 			ctx.nav_active = true
 			ctx.nav_claimed = true
@@ -859,7 +957,7 @@ _ui_nav_end_frame :: proc(ctx: ^UI_Context) {
 		}
 	}
 
-	if ctx.nav_focused_index >= 0 && ctx.nav_focused_index < ctx.nav_item_count {
+	if ctx.nav_active && ctx.nav_focused_index >= 0 && ctx.nav_focused_index < ctx.nav_item_count {
 		item := &ctx.nav_items[ctx.nav_focused_index]
 		if item.id == ctx.nav_id {
 			_ui_nav_scroll_item_into_view(ctx, item)

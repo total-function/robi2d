@@ -229,6 +229,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 
 	mouse_took_over := false
 	window_unfocused := false
+	nav_used_input := false
 	for event in input_manager.events {
 		if _, is_unfocused := event.(Event_Window_Unfocused); is_unfocused {
 			window_unfocused = true
@@ -303,7 +304,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 		}
 
 		shift_held := .SHIFT in ctx.key_down_bits || .Shift in input_state.modifiers
-		_ui_nav_process_input(
+		nav_used_input = _ui_nav_process_input(
 			ctx,
 			input_manager,
 			_UI_Nav_Input_Options {
@@ -360,17 +361,20 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 		if _ui_is_hovered(ctx) {
 			input_consume_peripheral_event(input_manager, .Mouse)
 		}
-		keyboard_control :=
-			_ui_has_focus(ctx) ||
-			ui_nav_is_active(ctx) ||
-			_ui_is_text_editing(ctx) ||
-			ctx.nav_back_pressed
-		if keyboard_control {
+		if _ui_has_focus(ctx) ||
+		   ui_nav_is_active(ctx) ||
+		   _ui_is_text_editing(ctx) ||
+		   ctx.nav_back_pressed {
 			input_block_layers(input_manager, {.Gameplay})
-			input_consume_peripheral_event(input_manager, .Keyboard)
-			input_consume_peripheral_event(input_manager, .Gamepad)
 		} else {
 			input_unblock_layers(input_manager, {.Gameplay})
+		}
+		if _ui_has_focus(ctx) ||
+		   _ui_is_text_editing(ctx) ||
+		   ctx.nav_back_pressed ||
+		   nav_used_input {
+			input_consume_peripheral_event(input_manager, .Keyboard)
+			input_consume_peripheral_event(input_manager, .Gamepad)
 		}
 	}
 }
@@ -415,9 +419,8 @@ _ui_end :: proc(ctx: ^UI_Context) {
 	if previous_modal_active && !ctx.modal_active && previous_modal_container != nil {
 		restore_id := previous_modal_container.nav_return_id
 		previous_modal_container.nav_return_id = 0
-		if restore_id != 0 && ctx.nav_active {
+		if restore_id != 0 {
 			ctx.nav_id = restore_id
-			ctx.nav_active = true
 			ctx.nav_claimed = true
 			ctx.nav_focused_index = -1
 		}

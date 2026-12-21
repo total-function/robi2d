@@ -378,7 +378,7 @@ ui_modal :: proc(
 		ctx.focus_id = 0
 		ctx.hover_id = 0
 		if container != nil {
-			container.nav_return_id = ctx.nav_active ? ctx.nav_id : 0
+			container.nav_return_id = ctx.nav_id
 			container.nav_initial_pending = true
 			container.nav_initial_required = true
 		}
@@ -425,7 +425,7 @@ ui_open_popup :: proc(ctx: ^UI_Context, name: string) {
 	container.open = true
 	container.is_popup = true
 	if !was_open {
-		container.nav_return_id = ctx.nav_active ? ctx.nav_id : 0
+		container.nav_return_id = ctx.nav_id
 		container.nav_initial_pending = true
 		container.nav_initial_required = true
 	}

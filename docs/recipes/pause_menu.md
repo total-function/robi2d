@@ -66,11 +66,19 @@ if engine.ui_hud_window(ctx, "Paused", pause_rect, {.RESPONSIVE}) {
 Draw the overlay after the world and before `ui_end` and `ui_render`. The game
 loop already opened the UI with `ui_begin`, so the scene can add widgets.
 
-While the pause panel has navigation focus, the UI consumes keyboard and gamepad
-events and blocks the `Gameplay` layer. The Pause action does not fire on that
-press. Resume with Confirm, or close the panel with Back or Escape. The Pause
-action works again after the panel closes. Use `.DEFAULT_FOCUS` on the Resume
-button so the panel opens with focus.
+While the pause panel has navigation focus, the UI blocks the `Gameplay` layer
+and consumes only navigation input. The Pause action still reaches game code,
+so P or gamepad Start can resume the game. Confirm and Back or Escape also
+close or resume the panel. A mouse move hides the focus ring and keeps the
+selected widget remembered: Back still resumes the panel, and the next
+navigation key shows focus again.
+
+With no UI focus, keys reach game input actions directly. In the template, P or
+gamepad Start reaches Pause, while Escape reaches Quit, not Pause. Back reaches
+`ui_nav_back_pressed` only when the pause panel, settings panel, a modal, text
+edit, popup, or remembered hidden navigation selection owns UI input. Scene
+result modals and result menus keep their own UI. Use `.DEFAULT_FOCUS` on the
+Resume button so the panel opens with focus.
 
 Source: `game/_template/play_scene.odin` (`play_scene_update`,
 `play_scene_draw`).

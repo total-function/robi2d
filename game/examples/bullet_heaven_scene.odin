@@ -455,7 +455,8 @@ bullet_heaven_hud_draw :: proc(
 			engine.ui_layout_row(ctx, {-1})
 			engine.ui_label(ctx, "Pick one upgrade.")
 			engine.ui_layout_row(ctx, {-1})
-			if .SUBMIT in engine.ui_button(ctx, "Damage +8") {
+			if .SUBMIT in
+			   engine.ui_button(ctx, "Damage +8", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_choose_upgrade(world, .Damage)
 			}
@@ -490,7 +491,8 @@ bullet_heaven_hud_draw :: proc(
 				),
 			)
 			engine.ui_layout_row(ctx, {-1})
-			if .SUBMIT in engine.ui_button(ctx, "Restart") {
+			if .SUBMIT in
+			   engine.ui_button(ctx, "Restart", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_reset(world)
 				engine.particle_pool_clear(&scene.particle_pool)

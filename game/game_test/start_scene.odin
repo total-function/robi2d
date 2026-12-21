@@ -38,7 +38,8 @@ start_scene_draw :: proc(
 		engine.ui_label(ctx, "Welcome to Robi2D!")
 
 		engine.ui_layout_row(ctx, {-1}, 60)
-		if .SUBMIT in engine.ui_button(ctx, "Start Game") {
+		if .SUBMIT in
+		   engine.ui_button(ctx, "Start Game", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			// The Test scene is the shooting demo. Start it with a clean
 			// interactive camera, even after a Follow camera in World Demo.
 			engine.camera_reset(&engine_state.camera)

@@ -719,7 +719,8 @@ td_scene_draw_result :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Play again") {
+		if .SUBMIT in
+		   engine.ui_button(ctx, "Play again", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			td_world_reset(world)
 			td_scene_messagef(scene, "Grid reset.")
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

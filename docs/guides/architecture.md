@@ -19,7 +19,8 @@ optional platform hooks.
 3. `platform_update` runs the optional backend hook. The SDL3 wrapper uses it.
 4. `input_begin` snapshots the events and marks which peripherals produced one.
 5. `ui_begin` starts the immediate-mode UI frame and grabs input for focused
-   widgets. Navigation back presses also consume input for that frame.
+   widgets. Navigation back presses consume input only while a UI scope owns
+   input, including a remembered selection hidden by mouse movement.
 6. `camera_update` applies camera input, animation, and the screen size.
 7. `scene_manager_update_scene` runs pending scene switches, the fixed-step
    hook, and `scene_update`. Game actions that depend on UI grabs are read
@@ -639,9 +640,9 @@ Input_Manager
           |
           |  ui_begin: UI grab boundary
           |    mouse over UI     --> input_consume_peripheral_event(.Mouse)
-          |    keyboard/gamepad focus or text edit
-          |                      --> input_block_layers({.Gameplay})
-          |                          input_consume_peripheral_event(.Keyboard)
+          |    text or nav focus --> input_block_layers({.Gameplay})
+          |    UI used keys/buttons or text focus or back
+          |                      --> input_consume_peripheral_event(.Keyboard)
           |                          input_consume_peripheral_event(.Gamepad)
           v
 Input_Action_Map
@@ -662,12 +663,21 @@ layer reads as no input. Held checks still work after a consume.
   keyboard, or gamepad event.
 
 UI code blocks the layers below the active UI. Game code reads `Gameplay` for
-world actions and `Global` for actions such as quitting. Keyboard and gamepad
-navigation focus uses the same grab boundary as text edit focus.
-`ui_nav_back_pressed` lets game code close a panel or modal on back or Escape.
-When it is true, `ui_begin` also consumes keyboard and gamepad events and blocks
+world actions and `Global` for actions such as quitting. Visible navigation
+focus blocks `Gameplay`, but keyboard and gamepad events are consumed only when
+the UI used them on that frame or text or mouse focus is active. Unrelated keys
+and buttons still reach `Global` actions. Mouse movement hides the focus ring by
+clearing `nav_active` and keeps `nav_id` as a remembered selection. A hidden
+selection does not block `Gameplay`; Back still finds the panel, and the next
+navigation key shows focus again. Window unfocus clears both. `ui_nav_back_pressed`
+lets game code close a panel or modal on back or Escape. Back is reported and
+consumed only while a UI scope owns input: a navigation widget with visible or
+remembered hidden focus, an open modal, a text edit, or an open popup closed by
+back. With no UI scope, back remains a normal game input event. When a UI back
+press is reported, `ui_begin` consumes keyboard and gamepad events and blocks
 `Gameplay` for that frame. Do not read input outside `scene_update` unless the
-callback documents it.
+callback documents it. Games may also read shell actions right after `ui_begin`,
+as the examples do, so UI grabs run first.
 
 A `Gamepad_Backend` can replace the karl2d gamepad queries. The SDL3 backend
 reports its button edges to `input_begin`, so layers and capture work without

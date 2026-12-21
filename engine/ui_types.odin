@@ -508,7 +508,10 @@ UI_Context :: struct {
 	hover_id, focus_id, last_id:     UI_Id,
 	// Keyboard and gamepad navigation focus. `nav_id` is the selected widget and
 	// `nav_active` is true while its focus style is shown. Mouse movement clears
-	// both. `nav_claimed` is true when the widget with `nav_id` draws this frame.
+	// `nav_active` and keeps `nav_id` as a remembered hidden selection, so Back
+	// still finds the panel and the next navigation key shows focus again. Window
+	// unfocus clears both. `nav_claimed` is true when the widget with `nav_id`
+	// draws this frame.
 	nav_id:                          UI_Id,
 	nav_active:                      bool,
 	nav_claimed:                     bool,

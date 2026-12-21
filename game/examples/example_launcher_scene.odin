@@ -128,7 +128,11 @@ _launcher_draw_group :: proc(ctx: ^engine.UI_Context, game_data: ^Example_Data, 
 				continue
 			}
 			id := ids[child]
-			if .SUBMIT in engine.ui_button(ctx, _launcher_label(id)) {
+			options := engine.UI_Options{.ALIGN_CENTER}
+			if child == 0 {
+				options += {.DEFAULT_FOCUS}
+			}
+			if .SUBMIT in engine.ui_button(ctx, _launcher_label(id), options = options) {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				example_shell_transition_start(game_data, id)
 			}

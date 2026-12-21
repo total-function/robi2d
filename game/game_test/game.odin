@@ -267,6 +267,35 @@ game_screenshot_key_capture :: proc(engine_state: ^engine.Engine_State) {
 	}
 }
 
+@(private)
+_Game_Test_Menu_Back :: enum {
+	None,
+	Quit,
+	To_Start,
+	Close_Modal,
+}
+
+@(private)
+_game_test_menu_back_action :: proc(
+	current: Maybe(Game_Scene_Id),
+	modal_active: bool,
+) -> _Game_Test_Menu_Back {
+	if modal_active {
+		return .Close_Modal
+	}
+	if scene_id, has_scene := current.?; has_scene {
+		switch scene_id {
+		case .Start:
+			return .Quit
+		case .End:
+			return .To_Start
+		case .World, .Test, .Physics:
+			return .None
+		}
+	}
+	return .None
+}
+
 game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Game_Action)) {
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_mouse_binding(.Left))
 	engine.input_bind(input_action_map, Game_Action.Fire, engine.input_keyboard_binding(.Space))
@@ -378,19 +407,39 @@ step :: proc() -> bool {
 	game_screenshot_key_poll(&engine_state)
 
 	data := &game_data
-	quit := data.quit_requested
-	if !quit && !input_settings_is_rebinding() {
-		quit = engine.input_action_went_down(
-			data.action_map,
-			&engine_state.input_manager,
-			.Global,
-			Game_Action.Quit,
-		)
+	if data.quit_requested {
+		data.quit_requested = false
+		return false
 	}
-	data.quit_requested = false
-	if quit {return false}
 
+	rebinding := input_settings_is_rebinding()
+	if rebinding {
+		engine.input_block_layers(&engine_state.input_manager, {.UI})
+	}
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
+	if rebinding {
+		engine.input_unblock_layers(&engine_state.input_manager, {.UI})
+	}
+	ctx := &engine_state.ui.ctx
+	if engine.ui_nav_back_pressed(ctx) {
+		switch _game_test_menu_back_action(data.scene_manager.current_scene_id, ctx.modal_active) {
+		case .Quit:
+			return false
+		case .To_Start:
+			engine.scene_manager_switch_scene_delayed(&data.scene_manager, .Start)
+		case .Close_Modal:
+			show_modal = false
+		case .None:
+		}
+	} else if !input_settings_is_rebinding() &&
+	   engine.input_action_went_down(
+		   data.action_map,
+		   &engine_state.input_manager,
+		   .Global,
+		   Game_Action.Quit,
+	   ) {
+		return false
+	}
 	engine.camera_update(&engine_state.camera, &engine_state)
 	game_scene_transition_update(data, &engine_state)
 	engine.scene_manager_update_scene(&data.scene_manager, &engine_state)

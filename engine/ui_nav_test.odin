@@ -1,7 +1,6 @@
 #+build !js
 package engine
 
-import "base:runtime"
 import "core:fmt"
 import "core:testing"
 
@@ -68,20 +67,20 @@ _ui_nav_test_clear_gamepad :: proc() {
 	_ui_nav_test_gamepad.axis_y = 0
 }
 
-@(init)
-_ui_nav_test_init_gamepad :: proc "contextless" () {
-	// Install the fake backend once before the test threads start, so tests
-	// never swap global function pointers while another test reads them.
-	context = runtime.default_context()
-	gamepad_set_backend(
-		Gamepad_Backend {
-			is_connected = _ui_nav_test_gamepad_is_connected,
-			has_events = _ui_nav_test_gamepad_has_events,
+when ODIN_TEST {
+	@(private)
+	@(init)
+	_ui_nav_test_init_gamepad :: proc "contextless" () {
+		// Install the fake backend once before the test threads start, so tests
+		// never swap global function pointers while another test reads them.
+		_gamepad_backend = Gamepad_Backend {
+			is_connected     = _ui_nav_test_gamepad_is_connected,
+			has_events       = _ui_nav_test_gamepad_has_events,
 			button_went_down = _ui_nav_test_gamepad_button_went_down,
-			button_is_held = _ui_nav_test_gamepad_button_is_held,
-			get_axis = _ui_nav_test_gamepad_get_axis,
-		},
-	)
+			button_is_held   = _ui_nav_test_gamepad_button_is_held,
+			get_axis         = _ui_nav_test_gamepad_get_axis,
+		}
+	}
 }
 
 @(private)
@@ -183,7 +182,7 @@ ui_nav_directional_moves_by_geometry_from_the_first_item :: proc(t: ^testing.T) 
 	draw_grid :: proc(ctx: ^UI_Context, rect: UI_Rect) {
 		if ui_window(ctx, "Grid", rect, {.NO_RESIZE}) {
 			ui_layout_row(ctx, {120, 120}, 24)
-			ui_button(ctx, "A")
+			ui_button(ctx, "A", options = {.ALIGN_CENTER, .DEFAULT_FOCUS})
 			ui_button(ctx, "B")
 			ui_layout_row(ctx, {120, 120}, 24)
 			ui_button(ctx, "C")
@@ -194,22 +193,16 @@ ui_nav_directional_moves_by_geometry_from_the_first_item :: proc(t: ^testing.T) 
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_grid(ctx, window_rect)
 	ui_end(ui)
-	// Then no item is selected before navigation starts
-	testing.expect_value(t, ctx.nav_id, UI_Id(0))
-
-	// When navigation starts with Down
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
-	draw_grid(ctx, window_rect)
-	ui_end(ui)
-	// Then the first item is selected
+	// Then the default focus item is selected before navigation starts
 	first_id := ctx.nav_items[0].id
 	testing.expect_value(t, ctx.nav_id, first_id)
 	testing.expect(t, ctx.nav_active, "expected the first item to be active")
 
-	// And Right moves to the neighbour in the same row
+	// When Right is pressed
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Right})
 	draw_grid(ctx, window_rect)
 	ui_end(ui)
+	// Then focus moves to the neighbour in the same row
 	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
 
 	// And Down moves to the item below it, not the one under the first column
@@ -250,12 +243,16 @@ ui_nav_tab_wraps_inside_the_focused_scope :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_both(ctx, left_labels, right_labels)
 	ui_end(ui)
-	left_first := ctx.nav_id
-	// Then the left default item owns the focus
-	testing.expect(t, left_first != 0, "expected the left default focus")
 	left_ids: [2]UI_Id
 	left_ids[0] = ctx.nav_items[0].id
 	left_ids[1] = ctx.nav_items[1].id
+	ui_nav_focus(ctx, left_ids[0])
+	_ui_nav_test_begin(ui, &input_manager)
+	draw_both(ctx, left_labels, right_labels)
+	ui_end(ui)
+	left_first := ctx.nav_id
+	// Then the left item owns the focus
+	testing.expect_value(t, left_first, left_ids[0])
 
 	// When Tab moves forward
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
@@ -628,12 +625,12 @@ ui_nav_listbox_tabs_dropdown_header_and_treenode_respond :: proc(t: ^testing.T) 
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_list(ctx, items, &selected, &list_result)
 	ui_end(ui)
-	// When Down selects the first row and then moves to the second row
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
+	first_row_id := ctx.nav_items[0].id
+	ui_nav_focus(ctx, first_row_id)
+	_ui_nav_test_begin(ui, &input_manager)
 	draw_list(ctx, items, &selected, &list_result)
 	ui_end(ui)
-	// Then the first row is selected
-	testing.expect_value(t, ctx.nav_id, ctx.nav_items[0].id)
+	// When Down moves from the focused first row
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
 	draw_list(ctx, items, &selected, &list_result)
 	ui_end(ui)
@@ -658,10 +655,11 @@ ui_nav_listbox_tabs_dropdown_header_and_treenode_respond :: proc(t: ^testing.T) 
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_tabs(ctx, tabs, &active)
 	ui_end(ui)
-	// When Tab, Right, and Confirm choose the second tab
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
+	ui_nav_focus(ctx, ctx.nav_items[0].id)
+	_ui_nav_test_begin(ui, &input_manager)
 	draw_tabs(ctx, tabs, &active)
 	ui_end(ui)
+	// When Right and Confirm choose the second tab
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Right})
 	draw_tabs(ctx, tabs, &active)
 	ui_end(ui)
@@ -676,7 +674,7 @@ ui_nav_listbox_tabs_dropdown_header_and_treenode_respond :: proc(t: ^testing.T) 
 	draw_headers :: proc(ctx: ^UI_Context, result: ^UI_Result_Set) {
 		if ui_window(ctx, "Headers", {40, 40, 300, 180}, {.NO_RESIZE}) {
 			ui_layout_row(ctx, {-1}, 24)
-			result^ = ui_header(ctx, "Audio")
+			result^ = ui_header(ctx, "Audio", {.DEFAULT_FOCUS})
 			if ui_treenode(ctx, "Node") != nil {
 				ui_layout_row(ctx, {-1}, 24)
 				ui_label(ctx, "Child")
@@ -686,10 +684,7 @@ ui_nav_listbox_tabs_dropdown_header_and_treenode_respond :: proc(t: ^testing.T) 
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_headers(ctx, &header_result)
 	ui_end(ui)
-	// When Tab selects the header and Confirm toggles it
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
-	draw_headers(ctx, &header_result)
-	ui_end(ui)
+	// When Confirm toggles the focused header
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Enter})
 	header_result = {}
 	draw_headers(ctx, &header_result)
@@ -712,7 +707,8 @@ ui_nav_listbox_tabs_dropdown_header_and_treenode_respond :: proc(t: ^testing.T) 
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_dropdown(ctx, drop_items, &drop_selected)
 	ui_end(ui)
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
+	ui_nav_focus(ctx, ctx.nav_items[0].id)
+	_ui_nav_test_begin(ui, &input_manager)
 	draw_dropdown(ctx, drop_items, &drop_selected)
 	ui_end(ui)
 	dropdown_id := ctx.nav_id
@@ -781,7 +777,8 @@ ui_nav_textbox_edit_mode_keeps_arrows_in_the_caret :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_text(ctx, text_buf[:], &text_len, &text_result, &button_result)
 	ui_end(ui)
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
+	ui_nav_focus(ctx, ctx.nav_items[0].id)
+	_ui_nav_test_begin(ui, &input_manager)
 	draw_text(ctx, text_buf[:], &text_len, &text_result, &button_result)
 	ui_end(ui)
 	textbox_id := ctx.nav_id
@@ -846,7 +843,7 @@ ui_nav_textbox_edit_mode_keeps_arrows_in_the_caret :: proc(t: ^testing.T) {
 }
 
 @(test)
-ui_nav_mouse_move_clears_navigation_and_unfocus_clears_it :: proc(t: ^testing.T) {
+ui_nav_mouse_move_hides_navigation_and_unfocus_clears_it :: proc(t: ^testing.T) {
 	// Given a window with an active navigation focus
 	ui := _ui_test_create()
 	defer _ui_test_destroy(ui)
@@ -858,28 +855,97 @@ ui_nav_mouse_move_clears_navigation_and_unfocus_clears_it :: proc(t: ^testing.T)
 	_ui_nav_test_begin(ui, &input_manager)
 	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
 	ui_end(ui)
-	testing.expect(t, ctx.nav_id != 0, "expected default focus")
+	menu_id := ctx.nav_id
+	second_id := ctx.nav_items[1].id
+	testing.expect(t, menu_id != 0, "expected default focus")
+	testing.expect(t, ui_nav_is_active(ctx), "expected active nav focus")
 
 	// When the mouse moves
 	mouse_events := [1]Event{Event_Mouse_Move{position = {100, 100}}}
 	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {100, 100})
 	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
 	ui_end(ui)
-	// Then moving the mouse clears nav focus
-	testing.expect_value(t, ctx.nav_id, UI_Id(0))
-	testing.expect(t, !ctx.nav_active, "expected mouse movement to clear nav focus")
+	// Then focus is hidden, nav_id is remembered, and Gameplay is not blocked
+	testing.expect_value(t, ctx.nav_id, menu_id)
+	testing.expect(t, !ctx.nav_active, "expected mouse movement to hide nav focus")
+	testing.expect(t, !ui_nav_is_active(ctx), "expected nav focus to be hidden")
+	testing.expect(
+		t,
+		input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay active with hidden focus",
+	)
+	_, ring_found := _ui_test_last_rect_with_color(ctx, ctx.style.roles[.FOCUS_RING])
+	testing.expect(t, !ring_found, "expected hidden focus to draw no focus ring")
 
-	// When navigation starts again and the window loses focus
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
+	// When a direction key arrives after mouse movement
+	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
 	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
 	ui_end(ui)
-	testing.expect(t, ctx.nav_id != 0, "expected Tab to select an item")
+	// Then focus is shown again and moves from the remembered selection
+	testing.expect_value(t, ctx.nav_id, second_id)
+	testing.expect(t, ctx.nav_active, "expected the next navigation key to show focus")
+
+	// When the window loses focus
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Window_Unfocused{})
 	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
 	ui_end(ui)
-	// Then window unfocus clears nav focus
+	// Then window unfocus clears both visible and remembered focus
 	testing.expect_value(t, ctx.nav_id, UI_Id(0))
 	testing.expect(t, !ctx.nav_active, "expected window unfocus to clear nav focus")
+}
+
+@(test)
+ui_nav_mouse_move_while_direction_is_held_keeps_focus_hidden :: proc(t: ^testing.T) {
+	// Given a window with an active navigation focus
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	labels := []string{"One", "Two"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
+	ui_end(ui)
+	first_id := ctx.nav_id
+	second_id := ctx.nav_items[1].id
+
+	// When Down is pressed and held
+	hold_events := [1]Event{Event_Key_Went_Down{key = .Down}}
+	_ui_nav_test_begin(ui, &input_manager, hold_events[:])
+	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, second_id)
+	testing.expect(t, ctx.nav_active, "expected held Down to show focus")
+
+	// When the mouse moves while Down is still held
+	mouse_events := [1]Event{Event_Mouse_Move{position = {100, 100}}}
+	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {100, 100})
+	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
+	ui_end(ui)
+	// Then the held direction does not reactivate focus or block gameplay
+	testing.expect_value(t, ctx.nav_id, second_id)
+	testing.expect(t, !ctx.nav_active, "expected held direction to keep focus hidden")
+	testing.expect(
+		t,
+		input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay active with hidden focus",
+	)
+	_, ring_found := _ui_test_last_rect_with_color(ctx, ctx.style.roles[.FOCUS_RING])
+	testing.expect(t, !ring_found, "expected hidden focus to draw no focus ring")
+
+	// When Down is released and a fresh Up key arrives
+	release_events := [1]Event{Event_Key_Went_Up{key = .Down}}
+	_ui_nav_test_begin(ui, &input_manager, release_events[:])
+	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
+	ui_end(ui)
+	testing.expect(t, !ctx.nav_active, "expected focus to stay hidden after release")
+	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Up})
+	_ui_nav_test_draw_buttons(ctx, "Menu", {40, 40, 220, 140}, labels, 0)
+	ui_end(ui)
+	// Then the fresh key shows focus again and moves from the remembered item
+	testing.expect_value(t, ctx.nav_id, first_id)
+	testing.expect(t, ctx.nav_active, "expected fresh direction to show hidden focus")
 }
 
 @(test)
@@ -987,7 +1053,8 @@ ui_nav_back_and_popup_close_are_handled :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_dropdown(ctx, drop_items, &drop_selected)
 	ui_end(ui)
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
+	ui_nav_focus(ctx, ctx.nav_items[0].id)
+	_ui_nav_test_begin(ui, &input_manager)
 	draw_dropdown(ctx, drop_items, &drop_selected)
 	ui_end(ui)
 	dropdown_id := ctx.nav_id
@@ -1051,43 +1118,47 @@ ui_nav_held_direction_waits_for_the_repeat_delay :: proc(t: ^testing.T) {
 	window_rect := UI_Rect{40, 40, 220, 180}
 
 	_ui_nav_test_begin(ui, &input_manager)
-	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels)
+	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels, 0)
 	ui_end(ui)
+	first_id := ctx.nav_id
+	second_id := ctx.nav_items[1].id
+	third_id := ctx.nav_items[2].id
+	// Then the default focus item is selected
+	testing.expect_value(t, ctx.nav_id, first_id)
 
 	// When Down goes down and stays held
 	down_events := [1]Event{Event_Key_Went_Down{key = .Down}}
 	_ui_nav_test_begin(ui, &input_manager, down_events[:], time = 0)
-	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels)
+	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels, 0)
 	ui_end(ui)
-	first_id := ctx.nav_items[0].id
-	// Then the first item is selected
-	testing.expect_value(t, ctx.nav_id, first_id)
+	// Then the first press moves to the second item
+	testing.expect_value(t, ctx.nav_id, second_id)
 
 	// When less than the delay has passed
 	_ui_nav_test_begin(ui, &input_manager, time = 0.1)
-	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels)
+	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels, 0)
 	ui_end(ui)
 	// Then the selection stays put
-	testing.expect_value(t, ctx.nav_id, first_id)
+	testing.expect_value(t, ctx.nav_id, second_id)
 
 	// And the hold passes the delay
 	_ui_nav_test_begin(ui, &input_manager, time = 0.6)
-	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels)
+	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels, 0)
 	ui_end(ui)
-	// Then the held direction repeats to the next item
-	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
+	// Then the held direction repeats to the third item
+	testing.expect_value(t, ctx.nav_id, third_id)
 
 	// And the key release clears the held state
 	release_events := [1]Event{Event_Key_Went_Up{key = .Down}}
 	_ui_nav_test_begin(ui, &input_manager, release_events[:], time = 0.6)
-	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels)
+	_ui_nav_test_draw_buttons(ctx, "Repeat", window_rect, labels, 0)
 	ui_end(ui)
 	testing.expect_value(t, ctx.key_down_bits, UI_Key_Set{})
 }
 
 @(test)
 ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
-	// Given a fake gamepad and two stacked buttons
+	// Given a fake gamepad and two stacked buttons with default focus
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.connected = true
 	defer {
@@ -1112,7 +1183,11 @@ ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
 		if ui_window(ctx, "Pad", rect, {.NO_RESIZE}) {
 			for label, index in labels {
 				ui_layout_row(ctx, {-1}, 24)
-				results[index] = ui_button(ctx, label)
+				options := UI_Options{.ALIGN_CENTER}
+				if index == 0 {
+					options += {.DEFAULT_FOCUS}
+				}
+				results[index] = ui_button(ctx, label, options = options)
 			}
 		}
 	}
@@ -1120,6 +1195,9 @@ ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_buttons(ctx, window_rect, labels, &button_results)
 	ui_end(ui)
+	first_id := ctx.nav_id
+	// Then the default focus item is selected
+	testing.expect(t, first_id != 0, "expected default gamepad focus")
 
 	// When the D-pad goes down
 	_ui_nav_test_clear_gamepad()
@@ -1129,21 +1207,10 @@ ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_buttons(ctx, window_rect, labels, &button_results)
 	ui_end(ui)
-	// Then the D-pad selects the first item
-	first_id := ctx.nav_items[0].id
-	testing.expect_value(t, ctx.nav_id, first_id)
-
-	// And down again moves to the second button
-	_ui_nav_test_clear_gamepad()
-	_ui_nav_test_gamepad.has_events = true
-	_ui_nav_test_gamepad.went_down[.Left_Face_Down] = true
-	_ui_nav_test_gamepad.held[.Left_Face_Down] = true
-	_ui_nav_test_begin(ui, &input_manager)
-	draw_buttons(ctx, window_rect, labels, &button_results)
-	ui_end(ui)
+	// Then focus moves to the second button
 	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
 
-	// And South confirms the focused button
+	// When South confirms the focused button
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.has_events = true
 	_ui_nav_test_gamepad.went_down[.Right_Face_Down] = true
@@ -1154,7 +1221,7 @@ ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
 	// Then South submits the focused button
 	testing.expect(t, .SUBMIT in button_results[1], "expected South to submit")
 
-	// And the left stick below the deadzone does not move
+	// When the left stick stays below the deadzone
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.axis_y = UI_NAV_STICK_DEADZONE - 0.05
 	_ui_nav_test_begin(ui, &input_manager)
@@ -1163,37 +1230,36 @@ ui_nav_gamepad_dpad_stick_shoulders_confirm_and_back :: proc(t: ^testing.T) {
 	// Then the stick below the deadzone does not move focus
 	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
 
-	// And the left stick above the deadzone moves
+	// When the left stick moves above the deadzone
 	_ui_nav_test_clear_gamepad()
-	_ui_nav_test_gamepad.axis_y = UI_NAV_STICK_DEADZONE + 0.25
-	ui_nav_focus(ctx, first_id)
+	_ui_nav_test_gamepad.axis_y = -(UI_NAV_STICK_DEADZONE + 0.25)
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_buttons(ctx, window_rect, labels, &button_results)
 	ui_end(ui)
-	// Then the stick moves focus to the next item
-	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
+	// Then the stick moves focus to the first item
+	testing.expect_value(t, ctx.nav_id, first_id)
 
-	// And the right shoulder wraps forward to the first item
+	// When the right shoulder is pressed
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.has_events = true
 	_ui_nav_test_gamepad.went_down[.Right_Shoulder] = true
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_buttons(ctx, window_rect, labels, &button_results)
 	ui_end(ui)
-	// Then the right shoulder wraps to the first item
-	testing.expect_value(t, ctx.nav_id, ctx.nav_items[0].id)
+	// Then linear navigation moves to the second item
+	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
 
-	// And the left shoulder wraps backward to the last item
+	// When the left shoulder is pressed
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.has_events = true
 	_ui_nav_test_gamepad.went_down[.Left_Shoulder] = true
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_buttons(ctx, window_rect, labels, &button_results)
 	ui_end(ui)
-	// Then the left shoulder wraps to the last item
-	testing.expect_value(t, ctx.nav_id, ctx.nav_items[1].id)
+	// Then linear navigation moves back to the first item
+	testing.expect_value(t, ctx.nav_id, first_id)
 
-	// And East sends back to game code
+	// When East is pressed
 	_ui_nav_test_clear_gamepad()
 	_ui_nav_test_gamepad.has_events = true
 	_ui_nav_test_gamepad.went_down[.Right_Face_Right] = true
@@ -1266,7 +1332,7 @@ ui_nav_works_in_a_panel_inside_a_modal :: proc(t: ^testing.T) {
 		if ui_window(ctx, "ModalPanel", rect, {.NO_RESIZE}) {
 			ui_begin_panel(ctx, "Body")
 			ui_layout_row(ctx, {-1}, 24)
-			submitted^ = ui_button(ctx, "Inside")
+			submitted^ = ui_button(ctx, "Inside", options = {.ALIGN_CENTER, .DEFAULT_FOCUS})
 			ui_end_panel(ctx)
 		}
 	}
@@ -1275,24 +1341,15 @@ ui_nav_works_in_a_panel_inside_a_modal :: proc(t: ^testing.T) {
 	draw_modal_panel(ctx, window_rect, &submitted)
 	ui_end(ui)
 	modal, found := _ui_container_test_find(ctx, "ModalPanel")
+	inside_id := ctx.nav_id
+	// Then the panel button takes default focus
 	testing.expect(t, found, "expected the modal container")
+	testing.expect(t, inside_id != 0, "expected the panel button to take nav focus")
 	if !found {
 		return
 	}
 
-	// When the panel is navigated while its root is the modal container
-	ctx.modal_active = true
-	ctx.modal_container = modal
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
-	ctx.modal_active = true
-	ctx.modal_container = modal
-	draw_modal_panel(ctx, window_rect, &submitted)
-	ui_end(ui)
-	// Then Tab selects the button inside the panel
-	inside_id := ctx.nav_id
-	testing.expect(t, inside_id != 0, "expected the panel button to take nav focus")
-
-	// When Confirm is pressed inside the modal panel
+	// When Confirm is pressed while its root is the modal container
 	ctx.modal_active = true
 	ctx.modal_container = modal
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Enter})
@@ -1301,8 +1358,9 @@ ui_nav_works_in_a_panel_inside_a_modal :: proc(t: ^testing.T) {
 	submitted = {}
 	draw_modal_panel(ctx, window_rect, &submitted)
 	ui_end(ui)
-	// Then the button submits
+	// Then the button submits and keeps nav focus
 	testing.expect(t, .SUBMIT in submitted, "expected the panel button to submit")
+	testing.expect_value(t, ctx.nav_id, inside_id)
 }
 
 @(test)
@@ -1371,8 +1429,14 @@ ui_nav_unfocus_clears_focus_when_the_ui_layer_is_blocked :: proc(t: ^testing.T) 
 }
 
 @(test)
-ui_nav_blocks_gameplay_and_consumes_keyboard_and_gamepad :: proc(t: ^testing.T) {
-	// Given a focused navigation button
+ui_nav_blocks_gameplay_and_consumes_only_navigation_input :: proc(t: ^testing.T) {
+	// Given a focused navigation button and a fake gamepad
+	_ui_nav_test_clear_gamepad()
+	_ui_nav_test_gamepad.connected = true
+	defer {
+		_ui_nav_test_clear_gamepad()
+		_ui_nav_test_gamepad.connected = false
+	}
 	ui := _ui_test_create()
 	defer _ui_test_destroy(ui)
 	_ui_test_set_deterministic_text(ui)
@@ -1384,14 +1448,14 @@ ui_nav_blocks_gameplay_and_consumes_keyboard_and_gamepad :: proc(t: ^testing.T) 
 	_ui_nav_test_draw_buttons(ctx, "Grab", {40, 40, 220, 120}, labels, 0)
 	ui_end(ui)
 
-	// When keyboard and gamepad events arrive while nav focus is active
-	grab_events := [3]Event {
-		Event_Key_Went_Down{key = .K},
-		Event_Key_Went_Up{key = .K},
-		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Left_Face_Down},
+	// When unrelated P and Start events arrive while nav focus is active
+	unused_events := [3]Event {
+		Event_Key_Went_Down{key = .P},
+		Event_Key_Went_Up{key = .P},
+		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Middle_Face_Right},
 	}
-	_ui_nav_test_begin(ui, &input_manager, grab_events[:])
-	// Then Gameplay is blocked and both peripherals are consumed
+	_ui_nav_test_begin(ui, &input_manager, unused_events[:])
+	// Then Gameplay is blocked but the peripherals stay available for game actions
 	testing.expect(
 		t,
 		!input_is_layer_active(input_manager, .Gameplay),
@@ -1399,42 +1463,67 @@ ui_nav_blocks_gameplay_and_consumes_keyboard_and_gamepad :: proc(t: ^testing.T) 
 	)
 	testing.expect(
 		t,
-		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
-		"expected keyboard events to be consumed",
+		input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected unrelated keyboard input to stay unconsumed",
 	)
 	testing.expect(
 		t,
-		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
-		"expected gamepad events to be consumed",
+		input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected unrelated gamepad input to stay unconsumed",
 	)
 	_ui_nav_test_draw_buttons(ctx, "Grab", {40, 40, 220, 120}, labels, 0)
 	ui_end(ui)
 
-	// Given no navigation selection
+	// When Down and gamepad South arrive
+	_ui_nav_test_clear_gamepad()
+	_ui_nav_test_gamepad.has_events = true
+	_ui_nav_test_gamepad.went_down[.Right_Face_Down] = true
+	used_events := [2]Event{Event_Key_Went_Down{key = .Down}, Event_Key_Went_Up{key = .Down}}
+	_ui_nav_test_begin(ui, &input_manager, used_events[:])
+	// Then both peripherals are consumed and Gameplay stays blocked
+	testing.expect(
+		t,
+		!input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay blocked",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected navigation keyboard input to be consumed",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected navigation gamepad input to be consumed",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Grab", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+
+	// Given no navigation selection or modal
 	ui_nav_clear(ctx)
 	back_events := [3]Event {
 		Event_Key_Went_Down{key = .Escape},
 		Event_Key_Went_Up{key = .Escape},
 		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Left_Face_Down},
 	}
-	// When back is pressed
+	// When back is pressed with no UI scope
 	_ui_nav_test_begin(ui, &input_manager, back_events[:])
-	// Then back is reported and also blocks gameplay and consumes peripherals
-	testing.expect(t, ui_nav_back_pressed(ctx), "expected back to be reported")
+	// Then back is left to game actions and does not block or consume input
+	testing.expect(t, !ui_nav_back_pressed(ctx), "expected no UI back press")
 	testing.expect(
 		t,
-		!input_is_layer_active(input_manager, .Gameplay),
-		"expected back to block Gameplay",
+		input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay active",
 	)
 	testing.expect(
 		t,
-		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
-		"expected back to consume keyboard events",
+		input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected keyboard events to stay unconsumed",
 	)
 	testing.expect(
 		t,
-		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
-		"expected back to consume gamepad events",
+		input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected gamepad events to stay unconsumed",
 	)
 	ui_end(ui)
 }
@@ -1531,7 +1620,7 @@ ui_nav_treenode_is_selected_and_toggled :: proc(t: ^testing.T) {
 	draw_tree :: proc(ctx: ^UI_Context, result: ^UI_Result_Set, child_visible: ^bool) {
 		if ui_window(ctx, "Tree", {40, 40, 300, 180}, {.NO_RESIZE}) {
 			ui_layout_row(ctx, {-1}, 24)
-			result^ = ui_treenode(ctx, "Node")
+			result^ = ui_treenode(ctx, "Node", {.DEFAULT_FOCUS})
 			if .ACTIVE in result^ {
 				ui_layout_row(ctx, {-1}, 24)
 				ui_label(ctx, "Child")
@@ -1543,13 +1632,11 @@ ui_nav_treenode_is_selected_and_toggled :: proc(t: ^testing.T) {
 	_ui_nav_test_begin(ui, &input_manager)
 	draw_tree(ctx, &tree_result, &child_visible)
 	ui_end(ui)
-
-	// When Tab selects the treenode and Confirm toggles it
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
-	draw_tree(ctx, &tree_result, &child_visible)
-	ui_end(ui)
 	node_id := ctx.nav_id
+	// Then the treenode has default nav focus
 	testing.expect(t, node_id != 0, "expected the treenode to take nav focus")
+
+	// When Confirm toggles it
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Enter})
 	draw_tree(ctx, &tree_result, &child_visible)
 	ui_end(ui)
@@ -1575,7 +1662,7 @@ ui_nav_skips_disabled_no_nav_no_interact_and_duplicate_stops :: proc(t: ^testing
 	draw_filtered :: proc(ctx: ^UI_Context) {
 		if ui_window(ctx, "Filter", {40, 40, 320, 260}, {.NO_RESIZE}) {
 			ui_layout_row(ctx, {-1}, 24)
-			ui_button(ctx, "Normal")
+			ui_button(ctx, "Normal", options = {.ALIGN_CENTER, .DEFAULT_FOCUS})
 			ui_layout_row(ctx, {-1}, 24)
 			ui_button(ctx, "NoNav", options = {.ALIGN_CENTER, .NO_NAV})
 			ui_layout_row(ctx, {-1}, 24)
@@ -1599,16 +1686,13 @@ ui_nav_skips_disabled_no_nav_no_interact_and_duplicate_stops :: proc(t: ^testing
 	normal_id := ctx.nav_items[0].id
 	dup_id := ctx.nav_items[1].id
 	testing.expect(t, normal_id != dup_id, "expected distinct navigation stops")
+	testing.expect_value(t, ctx.nav_id, normal_id)
 
 	// When Tab walks the stops
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
 	draw_filtered(ctx)
 	ui_end(ui)
-	// Then it selects Normal, then Dup, then wraps to Normal
-	testing.expect_value(t, ctx.nav_id, normal_id)
-	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
-	draw_filtered(ctx)
-	ui_end(ui)
+	// Then it selects Dup and wraps to Normal
 	testing.expect_value(t, ctx.nav_id, dup_id)
 	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Tab})
 	draw_filtered(ctx)
@@ -1870,12 +1954,13 @@ ui_nav_handled_popup_back_consumes_input_without_focus :: proc(t: ^testing.T) {
 		return
 	}
 
-	// When a mouse move clears navigation focus while the popup stays open
+	// When a mouse move hides navigation focus while the popup stays open
 	mouse_events := [1]Event{Event_Mouse_Move{position = {50, 50}}}
 	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {50, 50})
 	draw_menu(ctx)
 	ui_end(ui)
-	testing.expect_value(t, ctx.nav_id, UI_Id(0))
+	testing.expect(t, ctx.nav_id != 0, "expected hidden focus to keep nav_id")
+	testing.expect(t, !ctx.nav_active, "expected mouse movement to hide nav focus")
 
 	// When Escape and a gamepad event arrive
 	back_events := [3]Event {
@@ -1902,6 +1987,7 @@ ui_nav_handled_popup_back_consumes_input_without_focus :: proc(t: ^testing.T) {
 		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
 		"expected gamepad events to be consumed",
 	)
+	testing.expect_value(t, ctx.nav_id, UI_Id(0))
 	draw_menu(ctx)
 	ui_end(ui)
 }
@@ -1945,4 +2031,501 @@ ui_nav_back_closes_topmost_popup_with_empty_body_or_background_focus :: proc(t: 
 	testing.expect(t, !bool(popup.open), "expected the popup to close")
 	testing.expect(t, !ui_nav_back_pressed(ctx), "expected the popup to consume back")
 	testing.expect_value(t, ctx.nav_id, background_id)
+}
+
+@(test)
+ui_nav_does_not_start_from_unfocused_input :: proc(t: ^testing.T) {
+	// Given a window with buttons and no initial focus and a fake gamepad
+	_ui_nav_test_clear_gamepad()
+	_ui_nav_test_gamepad.connected = true
+	defer {
+		_ui_nav_test_clear_gamepad()
+		_ui_nav_test_gamepad.connected = false
+	}
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	labels := []string{"One", "Two"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "NoStart", {40, 40, 220, 140}, labels)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, UI_Id(0))
+
+	// When direction, confirm, Tab, stick, and gamepad buttons arrive
+	_ui_nav_test_gamepad.has_events = true
+	_ui_nav_test_gamepad.axis_y = UI_NAV_STICK_DEADZONE + 0.3
+	_ui_nav_test_gamepad.held[.Left_Face_Down] = true
+	_ui_nav_test_gamepad.went_down[.Left_Face_Down] = true
+	_ui_nav_test_gamepad.went_down[.Right_Face_Down] = true
+	unfocused_events := [7]Event {
+		Event_Key_Went_Down{key = .Down},
+		Event_Key_Went_Up{key = .Down},
+		Event_Key_Went_Down{key = .Tab},
+		Event_Key_Went_Up{key = .Tab},
+		Event_Key_Went_Down{key = .Enter},
+		Event_Key_Went_Up{key = .Enter},
+		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Left_Face_Down},
+	}
+	_ui_nav_test_begin(ui, &input_manager, unfocused_events[:])
+	// Then no navigation focus starts, Gameplay stays active, and input is untouched
+	testing.expect_value(t, ctx.nav_id, UI_Id(0))
+	testing.expect(t, !ctx.nav_active, "expected no nav focus to start")
+	testing.expect(
+		t,
+		input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay active",
+	)
+	testing.expect(
+		t,
+		input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected keyboard events to stay unconsumed",
+	)
+	testing.expect(
+		t,
+		input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected gamepad events to stay unconsumed",
+	)
+	_ui_nav_test_draw_buttons(ctx, "NoStart", {40, 40, 220, 140}, labels)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, UI_Id(0))
+}
+
+@(test)
+ui_nav_new_window_steals_focus_and_closing_restores_previous_widget :: proc(t: ^testing.T) {
+	// Given a menu window with default focus
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	menu_rect := UI_Rect{20, 20, 200, 140}
+	settings_rect := UI_Rect{360, 20, 220, 140}
+	menu_labels := []string{"Play", "Quit"}
+	settings_labels := []string{"Mute", "Close"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	ui_end(ui)
+	menu_id := ctx.nav_id
+	testing.expect(t, menu_id != 0, "expected menu focus")
+
+	// When a new window without DEFAULT_FOCUS opens over the menu
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	_ui_nav_test_draw_buttons(ctx, "Settings", settings_rect, settings_labels)
+	ui_end(ui)
+	settings_id := ctx.nav_id
+	settings, found := _ui_container_test_find(ctx, "Settings")
+	// Then the new window steals focus and remembers the previous widget
+	testing.expect(t, settings_id != 0 && settings_id != menu_id, "expected settings focus")
+	testing.expect(t, found, "expected the settings container")
+	if found {
+		testing.expect_value(t, settings.nav_return_id, menu_id)
+	}
+	focused_settings := false
+	for index in 0 ..< int(ctx.nav_item_count) {
+		if ctx.nav_items[index].id == settings_id && ctx.nav_items[index].root == settings {
+			focused_settings = true
+		}
+	}
+	testing.expect(t, focused_settings, "expected focus in the new window")
+
+	// When the new window stops being drawn
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	ui_end(ui)
+	// Then focus returns to the previous menu widget
+	testing.expect_value(t, ctx.nav_id, menu_id)
+	testing.expect(t, ctx.nav_active, "expected restored menu focus")
+
+	// And the next frame keeps the restored focus
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, menu_id)
+}
+
+@(test)
+ui_nav_new_window_prefers_default_focus_item :: proc(t: ^testing.T) {
+	// Given a focused menu window
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", {20, 20, 200, 140}, []string{"Play"}, 0)
+	ui_end(ui)
+
+	// When a new window opens with DEFAULT_FOCUS on its second button
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", {20, 20, 200, 140}, []string{"Play"}, 0)
+	_ui_nav_test_draw_buttons(
+		ctx,
+		"Settings",
+		{360, 20, 220, 140},
+		[]string{"First", "Preferred"},
+		1,
+	)
+	ui_end(ui)
+	settings, found := _ui_container_test_find(ctx, "Settings")
+	testing.expect(t, found, "expected the settings container")
+	if !found {
+		return
+	}
+	// Then the DEFAULT_FOCUS item wins over the first item
+	first_id: UI_Id
+	preferred_id: UI_Id
+	for index in 0 ..< int(ctx.nav_item_count) {
+		item := &ctx.nav_items[index]
+		if item.root != settings {
+			continue
+		}
+		if first_id == 0 {
+			first_id = item.id
+		}
+		if item.default_focus {
+			preferred_id = item.id
+		}
+	}
+	testing.expect(t, preferred_id != 0, "expected a preferred settings item")
+	testing.expect_value(t, ctx.nav_id, preferred_id)
+	testing.expect(t, ctx.nav_id != first_id, "expected DEFAULT_FOCUS to win over first item")
+}
+
+@(test)
+ui_nav_back_without_focus_leaves_gameplay_and_input_alone :: proc(t: ^testing.T) {
+	// Given a UI frame with no focused widget, modal, popup, or text edit
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	labels := []string{"One"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Back", {40, 40, 220, 120}, labels)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, UI_Id(0))
+
+	// When Escape and gamepad East events arrive
+	back_events := [4]Event {
+		Event_Key_Went_Down{key = .Escape},
+		Event_Key_Went_Up{key = .Escape},
+		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Right_Face_Right},
+		Event_Gamepad_Button_Went_Up{gamepad = 0, button = .Right_Face_Right},
+	}
+	_ui_nav_test_begin(ui, &input_manager, back_events[:])
+	// Then UI back is not reported, Gameplay stays active, and peripherals stay
+	testing.expect(t, !ui_nav_back_pressed(ctx), "expected no UI back press")
+	testing.expect(t, !ctx.nav_back_pressed, "expected no raw UI back flag")
+	testing.expect(
+		t,
+		input_is_layer_active(input_manager, .Gameplay),
+		"expected Gameplay to stay active",
+	)
+	testing.expect(
+		t,
+		input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected keyboard events to stay unconsumed",
+	)
+	testing.expect(
+		t,
+		input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected gamepad events to stay unconsumed",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Back", {40, 40, 220, 120}, labels)
+	ui_end(ui)
+}
+
+@(test)
+ui_nav_two_new_windows_same_frame_restore_focus_in_order :: proc(t: ^testing.T) {
+	// Given two windows that both appear with DEFAULT_FOCUS in one frame
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	first_rect := UI_Rect{20, 20, 200, 120}
+	second_rect := UI_Rect{360, 20, 200, 120}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "First", first_rect, []string{"A"}, 0)
+	_ui_nav_test_draw_buttons(ctx, "Second", second_rect, []string{"B"}, 0)
+	ui_end(ui)
+	first, first_found := _ui_container_test_find(ctx, "First")
+	second, second_found := _ui_container_test_find(ctx, "Second")
+	first_id: UI_Id
+	for index in 0 ..< int(ctx.nav_item_count) {
+		if ctx.nav_items[index].root == first {
+			first_id = ctx.nav_items[index].id
+		}
+	}
+	// Then the second window owns focus and stores the first as its return target
+	testing.expect(t, first_found && second_found, "expected both containers")
+	testing.expect(t, first_id != 0, "expected first window focus id")
+	testing.expect(t, ctx.nav_id != first_id, "expected second window to take focus")
+	if second_found {
+		testing.expect_value(t, second.nav_return_id, first_id)
+	}
+
+	// When the second window stops being drawn
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "First", first_rect, []string{"A"}, 0)
+	ui_end(ui)
+	// Then focus returns to the first window
+	testing.expect_value(t, ctx.nav_id, first_id)
+	testing.expect(t, ctx.nav_active, "expected first window focus restored")
+}
+
+@(test)
+ui_nav_back_with_hidden_focus_reports_and_consumes_input :: proc(t: ^testing.T) {
+	// Given a focused window and a mouse move that hides its focus
+	_ui_nav_test_clear_gamepad()
+	defer _ui_nav_test_clear_gamepad()
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	labels := []string{"Run", "Back"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Panel", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+	menu_id := ctx.nav_id
+
+	mouse_events := [1]Event{Event_Mouse_Move{position = {50, 50}}}
+	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {50, 50})
+	_ui_nav_test_draw_buttons(ctx, "Panel", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+	testing.expect_value(t, ctx.nav_id, menu_id)
+	testing.expect(t, !ctx.nav_active, "expected hidden focus")
+
+	// When Escape arrives while focus is hidden
+	back_events := [2]Event {
+		Event_Key_Went_Down{key = .Escape},
+		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Middle_Face_Right},
+	}
+	_ui_nav_test_begin(ui, &input_manager, back_events[:])
+	// Then back reaches game code, consumes input, and blocks Gameplay
+	testing.expect(t, ui_nav_back_pressed(ctx), "expected hidden focus to report back")
+	testing.expect(
+		t,
+		!input_is_layer_active(input_manager, .Gameplay),
+		"expected back to block Gameplay",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected back to consume keyboard events",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected back to consume gamepad events",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Panel", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+
+	// Given the mouse hides focus again and gamepad East arrives
+	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {50, 50})
+	_ui_nav_test_draw_buttons(ctx, "Panel", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+	_ui_nav_test_gamepad.has_events = true
+	_ui_nav_test_gamepad.went_down[.Right_Face_Right] = true
+	_ui_nav_test_begin(
+		ui,
+		&input_manager,
+		[]Event{Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Right_Face_Right}},
+	)
+	// Then gamepad East also reports back and consumes input
+	testing.expect(t, ui_nav_back_pressed(ctx), "expected hidden focus East to report back")
+	testing.expect(
+		t,
+		!input_is_layer_active(input_manager, .Gameplay),
+		"expected East back to block Gameplay",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected East back to consume gamepad events",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Panel", {40, 40, 220, 120}, labels, 0)
+	ui_end(ui)
+}
+
+@(test)
+ui_nav_back_with_active_focus_or_modal_blocks_and_consumes_input :: proc(t: ^testing.T) {
+	// Given a focused navigation window
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	labels := []string{"One"}
+	window_rect := UI_Rect{40, 40, 220, 120}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Focus", window_rect, labels, 0)
+	ui_end(ui)
+	testing.expect(t, ui_nav_is_active(ctx), "expected active nav focus")
+
+	// When Escape and a gamepad event arrive with active nav focus
+	back_events := [2]Event {
+		Event_Key_Went_Down{key = .Escape},
+		Event_Gamepad_Button_Went_Down{gamepad = 0, button = .Left_Face_Down},
+	}
+	_ui_nav_test_begin(ui, &input_manager, back_events[:])
+	// Then back is reported, Gameplay is blocked, and both peripherals are consumed
+	testing.expect(t, ui_nav_back_pressed(ctx), "expected active focus to report back")
+	testing.expect(
+		t,
+		!input_is_layer_active(input_manager, .Gameplay),
+		"expected active focus back to block Gameplay",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected active focus back to consume keyboard events",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected active focus back to consume gamepad events",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Focus", window_rect, labels, 0)
+	ui_end(ui)
+
+	// Given an open modal with no remembered navigation focus
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Focus", window_rect, labels, 0)
+	ui_modal(ctx, "Confirm", "Continue?", []string{"Yes"}, {240, 160, 300, 160})
+	ui_end(ui)
+	ui_nav_clear(ctx)
+	testing.expect(t, ctx.modal_active, "expected an active modal")
+
+	// When Escape and a gamepad event arrive with only the modal active
+	_ui_nav_test_begin(ui, &input_manager, back_events[:])
+	// Then back is reported, Gameplay is blocked, and both peripherals are consumed
+	testing.expect(t, ui_nav_back_pressed(ctx), "expected modal to report back")
+	testing.expect(
+		t,
+		!input_is_layer_active(input_manager, .Gameplay),
+		"expected modal back to block Gameplay",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Keyboard),
+		"expected modal back to consume keyboard events",
+	)
+	testing.expect(
+		t,
+		!input_has_peripheral_event_to_process(input_manager, .Gamepad),
+		"expected modal back to consume gamepad events",
+	)
+	_ui_nav_test_draw_buttons(ctx, "Focus", window_rect, labels, 0)
+	ui_end(ui)
+}
+
+@(test)
+ui_nav_hidden_focus_restores_hidden_when_a_modal_closes :: proc(t: ^testing.T) {
+	// Given a focused background window and an open modal
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	background_rect := UI_Rect{20, 20, 180, 120}
+	background_labels := []string{"A", "B"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_end(ui)
+	background_id := ctx.nav_id
+	second_background_id := ctx.nav_items[1].id
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_modal(ctx, "Confirm", "Continue?", []string{"Yes"}, {240, 160, 300, 160})
+	ui_end(ui)
+	testing.expect(t, ctx.nav_id != background_id, "expected modal focus")
+
+	// When the mouse moves while the modal is open
+	mouse_events := [1]Event{Event_Mouse_Move{position = {50, 50}}}
+	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {50, 50})
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_modal(ctx, "Confirm", "Continue?", []string{"Yes"}, {240, 160, 300, 160})
+	ui_end(ui)
+	testing.expect(t, !ctx.nav_active, "expected modal focus hidden")
+
+	// When the modal closes on the next frame
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_end(ui)
+	// Then the remembered background focus returns but stays hidden
+	testing.expect_value(t, ctx.nav_id, background_id)
+	testing.expect(t, !ctx.nav_active, "expected restored focus to stay hidden")
+
+	// When a direction key arrives
+	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_end(ui)
+	// Then focus is shown again at the restored selection
+	testing.expect_value(t, ctx.nav_id, background_id)
+	testing.expect(t, ctx.nav_active, "expected restored hidden focus to show on navigation")
+
+	// When another direction key arrives
+	_ui_nav_test_begin_event(ui, &input_manager, Event_Key_Went_Down{key = .Down})
+	_ui_nav_test_draw_buttons(ctx, "Background", background_rect, background_labels, 0)
+	ui_end(ui)
+	// Then focus moves from the restored selection
+	testing.expect_value(t, ctx.nav_id, second_background_id)
+	testing.expect(t, ctx.nav_active, "expected focus to move after it is shown")
+}
+
+@(test)
+ui_nav_hidden_focus_restores_hidden_when_a_window_closes :: proc(t: ^testing.T) {
+	// Given a focused menu window and a new settings window that stole focus
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	menu_rect := UI_Rect{20, 20, 200, 140}
+	settings_rect := UI_Rect{360, 20, 220, 140}
+	menu_labels := []string{"Play", "Quit"}
+	settings_labels := []string{"Mute"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	ui_end(ui)
+	menu_id := ctx.nav_id
+
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	_ui_nav_test_draw_buttons(ctx, "Settings", settings_rect, settings_labels, 0)
+	ui_end(ui)
+	testing.expect(t, ctx.nav_id != menu_id, "expected settings focus")
+
+	// When the mouse moves while the settings window is open
+	mouse_events := [1]Event{Event_Mouse_Move{position = {50, 50}}}
+	_ui_nav_test_begin(ui, &input_manager, mouse_events[:], mouse = {50, 50})
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	_ui_nav_test_draw_buttons(ctx, "Settings", settings_rect, settings_labels, 0)
+	ui_end(ui)
+	testing.expect(t, !ctx.nav_active, "expected settings focus hidden")
+
+	// When the settings window stops drawing
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Menu", menu_rect, menu_labels, 0)
+	ui_end(ui)
+	// Then the remembered menu focus returns hidden
+	testing.expect_value(t, ctx.nav_id, menu_id)
+	testing.expect(t, !ctx.nav_active, "expected restored menu focus to stay hidden")
+	testing.expect(t, !ui_nav_is_active(ctx), "expected restored focus to be hidden")
 }

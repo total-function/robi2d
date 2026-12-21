@@ -7,10 +7,12 @@ import "core:fmt"
 example_shell_rebind_action: Maybe(Example_Action)
 @(private)
 example_shell_message: string
+@(private)
+_example_shell_pause_root: ^engine.UI_Container
 
 // example_shell_update_input reads the shell keys: pause, debug, and an active
-// rebind capture. It runs before the UI frame, so an open panel does not hide
-// the keyboard.
+// rebind capture. It runs after the UI frame, so a focused UI panel can grab or
+// consume input first.
 example_shell_update_input :: proc(data: ^Example_Data, engine_state: ^engine.Engine_State) {
 	if example_shell_rebind_action != nil {
 		example_shell_capture_rebind(data, engine_state)
@@ -27,6 +29,13 @@ example_shell_update_input :: proc(data: ^Example_Data, engine_state: ^engine.En
 		data.settings.show_debug = data.show_debug
 	}
 
+	if data.show_settings {
+		return
+	}
+	ctx := &engine_state.ui.ctx
+	if ctx.modal_active {
+		return
+	}
 	if !engine.input_action_went_down(
 		data.action_map,
 		&engine_state.input_manager,
@@ -39,8 +48,54 @@ example_shell_update_input :: proc(data: ^Example_Data, engine_state: ^engine.En
 	if !has_scene || !example_is_game_scene(current) {
 		return
 	}
+	// A scene result menu owns its own navigation focus. Do not open the shell
+	// pause panel over it. The pause panel itself is the only allowed focus.
+	focused_root := _example_shell_focused_root(ctx)
+	if focused_root != nil && focused_root != _example_shell_pause_root {
+		return
+	}
 	data.paused = !data.paused
 	data.show_settings = false
+}
+
+// example_shell_handle_back closes the shell settings panel or resumes the
+// shell pause panel on a UI back press. Back presses that belong to a scene
+// result modal or menu leave the shell pause state alone.
+example_shell_handle_back :: proc(data: ^Example_Data, engine_state: ^engine.Engine_State) {
+	ctx := &engine_state.ui.ctx
+	if !engine.ui_nav_back_pressed(ctx) {
+		return
+	}
+	if data.show_settings || example_shell_rebind_action != nil {
+		data.show_settings = false
+		example_shell_rebind_action = nil
+		example_shell_message = ""
+		return
+	}
+	if ctx.modal_active {
+		return
+	}
+	if data.paused && _example_shell_focused_root(ctx) == _example_shell_pause_root {
+		data.paused = false
+	}
+}
+
+@(private)
+_example_shell_focused_root :: proc(ctx: ^engine.UI_Context) -> ^engine.UI_Container {
+	if ctx.nav_id == 0 {
+		return nil
+	}
+	for index in 0 ..< int(ctx.nav_item_count) {
+		if ctx.nav_items[index].id == ctx.nav_id {
+			return ctx.nav_items[index].root
+		}
+	}
+	for index in 0 ..< int(ctx.nav_previous_count) {
+		if ctx.nav_previous_items[index].id == ctx.nav_id {
+			return ctx.nav_previous_items[index].root
+		}
+	}
+	return nil
 }
 
 // example_shell_capture_rebind stores the next input as the binding for the
@@ -83,6 +138,8 @@ example_shell_draw :: proc(data: ^Example_Data, engine_state: ^engine.Engine_Sta
 	current, has_scene := data.scene_manager.current_scene_id.?
 	if has_scene && example_is_game_scene(current) && data.paused {
 		example_shell_pause_draw(ctx, data)
+	} else {
+		_example_shell_pause_root = nil
 	}
 
 	if data.show_settings {
@@ -100,8 +157,9 @@ example_shell_pause_draw :: proc(ctx: ^engine.UI_Context, data: ^Example_Data) {
 		EXAMPLE_PANEL_MARGIN,
 	)
 	if engine.ui_hud_window(ctx, "Paused", pause_rect, {.RESPONSIVE}) {
+		_example_shell_pause_root = ctx.container_stack.items[ctx.container_stack.idx - 1]
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Resume") {
+		if .SUBMIT in engine.ui_button(ctx, "Resume", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			example_play_sfx(data, data.assets.click, 0.5)
 			data.paused = false
 		}
@@ -163,7 +221,7 @@ example_shell_settings_body :: proc(
 
 	engine.ui_begin_groupbox(ctx, "Audio")
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_toggle(ctx, "Mute", &data.settings.muted)
+	engine.ui_toggle(ctx, "Mute", &data.settings.muted, {.ALIGN_CENTER, .DEFAULT_FOCUS})
 	engine.ui_layout_row(ctx, {-1})
 	engine.ui_label(ctx, "Music")
 	engine.ui_layout_row(ctx, {-1})
