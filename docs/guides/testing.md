@@ -1,6 +1,6 @@
 # Testing
 
-Robi2D has four test levels. Pick the lowest one that proves the behavior.
+Robi2D has five test levels. Pick the lowest one that proves the behavior.
 
 | Level | Runs | Needs a device | Command |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Robi2D has four test levels. Pick the lowest one that proves the behavior.
 | Integration | Drawing and input through a fake backend, window and screen through the nil platform | No | `make test-integration` |
 | Game | Your game package | No, for pure logic | `make test-game GAME=my_game` |
 | Headless smoke | The full frame loop | No | `make headless GAME=my_game` |
+| Runtime smoke | The shared probe in a window, browser, or Android device | Android needs a device | `make check-native`, `make check-web`, `make check-android` |
 
 ## Engine tests
 
@@ -113,6 +114,40 @@ What headless does not do:
   input layer directly, or wait for the input injection helper.
 - It does not play audio. The nil audio backend accepts calls and drops them.
 
+## Runtime smoke
+
+`game/smoke_probe/` is one Odin app built for desktop, web, and Android. It
+loads the probe image and audio clip, writes and reads a save, draws red, green,
+blue, and white quadrants, and prints markers such as `smoke image ok` and
+`smoke frame ok`. A failed check draws a full red frame and prints
+`smoke failure: <reason>`.
+
+`tools/smoke` builds to `bin/smoke` and drives the probe on every target. It
+checks the PNG pixels with `core:image/png` instead of `ffmpeg`, serves the web
+build with a small Odin HTTP server instead of `python`, and keeps the failure
+screenshots under `bin/`.
+
+```sh
+make check-native
+make check-web
+make android GAME=smoke_probe ANDROID_ABIS=x86_64 ANDROID_ARGS=-debug
+make check-android
+```
+
+- `smoke native` runs `bin/smoke_probe --shot <path> --shot-frame 10`, checks
+  the probe markers, a zero exit code, and the four-color frame. It needs a
+  visible window and a GL or D3D11 context. On Linux CI it runs under `xvfb-run`.
+- `smoke web` serves `bin/web` on `127.0.0.1` and loads it in headless Chromium.
+  It checks the WebGL canvas and the four-color frame. Set `CHROME_BIN` or pass
+  `--chrome` when the browser is not on `PATH` or in a standard install path.
+- `smoke android` installs `bin/android/smoke_probe.apk`, waits for markers and
+  a rendered frame, sends a tap and Back, pauses and resumes the app, checks a
+  clean quit and debug-build leaks, and stops the app at the end. Set `ADB`,
+  `ANDROID_PACKAGE`, and `ANDROID_TIMEOUT` to override the defaults.
+
+The tool's tests cover command parsing, PNG color checks, the HTTP server, and
+Android log parsing. `make test-tools` builds and runs them.
+
 ## Screenshots
 
 `make screenshot GAME=my_game` runs the game in a visible window, captures after
@@ -172,8 +207,9 @@ make fmt
 `make test-game`, `make check-assets`, `make check-tracks`,
 `make check-dist`, and `make check-game`.
 `make check` vets the game, integration tests, audio decode tests, API index,
-template, and tool programs. `make test` runs the engine unit tests, the
-integration tests, the audio decode test, and the tool package tests.
+template, shared smoke probe, and tool programs. `make test` runs the engine
+unit tests, the integration tests, the audio decode test, and the tool package
+tests.
 `make check-fmt` reports a file that needs formatting.
 `make fmt` rewrites the source and must leave no diff.
 
@@ -184,32 +220,34 @@ every pull request and every push to `main`.
 
 | Job | Runs |
 |---|---|
-| Linux | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
-| macOS | `make ci`: the full gate, the native build, a headless run, and the web build in headless Chromium |
-| Windows | `make ci` under MSYS2 UCRT64: the full gate, the native build, a headless run, and the web check |
-| Android | `make android` builds the examples APK for `x86_64`, then an API 30 ATD emulator installs it, renders it, pauses and resumes it, and presses Back |
+| Linux | `xvfb-run ... make ci`: the full gate, the native and web smoke probes, the examples build, and a headless run |
+| macOS | `make ci`: the full gate, the native and web smoke probes, the native build, and a headless run |
+| Windows | `make ci` under MSYS2 UCRT64: the full gate, the native and web smoke probes, the native build, and a headless run |
+| Android | `make android GAME=smoke_probe ANDROID_ARGS=-debug` builds the probe APK for `x86_64`, then an API 30 ATD emulator runs `make check-android` |
 
 The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
 The base Homebrew `ffmpeg` does not.
 
-The Android job installs the SDK with `tools/setup-android.sh --yes`. The
-emulator step runs `tools/check-android-smoke.sh`, which checks the rendered
-frame with `ffmpeg` and fails on `FATAL EXCEPTION`, `Fatal signal`, or an ANR in
-`adb logcat`. The examples opt into `engine.Back_Button_Mode.Escape`, so Back
-must pause the app instead of ending it.
+The Linux job installs `xvfb` and `libgl1-mesa-dri`, then runs `make ci` under
+`xvfb-run`.
 
-The step also runs `tools/check-android-probe.sh`. The probe app checks APK
-asset reads, saves under app storage, audio clip loading, touch, both Back
-modes, the rendered color pattern, clean shutdown, and leaked allocations in a
-debug build. The probe is in `game/android_probe/` and `make check` compiles it
+The Android job installs the SDK with `tools/setup-android.sh --yes`. It builds
+the shared probe APK in debug mode, then the emulator step runs
+`make check-android`. The tool checks APK asset reads, saves under app storage,
+audio clip loading, touch, Back pausing the app and then quitting it, the color
+pattern, pause and resume, clean shutdown, and leaked allocations in the
+debug build. The probe is in `game/smoke_probe/` and `make check` compiles it
 on the host.
 
-`make check-web` builds `bin/web` and runs `tools/check-web-smoke.sh`. The
-script serves the build on localhost, loads it in headless Chromium, and checks
-the WebGL canvas and a rendered frame. It needs `python3` or `python`, Chrome or
-Chromium, and `ffmpeg`. Set `CHROME_BIN` to use a specific browser. On Windows,
-the script finds Chrome in Program Files and converts the browser file
-arguments with `cygpath`.
+`make check-web` builds the probe for `bin/web` and runs `bin/smoke web`. The
+tool serves the build on localhost, loads it in headless Chromium, and checks
+the WebGL canvas and color pattern. It needs Chrome or Chromium. Set `CHROME_BIN`
+to use a specific browser; Windows standard install paths are searched
+directly.
+
+Each platform job uploads `bin/smoke-native-failure.png` and
+`bin/smoke-web-failure.png` when the job fails. The Android job uploads
+`bin/smoke-android-failure.png`.
 
 The workflow uses no repository secrets and sets `permissions: contents: read`.
 Checkout runs with `persist-credentials: false`, so the token is not left in the
@@ -229,9 +267,11 @@ clips, streams, and arena-backed data.
 
 ## What still needs a device
 
-These modules have no automated coverage beyond the fake backend: `texture`,
-`render_texture`, `shader` outside the fake, audio playback, `mouse`, `keyboard`,
-and `gamepad`. Check them by hand with `make run` and `make SDL3=1 run`.
-Integration tests reach `window_get_scale`, `window_set_mode`, and the screen
-size getters through the nil platform. `setup_fake_k2` sets the fake window
-scale, so a test can run at scale 2. Other window calls are no-ops.
+Runtime smoke covers the real window, GL or D3D11 renderer, frame loop, asset
+and audio clip loading, saves, and clean shutdown on desktop. Android also
+covers touch and Back. Texture render targets, shaders outside the fake,
+audible output, gamepad input, the SDL3 wrapper, and an arm64 device still need
+manual checks with `make run` and `make SDL3=1 run`. Integration tests reach
+`window_get_scale`, `window_set_mode`, and the screen size getters through the
+nil platform. `setup_fake_k2` sets the fake window scale, so a test can run at
+scale 2. Other window calls are no-ops.

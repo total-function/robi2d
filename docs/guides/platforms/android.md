@@ -106,9 +106,17 @@ make android ANDROID_ABIS=x86_64
 adb install -r bin/android/examples.apk
 ```
 
-`tools/check-android-smoke.sh bin/android/examples.apk` installs and starts the
-app, checks for a rendered frame, pauses and resumes it, and presses Back. The
-CI job runs the same script.
+Build the shared probe and run it on the emulator:
+
+```sh
+make android GAME=smoke_probe ANDROID_ABIS=x86_64 ANDROID_ARGS=-debug
+make check-android
+```
+
+`make check-android` runs `bin/smoke android`. It installs the probe APK, checks
+its markers and rendered frame, taps the screen, presses Back, pauses and
+resumes the app, checks clean quit and debug leaks, and force-stops the app at
+the end.
 
 ## Assets
 
@@ -201,21 +209,18 @@ the game reads at startup.
 ## CI
 
 `.github/workflows/gate.yml` has an `android` job. It runs on `ubuntu-24.04`,
-installs the SDK with `tools/setup-android.sh --yes`, and builds the examples
-APK and the probe APK for `x86_64`. The emulator uses the API 30 `aosp_atd`
+installs the SDK with `tools/setup-android.sh --yes`, and builds the shared
+probe APK for `x86_64` in debug mode. The emulator uses the API 30 `aosp_atd`
 image, which is lighter and faster than a full Google APIs image.
 
-The emulator runs two checks:
-
-- `tools/check-android-smoke.sh` starts the examples app and checks a rendered
-  frame, pause and resume, and the Back button.
-- `tools/check-android-probe.sh` starts `game/android_probe` and checks APK
-  asset reads, saves under app storage, audio clip loading, touch, Escape from
-  Back, clean quit from Back, the rendered color pattern, and leaked
-  allocations in the debug build.
+The emulator script runs `make check-android`. The tool starts
+`game/smoke_probe` and checks APK asset reads, saves under app storage, audio
+clip loading, touch, Escape from Back, pause and resume, clean quit, the
+rendered color pattern, and leaked allocations in the debug build.
 
 The job enables KVM before the emulator and allows software emulation as a
-fallback.
+fallback. A failure screenshot is written to `bin/smoke-android-failure.png`
+and uploaded as an artifact.
 
 ## Troubleshooting
 

@@ -79,8 +79,8 @@ make build TARGET=web
 make check-web
 ```
 
-`make check-web` serves `bin/web` and renders it in headless Chrome. Set
-`CHROME_BIN` when Chrome is not in a default location.
+`make check-web` serves `bin/web` and renders the shared smoke probe in headless
+Chrome. Set `CHROME_BIN` when Chrome is not in a default location.
 
 ## Screenshots
 
@@ -138,9 +138,10 @@ oscillator fallback when no SoundFont is set.
 
 ## What CI runs
 
-The macOS job runs `make ci`: the full gate, the native build, a headless run,
-and the web check. It installs `lld` and `ffmpeg-full`. The native build checks
-that `platform_mac` and `core_audio` link. See `docs/guides/testing.md`.
+The macOS job runs `make ci`: the full gate, the native and web smoke probes,
+the native build, and a headless run. It installs `lld` and `ffmpeg-full`. The
+native smoke check opens the probe window and checks its frame. See
+`docs/guides/testing.md`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
