@@ -1569,6 +1569,46 @@ ui_nav_modal_close_restores_background_focus :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_nav_window_opened_while_a_modal_closes_claims_focus_on_the_next_frame :: proc(t: ^testing.T) {
+	// Given a modal open with focus on one of its buttons
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	input_manager: Input_Manager
+	modal_labels := []string{"Retry", "Launcher"}
+	launcher_labels := []string{"Play", "Quit"}
+
+	_ui_nav_test_begin(ui, &input_manager)
+	ui_modal(ctx, "Result", "You won.", modal_labels, {240, 160, 300, 160})
+	ui_end(ui)
+	testing.expect(t, ctx.nav_id != 0, "expected modal focus")
+
+	// When the next scene draws a new window while the old modal closes
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Launcher", {200, 120, 320, 180}, launcher_labels, 0)
+	ui_end(ui)
+	// Then the modal is closed, and the window could not register its items yet
+	testing.expect(t, !ctx.modal_active, "expected the old modal to close")
+	testing.expect_value(t, ctx.nav_id, 0)
+
+	// When the window draws again on the next frame
+	_ui_nav_test_begin(ui, &input_manager)
+	_ui_nav_test_draw_buttons(ctx, "Launcher", {200, 120, 320, 180}, launcher_labels, 0)
+	ui_end(ui)
+	// Then its DEFAULT_FOCUS button takes the focus
+	launcher_id: UI_Id
+	for index in 0 ..< int(ctx.nav_item_count) {
+		if ctx.nav_items[index].default_focus {
+			launcher_id = ctx.nav_items[index].id
+		}
+	}
+	testing.expect(t, launcher_id != 0, "expected a DEFAULT_FOCUS launcher button")
+	testing.expect_value(t, ctx.nav_id, launcher_id)
+	testing.expect(t, ctx.nav_active, "expected the launcher focus to be visible")
+}
+
+@(test)
 ui_nav_menuitem_submits_and_closes_its_popup :: proc(t: ^testing.T) {
 	// Given an open popup with one menu item
 	ui := _ui_test_create()

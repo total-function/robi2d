@@ -425,7 +425,8 @@ _ui_end :: proc(ctx: ^UI_Context) {
 			ctx.nav_focused_index = -1
 		}
 	}
-	_ui_nav_end_frame(ctx)
+	modal_closed_this_frame := previous_modal_active && !ctx.modal_active
+	_ui_nav_end_frame(ctx, modal_closed_this_frame)
 
 	if _ui_mouse_pressed(ctx) &&
 	   ctx.next_hover_root != nil &&

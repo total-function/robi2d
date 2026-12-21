@@ -857,7 +857,7 @@ _ui_nav_find_current_index :: proc(ctx: ^UI_Context, id: UI_Id) -> i32 {
 }
 
 @(private)
-_ui_nav_end_frame :: proc(ctx: ^UI_Context) {
+_ui_nav_end_frame :: proc(ctx: ^UI_Context, modal_closed_this_frame: bool) {
 	// Restore or clear focus when the selected widget's popup closed.
 	if ctx.nav_id != 0 &&
 	   ctx.nav_claimed &&
@@ -908,7 +908,6 @@ _ui_nav_end_frame :: proc(ctx: ^UI_Context) {
 		if container == nil || !container.nav_initial_pending {
 			continue
 		}
-		container.nav_initial_pending = false
 		active_before := ctx.nav_active && ctx.nav_id != 0
 		chosen_id: UI_Id
 		first_id: UI_Id
@@ -928,6 +927,13 @@ _ui_nav_end_frame :: proc(ctx: ^UI_Context) {
 				chosen_index = i32(item_index)
 			}
 		}
+		// Widgets in this window could not register while a modal from last
+		// frame still blocked input. Keep the pending flag so its initial focus
+		// applies on the next frame.
+		if first_id == 0 && modal_closed_this_frame {
+			continue
+		}
+		container.nav_initial_pending = false
 		if chosen_id == 0 && container.nav_initial_required {
 			chosen_id = first_id
 			chosen_index = first_index
