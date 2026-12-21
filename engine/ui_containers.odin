@@ -191,6 +191,8 @@ _ui_begin_window :: proc(
 		container.nav_initial_pending = true
 		is_modal := ctx.modal_active && ctx.modal_container == container
 		container.nav_initial_required = container.is_popup || is_modal
+		// A new or reopened window goes on top before hover root selection.
+		_ui_bring_to_front(ctx, container)
 	}
 
 	_ui_begin_root_container(ctx, container)

@@ -120,6 +120,15 @@ ui_render
   walk the command list and draw each command
 ```
 
+## UI draw order
+
+Every window, popup, and modal is a root container with a z index. A new or
+reopened window takes a new highest z index before it selects the hover root.
+Popups and modals bring themselves to the front, so they stay on top. `ui_end`
+sorts roots by z index, so the highest root draws last. When the pointer presses
+a lower hovered root, `ui_end` also brings that root to the front. Toasts and
+tooltips draw after every root.
+
 ## Module graph
 
 | Group | Files | Role |

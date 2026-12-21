@@ -405,6 +405,174 @@ ui_toast_uses_the_rounded_frame :: proc(t: ^testing.T) {
 }
 
 @(test)
+ui_window_opened_after_another_is_last_and_on_top :: proc(t: ^testing.T) {
+	// Given an existing window
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+	first, found := _ui_container_test_find(ctx, "First")
+	testing.expect(t, found, "expected the first window container")
+	if !found {
+		return
+	}
+
+	// When a new window opens in the next frame before the existing window draws
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "Second", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// Then the new window has the higher z index and sorts last at ui_end
+	second, second_found := _ui_container_test_find(ctx, "Second")
+	testing.expect(t, second_found, "expected the second window container")
+	if !second_found {
+		return
+	}
+	testing.expect(
+		t,
+		second.zindex > first.zindex,
+		"expected the new window to have a higher z index",
+	)
+	testing.expect_value(t, ctx.root_list.idx, i32(2))
+	testing.expect(
+		t,
+		ctx.root_list.items[0] == first,
+		"expected the first window before the new one",
+	)
+	testing.expect(t, ctx.root_list.items[1] == second, "expected the new window last")
+}
+
+@(test)
+ui_window_hidden_for_a_frame_reopens_on_top :: proc(t: ^testing.T) {
+	// Given two overlapping windows where the second is on top
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	if ui_window(ctx, "Second", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+	first, first_found := _ui_container_test_find(ctx, "First")
+	second, second_found := _ui_container_test_find(ctx, "Second")
+	testing.expect(t, first_found && second_found, "expected both window containers")
+	if !first_found || !second_found {
+		return
+	}
+
+	// When the first window is hidden for a frame
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "Second", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// And shown again with the pointer over both windows
+	_ui_container_test_begin(ui, {20, 20})
+	if ui_window(ctx, "Second", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+
+	// Then the reopened window is back on top and owns hover
+	testing.expect(
+		t,
+		first.zindex > second.zindex,
+		"expected the reopened window to have a higher z index",
+	)
+	testing.expect_value(t, ctx.root_list.idx, i32(2))
+	testing.expect(t, ctx.root_list.items[0] == second, "expected the other window first")
+	testing.expect(t, ctx.root_list.items[1] == first, "expected the reopened window last")
+	testing.expect(
+		t,
+		ctx.next_hover_root == first,
+		"expected hover selection to use the reopened window z index",
+	)
+}
+
+@(test)
+ui_popup_opened_after_a_window_is_on_top :: proc(t: ^testing.T) {
+	// Given an existing window
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "Panel", {10, 10, 300, 200}, {.NO_RESIZE}) {}
+	ui_end(ui)
+	panel, found := _ui_container_test_find(ctx, "Panel")
+	testing.expect(t, found, "expected the panel container")
+	if !found {
+		return
+	}
+
+	// When a popup opens after the window and draws in the same frame
+	_ui_container_test_begin(ui, {120, 120})
+	if ui_window(ctx, "Panel", {10, 10, 300, 200}, {.NO_RESIZE}) {}
+	ui_open_popup(ctx, "Menu")
+	popup, popup_found := _ui_container_test_find(ctx, "Menu")
+	testing.expect(t, popup_found, "expected the popup container")
+	if !popup_found {
+		ui_end(ui)
+		return
+	}
+	popup.rect = {100, 100, 150, 80}
+	if ui_popup(ctx, "Menu") {}
+	ui_end(ui)
+
+	// Then the popup has the highest z index and sorts last
+	testing.expect(
+		t,
+		popup.zindex > panel.zindex,
+		"expected the popup to have a higher z index than the window",
+	)
+	testing.expect_value(t, ctx.root_list.idx, i32(2))
+	testing.expect(t, ctx.root_list.items[0] == panel, "expected the window first")
+	testing.expect(t, ctx.root_list.items[1] == popup, "expected the popup last")
+}
+
+@(test)
+ui_modal_draws_on_top_of_background_windows :: proc(t: ^testing.T) {
+	// Given two background windows
+	ui := _ui_test_create()
+	defer _ui_test_destroy(ui)
+	_ui_test_set_deterministic_text(ui)
+	ctx := &ui.ctx
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	if ui_window(ctx, "Second", {20, 20, 200, 150}, {.NO_RESIZE}) {}
+	ui_end(ui)
+	first, first_found := _ui_container_test_find(ctx, "First")
+	second, second_found := _ui_container_test_find(ctx, "Second")
+	testing.expect(t, first_found && second_found, "expected both background containers")
+	if !first_found || !second_found {
+		return
+	}
+
+	// When a modal opens over them
+	_ui_container_test_begin(ui, {0, 0})
+	if ui_window(ctx, "First", {10, 10, 200, 150}, {.NO_RESIZE}) {}
+	if ui_window(ctx, "Second", {20, 20, 200, 150}, {.NO_RESIZE}) {}
+	ui_modal(ctx, "Confirm", "Continue?", []string{"Yes"}, {100, 100, 300, 160})
+	ui_end(ui)
+
+	// Then the modal has the highest z index and draws last
+	modal, found := _ui_container_test_find(ctx, "Confirm")
+	testing.expect(t, found, "expected the modal container")
+	if !found {
+		return
+	}
+	testing.expect(
+		t,
+		modal.zindex > first.zindex && modal.zindex > second.zindex,
+		"expected the modal to have the highest z index",
+	)
+	testing.expect_value(t, ctx.root_list.idx, i32(3))
+	testing.expect(t, ctx.root_list.items[2] == modal, "expected the modal last")
+}
+
+@(test)
 ui_container_pool_reuses_a_slot_that_is_not_on_the_stack :: proc(t: ^testing.T) {
 	// Given every slot was used this frame and two are open ancestors
 	ui := _ui_test_create()
