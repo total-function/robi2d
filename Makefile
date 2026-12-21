@@ -101,7 +101,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc check-tracks dist clean-dist check-dist check-game shaders android android-run check-android-probe
+.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg build-fake-adb check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc build-smoke build-smoke-native check-tracks check-native check-android check-smoke-probe dist clean-dist check-dist check-game shaders android android-run
 
 all: run
 
@@ -160,11 +160,11 @@ check-dist: odin build-assetc
 	test -d "$$root/vendor/karl2d/build_web"; \
 	test -d "$$root/vendor/karl2d/build_android"; \
 	test -f "$$root/tools/setup-android.sh"; \
-	test -f "$$root/tools/check-android-smoke.sh"; \
-	test -f "$$root/tools/check-android-probe.sh"; \
+	test -f "$$root/tools/smoke/main.odin"; \
 	test -d "$$root/tools/assetlib"; \
 	test -f "$$root/game/_template/main_test.odin"; \
 	test ! -e "$$root/game/examples"; \
+	test ! -e "$$root/game/smoke_probe"; \
 	grep -qx "$$commit" "$$root/COMMIT"; \
 	./$(ASSETC_TOOL) check --pack "$$collection/game/_template/assets/pack"; \
 	$(ODIN) check "$$collection/game/_template" -collection:robi2d="$$collection" \
@@ -369,7 +369,7 @@ check-play: build-play build-check-trace
 
 # -disallow-do is left out because vendor/karl2d still uses `do`. The engine
 # and game sources do not.
-check: odin check-tests check-tools check-api-index check-template check-android-probe
+check: odin check-tests check-tools check-api-index check-template check-smoke-probe
 	$(ODIN) check $(GAME_DIR) $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
@@ -377,10 +377,10 @@ check: odin check-tests check-tools check-api-index check-template check-android
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ROBI2D_FLAGS) $(ODIN_FLAGS)
 
-# The Android probe must keep compiling on the host so the emulator job cannot
-# rot behind a stale game package.
-check-android-probe: odin
-	$(ODIN) check game/android_probe $(TARGET_FLAGS) \
+# The shared probe must keep compiling on the host so the platform smoke jobs
+# cannot rot behind a stale game package.
+check-smoke-probe: odin
+	$(ODIN) check game/smoke_probe $(TARGET_FLAGS) \
 		-define:KARL2D_RENDER_BACKEND=$(RENDER_BACKEND) \
 		-define:KARL2D_AUDIO_BACKEND=$(AUDIO_BACKEND) \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
@@ -403,6 +403,9 @@ ASSETC_TOOL := bin/assetc$(EXE)
 # trackc builds, checks, and previews .song.json tracker sources.
 TRACKC_TOOL := bin/trackc$(EXE)
 
+# smoke runs the native, web, and Android runtime smoke checks.
+SMOKE_TOOL := bin/smoke$(EXE)
+
 # The example music uses FluidR3_GM from a system package. Set SOUNDFONT or
 # ROBI2D_SOUNDFONT to another file. The flags fall back to the oscillator when
 # the font is absent, so the gate works without it.
@@ -422,6 +425,10 @@ build-assetc: odin
 build-trackc: odin
 	mkdir -p bin
 	$(ODIN) build tools/trackc -out:$(TRACKC_TOOL)
+
+build-smoke: odin
+	mkdir -p bin
+	$(ODIN) build tools/smoke -out:$(SMOKE_TOOL)
 
 # Check every song source in sorted order. The loop stops on the first failure
 # and prints that song's report, so the diagnostics name the bad file and field.
@@ -684,7 +691,15 @@ check-tools: odin
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tools/smoke \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
 	$(ODIN) check tests/fake_ffmpeg.odin -file \
+		-no-threaded-checker -vet -strict-style -vet-tabs \
+		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
+		-vet-cast -vet-using-param $(ODIN_FLAGS)
+	$(ODIN) check tests/fake_adb.odin -file \
 		-no-threaded-checker -vet -strict-style -vet-tabs \
 		-warnings-as-errors -vet-style -vet-shadowing -vet-when-shadowing \
 		-vet-cast -vet-using-param $(ODIN_FLAGS)
@@ -739,13 +754,19 @@ build-fake-ffmpeg: odin
 		$(ODIN) build tests/fake_ffmpeg.odin -out:bin/fake_ffmpeg_$$mode$(EXE) -file || exit 1; \
 	done
 
-test-tools: odin build-fake-ffmpeg
+build-fake-adb: odin
+	mkdir -p bin
+	$(ODIN) build tests/fake_adb.odin -out:bin/fake_adb$(EXE) -file
+
+test-tools: odin build-fake-ffmpeg build-fake-adb
 	mkdir -p bin
 	ROBI2D_FAKE_FFMPEG_DIR="$(WIN_CURDIR)/bin" \
 		$(ODIN) test tools/assetlib -out:bin/test_assetlib $(ODIN_FLAGS)
 	$(ODIN) test tools/assetc -out:bin/test_assetc $(ODIN_FLAGS)
 	$(ODIN) test tools/trackc -out:bin/test_trackc $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 	$(ODIN) test tools/check_trace -out:bin/test_check_trace $(ODIN_FLAGS)
+	ROBI2D_FAKE_ADB="$(WIN_CURDIR)/bin/fake_adb$(EXE)" \
+		$(ODIN) test tools/smoke -out:bin/test_smoke $(ODIN_FLAGS) -define:ODIN_TEST_THREADS=1
 
 # Runs @(test) procs in game/$(GAME). The game package may have a main proc;
 # the Odin test runner supplies its own entry point.
@@ -782,19 +803,37 @@ check-fmt: ols
 # The fast local gate. Run it before you commit.
 gate: check check-fmt test test-game check-assets check-tracks check-dist check-game
 
-# CI runs the full gate plus the native build, the headless run, and the web
-# check. Every platform runs the same targets; the scripts pick the platform
-# browser.
+# CI runs the full gate plus the native and web smoke checks and the native
+# examples build. Linux needs a display for check-native, for example under
+# xvfb-run. Set CI_NATIVE_SMOKE=0 when the runner cannot open a GL context.
+CI_NATIVE_SMOKE ?= 1
 CI_TARGETS := gate headless check-web build
+ifeq ($(CI_NATIVE_SMOKE),1)
+  CI_TARGETS += check-native
+else
+  CI_TARGETS += build-smoke-native
+endif
 
 ci: $(CI_TARGETS)
 
-# Build the examples for the web and render the launcher in a headless browser.
-WEB_GAME ?= examples
+# Build the shared probe for web and render it in a headless browser.
+check-web: build-smoke
+	$(MAKE) build TARGET=web GAME=smoke_probe ODIN="$(ODIN)"
+	./$(SMOKE_TOOL) web --dir bin/web
 
-check-web:
-	$(MAKE) build TARGET=web GAME=$(WEB_GAME) ODIN="$(ODIN)"
-	tools/check-web-smoke.sh
+# Build the shared probe for the host without opening a window.
+build-smoke-native: odin
+	$(MAKE) build GAME=smoke_probe TARGET=native ODIN="$(ODIN)"
+
+# Build and run the shared probe through its real window, renderer, and audio
+# path. This opens a window.
+check-native: build-smoke build-smoke-native
+	./$(SMOKE_TOOL) native --binary bin/smoke_probe$(EXE)
+
+# Run the shared probe on a connected Android device or emulator. Build the
+# APK first with `make android GAME=smoke_probe`.
+check-android: build-smoke
+	./$(SMOKE_TOOL) android --apk bin/android/smoke_probe.apk
 
 clean:
 	rm -rf bin/

@@ -49,9 +49,21 @@ jobs:
             libxkbcommon-dev \
             libwayland-dev \
             ffmpeg \
-            fluid-soundfont-gm
+            fluid-soundfont-gm \
+            xvfb \
+            libgl1-mesa-dri
       - name: Gate
-        run: make ci
+        run: xvfb-run -a -s "-screen 0 1600x1400x24" make ci
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-linux-failure
+          path: |
+            bin/smoke-native-failure.png
+            bin/smoke-web-failure.png
+          if-no-files-found: ignore
 
   macos:
     name: macOS
@@ -77,7 +89,17 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - name: Gate
-        run: make ci
+        run: make ci CI_NATIVE_SMOKE=0
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-macos-failure
+          path: |
+            bin/smoke-native-failure.png
+            bin/smoke-web-failure.png
+          if-no-files-found: ignore
 
   windows:
     name: Windows
@@ -121,6 +143,16 @@ jobs:
         shell: msys2 {0}
         run: make ci
 
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-windows-failure
+          path: |
+            bin/smoke-native-failure.png
+            bin/smoke-web-failure.png
+          if-no-files-found: ignore
+
   android:
     name: Android
     runs-on: ubuntu-24.04
@@ -154,10 +186,10 @@ jobs:
             ffmpeg
       - name: Set up the Android SDK
         run: tools/setup-android.sh --yes
-      - name: Build the APKs
+      - name: Build the APK and smoke tool
         run: |
-          make android GAME=examples ANDROID_ABIS=x86_64
-          make android GAME=android_probe ANDROID_ABIS=x86_64 ANDROID_ARGS=-debug
+          make android GAME=smoke_probe ANDROID_ABIS=x86_64 ANDROID_ARGS=-debug
+          make build-smoke
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -177,12 +209,11 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -no-boot-anim
           script: |
             set -e
-            tools/check-android-smoke.sh bin/android/examples.apk
-            tools/check-android-probe.sh bin/android/android_probe.apk
+            make check-android
       - name: Upload Android failure screenshot
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-failure
-          path: bin/android/android_probe-failure.png
+          path: bin/smoke-android-failure.png
           if-no-files-found: ignore

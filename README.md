@@ -114,8 +114,8 @@ make build TARGET=web
 The build writes `bin/web`. Serve that directory with any static file server.
 The web build embeds the examples asset pack. Web saves use localStorage, and
 screenshots are desktop-only. See `docs/recipes/save_file.md` for the save
-behavior. A headless Chromium run renders the examples launcher and the Stealth
-scene, so the WebGL path works in a browser.
+behavior. `make check-web` renders the shared smoke probe in headless Chromium,
+so the WebGL path works in a browser.
 
 ## Assets as code
 
@@ -162,6 +162,10 @@ device. When a window is available, it captures rendered frames to PNG.
   null platform and nil render and audio backends. It runs the frame loop for
   `HEADLESS_FRAMES` frames to check that startup, update, and shutdown finish
   without crashes or memory leaks.
+- **Runtime smoke**: `make check-native`, `make check-web`, and
+  `make check-android` run the shared `game/smoke_probe` app through the real
+  window, browser, or Android device. `bin/smoke` drives the probe and checks
+  markers, rendered colors, input, cleanup, and failure screenshots.
 - **Scripted play and traces**: `make play SCENARIO=trials_finish` runs a scene
   with no window from `game/examples/scenarios/<name>.json`. It uses a fixed
   frame step and seeded RNG, and injects `held`, `pressed`, and `released` keys
@@ -234,6 +238,9 @@ not used; the gate runs locally.
 | `make test` | Runs unit, integration, and tool package tests |
 | `make test-game GAME=my_game` | Runs the game package's tests |
 | `make headless GAME=my_game` | Runs the frame loop with no window, GPU, or audio |
+| `make check-native` | Runs the shared smoke probe in a native window |
+| `make check-web` | Renders the shared smoke probe in headless Chromium |
+| `make check-android` | Runs the shared smoke probe on a connected Android device or emulator |
 | `make play SCENARIO=trials_finish` | Runs a scripted scenario and checks its trace |
 | `make check-play` | Runs every scenario under `game/examples/scenarios/` |
 | `make screenshot GAME=my_game` | Captures one window screenshot after `SCREENSHOT_FRAME` frames |

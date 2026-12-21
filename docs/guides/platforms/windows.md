@@ -25,12 +25,11 @@ pacman -S --needed base-devel git curl tar unzip \
   mingw-w64-ucrt-x86_64-gcc \
   mingw-w64-ucrt-x86_64-pkgconf \
   mingw-w64-ucrt-x86_64-sdl3 \
-  mingw-w64-ucrt-x86_64-ffmpeg \
-  python
+  mingw-w64-ucrt-x86_64-ffmpeg
 ```
 
-`python` is needed by `make ci` for the web smoke test. `ffmpeg` is needed for
-the OGG checks and the web smoke test.
+`ffmpeg` is needed for the OGG checks. The web smoke check needs Chrome or
+Chromium; `make ci` finds it on `PATH` or in the standard Program Files paths.
 
 Check the compiler path:
 
@@ -83,9 +82,9 @@ make build TARGET=web
 make check-web
 ```
 
-`make check-web` serves `bin/web` and renders it in headless Chrome. It needs
-Python, Chrome, and ffmpeg. The script looks for Chrome in the usual Program
-Files locations. Set `CHROME_BIN` to use another browser:
+`make check-web` serves `bin/web` and renders the shared smoke probe in headless
+Chrome. It needs Chrome or Chromium and looks in the usual Program Files
+locations. Set `CHROME_BIN` to use another browser:
 
 ```sh
 export CHROME_BIN="C:/Program Files/Google/Chrome/Application/chrome.exe"
@@ -129,4 +128,5 @@ machines that cannot run MSYS2.
 ## What CI runs
 
 The Windows job runs `make ci` under MSYS2 UCRT64: the full gate, the native
-build, a headless run, and the web check. See `docs/guides/testing.md`.
+and web smoke probes, the native build, and a headless run. See
+`docs/guides/testing.md`.
