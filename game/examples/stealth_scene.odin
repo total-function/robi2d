@@ -111,7 +111,8 @@ stealth_scene_update :: proc(
 	world := &scene.world
 	input := &engine_state.input_manager
 
-	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+	   example_gamepad_button_went_down(input, .Left_Shoulder) {
 		_stealth_scene_restart(scene)
 	}
 	_stealth_scene_update_camera(&engine_state.camera)
@@ -163,7 +164,8 @@ stealth_scene_update :: proc(
 }
 
 // stealth_scene_fixed_update advances the room by one fixed step. Movement
-// comes from the held sneak keys, so a scripted run is deterministic.
+// comes from the held keys, left stick, and D-pad, so a scripted run stays
+// deterministic.
 stealth_scene_fixed_update :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
@@ -176,7 +178,20 @@ stealth_scene_fixed_update :: proc(
 	}
 
 	input := &engine_state.input_manager
-	move := engine.Vec2{}
+	move := _stealth_scene_move_vector(input)
+
+	start := time.tick_now()
+	stealth_world_step(&scene.world, move, fixed_delta_time)
+	elapsed := time.tick_diff(start, time.tick_now())
+	scene.step_ms += time.duration_seconds(elapsed) * 1000
+	scene.step_count += 1
+}
+
+// _stealth_scene_move_vector combines held keys with the left stick and D-pad.
+// The result has length at most 1 so diagonal movement is not faster.
+@(private)
+_stealth_scene_move_vector :: proc(input: ^engine.Input_Manager) -> engine.Vec2 {
+	move := example_gamepad_move(input)
 	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
 		move.y -= 1
@@ -193,12 +208,11 @@ stealth_scene_fixed_update :: proc(
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
 		move.x += 1
 	}
-
-	start := time.tick_now()
-	stealth_world_step(&scene.world, move, fixed_delta_time)
-	elapsed := time.tick_diff(start, time.tick_now())
-	scene.step_ms += time.duration_seconds(elapsed) * 1000
-	scene.step_count += 1
+	length := engine.vec_length(move)
+	if length > 1 {
+		move /= length
+	}
+	return move
 }
 
 // stealth_scene_draw draws the room through the light pass, then the HUD and
@@ -307,6 +321,7 @@ _stealth_scene_update_camera :: proc(camera: ^engine.Camera) {
 	)
 	available_height := max(screen.y - EXAMPLE_PANEL_MARGIN * 2, f32(STEALTH_HUD_WIDTH))
 	camera.mode = .Static
+	camera.rotation = 0
 	camera.zoom = clamp(
 		min(available_width / world_width, available_height / world_height),
 		0.35,
@@ -666,9 +681,9 @@ _stealth_scene_draw_hud :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "WASD or arrows sneak. R resets. P pauses.")
+		engine.ui_label(ctx, "WASD, arrows, stick, or D-pad sneaks. R or LB resets. P pauses.")
 		engine.ui_layout_row(ctx, {-1, -1})
-		if .SUBMIT in engine.ui_button(ctx, "Reset (R)") {
+		if .SUBMIT in engine.ui_button(ctx, "Reset (R or LB)") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
 			_stealth_scene_restart(scene)
 		}

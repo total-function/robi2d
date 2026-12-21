@@ -32,23 +32,19 @@ physics_puzzle_scene_init :: proc(
 	physics_puzzle_world_init(&scene.world, allocator)
 }
 
-// physics_puzzle_scene_update reads keys and the mouse, moves the crane, and
-// handles release and reset.
+// physics_puzzle_scene_update reads keys, gamepad, and the mouse, moves the
+// crane, and handles release and reset.
 physics_puzzle_scene_update :: proc(
 	scene_data: ^Example_Scene_Data,
 	game_data: ^Example_Data,
 	engine_state: ^engine.Engine_State,
 ) {
 	scene := &scene_data.(Physics_Puzzle_Scene_Data)
-	if !scene.camera_initialized {
-		engine_state.camera.target = PHYSICS_PUZZLE_CAMERA_TARGET
-		engine_state.camera.zoom = 1
-		engine_state.camera.mode = .Static
-		scene.camera_initialized = true
-	}
+	scene.camera_initialized = true
+	_physics_puzzle_scene_update_camera(&engine_state.camera)
 
 	input := &engine_state.input_manager
-	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+	if _physics_puzzle_scene_reset_pressed(input) {
 		physics_puzzle_scene_reset(scene)
 		example_play_sfx(game_data, game_data.assets.click, 0.5)
 		physics_puzzle_scene_update_debug(scene, game_data)
@@ -56,15 +52,7 @@ physics_puzzle_scene_update :: proc(
 	}
 
 	delta_time := min(engine_state.time.delta, 1.0 / 30.0)
-	move_axis: f32
-	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
-	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
-		move_axis -= 1
-	}
-	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
-	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
-		move_axis += 1
-	}
+	move_axis := _physics_puzzle_scene_move_axis(input)
 	if move_axis != 0 {
 		_ = physics_puzzle_world_move_anchor(
 			&scene.world,
@@ -74,7 +62,7 @@ physics_puzzle_scene_update :: proc(
 
 	physics_puzzle_scene_update_mouse(scene, engine_state, delta_time)
 
-	if engine.keyboard_key_went_down(input, .Gameplay, .Space) {
+	if _physics_puzzle_scene_release_pressed(input) {
 		if physics_puzzle_world_release(&scene.world) {
 			example_play_sfx(game_data, game_data.assets.click, 0.6)
 		}
@@ -102,6 +90,59 @@ physics_puzzle_scene_update :: proc(
 	}
 
 	physics_puzzle_scene_update_debug(scene, game_data)
+}
+
+// _physics_puzzle_scene_update_camera keeps the crane puzzle camera fixed.
+@(private)
+_physics_puzzle_scene_update_camera :: proc(camera: ^engine.Camera) {
+	camera.target = PHYSICS_PUZZLE_CAMERA_TARGET
+	camera.zoom = 1
+	camera.rotation = 0
+	camera.mode = .Static
+}
+
+// _physics_puzzle_scene_reset_pressed reports whether the reset key or left
+// shoulder went down this frame.
+@(private)
+_physics_puzzle_scene_reset_pressed :: proc(input: ^engine.Input_Manager) -> bool {
+	return(
+		engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+		example_gamepad_button_went_down(input, .Left_Shoulder) \
+	)
+}
+
+// _physics_puzzle_scene_release_pressed reports whether the release key or
+// south face button went down this frame.
+@(private)
+_physics_puzzle_scene_release_pressed :: proc(input: ^engine.Input_Manager) -> bool {
+	return(
+		engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
+		example_gamepad_button_went_down(input, .Right_Face_Down) \
+	)
+}
+
+// _physics_puzzle_scene_move_axis combines keys, the left stick, and the D-pad
+// into one crane axis in the range -1 to 1.
+@(private)
+_physics_puzzle_scene_move_axis :: proc(input: ^engine.Input_Manager) -> f32 {
+	move_axis: f32
+	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
+		move_axis -= 1
+	}
+	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
+	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
+		move_axis += 1
+	}
+	pad_axis := example_gamepad_axis(input, .Left_Stick_X)
+	if example_gamepad_button_held(input, .Left_Face_Left) {
+		pad_axis -= 1
+	}
+	if example_gamepad_button_held(input, .Left_Face_Right) {
+		pad_axis += 1
+	}
+	move_axis += pad_axis
+	return clamp(move_axis, -1, 1)
 }
 
 // physics_puzzle_scene_update_mouse drags the crane with the left mouse button.
@@ -321,12 +362,12 @@ physics_puzzle_scene_draw_hud :: proc(
 			engine.ui_label(ctx, "Crate held by the crane.")
 		}
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "A/D or Left/Right moves the crane.")
+		engine.ui_label(ctx, "A/D, arrows, stick, or D-pad moves the crane.")
 		engine.ui_label(ctx, "Drag the trolley with the left mouse button.")
-		engine.ui_label(ctx, "Space releases the crate. R resets.")
+		engine.ui_label(ctx, "Space or A releases. R or LB resets.")
 
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Reset (R)") {
+		if .SUBMIT in engine.ui_button(ctx, "Reset (R or LB)") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
 			physics_puzzle_scene_reset(scene)
 		}

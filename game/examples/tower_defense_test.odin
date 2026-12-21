@@ -191,6 +191,223 @@ tower_defense_save_round_trip_restores_maze_towers_and_wave :: proc(t: ^testing.
 	testing.expect(t, reachable, "the restored maze must keep a route")
 }
 
+@(private)
+td_test_set_axis :: proc(
+	test_input: ^_Example_Gamepad_Test_Input,
+	axis: engine.Gamepad_Axis,
+	value: f32,
+) {
+	test_input.state.axes[axis] = value
+	_example_gamepad_test_current = test_input.state
+}
+
+@(test)
+tower_defense_camera_pan_reads_left_stick_and_keyboard :: proc(t: ^testing.T) {
+	_example_gamepad_test_lock()
+	defer _example_gamepad_test_unlock()
+
+	// Given a camera at the board center and a left stick pushed right
+	test_input: _Example_Gamepad_Test_Input
+	_example_gamepad_test_setup(&test_input)
+	td_test_set_axis(&test_input, .Left_Stick_X, 1)
+	state := new(engine.Engine_State)
+	defer free(state)
+	state.input_manager.scripted_input_active = true
+	state.camera.target = {f32(TD_WORLD_SIZE) / 2, f32(TD_WORLD_SIZE) / 2}
+	state.time.delta = 1.0 / 60.0
+	start := state.camera.target
+
+	// When the camera pans
+	td_scene_pan_camera(state)
+
+	// Then the left stick moves the camera at the keyboard pan speed
+	expected := start.x + TD_CAMERA_PAN_SPEED * state.time.delta
+	testing.expectf(t, abs(state.camera.target.x - expected) < 0.01, "x: %v", state.camera.target)
+	testing.expectf(t, abs(state.camera.target.y - start.y) < 0.01, "y: %v", state.camera.target)
+
+	// When the gamepad is idle and the W key is held
+	_example_gamepad_test_setup(&test_input)
+	state.camera.target = start
+	engine.input_script_apply(&state.input_manager, {.W})
+	td_scene_pan_camera(state)
+
+	// Then the keyboard still pans the camera
+	testing.expectf(
+		t,
+		abs(state.camera.target.y - (start.y - TD_CAMERA_PAN_SPEED * state.time.delta)) < 0.01,
+		"y: %v",
+		state.camera.target,
+	)
+}
+
+@(test)
+tower_defense_camera_zoom_uses_triggers_and_clamps :: proc(t: ^testing.T) {
+	_example_gamepad_test_lock()
+	defer _example_gamepad_test_unlock()
+
+	// Given a scene zoom and no trigger input
+	test_input: _Example_Gamepad_Test_Input
+	_example_gamepad_test_setup(&test_input)
+	scene: Tower_Defense_Scene_Data
+	scene.camera_zoom = 0.8
+
+	// When the zoom updates with no trigger
+	zoom := td_scene_apply_gamepad_zoom(&scene, &test_input.input, 1.0 / 60.0)
+	// Then the zoom stays at the fit value
+	testing.expectf(t, abs(zoom - 0.8) < 0.001, "zoom: %v", zoom)
+
+	// When the right trigger is held
+	td_test_set_axis(&test_input, .Right_Trigger, 1)
+	zoom = td_scene_apply_gamepad_zoom(&scene, &test_input.input, 1.0 / 60.0)
+	// Then the zoom rises by the trigger step
+	expected := f32(0.8 + TD_ZOOM_SPEED / 60.0)
+	testing.expectf(t, abs(zoom - expected) < 0.001, "zoom: %v", zoom)
+
+	// When a long right trigger press needs clamping
+	zoom = td_scene_apply_gamepad_zoom(&scene, &test_input.input, 100)
+	// Then the zoom stops at the upper limit
+	testing.expect_value(t, zoom, f32(TD_ZOOM_MAX))
+
+	// When the left trigger is held for a long time
+	td_test_set_axis(&test_input, .Right_Trigger, 0)
+	td_test_set_axis(&test_input, .Left_Trigger, 1)
+	zoom = td_scene_apply_gamepad_zoom(&scene, &test_input.input, 100)
+	// Then the zoom stops at the lower limit
+	testing.expect_value(t, zoom, f32(TD_ZOOM_MIN))
+}
+
+@(test)
+tower_defense_gamepad_cursor_moves_and_clamps :: proc(t: ^testing.T) {
+	_example_gamepad_test_lock()
+	defer _example_gamepad_test_unlock()
+
+	// Given a cursor at the board center and the D-pad held right
+	test_input: _Example_Gamepad_Test_Input
+	_example_gamepad_test_setup(
+		&test_input,
+		buttons_held = {engine.Gamepad_Button.Left_Face_Right},
+	)
+	scene: Tower_Defense_Scene_Data
+	scene.cursor = {10, 10}
+
+	// When the cursor updates once
+	td_scene_update_gamepad_cursor(&scene, &test_input.input, 1.0 / 60.0)
+
+	// Then it moves one tile right and marks the cursor active
+	testing.expect_value(t, scene.cursor, engine.Tile_Position{11, 10})
+	testing.expect(t, scene.gamepad_cursor_active, "the gamepad cursor must activate")
+
+	// When the direction is still held before the repeat delay
+	td_scene_update_gamepad_cursor(&scene, &test_input.input, 0.1)
+	// Then the cursor stays on the same tile
+	testing.expect_value(t, scene.cursor, engine.Tile_Position{11, 10})
+
+	// When the repeat delay passes
+	td_scene_update_gamepad_cursor(&scene, &test_input.input, EXAMPLE_GAMEPAD_REPEAT_DELAY)
+	// Then the cursor moves one more tile
+	testing.expect_value(t, scene.cursor, engine.Tile_Position{12, 10})
+
+	// Given a cursor on the right edge
+	scene.cursor = {TD_GRID_SIZE - 1, 0}
+	scene.gamepad_nav = {}
+	_example_gamepad_test_setup(
+		&test_input,
+		buttons_held = {engine.Gamepad_Button.Left_Face_Right},
+	)
+	// When the cursor tries to move past the edge
+	td_scene_update_gamepad_cursor(&scene, &test_input.input, 1.0 / 60.0)
+	// Then it clamps to the last column
+	testing.expect_value(t, scene.cursor, engine.Tile_Position{TD_GRID_SIZE - 1, 0})
+
+	// Given a cursor on the bottom edge
+	scene.cursor = {0, TD_GRID_SIZE - 1}
+	scene.gamepad_nav = {}
+	_example_gamepad_test_setup(&test_input, buttons_held = {engine.Gamepad_Button.Left_Face_Down})
+	// When the cursor tries to move past the bottom edge
+	td_scene_update_gamepad_cursor(&scene, &test_input.input, 1.0 / 60.0)
+	// Then it clamps to the last row
+	testing.expect_value(t, scene.cursor, engine.Tile_Position{0, TD_GRID_SIZE - 1})
+}
+
+@(test)
+tower_defense_gamepad_build_erase_cycle_and_wave_buttons :: proc(t: ^testing.T) {
+	_example_gamepad_test_lock()
+	defer _example_gamepad_test_unlock()
+
+	// Given a scene with gold and the cursor on an open tile
+	test_input: _Example_Gamepad_Test_Input
+	scene: Tower_Defense_Scene_Data
+	td_world_init(&scene.world, context.allocator)
+	defer td_world_destroy(&scene.world)
+	game_data: Example_Data
+	scene.world.gold = 1000
+	scene.world.selected = .Wall
+	scene.cursor = {2, 9}
+	scene.speed = 1
+
+	// When A builds at the cursor
+	_example_gamepad_test_setup(
+		&test_input,
+		buttons_down = {engine.Gamepad_Button.Right_Face_Down},
+	)
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	tile, _ := engine.world_map_get(&scene.world.tile_map, scene.cursor)
+	testing.expect_value(t, tile, Td_Terrain.Wall)
+	testing.expect_value(t, scene.message, "Built.")
+	testing.expect(t, scene.gamepad_cursor_active, "the gamepad cursor must activate")
+
+	// When B erases at the cursor
+	_example_gamepad_test_setup(
+		&test_input,
+		buttons_down = {engine.Gamepad_Button.Right_Face_Right},
+	)
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	tile, _ = engine.world_map_get(&scene.world.tile_map, scene.cursor)
+	testing.expect_value(t, tile, Td_Terrain.Ground)
+
+	// When X cycles the build mode through every option
+	expected_modes := [5]Td_Build_Mode{.Rapid, .Slow, .Splash, .Erase, .Wall}
+	expected_messages := [5]string {
+		"Rapid tower selected.",
+		"Slow tower selected.",
+		"Splash tower selected.",
+		"Erase selected.",
+		"Build wall selected.",
+	}
+	for index in 0 ..< len(expected_modes) {
+		_example_gamepad_test_setup(
+			&test_input,
+			buttons_down = {engine.Gamepad_Button.Right_Face_Left},
+		)
+		td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+		testing.expect_value(t, scene.world.selected, expected_modes[index])
+		testing.expect_value(t, scene.message, expected_messages[index])
+	}
+
+	// When Y starts the next wave
+	_example_gamepad_test_setup(&test_input, buttons_down = {engine.Gamepad_Button.Right_Face_Up})
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	testing.expect_value(t, scene.world.wave, 1)
+	testing.expect_value(t, scene.message, "Wave 1 started.")
+
+	// When the speed buttons are pressed
+	_example_gamepad_test_setup(&test_input, buttons_down = {engine.Gamepad_Button.Right_Shoulder})
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	testing.expect_value(t, scene.speed, 2)
+	_example_gamepad_test_setup(&test_input, buttons_down = {engine.Gamepad_Button.Left_Shoulder})
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	testing.expect_value(t, scene.speed, 1)
+	// And the lower speed clamps at 1x
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	testing.expect_value(t, scene.speed, 1)
+
+	// When the speed is at the maximum and rises again
+	scene.speed = TD_MAX_SPEED
+	_example_gamepad_test_setup(&test_input, buttons_down = {engine.Gamepad_Button.Right_Shoulder})
+	td_scene_handle_gamepad_actions(&scene, &test_input.input, &game_data)
+	testing.expect_value(t, scene.speed, TD_MAX_SPEED)
+}
+
 @(test)
 tower_defense_step_and_flow_field_cost_are_under_budget :: proc(t: ^testing.T) {
 	// Given a maze and fifty enemies

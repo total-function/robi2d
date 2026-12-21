@@ -18,6 +18,7 @@ Press `Bunnymark`, then a count button. To start at a count from the shell:
 
 - `1k`, `5k`, `10k`, `20k` set the live sprite count.
 - `+1k` adds 1000, `-1k` removes 1000, `Clear` removes every sprite.
+- Gamepad `A` adds 1000, `B` removes 1000, `X` clears, and `Y` cycles `1k`, `5k`, `10k`, and `20k`.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
 
 ## What it measures

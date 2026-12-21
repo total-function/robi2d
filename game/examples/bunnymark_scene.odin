@@ -12,6 +12,11 @@ BUNNYMARK_MAX_COUNT :: 20000
 BUNNYMARK_WORLD_HALF_WIDTH :: 640
 BUNNYMARK_WORLD_HALF_HEIGHT :: 360
 BUNNYMARK_BUNNY_SIZE :: 16
+// BUNNYMARK_PRESET_COUNTS are the counts the Y button cycles through.
+BUNNYMARK_PRESET_COUNTS :: [4]int{1000, 5000, 10000, 20000}
+// BUNNYMARK_CAMERA_ZOOM_MIN and BUNNYMARK_CAMERA_ZOOM_MAX bound the fit zoom.
+BUNNYMARK_CAMERA_ZOOM_MIN :: f32(0.25)
+BUNNYMARK_CAMERA_ZOOM_MAX :: f32(2)
 
 // Bunny is one sprite with a position and a velocity in world pixels.
 Bunny :: struct {
@@ -150,7 +155,10 @@ bunnymark_scene_update :: proc(
 	engine_state: ^engine.Engine_State,
 ) {
 	scene := &scene_data.(Bunnymark_Scene_Data)
+	engine_state.camera.mode = .Static
 	engine_state.camera.target = {0, 0}
+	engine_state.camera.zoom = _bunnymark_scene_camera_zoom(engine.screen_get_size())
+	_bunnymark_scene_gamepad_update(&scene.world, &engine_state.input_manager)
 	// The frame totals still hold the previous frame here. `screen_clear` resets
 	// them later in the step.
 	scene.frame_state = engine.draw_get_frame_state()
@@ -190,13 +198,15 @@ bunnymark_scene_draw :: proc(
 
 	_panel_rect := engine.ui_anchor_rect(
 		engine.ui_screen_size(),
-		{460, 175},
+		{460, 205},
 		.Bottom_Left,
 		EXAMPLE_PANEL_MARGIN,
 	)
 	if engine.ui_hud_window(ctx, "Bunnymark", _panel_rect, {.RESPONSIVE}) {
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "A sprite throughput benchmark, not a game.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "A +1k  B -1k  X clear  Y presets. Or use the buttons.")
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, fmt_assets_sprites(len(scene.world.bunnies)))
 		engine.ui_layout_row(ctx, {100, 100, 100, 100}, 32)
@@ -256,6 +266,45 @@ bunnymark_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Dat
 		scene_update = bunnymark_scene_update,
 		scene_draw = bunnymark_scene_draw,
 		scene_destroy = bunnymark_scene_destroy,
+	}
+}
+
+// _bunnymark_scene_camera_zoom scales the 1280x720 arena to fit the screen.
+@(private)
+_bunnymark_scene_camera_zoom :: proc(screen: engine.Vec2) -> f32 {
+	fit := min(
+		screen.x / f32(BUNNYMARK_WORLD_HALF_WIDTH * 2),
+		screen.y / f32(BUNNYMARK_WORLD_HALF_HEIGHT * 2),
+	)
+	return clamp(fit, BUNNYMARK_CAMERA_ZOOM_MIN, BUNNYMARK_CAMERA_ZOOM_MAX)
+}
+
+// _bunnymark_scene_next_preset_count returns the next preset above current, or
+// wraps back to the first preset.
+@(private)
+_bunnymark_scene_next_preset_count :: proc(current: int) -> int {
+	for preset in BUNNYMARK_PRESET_COUNTS {
+		if preset > current {
+			return preset
+		}
+	}
+	return BUNNYMARK_PRESET_COUNTS[0]
+}
+
+// _bunnymark_scene_gamepad_update applies direct gamepad buttons to the world.
+@(private)
+_bunnymark_scene_gamepad_update :: proc(world: ^Bunnymark_World, input: ^engine.Input_Manager) {
+	if example_gamepad_button_went_down(input, .Right_Face_Down) {
+		bunnymark_world_spawn(world, 1000)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Right) {
+		bunnymark_world_cull(world, len(world.bunnies) - 1000)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Left) {
+		bunnymark_world_clear(world)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Up) {
+		bunnymark_world_set_count(world, _bunnymark_scene_next_preset_count(len(world.bunnies)))
 	}
 }
 

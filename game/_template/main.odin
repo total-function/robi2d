@@ -68,6 +68,13 @@ game_action_bind_defaults :: proc(input_action_map: ^engine.Input_Action_Map(Gam
 	)
 }
 
+// game_camera_bind_defaults adds the default keyboard and gamepad camera bindings.
+game_camera_bind_defaults :: proc(
+	camera_action_map: ^engine.Input_Action_Map(engine.Input_Camera_Action),
+) {
+	engine.input_camera_map_bind_defaults(camera_action_map)
+}
+
 init :: proc() {
 	screenshot_args = engine.screenshot_parse_args()
 	engine.engine_start(
@@ -87,6 +94,10 @@ init :: proc() {
 		engine.arena_allocator(&engine_state.gameplay_arena),
 	)
 	game_action_bind_defaults(&game_data.action_map)
+	engine.input_camera_map_init(
+		&engine_state.camera_action_map,
+		engine.arena_allocator(&engine_state.gameplay_arena),
+	)
 
 	game_data.music_bus = engine.audio_bus_create()
 	game_data.sfx_bus = engine.audio_bus_create()
@@ -168,6 +179,7 @@ step :: proc() -> bool {
 shutdown :: proc() {
 	settings_save(&game_data)
 	engine.scene_manager_destroy(&game_data.scene_manager)
+	engine.input_map_destroy(&engine_state.camera_action_map)
 	engine.ui_destroy(&engine_state.ui)
 	engine.arena_destroy(&engine_state.scene_arena)
 	engine.arena_destroy(&engine_state.gameplay_arena)

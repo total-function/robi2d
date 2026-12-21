@@ -9,6 +9,9 @@ the fixed tick and the grid saves to one versioned file.
 - `R` turns the placement direction.
 - Left click places the selected machine. Right click turns a placed mine, belt,
   or assembler.
+- D-pad or left stick moves the grid cursor. `A` places at the cursor, `B`
+  erases the cell, `X` turns the placement direction, and `Y` turns the machine
+  under the cursor. `LB` and `RB` cycle the selected building.
 - `Save grid` and `Load grid` use `.saves/examples/factory.json`.
 - `Reset to demo` restores the starting line. `Clear grid` empties the map.
 - `P` or `Escape` pauses. A paused frame skips the fixed tick. `F3` shows the

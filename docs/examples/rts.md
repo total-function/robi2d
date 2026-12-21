@@ -11,6 +11,12 @@ camera rectangle. Click the minimap to center the camera.
   orders an attack.
 - Left click on the minimap centers the camera on the clicked world position.
 - `W`, `A`, `S`, `D` or the arrow keys pan the camera.
+- Left stick pans the camera. Triggers zoom in and out.
+- D-pad moves the world cursor in tile steps. Hold A to drag a selection box, or
+  tap A to select the nearest player unit to the cursor.
+- X orders the selected units to move to the cursor, or attack a nearby enemy.
+- B clears the selection. Y sends the enemy wave early. LB selects all player
+  units.
 - `Send wave now` starts the enemy attack early. The wave also starts on its own
   after 12 s.
 - `P` or `Escape` pauses. A paused frame skips the fixed update. `F3` shows the

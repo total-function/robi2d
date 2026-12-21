@@ -7,22 +7,27 @@ wall. A guard that sees you raises the alert, chases you, and catches you. Press
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| `W`, `A`, `S`, `D` or arrow keys | Move the player |
-| `R` | Reset the room and both guards |
-| `P` or `Escape` | Pause from the shell |
-| `F3` | Toggle the shell debug overlay |
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Move the player | `W`, `A`, `S`, `D` or arrow keys | Left stick or D-pad |
+| Reset the room and both guards | `R` | Left shoulder |
+| Confirm or cancel the result modal | `Enter` or `Escape` | South face or East face |
+| Pause from the shell | `P` or `Escape` | Start |
+| Toggle the shell debug overlay | `F3` | Back / Select button |
+
+Movement from keys and the gamepad combines into one vector and is clamped to
+length 1 before the fixed step. Gameplay input uses the Gameplay layer, so the
+result modal still owns UI navigation.
 
 The HUD shows the alert state, the exit hint, the player's light exposure and
 guard sight range, the vision ray count, the fixed-step time, and the room
-message. It also has `Reset (R)` and `Back to launcher` buttons.
+message. It also has `Reset (R or LB)` and `Back to launcher` buttons.
 
 ## Loop
 
 `stealth_scene_fixed_update` runs `stealth_world_step` at 1/60 s:
 
-1. Read the held movement keys into one direction vector.
+1. Read the held keys, left stick, and D-pad into one direction vector.
 2. Move the player on each axis with a wall check at four circle corners.
 3. Update `world.exposure` (`Shadow` or `Lit`) from the room lights and walls.
 4. If the player is within `STEALTH_EXIT_RADIUS` of the exit, set the run to
@@ -154,6 +159,8 @@ scenario can reject a lost run.
 | `stealth_light_extends_guard_vision_and_wall_casts_shadow` | Room light extends guard sight range, and a wall between light and player restores shadow |
 | `stealth_player_reaches_exit_in_fixed_step_run` | The safe route wins without an alert |
 | `stealth_light_falls_back_without_render_target_or_shader` | A missing target or shader selects the shape vignette |
+| `stealth_gamepad_move_vector_combines_and_normalizes` | Stick, D-pad, and keys combine into a unit vector |
+| `stealth_gamepad_left_shoulder_resets_room_and_camera` | The left shoulder resets the room and camera |
 | `stealth_fixed_step_stays_under_budget` | One step stays under the 4 ms budget |
 
 The tests are headless and use pure world state. They do not create a window,

@@ -6,10 +6,15 @@ revolute joints.
 
 ## Controls
 
-- `W`/`Up` accelerates. `S`/`Down` brakes.
-- `A`/`Left` leans back, `D`/`Right` leans forward.
-- `R` resets the bike and the timer.
+- `W`/`Up`, gamepad `RT`, D-pad up, or left stick up accelerates.
+- `S`/`Down`, gamepad `LT`, D-pad down, or left stick down brakes.
+- `A`/`Left`, D-pad left, or left stick left leans back.
+- `D`/`Right`, D-pad right, or left stick right leans forward.
+- `R` or gamepad `LB` resets the bike and the timer.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
+
+Keyboard, D-pad, trigger, and stick values add together and clamp to -1 to 1.
+The scene sets the camera to static mode and fits the course every update.
 
 ## Bike
 

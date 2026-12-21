@@ -11,6 +11,13 @@ one simple AI. A turn resolves movement, combat, and city growth.
   the unit walks next to it first when its remaining moves allow the trip.
 - A red target within your unit's move plus one tile gets a yellow ring.
 - Right click clears the selection.
+- D-pad or left stick moves the tile cursor. The cursor clamps to the map.
+- `A` activates the cursor tile: select a blue unit, move, or attack.
+- `B` clears the selection.
+- `X` ends the turn. It runs the AI, grows cities, and starts the next turn.
+- `Y` resets the world.
+- `LB` and `RB` cycle living player units and move the cursor to the selected
+  unit.
 - `Space` or `End turn` runs the AI, grows cities, and starts the next turn.
 - `R` resets the world.
 - `Save world` and `Load world` use `.saves/examples/four_x.json`.

@@ -20,13 +20,14 @@ listed at the end of this page.
 
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
-| Run | `A`, `D`, left, right | Left stick | Bottom-left buttons |
-| Jump | `Space`, `W`, up | South face button | Bottom-right button |
+| Run | `A`, `D`, left, right | Left stick or D-pad left/right | Bottom-left buttons |
+| Jump | `Space`, `W`, up | South face button or D-pad up | Bottom-right button |
 | Interact | `E` | West face button | Button left of jump |
-| Restart | `R` | Left shoulder | Restart button in the HUD |
+| Restart | `R` or the HUD button | Left shoulder | Restart button in the HUD |
 
 The touch buttons are drawn in the bottom corners. A touch starts a jump or an
-interact once, so holding the button does not repeat the action.
+interact once, so holding the button does not repeat the action. The gamepad
+reads all controls on the Gameplay layer, so a focused UI menu still owns input.
 
 ## Loop
 
@@ -122,6 +123,8 @@ chunk and its three layers.
 - A one-way platform blocks a fall from above and lets a jump pass from below.
 - A chunk unload removes its enemies and a reload spawns them again.
 - The player holds right and reaches the exit.
+- The default action map binds the gamepad stick, D-pad, face buttons, and left
+  shoulder. D-pad left moves left.
 - A cost report logs the chunk paint and fixed step time.
 
 `engine/world_map_test.odin` covers the new unload hook at the engine level.

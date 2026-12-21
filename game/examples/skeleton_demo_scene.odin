@@ -39,12 +39,22 @@ SKELETON_DEMO_SWORD_REACH :: f32(30)
 SKELETON_DEMO_SLASH_IK_FADE :: f32(0.1)
 // SKELETON_DEMO_IK_BEND picks the side the sword elbow bends toward.
 SKELETON_DEMO_IK_BEND :: f32(-1)
+// SKELETON_DEMO_GAMEPAD_AIM_DISTANCE is how far the right stick target sits
+// from the hero in world pixels.
+SKELETON_DEMO_GAMEPAD_AIM_DISTANCE :: f32(100)
 
 // Skeleton_Demo_Clip names the clip the scene asked the rig to play.
 Skeleton_Demo_Clip :: enum {
 	Idle,
 	Walk,
 	Slash,
+}
+
+// Skeleton_Demo_Action is the one-shot input chosen for this frame.
+Skeleton_Demo_Action :: enum {
+	None,
+	Slash,
+	Reset,
 }
 
 // Skeleton_Demo_Scene_Data holds the loaded rig, the hero position, and the
@@ -67,8 +77,12 @@ Skeleton_Demo_Scene_Data :: struct {
 	ik_weight:          f32,
 	// slash_fade blends the aim out at the start of a slash.
 	slash_fade:         f32,
-	// aim_active turns on the mouse aim when the cursor is in the window.
+	// aim_active turns on the sword aim when the mouse or right stick is active.
 	aim_active:         bool,
+	// aim_from_gamepad uses aim_direction instead of the mouse when true.
+	aim_from_gamepad:   bool,
+	// aim_direction is the last normalized right stick aim vector.
+	aim_direction:      engine.Vec2,
 	// clock advances every update and drives the shape fallback.
 	clock:              f32,
 	// event_count counts the events polled since the last reset.
@@ -132,21 +146,43 @@ skeleton_demo_scene_update :: proc(
 	right_held :=
 		engine.keyboard_key_is_held(input, .Gameplay, .D) ||
 		engine.keyboard_key_is_held(input, .Gameplay, .Right)
-	direction := _skeleton_demo_scene_direction(left_held, right_held)
+	gamepad_move := example_gamepad_move(input)
+	direction := _skeleton_demo_scene_direction(left_held, right_held, gamepad_move.x)
 
-	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+	reset_pressed :=
+		engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+		example_gamepad_button_went_down(input, .Left_Shoulder)
+	slash_pressed :=
+		engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
+		engine.keyboard_key_went_down(input, .Gameplay, .J) ||
+		example_gamepad_button_went_down(input, .Right_Face_Down) ||
+		example_gamepad_button_went_down(input, .Right_Face_Left)
+	switch _skeleton_demo_scene_action(reset_pressed, slash_pressed) {
+	case .Reset:
 		_skeleton_demo_scene_reset(scene, game_data)
-	} else if engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
-	   engine.keyboard_key_went_down(input, .Gameplay, .J) {
+	case .Slash:
 		_skeleton_demo_scene_slash(scene, game_data)
+	case .None:
 	}
 
 	scene.hero_position = _skeleton_demo_scene_move(scene.hero_position, direction, delta_time)
 	if direction != 0 {
-		scene.facing = direction
+		scene.facing = direction > 0 ? 1 : -1
 	}
-	if engine.mouse_get_position() != {} || engine.mouse_get_delta() != {} {
+	right_stick_aim := _skeleton_demo_scene_right_stick_aim(
+		example_gamepad_axis(input, .Right_Stick_X),
+		example_gamepad_axis(input, .Right_Stick_Y),
+	)
+	if engine.mouse_get_delta() != {} {
 		scene.aim_active = true
+		scene.aim_from_gamepad = false
+	} else if right_stick_aim != {} {
+		scene.aim_active = true
+		scene.aim_from_gamepad = true
+		scene.aim_direction = right_stick_aim
+	} else if !scene.aim_active && engine.mouse_get_position() != {} {
+		scene.aim_active = true
+		scene.aim_from_gamepad = false
 	}
 	if scene.current_clip == .Slash {
 		scene.slash_timer -= delta_time
@@ -194,20 +230,22 @@ skeleton_demo_scene_update :: proc(
 
 	if scene.aim_active && scene.upper_bone >= 0 && scene.lower_bone >= 0 && aim_weight > 0 {
 		shoulder, _, _ := engine.skeleton_bone_world_transform(&scene.skeleton, scene.upper_bone)
-		mouse := engine.mouse_get_world_position(&engine_state.camera)
-		// The skeleton pose is in rig space, and skeleton_draw adds the hero
-		// position. Move the mouse into the same space.
-		mouse -= scene.hero_position
-		if scene.facing < 0 {
-			// The draw mirrors the pose around the hero, so mirror the aim into
-			// rig space and let the draw put it back on the cursor.
-			mouse.x = -mouse.x
+		world_target := engine.mouse_get_world_position(&engine_state.camera)
+		if scene.aim_from_gamepad {
+			world_target = _skeleton_demo_scene_gamepad_aim_world_target(
+				scene.hero_position,
+				scene.aim_direction,
+			)
 		}
+		// The skeleton pose is in rig space, and skeleton_draw adds the hero
+		// position. Move the aim into the same space, mirroring x when the draw
+		// flips the pose.
+		rig_aim := _skeleton_demo_scene_rig_aim(scene.hero_position, scene.facing, world_target)
 		_ = engine.skeleton_ik_two_bone(
 			&scene.skeleton,
 			scene.upper_bone,
 			scene.lower_bone,
-			_skeleton_demo_scene_aim_target(shoulder, mouse),
+			_skeleton_demo_scene_aim_target(shoulder, rig_aim),
 			SKELETON_DEMO_IK_BEND,
 			aim_weight,
 		)
@@ -301,20 +339,76 @@ _skeleton_demo_scene_reset :: proc(scene: ^Skeleton_Demo_Scene_Data, game_data: 
 	scene.ik_weight = 0
 	scene.clock = 0
 	scene.event_count = 0
+	scene.aim_from_gamepad = false
+	scene.aim_direction = {}
 	_skeleton_demo_scene_play(scene, .Idle)
 	example_play_sfx(game_data, game_data.assets.click, 0.5)
 }
 
-// _skeleton_demo_scene_direction turns the two held keys into an axis value.
+// _skeleton_demo_scene_direction combines held keys and the gamepad x axis into
+// a clamped walk direction.
 @(private)
-_skeleton_demo_scene_direction :: proc(left_held: bool, right_held: bool) -> f32 {
-	if left_held == right_held {
-		return 0
+_skeleton_demo_scene_direction :: proc(left_held, right_held: bool, gamepad_x: f32 = 0) -> f32 {
+	keyboard: f32
+	if left_held != right_held {
+		keyboard = left_held ? -1 : 1
 	}
-	if left_held {
-		return -1
+	return clamp(keyboard + gamepad_x, -1, 1)
+}
+
+// _skeleton_demo_scene_action picks the one-shot action for this frame. Reset
+// wins over slash when both arrive together.
+@(private)
+_skeleton_demo_scene_action :: proc(reset_pressed, slash_pressed: bool) -> Skeleton_Demo_Action {
+	if reset_pressed {
+		return .Reset
 	}
-	return 1
+	if slash_pressed {
+		return .Slash
+	}
+	return .None
+}
+
+// _skeleton_demo_scene_right_stick_aim applies the deadzone and normalizes the
+// right stick aim vector. It returns a zero vector inside the deadzone.
+@(private)
+_skeleton_demo_scene_right_stick_aim :: proc(x, y: f32) -> engine.Vec2 {
+	if abs(x) < EXAMPLE_GAMEPAD_DEADZONE && abs(y) < EXAMPLE_GAMEPAD_DEADZONE {
+		return {}
+	}
+	aim := engine.Vec2{x, y}
+	if engine.vec_length_squared(aim) <= 0 {
+		return {}
+	}
+	return engine.vec_normalize(aim)
+}
+
+// _skeleton_demo_scene_gamepad_aim_world_target places the right stick aim
+// target a fixed distance from the hero along the aim vector.
+@(private)
+_skeleton_demo_scene_gamepad_aim_world_target :: proc(
+	hero: engine.Vec2,
+	aim: engine.Vec2,
+) -> engine.Vec2 {
+	if engine.vec_length_squared(aim) <= 0 {
+		return hero
+	}
+	return hero + engine.vec_normalize(aim) * SKELETON_DEMO_GAMEPAD_AIM_DISTANCE
+}
+
+// _skeleton_demo_scene_rig_aim moves a world aim target into skeleton space and
+// mirrors x when the draw flips the pose.
+@(private)
+_skeleton_demo_scene_rig_aim :: proc(
+	hero: engine.Vec2,
+	facing: f32,
+	world_target: engine.Vec2,
+) -> engine.Vec2 {
+	aim := world_target - hero
+	if facing < 0 {
+		aim.x = -aim.x
+	}
+	return aim
 }
 
 // _skeleton_demo_scene_move applies one walk step and clamps the hero to the
@@ -493,9 +587,9 @@ _skeleton_demo_scene_draw_hud :: proc(
 			)
 		}
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "A/D or arrows move. Mouse aims the sword.")
+		engine.ui_label(ctx, "Move: A/D, arrows, or left stick/D-pad. Aim: mouse or right stick.")
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "Space or J slashes. R resets.")
+		engine.ui_label(ctx, "Slash: Space, J, A, or X. Reset: R or LB.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Slash") {
 			_skeleton_demo_scene_slash(scene, game_data)

@@ -22,14 +22,15 @@ ROGUELIKE_PURPLE_COLOR :: engine.Color{125, 90, 166, 255}
 ROGUELIKE_DIM_COLOR :: engine.Color{16, 16, 28, 170}
 ROGUELIKE_GRID_COLOR :: engine.Color{16, 16, 28, 80}
 
-// Roguelike_Scene_Data owns the floor, the HUD message, and the input repeat
-// timer.
+// Roguelike_Scene_Data owns the floor, the HUD message, the keyboard move
+// repeat timer, and the gamepad direction nav state.
 Roguelike_Scene_Data :: struct {
 	world:              Roguelike_World,
 	message:            string,
 	message_buf:        [160]u8,
 	inventory_selected: int,
 	move_repeat_timer:  f32,
+	gamepad_nav:        Example_Gamepad_Nav,
 }
 
 // roguelike_scene_init generates the floor from the scripted seed, or the
@@ -57,30 +58,45 @@ roguelike_scene_update :: proc(
 	input := &engine_state.input_manager
 
 	if world.state != .Playing {
-		if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+		if engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+		   example_gamepad_button_went_down(input, .Left_Shoulder) {
 			roguelike_scene_restart(scene)
 		}
 		roguelike_scene_update_debug(scene, game_data)
 		return
 	}
 
-	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+	   example_gamepad_button_went_down(input, .Left_Shoulder) {
 		roguelike_scene_restart(scene)
 		roguelike_scene_update_debug(scene, game_data)
 		return
 	}
 
+	gamepad_dx, gamepad_dy := example_gamepad_nav_update(
+		&scene.gamepad_nav,
+		input,
+		engine_state.time.delta,
+	)
 	direction, has_direction := roguelike_scene_pressed_direction(input)
+	if !has_direction && (gamepad_dx != 0 || gamepad_dy != 0) {
+		direction = {int(gamepad_dx), int(gamepad_dy)}
+		has_direction = true
+	}
+
 	if has_direction {
 		roguelike_scene_act(scene, roguelike_world_player_move(world, direction))
 		scene.move_repeat_timer = ROGUELIKE_MOVE_REPEAT
-	} else if engine.keyboard_key_went_down(input, .Gameplay, .Space) {
+	} else if engine.keyboard_key_went_down(input, .Gameplay, .Space) ||
+	   example_gamepad_button_went_down(input, .Right_Face_Down) {
 		roguelike_scene_act(scene, roguelike_world_player_wait(world))
 		scene.move_repeat_timer = ROGUELIKE_MOVE_REPEAT
-	} else if engine.keyboard_key_went_down(input, .Gameplay, .I) {
+	} else if engine.keyboard_key_went_down(input, .Gameplay, .I) ||
+	   example_gamepad_button_went_down(input, .Right_Face_Left) {
 		roguelike_scene_act(scene, roguelike_world_use_item(world, 0))
 		scene.move_repeat_timer = ROGUELIKE_MOVE_REPEAT
-	} else if engine.keyboard_key_went_down(input, .Gameplay, .T) {
+	} else if engine.keyboard_key_went_down(input, .Gameplay, .T) ||
+	   example_gamepad_button_went_down(input, .Right_Face_Up) {
 		roguelike_scene_act(scene, roguelike_world_travel_step(world))
 		scene.move_repeat_timer = ROGUELIKE_MOVE_REPEAT
 	} else {
@@ -89,7 +105,8 @@ roguelike_scene_update :: proc(
 			held_direction, has_held_direction := roguelike_scene_held_direction(input)
 			if has_held_direction {
 				roguelike_scene_act(scene, roguelike_world_player_move(world, held_direction))
-			} else if engine.keyboard_key_is_held(input, .Gameplay, .T) {
+			} else if engine.keyboard_key_is_held(input, .Gameplay, .T) ||
+			   example_gamepad_button_held(input, .Right_Face_Up) {
 				roguelike_scene_act(scene, roguelike_world_travel_step(world))
 			}
 			scene.move_repeat_timer = ROGUELIKE_MOVE_REPEAT
@@ -478,9 +495,9 @@ roguelike_scene_draw_panel_body :: proc(
 	}
 
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_label(ctx, "WASD or arrows move. Space waits. I drinks. T travels.")
+	engine.ui_label(ctx, "WASD, arrows, or D-pad move. Space/A wait. I/X drinks.")
 	engine.ui_layout_row(ctx, {-1})
-	engine.ui_label(ctx, "P or Escape pauses. F3 shows the debug overlay.")
+	engine.ui_label(ctx, "T/Y travels. R/LB restarts. P or Escape pauses. F3 shows debug.")
 }
 
 @(private)

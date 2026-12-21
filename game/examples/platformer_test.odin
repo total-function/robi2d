@@ -244,6 +244,112 @@ platformer_player_walks_to_the_exit :: proc(t: ^testing.T) {
 	)
 }
 
+@(private)
+_platformer_test_has_axis :: proc(
+	action_map: engine.Input_Action_Map(Platformer_Action),
+	action: Platformer_Action,
+	axis: engine.Gamepad_Axis,
+) -> bool {
+	for binding in engine.input_get_bindings(action_map, action) {
+		#partial switch source in binding {
+		case engine.Input_Gamepad_Axis_Binding:
+			if source.gamepad == 0 && source.axis == axis {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+@(private)
+_platformer_test_has_button :: proc(
+	action_map: engine.Input_Action_Map(Platformer_Action),
+	action: Platformer_Action,
+	button: engine.Gamepad_Button,
+) -> bool {
+	for binding in engine.input_get_bindings(action_map, action) {
+		#partial switch source in binding {
+		case engine.Input_Gamepad_Button_Binding:
+			if source.gamepad == 0 && source.button == button {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+@(test)
+platformer_scene_default_bindings_include_gamepad :: proc(t: ^testing.T) {
+	// Given an action map
+	action_map: engine.Input_Action_Map(Platformer_Action)
+	engine.input_map_init(&action_map, 0.2, context.allocator)
+	defer engine.input_map_destroy(&action_map)
+
+	// When the scene applies its default bindings
+	platformer_scene_bind_defaults(&action_map)
+
+	// Then the stick and D-pad run, the face buttons act, and the shoulder restarts
+	testing.expect(
+		t,
+		_platformer_test_has_axis(action_map, .Move_X, .Left_Stick_X),
+		"Move_X must bind the left stick",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Move_X, .Left_Face_Left),
+		"Move_X must bind D-pad left",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Move_X, .Left_Face_Right),
+		"Move_X must bind D-pad right",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Jump, .Right_Face_Down),
+		"Jump must bind the south face button",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Jump, .Left_Face_Up),
+		"Jump must bind D-pad up",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Interact, .Right_Face_Left),
+		"Interact must bind the west face button",
+	)
+	testing.expect(
+		t,
+		_platformer_test_has_button(action_map, .Restart, .Left_Shoulder),
+		"Restart must bind the left shoulder",
+	)
+}
+
+@(test)
+platformer_scene_dpad_left_moves_left :: proc(t: ^testing.T) {
+	_example_gamepad_test_lock()
+	defer _example_gamepad_test_unlock()
+	// Given a gamepad holding D-pad left and a positive action axis
+	test_input: _Example_Gamepad_Test_Input
+	_example_gamepad_test_setup(&test_input, buttons_held = {engine.Gamepad_Button.Left_Face_Left})
+
+	// When the move axis is read
+	move_x := _platformer_scene_move_x(&test_input.input, 1)
+
+	// Then D-pad left moves the player left
+	testing.expect_value(t, move_x, f32(-1))
+
+	// Given no D-pad held
+	_example_gamepad_test_setup(&test_input)
+
+	// When the move axis is read
+	move_x = _platformer_scene_move_x(&test_input.input, 0.5)
+
+	// Then the action axis passes through
+	testing.expect_value(t, move_x, f32(0.5))
+}
+
 @(test)
 platformer_chunk_and_step_cost_report :: proc(t: ^testing.T) {
 	// Given a loaded world

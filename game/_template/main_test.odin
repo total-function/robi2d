@@ -16,10 +16,104 @@ _expect_scene_callbacks :: proc(
 	testing.expectf(t, scene.scene_destroy != nil, "%s scene_destroy", name)
 }
 
+@(private)
+_expect_binding :: proc(
+	t: ^testing.T,
+	bindings: []engine.Input_Binding,
+	expected: engine.Input_Binding,
+) {
+	found := false
+	for binding in bindings {
+		if binding == expected {
+			found = true
+		}
+	}
+	testing.expect(t, found, "expected default binding is missing")
+}
+
 @(test)
 template_wires_every_scene_callback :: proc(t: ^testing.T) {
 	_expect_scene_callbacks(t, menu_scene_create(), "menu")
 	_expect_scene_callbacks(t, play_scene_create(), "play")
+}
+
+@(test)
+template_camera_map_binds_keyboard_and_gamepad :: proc(t: ^testing.T) {
+	// Given an empty camera action map
+	camera_action_map: engine.Input_Action_Map(engine.Input_Camera_Action)
+	engine.input_map_init(&camera_action_map)
+	defer engine.input_map_destroy(&camera_action_map)
+
+	// When the default camera bindings are added
+	game_camera_bind_defaults(&camera_action_map)
+
+	// Then keyboard and gamepad bindings cover move, rotate, and zoom
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Move_X),
+		engine.input_keyboard_binding(.D),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Move_X),
+		engine.input_gamepad_axis_binding(0, .Left_Stick_X),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Move_Y),
+		engine.input_gamepad_axis_binding(0, .Left_Stick_Y),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Rotate),
+		engine.input_keyboard_binding(.Z),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Rotate),
+		engine.input_gamepad_axis_binding(0, .Right_Stick_X, direction = -1),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Zoom_In),
+		engine.input_gamepad_button_binding(0, .Right_Shoulder),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(camera_action_map, .Zoom_Out),
+		engine.input_gamepad_button_binding(0, .Left_Shoulder),
+	)
+}
+
+@(test)
+template_pause_and_quit_keep_gamepad_bindings :: proc(t: ^testing.T) {
+	// Given an action map with the default game bindings
+	action_map: engine.Input_Action_Map(Game_Action)
+	engine.input_map_init(&action_map)
+	defer engine.input_map_destroy(&action_map)
+	game_action_bind_defaults(&action_map)
+
+	// Then pause and quit keep their keyboard and gamepad bindings
+	_expect_binding(
+		t,
+		engine.input_get_bindings(action_map, .Pause),
+		engine.input_keyboard_binding(.P),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(action_map, .Pause),
+		engine.input_gamepad_button_binding(0, .Middle_Face_Right),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(action_map, .Quit),
+		engine.input_keyboard_binding(.Escape),
+	)
+	_expect_binding(
+		t,
+		engine.input_get_bindings(action_map, .Quit),
+		engine.input_gamepad_button_binding(0, .Middle_Face_Left),
+	)
 }
 
 @(test)

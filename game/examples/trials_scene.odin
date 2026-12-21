@@ -39,11 +39,14 @@ trials_scene_update :: proc(
 	engine_state: ^engine.Engine_State,
 ) {
 	scene := &scene_data.(Trials_Scene_Data)
+	input := &engine_state.input_manager
 	screen := engine.screen_get_size()
+	engine_state.camera.mode = .Static
 	engine_state.camera.target = {640, 360}
 	engine_state.camera.zoom = clamp(min(screen.x / 1280, screen.y / 720), 0.25, 4)
 
-	if engine.keyboard_key_went_down(&engine_state.input_manager, .Gameplay, .R) {
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) ||
+	   example_gamepad_button_went_down(input, .Left_Shoulder) {
 		trials_world_reset(&scene.world)
 	}
 
@@ -62,10 +65,15 @@ trials_scene_fixed_update :: proc(
 	fixed_delta_time: f32,
 ) {
 	scene := &scene_data.(Trials_Scene_Data)
-	input := &engine_state.input_manager
+	throttle, lean := _trials_scene_input(&engine_state.input_manager)
+	trials_world_step(&scene.world, fixed_delta_time, throttle, lean)
+}
 
-	// Up accelerates, down brakes. Left leans back, right leans forward.
-	throttle: f32
+// _trials_scene_input combines keyboard and gamepad controls into throttle and
+// lean values clamped to -1..1. Up/Right_Trigger accelerates and Down/Left_Trigger
+// brakes. Left leans back and right leans forward.
+@(private)
+_trials_scene_input :: proc(input: ^engine.Input_Manager) -> (throttle, lean: f32) {
 	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
 		throttle += 1
@@ -74,8 +82,12 @@ trials_scene_fixed_update :: proc(
 	   engine.keyboard_key_is_held(input, .Gameplay, .Down) {
 		throttle -= 1
 	}
+	if example_gamepad_button_held(input, .Left_Face_Up) {throttle += 1}
+	if example_gamepad_button_held(input, .Left_Face_Down) {throttle -= 1}
+	throttle += example_gamepad_axis(input, .Right_Trigger)
+	throttle -= example_gamepad_axis(input, .Left_Trigger)
+	throttle -= example_gamepad_axis(input, .Left_Stick_Y)
 
-	lean: f32
 	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
 		lean -= 1
@@ -84,8 +96,11 @@ trials_scene_fixed_update :: proc(
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
 		lean += 1
 	}
+	if example_gamepad_button_held(input, .Left_Face_Left) {lean -= 1}
+	if example_gamepad_button_held(input, .Left_Face_Right) {lean += 1}
+	lean += example_gamepad_axis(input, .Left_Stick_X)
 
-	trials_world_step(&scene.world, fixed_delta_time, throttle, lean)
+	return clamp(throttle, -1, 1), clamp(lean, -1, 1)
 }
 
 trials_scene_draw :: proc(
@@ -264,7 +279,7 @@ trials_hud_draw :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(
 			ctx,
-			world.finished ? "Finished. Press R to run again." : "Reach the green flag.",
+			world.finished ? "Finished. Press R or LB to run again." : "Reach the green flag.",
 		)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(
@@ -287,7 +302,9 @@ trials_hud_draw :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "Up/Down throttle and brake. Left/Right lean. R resets.")
+		engine.ui_label(ctx, "W/S, Up/Down, RT/LT, or stick Y throttle and brake.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "A/D, Left/Right, or stick X lean. R or LB resets.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

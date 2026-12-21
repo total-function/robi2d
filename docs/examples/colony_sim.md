@@ -5,7 +5,8 @@ A single raid steals food near nightfall. The world saves to one versioned file.
 
 ## Controls
 
-- `R` resets the colony.
+- `R` or gamepad `LB` resets the colony.
+- Gamepad `X` saves the colony and gamepad `B` loads it.
 - `Save colony` and `Load colony` use `.saves/examples/colony.json`.
 - `P` or `Escape` pauses. A paused frame skips the fixed step. `F3` shows the
   debug overlay.

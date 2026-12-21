@@ -77,11 +77,14 @@ platformer_scene_update :: proc(
 	screen_size := engine.screen_get_size()
 
 	input := &scene.world.input
-	input.move_x = engine.input_action_axis(
-		scene.action_map,
+	input.move_x = _platformer_scene_move_x(
 		&engine_state.input_manager,
-		.Gameplay,
-		Platformer_Action.Move_X,
+		engine.input_action_axis(
+			scene.action_map,
+			&engine_state.input_manager,
+			.Gameplay,
+			Platformer_Action.Move_X,
+		),
 	)
 	touch := platformer_scene_touch_input(screen_size)
 	if touch.move_x != 0 {
@@ -116,20 +119,15 @@ platformer_scene_update :: proc(
 
 	if !scene.camera_initialized {
 		engine_state.camera.target = scene.world.player.position
-		engine_state.camera.zoom = PLATFORMER_CAMERA_ZOOM
-		engine.camera_follow(
-			&engine_state.camera,
-			scene.world.player.position,
-			zoom = PLATFORMER_CAMERA_ZOOM,
-		)
 		scene.camera_initialized = true
-	} else {
-		engine.camera_follow(
-			&engine_state.camera,
-			scene.world.player.position,
-			zoom = PLATFORMER_CAMERA_ZOOM,
-		)
 	}
+	engine_state.camera.zoom = PLATFORMER_CAMERA_ZOOM
+	engine_state.camera.rotation = 0
+	engine.camera_follow(
+		&engine_state.camera,
+		scene.world.player.position,
+		zoom = PLATFORMER_CAMERA_ZOOM,
+	)
 
 	engine.world_map_update(&scene.world.world_map, engine_state.camera, screen_size, 1, 2)
 
@@ -272,11 +270,18 @@ platformer_scene_bind_defaults :: proc(action_map: ^engine.Input_Action_Map(Plat
 	engine.input_bind(action_map, .Move_X, engine.input_keyboard_binding(.A, direction = -1))
 	engine.input_bind(action_map, .Move_X, engine.input_keyboard_binding(.Left, direction = -1))
 	engine.input_bind(action_map, .Move_X, engine.input_gamepad_axis_binding(0, .Left_Stick_X))
+	engine.input_bind(action_map, .Move_X, engine.input_gamepad_button_binding(0, .Left_Face_Left))
+	engine.input_bind(
+		action_map,
+		.Move_X,
+		engine.input_gamepad_button_binding(0, .Left_Face_Right),
+	)
 
 	engine.input_bind(action_map, .Jump, engine.input_keyboard_binding(.Space))
 	engine.input_bind(action_map, .Jump, engine.input_keyboard_binding(.W))
 	engine.input_bind(action_map, .Jump, engine.input_keyboard_binding(.Up))
 	engine.input_bind(action_map, .Jump, engine.input_gamepad_button_binding(0, .Right_Face_Down))
+	engine.input_bind(action_map, .Jump, engine.input_gamepad_button_binding(0, .Left_Face_Up))
 
 	engine.input_bind(action_map, .Interact, engine.input_keyboard_binding(.E))
 	engine.input_bind(
@@ -287,6 +292,21 @@ platformer_scene_bind_defaults :: proc(action_map: ^engine.Input_Action_Map(Plat
 
 	engine.input_bind(action_map, .Restart, engine.input_keyboard_binding(.R))
 	engine.input_bind(action_map, .Restart, engine.input_gamepad_button_binding(0, .Left_Shoulder))
+}
+
+// _platformer_scene_move_x combines the action map axis with D-pad left and
+// right. A gamepad button binding has no sign, so the D-pad wins when held.
+@(private)
+_platformer_scene_move_x :: proc(input: ^engine.Input_Manager, action_axis: f32) -> f32 {
+	left := example_gamepad_button_held(input, .Left_Face_Left)
+	right := example_gamepad_button_held(input, .Left_Face_Right)
+	if left || right {
+		if left && right {
+			return 0
+		}
+		return right ? 1 : -1
+	}
+	return action_axis
 }
 
 // platformer_scene_reset restarts the level and keeps the built art.
@@ -446,11 +466,11 @@ _platformer_scene_hud_draw :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "A/D or stick to run. Space to jump.")
+		engine.ui_label(ctx, "A/D, stick, or D-pad runs. Space or A jumps.")
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "E opens doors or breaks blocks.")
+		engine.ui_label(ctx, "E or X opens doors or breaks blocks.")
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Restart (R)") {
+		if .SUBMIT in engine.ui_button(ctx, "Restart (R or LB)") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
 			platformer_scene_reset(scene)
 		}
