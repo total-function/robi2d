@@ -18,7 +18,26 @@ menu_scene_update :: proc(
 	scene_data: ^Game_Scene_Data,
 	game_data: ^Game_Data,
 	engine_state: ^engine.Engine_State,
-) {}
+) {
+	menu := &scene_data.(Menu_Scene_Data)
+	ctx := &engine_state.ui.ctx
+	back := engine.ui_nav_back_pressed(ctx)
+	if menu.show_settings {
+		if back {
+			menu.show_settings = false
+		}
+		return
+	}
+	if back ||
+	   engine.input_action_went_down(
+		   game_data.action_map,
+		   &engine_state.input_manager,
+		   .Global,
+		   .Quit,
+	   ) {
+		game_data.quit_requested = true
+	}
+}
 
 menu_scene_draw :: proc(
 	scene_data: ^Game_Scene_Data,
@@ -39,7 +58,7 @@ menu_scene_draw :: proc(
 		engine.ui_label(ctx, "Robi2D starter template")
 
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Play") {
+		if .SUBMIT in engine.ui_button(ctx, "Play", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			engine.scene_manager_switch_scene_delayed(&game_data.scene_manager, .Play)
 		}
 

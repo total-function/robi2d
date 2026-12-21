@@ -951,18 +951,12 @@ input_action_is_held :: proc(
 		for binding in entry.bindings {
 			#partial switch source in binding {
 			case Input_Keyboard_Binding:
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   keyboard_key_is_held(input_manager, input_layer, source.key) {
 					return true
 				}
 			case Input_Mouse_Binding:
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   mouse_button_is_held(input_manager, input_layer, source.button) {
 					return true
 				}
@@ -1022,10 +1016,7 @@ input_action_went_down :: proc(
 				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 					continue
 				}
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   keyboard_key_went_down(input_manager, input_layer, source.key) {
 					return true
 				}
@@ -1033,10 +1024,7 @@ input_action_went_down :: proc(
 				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) {
 					continue
 				}
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   mouse_button_went_down(input_manager, input_layer, source.button) {
 					return true
 				}
@@ -1089,10 +1077,7 @@ input_action_went_up :: proc(
 				if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 					continue
 				}
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   keyboard_key_went_up(input_manager, input_layer, source.key) {
 					return true
 				}
@@ -1100,10 +1085,7 @@ input_action_went_up :: proc(
 				if !input_has_peripheral_event_to_process(input_manager^, .Mouse) {
 					continue
 				}
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   mouse_button_went_up(input_manager, input_layer, source.button) {
 					return true
 				}
@@ -1154,18 +1136,12 @@ input_action_axis :: proc(
 		for binding in entry.bindings {
 			#partial switch source in binding {
 			case Input_Keyboard_Binding:
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   keyboard_key_is_held(input_manager, input_layer, source.key) {
 					axis_value = _input_max_magnitude(axis_value, source.direction)
 				}
 			case Input_Mouse_Binding:
-				if _input_modifiers_satisfied(
-					   keyboard_get_held_modifiers(),
-					   source.required_modifiers,
-				   ) &&
+				if _input_required_modifiers_held(source.required_modifiers) &&
 				   mouse_button_is_held(input_manager, input_layer, source.button) {
 					axis_value = _input_max_magnitude(axis_value, source.direction)
 				}
@@ -1316,6 +1292,17 @@ _input_modifiers_satisfied :: proc(
 	required: bit_set[Keyboard_Modifier],
 ) -> bool {
 	return (held & required) == required
+}
+
+// An empty required set needs no held-modifier query. This also keeps tests
+// and host callers free of a karl2d keyboard dependency when no modifier is
+// required.
+@(private)
+_input_required_modifiers_held :: proc(required: bit_set[Keyboard_Modifier]) -> bool {
+	if required == {} {
+		return true
+	}
+	return _input_modifiers_satisfied(keyboard_get_held_modifiers(), required)
 }
 
 @(private)

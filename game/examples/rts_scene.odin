@@ -6,6 +6,10 @@ import "core:fmt"
 
 // Rts scene presentation constants.
 RTS_CAMERA_PAN_SPEED :: 420
+RTS_ZOOM_SPEED :: 1.2
+RTS_ZOOM_MIN :: 0.4
+RTS_ZOOM_MAX :: 2.0
+RTS_CURSOR_SELECT_RADIUS :: RTS_TILE_SIZE * 2
 RTS_MINIMAP_SCALE :: 4
 RTS_MINIMAP_REFRESH_SECONDS :: 0.1
 RTS_MINIMAP_MARGIN :: 16
@@ -15,15 +19,21 @@ RTS_GRID_LINE_COLOR :: engine.Color{32, 56, 40, 255}
 
 // Rts_Scene_Data owns the world, the minimap, and the drag box state.
 Rts_Scene_Data :: struct {
-	world:              Rts_World,
-	minimap:            engine.Minimap,
-	has_minimap:        bool,
-	minimap_timer:      f32,
-	drag_start:         engine.Vec2,
-	dragging:           bool,
-	camera_initialized: bool,
-	message:            string,
-	message_buf:        [128]u8,
+	world:                 Rts_World,
+	minimap:               engine.Minimap,
+	has_minimap:           bool,
+	minimap_timer:         f32,
+	drag_start:            engine.Vec2,
+	dragging:              bool,
+	camera_initialized:    bool,
+	camera_zoom:           f32,
+	gamepad_cursor:        engine.Vec2,
+	gamepad_cursor_active: bool,
+	gamepad_dragging:      bool,
+	gamepad_drag_start:    engine.Vec2,
+	gamepad_nav:           Example_Gamepad_Nav,
+	message:               string,
+	message_buf:           [128]u8,
 }
 
 rts_scene_init :: proc(
@@ -58,12 +68,15 @@ rts_scene_update :: proc(
 	engine_state.camera.mode = .Static
 	if !scene.camera_initialized {
 		engine_state.camera.target = {f32(RTS_WORLD_WIDTH) / 2, f32(RTS_WORLD_HEIGHT) / 2}
+		screen := engine.screen_get_size()
+		scene.camera_zoom = clamp(screen.x / f32(RTS_WORLD_WIDTH), 0.5, 1)
+		scene.gamepad_cursor = engine_state.camera.target
 		scene.camera_initialized = true
 	}
-	screen := engine.screen_get_size()
-	engine_state.camera.zoom = clamp(screen.x / f32(RTS_WORLD_WIDTH), 0.5, 1)
+	engine_state.camera.zoom = rts_scene_apply_gamepad_zoom(scene, input, engine_state.time.delta)
 
 	rts_scene_pan_camera(engine_state)
+	rts_scene_update_gamepad_cursor(scene, input, engine_state.time.delta)
 
 	if !scene.world.wave_sent && scene.world.wave_timer >= RTS_WAVE_DELAY {
 		rts_world_send_wave(&scene.world)
@@ -88,23 +101,10 @@ rts_scene_update :: proc(
 	}
 
 	if !over_panel && engine.mouse_button_went_down(input, .Gameplay, .Right) {
-		target := rts_scene_enemy_at(scene, world_position)
-		if target >= 0 {
-			ordered := rts_world_command_attack(&scene.world, target)
-			if ordered > 0 {
-				scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) attacking.", ordered)
-			} else {
-				scene.message = "Select blue units first."
-			}
-		} else {
-			ordered := rts_world_command_move(&scene.world, world_position)
-			if ordered > 0 {
-				scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) moving.", ordered)
-			} else {
-				scene.message = "Select blue units first."
-			}
-		}
+		rts_scene_order_message(scene, world_position)
 	}
+
+	rts_scene_handle_gamepad_actions(scene, input, game_data)
 
 	scene.minimap_timer += engine_state.time.delta
 	if scene.minimap_timer >= RTS_MINIMAP_REFRESH_SECONDS {
@@ -207,6 +207,15 @@ rts_scene_draw :: proc(
 		engine.shapes_draw_rectangle(rect, engine.Color{80, 150, 240, 40})
 		engine.shapes_draw_rectangle_outline(rect, 1, engine.COLOR_LIGHT_BLUE)
 	}
+	if scene.gamepad_dragging {
+		rect := rts_scene_rect(scene.gamepad_drag_start, scene.gamepad_cursor)
+		engine.shapes_draw_rectangle(rect, engine.Color{80, 150, 240, 40})
+		engine.shapes_draw_rectangle_outline(rect, 1, engine.COLOR_LIGHT_BLUE)
+	}
+	if scene.gamepad_cursor_active {
+		engine.shapes_draw_circle_outline(scene.gamepad_cursor, 10, 2, engine.COLOR_YELLOW, 16)
+		engine.shapes_draw_circle(scene.gamepad_cursor, 3, engine.COLOR_WHITE, 8)
+	}
 	engine.camera_end()
 
 	rts_scene_draw_minimap(scene, engine_state)
@@ -232,11 +241,15 @@ rts_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) {
 	}
 }
 
-// rts_scene_pan_camera moves the camera with WASD or the arrow keys.
+// rts_scene_pan_camera moves the camera with WASD, the arrow keys, or the left
+// stick.
 @(private)
 rts_scene_pan_camera :: proc(engine_state: ^engine.Engine_State) {
 	input := &engine_state.input_manager
-	pan: engine.Vec2
+	pan := engine.Vec2 {
+		example_gamepad_axis(input, .Left_Stick_X),
+		example_gamepad_axis(input, .Left_Stick_Y),
+	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
 		pan.y -= 1
@@ -253,10 +266,215 @@ rts_scene_pan_camera :: proc(engine_state: ^engine.Engine_State) {
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
 		pan.x += 1
 	}
+	if engine.vec_length_squared(pan) > 1 {
+		pan = engine.vec_normalize(pan)
+	}
 	camera := &engine_state.camera
 	camera.target += pan * RTS_CAMERA_PAN_SPEED * engine_state.time.delta
 	camera.target.x = clamp(camera.target.x, 0, f32(RTS_WORLD_WIDTH))
 	camera.target.y = clamp(camera.target.y, 0, f32(RTS_WORLD_HEIGHT))
+}
+
+// rts_scene_apply_gamepad_zoom adjusts and returns the scene zoom from the
+// trigger difference.
+@(private)
+rts_scene_apply_gamepad_zoom :: proc(
+	scene: ^Rts_Scene_Data,
+	input: ^engine.Input_Manager,
+	delta_time: f32,
+) -> f32 {
+	trigger_delta :=
+		example_gamepad_axis(input, .Right_Trigger) - example_gamepad_axis(input, .Left_Trigger)
+	if trigger_delta != 0 {
+		scene.camera_zoom = clamp(
+			scene.camera_zoom + trigger_delta * RTS_ZOOM_SPEED * delta_time,
+			RTS_ZOOM_MIN,
+			RTS_ZOOM_MAX,
+		)
+	}
+	return scene.camera_zoom
+}
+
+// rts_scene_update_gamepad_cursor moves the world cursor in tile steps with the
+// D-pad and repeats a held direction.
+@(private)
+rts_scene_update_gamepad_cursor :: proc(
+	scene: ^Rts_Scene_Data,
+	input: ^engine.Input_Manager,
+	delta_time: f32,
+) {
+	held_dx, held_dy := example_gamepad_dpad_held_direction(input)
+	dx, dy := example_gamepad_nav_update_direction(
+		&scene.gamepad_nav,
+		held_dx,
+		held_dy,
+		delta_time,
+	)
+	if dx == 0 && dy == 0 {
+		return
+	}
+	scene.gamepad_cursor.x = clamp(
+		scene.gamepad_cursor.x + f32(dx * RTS_TILE_SIZE),
+		0,
+		f32(RTS_WORLD_WIDTH),
+	)
+	scene.gamepad_cursor.y = clamp(
+		scene.gamepad_cursor.y + f32(dy * RTS_TILE_SIZE),
+		0,
+		f32(RTS_WORLD_HEIGHT),
+	)
+	scene.gamepad_cursor_active = true
+}
+
+// rts_scene_select_cursor_box selects units in a cursor drag box. A tiny box
+// falls back to the nearest living player unit within the select radius.
+@(private)
+rts_scene_select_cursor_box :: proc(
+	scene: ^Rts_Scene_Data,
+	corner_a, corner_b: engine.Vec2,
+) -> int {
+	selected := rts_world_select_box(&scene.world, corner_a, corner_b)
+	rect := rts_scene_rect(corner_a, corner_b)
+	if selected > 0 || rect.w >= 8 || rect.h >= 8 {
+		return selected
+	}
+	center := (corner_a + corner_b) / 2
+	return rts_scene_select_nearest_player(scene, center, f32(RTS_CURSOR_SELECT_RADIUS))
+}
+
+// rts_scene_select_nearest_player selects the nearest living player unit within
+// radius and returns the selected count.
+@(private)
+rts_scene_select_nearest_player :: proc(
+	scene: ^Rts_Scene_Data,
+	position: engine.Vec2,
+	radius: f32,
+) -> int {
+	best_index := -1
+	best_distance := radius * radius
+	for index in 0 ..< scene.world.unit_count {
+		unit := scene.world.units[index]
+		if unit.team != .Player || unit.hp <= 0 {
+			continue
+		}
+		distance := engine.vec_length_squared(unit.position - position)
+		if distance <= best_distance {
+			best_distance = distance
+			best_index = index
+		}
+	}
+	if best_index < 0 {
+		return 0
+	}
+	scene.world.units[best_index].selected = true
+	return 1
+}
+
+// rts_scene_order_at issues an attack on a nearby enemy or a move to a point.
+@(private)
+rts_scene_order_at :: proc(
+	scene: ^Rts_Scene_Data,
+	position: engine.Vec2,
+) -> (
+	ordered: int,
+	attacked: bool,
+) {
+	target := rts_scene_enemy_at(scene, position)
+	if target >= 0 {
+		ordered = rts_world_command_attack(&scene.world, target)
+		attacked = true
+		return ordered, attacked
+	}
+	ordered = rts_world_command_move(&scene.world, position)
+	return ordered, attacked
+}
+
+// rts_scene_order_message orders selected units at a point and sets the status
+// message.
+@(private)
+rts_scene_order_message :: proc(scene: ^Rts_Scene_Data, position: engine.Vec2) {
+	ordered, attacked := rts_scene_order_at(scene, position)
+	if ordered > 0 {
+		if attacked {
+			scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) attacking.", ordered)
+		} else {
+			scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) moving.", ordered)
+		}
+	} else {
+		scene.message = "Select blue units first."
+	}
+}
+
+// rts_scene_clear_selection deselects every unit.
+@(private)
+rts_scene_clear_selection :: proc(scene: ^Rts_Scene_Data) {
+	for index in 0 ..< scene.world.unit_count {
+		scene.world.units[index].selected = false
+	}
+	scene.message = "Selection cleared."
+}
+
+// rts_scene_select_all_players selects every living player unit.
+@(private)
+rts_scene_select_all_players :: proc(scene: ^Rts_Scene_Data) -> int {
+	selected := rts_world_select_box(
+		&scene.world,
+		{0, 0},
+		{f32(RTS_WORLD_WIDTH), f32(RTS_WORLD_HEIGHT)},
+	)
+	scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) selected.", selected)
+	return selected
+}
+
+// rts_scene_send_wave starts the enemy wave early and sets the status message.
+@(private)
+rts_scene_send_wave :: proc(scene: ^Rts_Scene_Data) -> bool {
+	if rts_world_send_wave(&scene.world) > 0 {
+		scene.message = "The enemy wave is moving."
+		return true
+	}
+	return false
+}
+
+// rts_scene_handle_gamepad_actions runs the face button and shoulder controls.
+@(private)
+rts_scene_handle_gamepad_actions :: proc(
+	scene: ^Rts_Scene_Data,
+	input: ^engine.Input_Manager,
+	game_data: ^Example_Data,
+) {
+	if example_gamepad_button_went_down(input, .Right_Face_Down) {
+		scene.gamepad_dragging = true
+		scene.gamepad_drag_start = scene.gamepad_cursor
+		scene.gamepad_cursor_active = true
+	}
+	if scene.gamepad_dragging && example_gamepad_button_went_up(input, .Right_Face_Down) {
+		scene.gamepad_dragging = false
+		selected := rts_scene_select_cursor_box(
+			scene,
+			scene.gamepad_drag_start,
+			scene.gamepad_cursor,
+		)
+		scene.message = fmt.bprintf(scene.message_buf[:], "%d unit(s) selected.", selected)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Left) {
+		scene.gamepad_cursor_active = true
+		rts_scene_order_message(scene, scene.gamepad_cursor)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Right) {
+		scene.gamepad_cursor_active = true
+		rts_scene_clear_selection(scene)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Up) {
+		scene.gamepad_cursor_active = true
+		if rts_scene_send_wave(scene) {
+			example_play_sfx(game_data, game_data.assets.click, 0.5)
+		}
+	}
+	if example_gamepad_button_went_down(input, .Left_Shoulder) {
+		scene.gamepad_cursor_active = true
+		_ = rts_scene_select_all_players(scene)
+	}
 }
 
 // rts_scene_enemy_at returns the living enemy under a world point, or -1.
@@ -425,9 +643,7 @@ rts_scene_hud_draw :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Send wave now") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
-			if rts_world_send_wave(&scene.world) > 0 {
-				scene.message = "The enemy wave is moving."
-			}
+			_ = rts_scene_send_wave(scene)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset battle") {
@@ -441,6 +657,10 @@ rts_scene_hud_draw :: proc(
 		engine.ui_label(ctx, scene.message)
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Left drag selects. Right click moves or attacks. WASD pans.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Gamepad: left stick pans, triggers zoom, D-pad aims cursor.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Gamepad: A selects, X orders, B clears, Y wave, LB all.")
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)

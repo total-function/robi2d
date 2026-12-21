@@ -63,6 +63,7 @@ DARK_THEME := UI_Style {
 		.ON_BACKGROUND = {200, 200, 200, 255},
 		.ON_ERROR = {255, 255, 255, 255},
 		.SHADOW = {0, 0, 0, 100},
+		.FOCUS_RING = {245, 190, 70, 255},
 	},
 }
 
@@ -106,6 +107,7 @@ LIGHT_THEME := UI_Style {
 		.ON_BACKGROUND = {60, 60, 60, 255},
 		.ON_ERROR = {255, 255, 255, 255},
 		.SHADOW = {0, 0, 0, 80},
+		.FOCUS_RING = {230, 120, 20, 255},
 	},
 }
 
@@ -218,7 +220,22 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	mouse_position := input_state.mouse_position
 	_ui_input_mouse_move(ctx, i32(mouse_position.x), i32(mouse_position.y))
 	ctx.screen_size = UI_Vec2{i32(input_state.screen_size.x), i32(input_state.screen_size.y)}
+	nav_dt := f32(input_state.time - ctx.time)
+	if nav_dt < 0 {
+		nav_dt = 0
+	}
 	ctx.time = input_state.time
+	_ui_nav_begin_frame(ctx)
+
+	mouse_took_over := false
+	window_unfocused := false
+	nav_used_input := false
+	for event in input_manager.events {
+		if _, is_unfocused := event.(Event_Window_Unfocused); is_unfocused {
+			window_unfocused = true
+			break
+		}
+	}
 
 	if input_is_layer_active(input_manager^, .UI) {
 		// Typed runes carry the active keyboard layout, so use them when the
@@ -242,6 +259,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 		for event in input_manager.events {
 			#partial switch event_variant in event {
 			case Event_Mouse_Button_Went_Down:
+				mouse_took_over = true
 				if btn, ok := _ui_mouse_button_to_ui(event_variant.button).?; ok {
 					_ui_input_mouse_down(ctx, i32(mouse_position.x), i32(mouse_position.y), btn)
 				}
@@ -254,16 +272,9 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 			case Event_Mouse_Wheel_Horizontal:
 				_ui_input_scroll(ctx, event_variant.delta * UI_WHEEL_SCROLL, 0)
 			case Event_Window_Unfocused:
-				// karl2d clears its held state without sending key-up or
-				// button-up events, so clear the UI bits here or they stick.
-				ctx.key_down_bits = {}
-				ctx.key_pressed_bits = {}
-				ctx.mouse_down_bits = {}
-				ctx.mouse_pressed_bits = {}
-				ctx.mouse_released_bits = {}
-				ctx.hover_id = 0
-				_ui_set_focus(ctx, 0)
+				window_unfocused = true
 			case Event_Mouse_Move:
+				mouse_took_over = true
 				_ui_input_mouse_move(
 					ctx,
 					i32(event_variant.position.x),
@@ -291,6 +302,34 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 				}
 			}
 		}
+
+		shift_held := .SHIFT in ctx.key_down_bits || .Shift in input_state.modifiers
+		nav_used_input = _ui_nav_process_input(
+			ctx,
+			input_manager,
+			_UI_Nav_Input_Options {
+				delta_time = nav_dt,
+				shift_held = shift_held,
+				mouse_took_over = mouse_took_over,
+				window_unfocused = window_unfocused,
+			},
+		)
+	}
+
+	if window_unfocused {
+		// karl2d clears its held state without sending key-up or button-up
+		// events, so clear the UI bits here even when the UI layer is blocked.
+		ctx.key_down_bits = {}
+		ctx.key_pressed_bits = {}
+		ctx.mouse_down_bits = {}
+		ctx.mouse_pressed_bits = {}
+		ctx.mouse_released_bits = {}
+		ctx.hover_id = 0
+		_ui_set_focus(ctx, 0)
+		ui_nav_clear(ctx)
+		ctx.nav_back_pressed = false
+		ctx.nav_back_handled = false
+		ctx.nav_edit_cancelled = false
 	}
 
 	assert(ctx.text_width != nil, "ctx.text_width is not set")
@@ -299,6 +338,7 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 	ctx.command_list.idx = 0
 	ctx.dropped_commands = 0
 	ctx.dropped_containers = 0
+	ctx.dropped_nav_items = 0
 	ctx.overflow_container = {}
 	ctx.inspect_id = 0
 	ctx.inspect_kind = .Unknown
@@ -321,11 +361,20 @@ _ui_begin :: proc(ui: ^UI, input_manager: ^Input_Manager, input_state: UI_Input_
 		if _ui_is_hovered(ctx) {
 			input_consume_peripheral_event(input_manager, .Mouse)
 		}
-		if _ui_has_focus(ctx) {
+		if _ui_has_focus(ctx) ||
+		   ui_nav_is_active(ctx) ||
+		   _ui_is_text_editing(ctx) ||
+		   ctx.nav_back_pressed {
 			input_block_layers(input_manager, {.Gameplay})
-			input_consume_peripheral_event(input_manager, .Keyboard)
 		} else {
 			input_unblock_layers(input_manager, {.Gameplay})
+		}
+		if _ui_has_focus(ctx) ||
+		   _ui_is_text_editing(ctx) ||
+		   ctx.nav_back_pressed ||
+		   nav_used_input {
+			input_consume_peripheral_event(input_manager, .Keyboard)
+			input_consume_peripheral_event(input_manager, .Gamepad)
 		}
 	}
 }
@@ -360,11 +409,24 @@ _ui_end :: proc(ctx: ^UI_Context) {
 
 	// A modal drawn this frame owns the input on the next frame, including the
 	// frames before it is drawn again.
+	previous_modal_active := ctx.modal_active
+	previous_modal_container := ctx.modal_container
 	ctx.modal_active = ctx.next_modal_active
 	ctx.modal_rect = ctx.next_modal_rect
 	if !ctx.modal_active {
 		ctx.modal_container = nil
 	}
+	if previous_modal_active && !ctx.modal_active && previous_modal_container != nil {
+		restore_id := previous_modal_container.nav_return_id
+		previous_modal_container.nav_return_id = 0
+		if restore_id != 0 {
+			ctx.nav_id = restore_id
+			ctx.nav_claimed = true
+			ctx.nav_focused_index = -1
+		}
+	}
+	modal_closed_this_frame := previous_modal_active && !ctx.modal_active
+	_ui_nav_end_frame(ctx, modal_closed_this_frame)
 
 	if _ui_mouse_pressed(ctx) &&
 	   ctx.next_hover_root != nil &&
@@ -427,6 +489,7 @@ _ui_end :: proc(ctx: ^UI_Context) {
 
 	ctx.last_dropped_commands = ctx.dropped_commands
 	ctx.last_dropped_containers = ctx.dropped_containers
+	ctx.last_dropped_nav_items = ctx.dropped_nav_items
 }
 
 // Replaces the style used by the context.
@@ -667,6 +730,16 @@ _ui_keyboard_to_ui_key :: proc(key: Keyboard_Key) -> Maybe(UI_Key) {
 		return .LEFT
 	case .Right:
 		return .RIGHT
+	case .Up:
+		return .UP
+	case .Down:
+		return .DOWN
+	case .Tab:
+		return .TAB
+	case .Escape:
+		return .ESCAPE
+	case .Space:
+		return .SPACE
 	case .Home:
 		return .HOME
 	case .End:

@@ -9,10 +9,14 @@ AC_CELL_SIZE :: 48
 // AC_BOARD_ORIGIN is the world position of the top-left board cell.
 AC_BOARD_ORIGIN :: engine.Vec2{-420, -240}
 
-// Auto_Chess_Scene_Data owns the rules and the last UI message.
+// Auto_Chess_Scene_Data owns the rules, the board cursor, and the last UI
+// message.
 Auto_Chess_Scene_Data :: struct {
-	rules:   Auto_Chess_Rules,
-	message: string,
+	rules:      Auto_Chess_Rules,
+	cursor_row: int,
+	cursor_col: int,
+	nav:        Example_Gamepad_Nav,
+	message:    string,
 }
 
 auto_chess_scene_init :: proc(
@@ -22,6 +26,9 @@ auto_chess_scene_init :: proc(
 ) {
 	scene := &scene_data.(Auto_Chess_Scene_Data)
 	ac_rules_init(&scene.rules, example_play_seed(1234))
+	scene.cursor_row = 5
+	scene.cursor_col = 3
+	scene.nav = {}
 	scene.message = "Buy units, place them on your half, then start the battle."
 }
 
@@ -32,26 +39,64 @@ auto_chess_scene_update :: proc(
 ) {
 	scene := &scene_data.(Auto_Chess_Scene_Data)
 	rules := &scene.rules
+	camera := &engine_state.camera
+	input := &engine_state.input_manager
 
-	engine_state.camera.target = {0, 0}
+	camera.mode = .Static
+	camera.target = {0, 0}
+	camera.zoom = 1
+
+	if rules.phase == .Buy {
+		dx, dy := example_gamepad_nav_update(&scene.nav, input, engine_state.time.delta)
+		_auto_chess_scene_move_cursor(scene, int(dx), int(dy))
+	} else {
+		scene.nav = {}
+	}
+
+	if example_gamepad_button_went_down(input, .Right_Face_Down) {
+		switch rules.phase {
+		case .Buy:
+			_auto_chess_scene_place_cursor(scene)
+		case .Result:
+			_auto_chess_scene_new_round(scene)
+		case .Battle:
+		}
+	}
+	if rules.phase == .Buy {
+		if example_gamepad_button_went_down(input, .Right_Face_Right) {
+			_auto_chess_scene_clear_bench(scene)
+		}
+		if example_gamepad_button_went_down(input, .Right_Face_Left) {
+			_auto_chess_scene_buy_offer(scene)
+		}
+		if example_gamepad_button_went_down(input, .Right_Face_Up) {
+			_auto_chess_scene_reroll(scene)
+		}
+		if example_gamepad_button_went_down(input, .Left_Shoulder) ||
+		   example_gamepad_button_went_down(input, .Left_Trigger) {
+			_auto_chess_scene_cycle_bench(scene, -1)
+		}
+		if example_gamepad_button_went_down(input, .Right_Trigger) {
+			_auto_chess_scene_cycle_bench(scene, 1)
+		}
+	}
+	if example_gamepad_button_went_down(input, .Right_Shoulder) {
+		switch rules.phase {
+		case .Buy:
+			_auto_chess_scene_start_battle(scene)
+		case .Result:
+			_auto_chess_scene_new_round(scene)
+		case .Battle:
+		}
+	}
+
 	if rules.phase == .Buy &&
 	   rules.selected_bench >= 0 &&
 	   engine.mouse_button_went_down(&engine_state.input_manager, .Gameplay, .Left) {
 		world_position := engine.mouse_get_world_position(&engine_state.camera)
 		row, col, found := ac_world_to_cell(world_position)
 		if found {
-			switch ac_rules_place(rules, row, col) {
-			case .Ok:
-				scene.message = "Unit placed."
-			case .No_Selection:
-				scene.message = "Pick a bench unit first."
-			case .Bench_Empty:
-				scene.message = "The bench is empty."
-			case .Bad_Cell:
-				scene.message = "Place units on your bottom half."
-			case .Occupied:
-				scene.message = "That cell is taken."
-			}
+			_auto_chess_scene_place_at(scene, row, col)
 		}
 	}
 
@@ -101,6 +146,13 @@ auto_chess_scene_draw :: proc(
 		}
 		engine.shapes_draw_rectangle(bar_rect, engine.COLOR_GREEN)
 	}
+	if rules.phase == .Buy {
+		engine.shapes_draw_rectangle_outline(
+			ac_cell_rect(scene.cursor_row, scene.cursor_col),
+			3,
+			engine.COLOR_YELLOW,
+		)
+	}
 	engine.camera_end()
 
 	auto_chess_hud_draw(ctx, rules, scene, game_data)
@@ -144,6 +196,129 @@ ac_world_to_cell :: proc(position: engine.Vec2) -> (row, col: int, found: bool) 
 	return
 }
 
+// _auto_chess_scene_move_cursor moves the board cursor by one step and clamps
+// it to the board.
+@(private)
+_auto_chess_scene_move_cursor :: proc(scene: ^Auto_Chess_Scene_Data, dx, dy: int) {
+	if dx == 0 && dy == 0 {
+		return
+	}
+	scene.cursor_col = clamp(scene.cursor_col + dx, 0, AC_BOARD_SIZE - 1)
+	scene.cursor_row = clamp(scene.cursor_row + dy, 0, AC_BOARD_SIZE - 1)
+}
+
+// _auto_chess_scene_place_at places a bench unit on a cell and sets the result
+// message used by mouse and gamepad placement.
+@(private)
+_auto_chess_scene_place_at :: proc(scene: ^Auto_Chess_Scene_Data, row, col: int) {
+	switch ac_rules_place(&scene.rules, row, col) {
+	case .Ok:
+		scene.message = "Unit placed."
+	case .No_Selection:
+		scene.message = "Pick a bench unit first."
+	case .Bench_Empty:
+		scene.message = "The bench is empty."
+	case .Bad_Cell:
+		scene.message = "Place units on your bottom half."
+	case .Occupied:
+		scene.message = "That cell is taken."
+	}
+}
+
+// _auto_chess_scene_place_cursor uses gamepad A. It selects the first bench
+// unit when none is selected, otherwise it places the selected unit at the
+// board cursor.
+@(private)
+_auto_chess_scene_place_cursor :: proc(scene: ^Auto_Chess_Scene_Data) {
+	rules := &scene.rules
+	if rules.selected_bench < 0 {
+		if rules.bench_count > 0 {
+			rules.selected_bench = 0
+			scene.message = "Bench unit selected. Press A on your bottom half."
+		} else {
+			_auto_chess_scene_place_at(scene, scene.cursor_row, scene.cursor_col)
+		}
+		return
+	}
+	_auto_chess_scene_place_at(scene, scene.cursor_row, scene.cursor_col)
+}
+
+// _auto_chess_scene_clear_bench clears the bench selection for gamepad B.
+@(private)
+_auto_chess_scene_clear_bench :: proc(scene: ^Auto_Chess_Scene_Data) {
+	scene.rules.selected_bench = -1
+	scene.message = "Bench selection cleared."
+}
+
+// _auto_chess_scene_buy_offer buys the first unsold shop offer for gamepad X.
+@(private)
+_auto_chess_scene_buy_offer :: proc(scene: ^Auto_Chess_Scene_Data) {
+	rules := &scene.rules
+	for index in 0 ..< len(rules.shop) {
+		if rules.shop_sold[index] {
+			continue
+		}
+		if ac_rules_buy(rules, index) {
+			scene.message = "Unit bought. Pick it on the bench, then a cell."
+		} else {
+			scene.message = "Not enough gold, or the bench is full."
+		}
+		return
+	}
+	scene.message = "The shop is sold out. Reroll to get more offers."
+}
+
+// _auto_chess_scene_reroll rerolls the shop for gamepad Y and the HUD button.
+@(private)
+_auto_chess_scene_reroll :: proc(scene: ^Auto_Chess_Scene_Data) {
+	if ac_rules_reroll(&scene.rules) {
+		scene.message = "Shop rerolled."
+	} else {
+		scene.message = "Not enough gold to reroll."
+	}
+}
+
+// _auto_chess_scene_cycle_bench selects the previous or next bench unit. The
+// selection wraps around the bench.
+@(private)
+_auto_chess_scene_cycle_bench :: proc(scene: ^Auto_Chess_Scene_Data, step: int) {
+	rules := &scene.rules
+	if rules.bench_count <= 0 {
+		return
+	}
+	if rules.selected_bench < 0 || rules.selected_bench >= rules.bench_count {
+		rules.selected_bench = step < 0 ? rules.bench_count - 1 : 0
+	} else {
+		next := (rules.selected_bench + step) % rules.bench_count
+		if next < 0 {
+			next += rules.bench_count
+		}
+		rules.selected_bench = next
+	}
+	scene.message = "Bench unit selected. Press A on your bottom half."
+}
+
+// _auto_chess_scene_start_battle validates and starts the battle for the HUD
+// button and gamepad shoulder.
+@(private)
+_auto_chess_scene_start_battle :: proc(scene: ^Auto_Chess_Scene_Data) {
+	rules := &scene.rules
+	if ac_rules_alive_count(rules, .Player) == 0 {
+		scene.message = "Place at least one unit first."
+		return
+	}
+	ac_rules_start_battle(rules)
+	scene.message = "Battle running."
+}
+
+// _auto_chess_scene_new_round starts the next seeded buy phase.
+@(private)
+_auto_chess_scene_new_round :: proc(scene: ^Auto_Chess_Scene_Data) {
+	ac_rules_init(&scene.rules, scene.rules.seed + 1)
+	scene.nav = {}
+	scene.message = "New round. Buy and place units."
+}
+
 // auto_chess_hud_draw draws the shop, bench, and battle controls.
 @(private)
 auto_chess_hud_draw :: proc(
@@ -178,9 +353,7 @@ auto_chess_hud_draw :: proc(
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, fmt.tprintf("Reroll (%dg)", AC_REROLL_COST)) {
-			if !ac_rules_reroll(rules) {
-				scene.message = "Not enough gold to reroll."
-			}
+			_auto_chess_scene_reroll(scene)
 		}
 		engine.ui_end_groupbox(ctx)
 
@@ -209,12 +382,7 @@ auto_chess_hud_draw :: proc(
 		switch rules.phase {
 		case .Buy:
 			if .SUBMIT in engine.ui_button(ctx, "Start battle") {
-				if ac_rules_alive_count(rules, .Player) == 0 {
-					scene.message = "Place at least one unit first."
-				} else {
-					ac_rules_start_battle(rules)
-					scene.message = "Battle running."
-				}
+				_auto_chess_scene_start_battle(scene)
 			}
 		case .Battle:
 			engine.ui_label(ctx, fmt.tprintf("Battle tick %d", rules.ticks))
@@ -226,13 +394,17 @@ auto_chess_hud_draw :: proc(
 			engine.ui_label(ctx, fmt.tprintf("%s after %d ticks", result, rules.ticks))
 			engine.ui_layout_row(ctx, {-1})
 			if .SUBMIT in engine.ui_button(ctx, "New round") {
-				ac_rules_init(rules, rules.seed + 1)
-				scene.message = "New round. Buy and place units."
+				_auto_chess_scene_new_round(scene)
 			}
 		}
 
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, scene.message)
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(
+			ctx,
+			"Gamepad: D-pad cursor, A place, B clear, X buy, Y reroll, LB/LT prev, RT next, RB battle.",
+		)
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
 			engine.scene_manager_switch_scene_delayed(&game_data.scene_manager, .Launcher)

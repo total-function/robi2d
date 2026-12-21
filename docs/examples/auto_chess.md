@@ -5,10 +5,22 @@ deterministic auto battle.
 
 ## Controls
 
-- Click a shop button to buy one unit into the bench. The bench holds 8.
-- Click a bench unit, then a cell on the bottom half to place it.
-- `Reroll (2g)` replaces the shop offers.
-- `Start battle` resolves the fight. `New round` restarts the buy phase.
+- Mouse:
+  - Click a shop button to buy one unit into the bench. The bench holds 8.
+  - Click a bench unit, then a cell on the bottom half to place it.
+  - Click `Reroll (2g)` to replace the shop offers.
+  - Click `Start battle` to resolve the fight. `New round` restarts the buy phase.
+- Gamepad, during the buy phase:
+  - D-pad or left stick moves the board cursor. The cursor clamps to the board.
+  - `A` selects the first bench unit when none is selected. It places the
+    selected bench unit at the cursor cell.
+  - `B` clears the bench selection.
+  - `X` buys the first unsold shop offer.
+  - `Y` rerolls the shop.
+  - `LB` or `LT` selects the previous bench unit. `RT` selects the next bench
+    unit. The selection wraps around the bench.
+  - `RB` starts the battle when enough units are placed. In the result phase,
+    `RB` or `A` starts a new round.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
 
 ## Rules

@@ -5,8 +5,8 @@ win or lose state.
 
 ## Controls
 
-- `WASD` or the arrow keys move. Firing is automatic.
-- Level up: pick Damage, Fire rate, or Move speed.
+- `WASD`, the arrow keys, the left stick, or the D-pad move. Firing is automatic.
+- Level up: pick Damage, Fire rate, or Move speed. `A` confirms the focused choice.
 - `P` or `Escape` pauses. `F3` shows the debug overlay.
 
 ## Loop

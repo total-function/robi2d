@@ -10,16 +10,20 @@ and the run ends.
 | Input | Action |
 |---|---|
 | `W`, `A`, `S`, `D` or arrow keys | Move one tile in that direction |
-| `Space` | Wait one turn |
-| `I` | Drink the first potion |
-| `T` | Travel one step along the path to the stairs |
-| `R` | Generate a new floor from the current seed |
+| Gamepad D-pad or left stick | Move one tile in that direction |
+| `Space` or gamepad `A` | Wait one turn |
+| `I` or gamepad `X` | Drink the first potion |
+| `T` or gamepad `Y` | Travel one step along the path to the stairs |
+| `R` or gamepad `LB` | Generate a new floor from the current seed |
 | Mouse | Select an inventory item and press `Drink selected` |
 | `P` or `Escape` | Pause from the shell |
 | `F3` | Toggle the shell debug overlay |
 
-A held movement key repeats after 0.11 s. A held `T` repeats the travel step.
-Moving into a wall does not spend a turn. Moving into a monster attacks it.
+A held movement key repeats after 0.11 s. A held `T` repeats the travel step. A
+fresh gamepad direction moves on the first frame. A held gamepad direction
+repeats after 0.35 s, then every 0.10 s. Moving into a wall does not spend a
+turn. Moving into a monster attacks it. The result menu uses the UI D-pad and
+gamepad `A` or `B`.
 
 The HUD has `Save floor`, `Load floor`, `Restart`, and `Back to launcher`
 buttons. The save file is `.saves/examples/roguelike.json`.

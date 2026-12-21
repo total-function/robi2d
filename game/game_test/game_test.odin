@@ -58,3 +58,63 @@ game_repro_round_trips_and_reloads_into_the_same_scene :: proc(t: ^testing.T) {
 	testing.expect_value(t, state.camera.mode, engine.Camera_Mode.Interactive)
 	testing.expect_value(t, data.post_process_enabled, false)
 }
+
+@(test)
+game_test_back_actions_preserve_menu_behavior :: proc(t: ^testing.T) {
+	// Given a Start menu, an End menu, a modal, and a gameplay scene
+	// When the back action is chosen
+	// Then Start quits, End returns to Start, and gameplay leaves back alone
+	testing.expect_value(t, _game_test_menu_back_action(.Start, false), _Game_Test_Menu_Back.Quit)
+	testing.expect_value(
+		t,
+		_game_test_menu_back_action(.End, false),
+		_Game_Test_Menu_Back.To_Start,
+	)
+	testing.expect_value(
+		t,
+		_game_test_menu_back_action(.Test, true),
+		_Game_Test_Menu_Back.Close_Modal,
+	)
+	testing.expect_value(t, _game_test_menu_back_action(.Test, false), _Game_Test_Menu_Back.None)
+}
+
+@(test)
+game_test_quit_action_respects_ui_consumption :: proc(t: ^testing.T) {
+	// Given a Game_Data action map with the default Quit binding
+	data := new(Game_Data)
+	defer free(data)
+	engine.input_map_init(&data.action_map)
+	defer engine.input_map_destroy(&data.action_map)
+	game_action_bind_defaults(&data.action_map)
+	state := new(engine.Engine_State)
+	defer free(state)
+
+	// When Escape arrives without being consumed
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.Escape})
+	// Then the Quit action fires
+	testing.expect(
+		t,
+		engine.input_action_went_down(
+			data.action_map,
+			&state.input_manager,
+			.Global,
+			Game_Action.Quit,
+		),
+		"expected Quit on unconsumed Escape",
+	)
+
+	// When Escape is consumed by the UI first
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.Escape})
+	engine.input_consume_peripheral_event(&state.input_manager, .Keyboard)
+	// Then the Quit action does not fire
+	testing.expect(
+		t,
+		!engine.input_action_went_down(
+			data.action_map,
+			&state.input_manager,
+			.Global,
+			Game_Action.Quit,
+		),
+		"expected Quit to wait for UI consumption",
+	)
+}

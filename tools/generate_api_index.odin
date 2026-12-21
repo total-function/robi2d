@@ -100,6 +100,7 @@ FILE_GROUPS := []File_Group {
 	{"ui_core.odin", .UI},
 	{"ui_engine.odin", .UI},
 	{"ui_layout.odin", .UI},
+	{"ui_nav.odin", .UI},
 	{"ui_types.odin", .UI},
 	{"ui_widgets.odin", .UI},
 	{"audio_bus.odin", .Audio},

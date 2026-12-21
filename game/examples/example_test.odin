@@ -1404,3 +1404,172 @@ skeleton_demo_slash_returns_to_the_walk_clip :: proc(t: ^testing.T) {
 	// Then the walk clip plays
 	testing.expect_value(t, scene.current_clip, Skeleton_Demo_Clip.Walk)
 }
+
+@(test)
+example_shell_handle_back_closes_settings_and_pauses_cleanly :: proc(t: ^testing.T) {
+	data := new(Example_Data)
+	defer free(data)
+	state := new(engine.Engine_State)
+	defer free(state)
+	defer {
+		example_shell_rebind_action = nil
+		example_shell_message = ""
+		_example_shell_pause_root = nil
+	}
+
+	// Given the settings panel is open with a waiting rebind
+	data.show_settings = true
+	example_shell_rebind_action = .Pause
+	example_shell_message = "Listening"
+	state.ui.ctx.nav_back_pressed = true
+
+	// When UI back runs
+	example_shell_handle_back(data, state)
+
+	// Then settings close and the rebind and message clear
+	testing.expect_value(t, data.show_settings, false)
+	testing.expect(t, example_shell_rebind_action == nil, "expected rebind cancelled")
+	testing.expect_value(t, example_shell_message, "")
+
+	// Given the pause panel owns focused navigation
+	pause_root: engine.UI_Container
+	_example_shell_pause_root = &pause_root
+	data.paused = true
+	state.ui.ctx.nav_back_pressed = true
+	state.ui.ctx.nav_active = true
+	state.ui.ctx.nav_id = 42
+	state.ui.ctx.nav_item_count = 1
+	state.ui.ctx.nav_items[0] = engine.UI_Nav_Item {
+		id   = 42,
+		root = &pause_root,
+	}
+
+	// When UI back runs
+	example_shell_handle_back(data, state)
+
+	// Then the game resumes
+	testing.expect_value(t, data.paused, false)
+
+	// Given the pause panel owns only a remembered hidden focus
+	data.paused = true
+	state.ui.ctx.nav_back_pressed = true
+	state.ui.ctx.nav_active = false
+	state.ui.ctx.nav_id = 42
+	state.ui.ctx.nav_items[0] = engine.UI_Nav_Item {
+		id   = 42,
+		root = &pause_root,
+	}
+
+	// When UI back runs
+	example_shell_handle_back(data, state)
+
+	// Then the game resumes even though mouse movement hid the focus ring
+	testing.expect_value(t, data.paused, false)
+
+	// Given a scene result menu owns focused navigation
+	scene_root: engine.UI_Container
+	data.paused = true
+	state.ui.ctx.nav_back_pressed = true
+	state.ui.ctx.nav_items[0] = engine.UI_Nav_Item {
+		id   = 43,
+		root = &scene_root,
+	}
+	state.ui.ctx.nav_id = 43
+
+	// When UI back runs
+	example_shell_handle_back(data, state)
+
+	// Then the shell pause state stays alone
+	testing.expect_value(t, data.paused, true)
+
+	// Given a scene modal is active
+	state.ui.ctx.modal_active = true
+	state.ui.ctx.nav_back_pressed = true
+
+	// When UI back runs
+	example_shell_handle_back(data, state)
+
+	// Then the shell pause state still stays alone
+	testing.expect_value(t, data.paused, true)
+}
+
+@(test)
+example_shell_pause_action_works_without_consumed_keyboard :: proc(t: ^testing.T) {
+	data := new(Example_Data)
+	defer free(data)
+	engine.input_map_init(&data.action_map)
+	defer engine.input_map_destroy(&data.action_map)
+	example_action_bind_defaults(&data.action_map)
+	data.scene_manager.current_scene_id = .Bullet_Heaven
+	state := new(engine.Engine_State)
+	defer free(state)
+	defer {
+		example_shell_rebind_action = nil
+		example_shell_message = ""
+	}
+
+	// When an unconsumed P press arrives
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.P})
+	example_shell_update_input(data, state)
+	// Then the shell pauses
+	testing.expect_value(t, data.paused, true)
+
+	// When another unconsumed P press arrives
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.P})
+	example_shell_update_input(data, state)
+	// Then the shell resumes
+	testing.expect_value(t, data.paused, false)
+}
+
+@(test)
+example_shell_pause_action_is_suppressed_over_modal_and_result_menu :: proc(t: ^testing.T) {
+	data := new(Example_Data)
+	defer free(data)
+	engine.input_map_init(&data.action_map)
+	defer engine.input_map_destroy(&data.action_map)
+	example_action_bind_defaults(&data.action_map)
+	data.scene_manager.current_scene_id = .Bullet_Heaven
+	state := new(engine.Engine_State)
+	defer free(state)
+	defer {
+		example_shell_rebind_action = nil
+		example_shell_message = ""
+		_example_shell_pause_root = nil
+	}
+
+	// Given a scene modal is active
+	state.ui.ctx.modal_active = true
+
+	// When an unconsumed P press arrives
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.P})
+	example_shell_update_input(data, state)
+
+	// Then the shell does not pause over the modal
+	testing.expect_value(t, data.paused, false)
+
+	// When the modal closes and another P press arrives
+	state.ui.ctx.modal_active = false
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.P})
+	example_shell_update_input(data, state)
+
+	// Then the shell pauses as usual
+	testing.expect_value(t, data.paused, true)
+
+	// Given a custom scene result menu owns focused navigation
+	scene_root: engine.UI_Container
+	data.paused = false
+	state.ui.ctx.nav_active = true
+	state.ui.ctx.nav_id = 91
+	state.ui.ctx.nav_item_count = 1
+	state.ui.ctx.nav_items[0] = engine.UI_Nav_Item {
+		id   = 91,
+		root = &scene_root,
+	}
+
+	// When an unconsumed P press arrives
+	engine.input_script_apply(&state.input_manager, {}, pressed = {.P})
+	example_shell_update_input(data, state)
+
+	// Then the shell does not pause over the result menu
+	testing.expect_value(t, data.paused, false)
+}

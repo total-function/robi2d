@@ -150,9 +150,16 @@ step :: proc() -> bool {
 	if game_data.quit_requested {
 		return false
 	}
-	example_shell_update_input(&game_data, &engine_state)
-
+	rebinding := example_shell_rebind_action != nil
+	if rebinding {
+		engine.input_block_layers(&engine_state.input_manager, {.UI})
+	}
 	engine.ui_begin(&engine_state.ui, &engine_state.input_manager)
+	if rebinding {
+		engine.input_unblock_layers(&engine_state.input_manager, {.UI})
+	}
+	example_shell_update_input(&game_data, &engine_state)
+	example_shell_handle_back(&game_data, &engine_state)
 	engine.camera_update(&engine_state.camera, &engine_state)
 	example_shell_transition_update(&game_data, &engine_state)
 	if !game_data.paused {

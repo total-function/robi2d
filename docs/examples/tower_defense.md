@@ -12,6 +12,12 @@ the camera rectangle.
 - Left click builds. Right click erases.
 - `W`, `A`, `S`, `D` or the arrow keys pan the camera. The minimap click also
   moves the camera.
+- Left stick pans the camera. Triggers zoom in and out.
+- D-pad moves the tile cursor. A builds the selected mode at the cursor. B
+  erases at the cursor.
+- X cycles the build mode through wall, rapid, slow, splash, and erase. Y starts
+  the next wave.
+- LB and RB decrease and increase the game speed.
 - `-` and `=` change the game speed. The buttons set 1x, 2x, and 4x.
 - `Space` starts the next wave.
 - `B` builds the demo maze. `R` resets the grid.

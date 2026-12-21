@@ -94,12 +94,12 @@ Each `step` runs in this order:
    `engine_state.time.elapsed`.
 4. `platform_update` runs the optional backend hook.
 5. `input_begin` snapshots input.
-6. Read game actions.
-7. `ui_begin` starts the UI frame.
-8. `camera_update` applies camera input and animation.
-9. `scene_manager_update_scene` runs the fixed-step hook and `scene_update`.
-10. Draw the scene, then call `ui_end` and `ui_render`.
-11. `screen_present`, then `free_all(context.temp_allocator)`.
+6. `ui_begin` starts the UI frame and grabs input for focused widgets.
+7. `camera_update` applies camera input and animation.
+8. `scene_manager_update_scene` runs the fixed-step hook and `scene_update`.
+   Game actions that depend on UI grabs are read here.
+9. Draw the scene, then call `ui_end` and `ui_render`.
+10. `screen_present`, then `free_all(context.temp_allocator)`.
 
 The loop does not store a mouse position. Call
 `engine.mouse_get_world_position(&engine_state.camera)` after `camera_update`
@@ -144,10 +144,10 @@ struct.
 
 - `docs/reference/api_index.md` lists every public engine proc with its signature and a
   one-line intent. Run `make api-index` after a public API change.
-- `docs/recipes/` has short recipes for scene, sprite, UI panel, input action,
-  asset load, image, shader, physics body, save file, settings menu, pause menu,
-  autosave, audio playback, skeleton, vector asset, rig, and music track. Each
-  recipe points at a compiled source or a text asset source.
+- `docs/recipes/` has short recipes for scene, sprite, UI panel, UI navigation,
+  input action, asset load, image, shader, physics body, save file, settings
+  menu, pause menu, autosave, audio playback, skeleton, vector asset, rig, and
+  music track. Each recipe points at a compiled source or a text asset source.
 - `docs/guides/architecture.md` covers the frame order, runtime and platform
   hooks, the module graph, and the arena rules.
 - `docs/guides/distribution.md` covers game repositories, the engine archive,

@@ -15,6 +15,12 @@ Robi2D has four test levels. Pick the lowest one that proves the behavior.
 `package engine`, so they can call private helpers. Tests use `@(test)` and
 `core:testing`. A test names the behavior and uses the Given, When, Then shape:
 
+Odin compiles `*_test.odin` files into normal builds too, even though it skips
+their `@(test)` procs. Test-only `@(init)` procs and top-level setup still run
+in the game process. Guard them with `when ODIN_TEST { ... }` so they take
+effect only in `odin test`. The `ODIN_TEST` condition is false in normal builds
+and true in tests. Mark test-only init procs `@(private)` as well.
+
 ```odin
 @(test)
 world_map_set_rejects_a_position_outside_the_extent :: proc(t: ^testing.T) {

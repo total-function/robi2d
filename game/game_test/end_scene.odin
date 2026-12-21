@@ -38,7 +38,8 @@ end_scene_draw :: proc(
 		engine.ui_label(ctx, "Thanks for playing!")
 
 		engine.ui_layout_row(ctx, {-1}, 60)
-		if .SUBMIT in engine.ui_button(ctx, "Back to Main Menu") {
+		if .SUBMIT in
+		   engine.ui_button(ctx, "Back to Main Menu", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			engine.scene_manager_switch_scene_delayed(&data.scene_manager, Game_Scene_Id.Start)
 		} else {
 			engine.ui_layout_row(ctx, {-1}, 60)

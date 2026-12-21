@@ -57,7 +57,8 @@ placeholder_scene_draw :: proc(
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "The scene is registered so the shell gate can reach it.")
 		engine.ui_layout_row(ctx, {-1})
-		if .SUBMIT in engine.ui_button(ctx, "Back to launcher") {
+		if .SUBMIT in
+		   engine.ui_button(ctx, "Back to launcher", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 			example_shell_transition_start(game_data, .Launcher)
 		}
 	}

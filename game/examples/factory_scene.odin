@@ -24,6 +24,10 @@ Factory_Scene_Data :: struct {
 	tick_ms:    f64,
 	tick_count: int,
 	log_timer:  f32,
+	// cursor_row and cursor_col mark the cell under the gamepad cursor.
+	cursor_row: int,
+	cursor_col: int,
+	nav:        Example_Gamepad_Nav,
 }
 
 factory_scene_init :: proc(
@@ -36,6 +40,8 @@ factory_scene_init :: proc(
 	scene.selected = .Belt
 	scene.direction = .East
 	scene.message = "The demo line runs on its own. Place or rotate machines to build more."
+	scene.cursor_row = 7
+	scene.cursor_col = 7
 }
 
 factory_scene_update :: proc(
@@ -44,12 +50,11 @@ factory_scene_update :: proc(
 	engine_state: ^engine.Engine_State,
 ) {
 	scene := &scene_data.(Factory_Scene_Data)
-	engine_state.camera.target = {f32(FACTORY_HUD_WIDTH) / 2, 0}
-	engine_state.camera.zoom = 1
+	_factory_scene_update_camera(&engine_state.camera)
 
 	input := &engine_state.input_manager
 	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
-		scene.direction = Factory_Direction((int(scene.direction) + 1) % 4)
+		_factory_scene_rotate_direction(scene)
 	}
 	if engine.keyboard_key_went_down(input, .Gameplay, .N1) {
 		scene.selected = .Miner
@@ -67,26 +72,18 @@ factory_scene_update :: proc(
 		scene.selected = .None
 	}
 
+	_factory_scene_handle_gamepad(scene, input, engine_state.time.delta)
+
 	mouse := engine.mouse_get_position()
 	if !factory_scene_point_in_hud(mouse) {
 		world := engine.mouse_get_world_position(&engine_state.camera)
 		row, col, found := factory_scene_world_to_cell(world)
 		if found {
 			if engine.mouse_button_went_down(input, .Gameplay, .Left) {
-				if scene.selected == .None {
-					factory_grid_clear_cell(&scene.grid, row, col)
-					scene.message = "Cell cleared."
-				} else {
-					factory_grid_set(&scene.grid, row, col, scene.selected, scene.direction)
-					scene.message = "Machine placed."
-				}
+				_factory_scene_place_at(scene, row, col)
 			}
 			if engine.mouse_button_went_down(input, .Gameplay, .Right) {
-				if factory_grid_rotate(&scene.grid, row, col) {
-					scene.message = "Machine rotated."
-				} else {
-					scene.message = "That cell does not turn."
-				}
+				_factory_scene_rotate_at(scene, row, col)
 			}
 		}
 	}
@@ -166,6 +163,11 @@ factory_scene_draw :: proc(
 		2,
 		engine.COLOR_BLACK,
 	)
+	engine.shapes_draw_rectangle_outline(
+		factory_scene_cell_rect(scene.cursor_row, scene.cursor_col),
+		2,
+		engine.COLOR_WHITE,
+	)
 	engine.camera_end()
 
 	factory_scene_hud_draw(ctx, scene, game_data)
@@ -181,6 +183,87 @@ factory_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data)
 		scene_update = factory_scene_update,
 		scene_draw = factory_scene_draw,
 		scene_destroy = factory_scene_destroy,
+	}
+}
+
+@(private)
+_factory_scene_update_camera :: proc(camera: ^engine.Camera) {
+	camera.mode = .Static
+	camera.target = {f32(FACTORY_HUD_WIDTH) / 2, 0}
+	camera.zoom = 1
+}
+
+@(private)
+_factory_scene_place_at :: proc(scene: ^Factory_Scene_Data, row, col: int) {
+	if !factory_grid_in_bounds(row, col) {
+		return
+	}
+	if scene.selected == .None {
+		_factory_scene_erase_at(scene, row, col)
+		return
+	}
+	factory_grid_set(&scene.grid, row, col, scene.selected, scene.direction)
+	scene.message = "Machine placed."
+}
+
+@(private)
+_factory_scene_erase_at :: proc(scene: ^Factory_Scene_Data, row, col: int) {
+	if !factory_grid_in_bounds(row, col) {
+		return
+	}
+	factory_grid_clear_cell(&scene.grid, row, col)
+	scene.message = "Cell cleared."
+}
+
+@(private)
+_factory_scene_rotate_at :: proc(scene: ^Factory_Scene_Data, row, col: int) {
+	if factory_grid_rotate(&scene.grid, row, col) {
+		scene.message = "Machine rotated."
+	} else {
+		scene.message = "That cell does not turn."
+	}
+}
+
+@(private)
+_factory_scene_rotate_direction :: proc(scene: ^Factory_Scene_Data) {
+	scene.direction = Factory_Direction((int(scene.direction) + 1) % 4)
+}
+
+@(private)
+_factory_scene_cycle_selected :: proc(scene: ^Factory_Scene_Data, step: int) {
+	count := int(Factory_Building.Chest) + 1
+	value := (int(scene.selected) + step + count) % count
+	scene.selected = Factory_Building(value)
+}
+
+@(private)
+_factory_scene_handle_gamepad :: proc(
+	scene: ^Factory_Scene_Data,
+	input: ^engine.Input_Manager,
+	delta_time: f32,
+) {
+	dx, dy := example_gamepad_nav_update(&scene.nav, input, delta_time)
+	if dx != 0 || dy != 0 {
+		scene.cursor_col = clamp(scene.cursor_col + int(dx), 0, FACTORY_SIZE - 1)
+		scene.cursor_row = clamp(scene.cursor_row + int(dy), 0, FACTORY_SIZE - 1)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Down) {
+		_factory_scene_place_at(scene, scene.cursor_row, scene.cursor_col)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Right) {
+		_factory_scene_erase_at(scene, scene.cursor_row, scene.cursor_col)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Left) {
+		_factory_scene_rotate_direction(scene)
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Up) {
+		_factory_scene_rotate_at(scene, scene.cursor_row, scene.cursor_col)
+	}
+	if example_gamepad_button_went_down(input, .Left_Shoulder) {
+		_factory_scene_cycle_selected(scene, -1)
+	}
+	if example_gamepad_button_went_down(input, .Right_Shoulder) {
+		_factory_scene_cycle_selected(scene, 1)
 	}
 }
 
@@ -342,10 +425,14 @@ factory_scene_hud_draw :: proc(
 		engine.ui_label(ctx, fmt.tprintf("Direction: %v", scene.direction))
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Rotate (R)") {
-			scene.direction = Factory_Direction((int(scene.direction) + 1) % 4)
+			_factory_scene_rotate_direction(scene)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		engine.ui_label(ctx, "Left click places. Right click turns a cell.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Pad: D-pad moves cursor. A place, B erase, X direction, Y turn.")
+		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "LB/RB pick the building.")
 		engine.ui_end_groupbox(ctx)
 
 		engine.ui_layout_row(ctx, {-1})

@@ -72,33 +72,32 @@ bullet_heaven_scene_update :: proc(
 	world := &scene.world
 
 	screen := engine.screen_get_size()
+	engine_state.camera.mode = .Static
 	engine_state.camera.target = {0, 0}
 	engine_state.camera.zoom = clamp(
 		min(screen.x / (BH_WORLD_HALF_WIDTH * 2), screen.y / (BH_WORLD_HALF_HEIGHT * 2)),
 		0.5,
 		2,
 	)
-	direction := engine.Vec2{0, 0}
+	keyboard_direction := engine.Vec2{0, 0}
 	input := &engine_state.input_manager
 	if engine.keyboard_key_is_held(input, .Gameplay, .A) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Left) {
-		direction.x -= 1
+		keyboard_direction.x -= 1
 	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .D) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Right) {
-		direction.x += 1
+		keyboard_direction.x += 1
 	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .W) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Up) {
-		direction.y -= 1
+		keyboard_direction.y -= 1
 	}
 	if engine.keyboard_key_is_held(input, .Gameplay, .S) ||
 	   engine.keyboard_key_is_held(input, .Gameplay, .Down) {
-		direction.y += 1
+		keyboard_direction.y += 1
 	}
-	if direction.x != 0 || direction.y != 0 {
-		direction = engine.vec_normalize(direction)
-	}
+	direction := bh_scene_move_direction(keyboard_direction, example_gamepad_move(input))
 
 	bh_world_move_player(world, direction, engine_state.time.delta)
 	bh_world_update(world, engine_state.time.delta)
@@ -254,6 +253,17 @@ bullet_heaven_scene_destroy :: proc(scene_data: ^Example_Scene_Data, game_data: 
 	}
 	bh_scene_particles_destroy(scene)
 	bh_world_destroy(&scene.world)
+}
+
+// bh_scene_move_direction combines keyboard and gamepad movement and clamps
+// the result to length 1 so diagonals are not faster.
+@(private)
+bh_scene_move_direction :: proc(keyboard: engine.Vec2, gamepad: engine.Vec2) -> engine.Vec2 {
+	direction := keyboard + gamepad
+	if engine.vec_length_squared(direction) > 1 {
+		direction = engine.vec_normalize(direction)
+	}
+	return direction
 }
 
 // bh_scene_particles_init allocates the particle pool and configures the hit and
@@ -439,7 +449,7 @@ bullet_heaven_hud_draw :: proc(
 			),
 		)
 		engine.ui_layout_row(ctx, {-1})
-		engine.ui_label(ctx, "WASD or arrows move. You fire automatically.")
+		engine.ui_label(ctx, "WASD, arrows, or left stick/D-pad move. You fire automatically.")
 	}
 
 	switch world.state {
@@ -453,9 +463,10 @@ bullet_heaven_hud_draw :: proc(
 		)
 		if engine.ui_hud_window(ctx, "Level up", upgrade_rect, {.RESPONSIVE}) {
 			engine.ui_layout_row(ctx, {-1})
-			engine.ui_label(ctx, "Pick one upgrade.")
+			engine.ui_label(ctx, "Pick one upgrade. A confirms.")
 			engine.ui_layout_row(ctx, {-1})
-			if .SUBMIT in engine.ui_button(ctx, "Damage +8") {
+			if .SUBMIT in
+			   engine.ui_button(ctx, "Damage +8", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_choose_upgrade(world, .Damage)
 			}
@@ -490,7 +501,8 @@ bullet_heaven_hud_draw :: proc(
 				),
 			)
 			engine.ui_layout_row(ctx, {-1})
-			if .SUBMIT in engine.ui_button(ctx, "Restart") {
+			if .SUBMIT in
+			   engine.ui_button(ctx, "Restart", options = {.ALIGN_CENTER, .DEFAULT_FOCUS}) {
 				example_play_sfx(game_data, game_data.assets.click, 0.5)
 				bh_world_reset(world)
 				engine.particle_pool_clear(&scene.particle_pool)

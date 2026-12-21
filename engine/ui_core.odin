@@ -94,7 +94,8 @@ _ui_default_draw_frame :: proc(ctx: ^UI_Context, rect: UI_Rect, role: UI_Color_R
 	     .ON_SURFACE,
 	     .ON_SURFACE_TITLE,
 	     .ON_BACKGROUND,
-	     .ON_ERROR:
+	     .ON_ERROR,
+	     .FOCUS_RING:
 	}
 	_ui_draw_frame(ctx, rect, role, corner_radius)
 }
@@ -113,6 +114,22 @@ _ui_set_focus :: proc(ctx: ^UI_Context, id: UI_Id) {
 @(private)
 _ui_has_focus :: proc(ctx: ^UI_Context) -> bool {
 	return ctx.focus_id != 0
+}
+
+// Returns the root container that owns the current widget. A root has a jump
+// command at its head; a panel inside it has no head command.
+@(private)
+_ui_current_root_container :: proc(ctx: ^UI_Context) -> ^UI_Container {
+	if ctx.container_stack.idx == 0 {
+		return nil
+	}
+	for index := ctx.container_stack.idx - 1; index >= 0; index -= 1 {
+		container := ctx.container_stack.items[index]
+		if container.head != nil {
+			return container
+		}
+	}
+	return ctx.container_stack.items[ctx.container_stack.idx - 1]
 }
 
 // Reports whether a root container is under the mouse.

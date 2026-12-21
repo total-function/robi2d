@@ -370,6 +370,10 @@ Each public procedure appears once. The intent column is the first sentence of i
 | `ui_menuitem :: proc(ctx: ^UI_Context, label: string) -> (result: UI_Result_Set)` | Draws one context menu row. |
 | `ui_minimap :: proc( ctx: ^UI_Context, minimap: ^Minimap, camera_world_rect: Rect, options := UI_Minimap_Options{}, ) -> ( world_position: Vec2, clicked: bool, )` | Draws a framed HUD window with a minimap texture and the camera rectangle. |
 | `ui_modal :: proc( ctx: ^UI_Context, title: string, message: string, buttons: []string, body_rect: UI_Rect, extra_options: UI_Options = {}, ) -> int` | Draws a window with a message and a row of buttons. |
+| `ui_nav_back_pressed :: proc(ctx: ^UI_Context) -> bool` | ui_nav_back_pressed reports whether back or cancel was pressed this frame in a UI scope, including a remembered hidden navigation selection, and no textbox or popup consumed it. |
+| `ui_nav_clear :: proc(ctx: ^UI_Context)` | ui_nav_clear removes keyboard and gamepad navigation focus, including a remembered hidden selection, and clears any pending navigation action. |
+| `ui_nav_focus :: proc(ctx: ^UI_Context, id: UI_Id)` | ui_nav_focus selects the widget with `id` for keyboard and gamepad navigation. |
+| `ui_nav_is_active :: proc(ctx: ^UI_Context) -> bool` | ui_nav_is_active reports whether keyboard or gamepad navigation currently shows a focused widget. |
 | `ui_new :: proc( font: Text_Font = TEXT_FONT_DEFAULT, font_size: f32 = _UI_FONT_SIZE_DEFAULT, allocator := context.allocator, ) -> ^UI` | ui_new allocates and initializes a UI. |
 | `ui_number :: proc( ctx: ^UI_Context, value: ^UI_Real, step: UI_Real, fmt_string: string = UI_SLIDER_FMT, options: UI_Options = {.ALIGN_CENTER}, ) -> ( result: UI_Result_Set, )` | Draws a drag number field. |
 | `ui_open_popup :: proc(ctx: ^UI_Context, name: string)` | Opens the named popup at the mouse position and brings it to the front. |

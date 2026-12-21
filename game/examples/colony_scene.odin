@@ -18,6 +18,14 @@ COLONY_BED_COLOR :: engine.Color{82, 118, 170, 255}
 COLONY_HUT_COLOR :: engine.Color{184, 118, 62, 255}
 COLONY_RAID_COLOR :: engine.Color{224, 78, 72, 255}
 
+// Colony_Gamepad_Action is the colony command bound to one gamepad press.
+Colony_Gamepad_Action :: enum {
+	None,
+	Reset,
+	Save,
+	Load,
+}
+
 // Colony_Scene_Data owns the colony world and the HUD message. last_jobs holds
 // the previous job of each colonist, so the log can name every job change.
 Colony_Scene_Data :: struct {
@@ -61,12 +69,7 @@ colony_scene_update :: proc(
 		f32(COLONY_WORLD_HEIGHT) / 2,
 	}
 
-	input := &engine_state.input_manager
-	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
-		colony_reset(&scene.world)
-		scene.last_jobs = {}
-		scene.message = "Colony reset."
-	}
+	_colony_scene_handle_input(scene, game_data, &engine_state.input_manager)
 
 	for index in 0 ..< COLONY_COLONIST_COUNT {
 		colonist := &scene.world.colonists[index]
@@ -156,6 +159,70 @@ colony_scene_create :: proc() -> engine.Scene(Example_Scene_Data, Example_Data) 
 		scene_update = colony_scene_update,
 		scene_draw = colony_scene_draw,
 		scene_destroy = colony_scene_destroy,
+	}
+}
+
+@(private)
+_colony_scene_reset :: proc(scene: ^Colony_Scene_Data) {
+	colony_reset(&scene.world)
+	scene.last_jobs = {}
+	scene.message = "Colony reset."
+}
+
+@(private)
+_colony_scene_save :: proc(scene: ^Colony_Scene_Data, game_data: ^Example_Data) {
+	example_play_sfx(game_data, game_data.assets.click, 0.5)
+	if engine.save_error_ok(colony_world_save(&scene.world)) {
+		scene.message = "Colony saved."
+	} else {
+		scene.message = "Could not save the colony."
+	}
+}
+
+@(private)
+_colony_scene_load :: proc(scene: ^Colony_Scene_Data, game_data: ^Example_Data) {
+	example_play_sfx(game_data, game_data.assets.click, 0.5)
+	_, load_error := colony_world_load(&scene.world)
+	if engine.save_error_ok(load_error) {
+		scene.message = "Colony loaded."
+	} else if load_error.kind == .Not_Found {
+		scene.message = "No saved colony yet."
+	} else {
+		scene.message = "Could not load the colony."
+	}
+}
+
+@(private)
+_colony_scene_gamepad_action :: proc(input: ^engine.Input_Manager) -> Colony_Gamepad_Action {
+	if example_gamepad_button_went_down(input, .Left_Shoulder) {
+		return .Reset
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Left) {
+		return .Save
+	}
+	if example_gamepad_button_went_down(input, .Right_Face_Right) {
+		return .Load
+	}
+	return .None
+}
+
+@(private)
+_colony_scene_handle_input :: proc(
+	scene: ^Colony_Scene_Data,
+	game_data: ^Example_Data,
+	input: ^engine.Input_Manager,
+) {
+	if engine.keyboard_key_went_down(input, .Gameplay, .R) {
+		_colony_scene_reset(scene)
+	}
+	switch _colony_scene_gamepad_action(input) {
+	case .None:
+	case .Reset:
+		_colony_scene_reset(scene)
+	case .Save:
+		_colony_scene_save(scene, game_data)
+	case .Load:
+		_colony_scene_load(scene, game_data)
 	}
 }
 
@@ -401,32 +468,19 @@ colony_scene_hud_draw :: proc(
 		engine.ui_end_groupbox(ctx)
 
 		engine.ui_layout_row(ctx, {-1})
+		engine.ui_label(ctx, "Pad: LB reset, X save, B load.")
+		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Save colony") {
-			example_play_sfx(game_data, game_data.assets.click, 0.5)
-			if engine.save_error_ok(colony_world_save(world)) {
-				scene.message = "Colony saved."
-			} else {
-				scene.message = "Could not save the colony."
-			}
+			_colony_scene_save(scene, game_data)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Load colony") {
-			example_play_sfx(game_data, game_data.assets.click, 0.5)
-			_, load_error := colony_world_load(world)
-			if engine.save_error_ok(load_error) {
-				scene.message = "Colony loaded."
-			} else if load_error.kind == .Not_Found {
-				scene.message = "No saved colony yet."
-			} else {
-				scene.message = "Could not load the colony."
-			}
+			_colony_scene_load(scene, game_data)
 		}
 		engine.ui_layout_row(ctx, {-1})
 		if .SUBMIT in engine.ui_button(ctx, "Reset (R)") {
 			example_play_sfx(game_data, game_data.assets.click, 0.5)
-			colony_reset(world)
-			scene.last_jobs = {}
-			scene.message = "Colony reset."
+			_colony_scene_reset(scene)
 		}
 
 		engine.ui_layout_row(ctx, {-1})

@@ -273,11 +273,13 @@ The demo scene is `game/examples/skeleton_demo_scene.odin` and its id is
 shared assets and loads the rig per scene.
 
 The hero holds a sword. It has upper and lower arms and legs, and the head faces
-the way it moves. `A`/`D` or the left/right arrows move it across the stage, and
-the hero faces the way it moves. The scene plays `walk` while the hero moves and
-`idle` while it stands. The mouse aims the sword arm through
-`skeleton_ik_two_bone`, with the blade tip near the cursor. `Space` or `J` plays
-the one-shot `slash` clip, and `R` returns the hero to the center mark. The scene
+the way it moves. `A`/`D`, the left/right arrows, or the left stick/D-pad move it
+across the stage, and the hero faces the way it moves. The scene plays `walk`
+while the hero moves and `idle` while it stands. The mouse or the right stick
+aims the sword arm through `skeleton_ik_two_bone`, with the blade tip near the
+cursor. Moving the mouse takes over from the stick. `Space`, `J`, gamepad `A`, or
+gamepad `X` plays the one-shot `slash` clip, and `R` or `LB` returns the hero to
+the center mark. The scene
 clamps the delta, counts events, and plays a sound on the `slash` event. The HUD
 shows the clip name, time, position, slot count, event count, and the Slash,
 Reset, and Back to launcher buttons. When the rig or atlas is missing, it shows a

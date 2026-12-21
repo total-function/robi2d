@@ -18,23 +18,24 @@ are listed at the end of this page.
 
 ## Controls
 
-| Action | Input |
-|---|---|
-| Move the crane | `A`, `D`, left, right |
-| Drag the crane | Left mouse button on the trolley |
-| Release the crate | `Space` |
-| Reset the puzzle | `R` or the HUD button |
-| Leave the scene | HUD button |
+| Action | Keyboard | Gamepad | Mouse |
+|---|---|---|---|
+| Move the crane | `A`, `D`, left, right | Left stick or D-pad left/right | |
+| Drag the crane | | | Left mouse button on the trolley |
+| Release the crate | `Space` | South face button | |
+| Reset the puzzle | `R` or the HUD button | Left shoulder or the HUD button | |
+| Leave the scene | HUD button | | |
 
-A key moves the crane at 260 pixels per second. A mouse drag moves it at the
-same speed toward the pointer. The crane stops at both rail ends. The crate
-cannot be released twice.
+A key, the stick, or the D-pad moves the crane at 260 pixels per second. The
+inputs combine and clamp to the range -1 to 1, so holding two does not move
+faster. A mouse drag moves the crane at the same speed toward the pointer. The
+crane stops at both rail ends. The crate cannot be released twice.
 
 ## Loop
 
-`scene_update` reads the keys and the mouse, moves the trolley, and handles
-release and reset. `scene_fixed_update` calls `physics_world_step` once per
-fixed step and then checks the crate pose.
+`scene_update` reads the keys, gamepad, and mouse, moves the trolley, and
+handles release and reset. `scene_fixed_update` calls `physics_world_step` once
+per fixed step and then checks the crate pose.
 
 The rope is pinned at the top. The crate hangs from the last rope particle
 through a soft-to-rigid joint. Moving the trolley translates the whole rope, so
@@ -136,6 +137,9 @@ anchor in about 3 s.
   pad.
 - A reset restores the rope particles, the crate position, the anchor, the goal
   rect, and the win and miss flags. The attempt count is kept.
+- The gamepad axis combines with keys and clamps to -1 to 1. The stick moves
+  the crane, the south face releases, the left shoulder resets, and the camera
+  returns to its fixed view.
 - A cost check logs one fixed step and fails above 2 ms.
 
 `engine/physics_rigid_test.odin` covers the new joint at the engine level.

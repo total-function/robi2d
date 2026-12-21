@@ -23,8 +23,13 @@ keyboard_key_went_down :: proc(
 	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 		return false
 	}
-	if input_manager.scripted_input_active && keyboard_key in input_manager.scripted_keys_pressed {
-		return true
+	if input_manager.scripted_input_active {
+		if keyboard_key in input_manager.scripted_keys_pressed {
+			return true
+		}
+		if !_engine_initialized {
+			return false
+		}
 	}
 	if !k2.key_went_down(keyboard_key) {
 		return false
@@ -45,9 +50,13 @@ keyboard_key_went_up :: proc(
 	if !input_has_peripheral_event_to_process(input_manager^, .Keyboard) {
 		return false
 	}
-	if input_manager.scripted_input_active &&
-	   keyboard_key in input_manager.scripted_keys_released {
-		return true
+	if input_manager.scripted_input_active {
+		if keyboard_key in input_manager.scripted_keys_released {
+			return true
+		}
+		if !_engine_initialized {
+			return false
+		}
 	}
 	if !k2.key_went_up(keyboard_key) {
 		return false
@@ -65,8 +74,13 @@ keyboard_key_is_held :: proc(
 	if !input_is_layer_active(input_manager^, input_layer) {
 		return false
 	}
-	if input_manager.scripted_input_active && keyboard_key in input_manager.scripted_keys_held {
-		return true
+	if input_manager.scripted_input_active {
+		if keyboard_key in input_manager.scripted_keys_held {
+			return true
+		}
+		if !_engine_initialized {
+			return false
+		}
 	}
 	return k2.key_is_held(keyboard_key)
 }
