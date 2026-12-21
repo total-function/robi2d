@@ -101,7 +101,7 @@ AUDIO_windows := waveout
 AUDIO_mac     := core_audio
 AUDIO_web     := web_audio
 
-.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg build-fake-adb check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc build-smoke check-tracks check-native check-android check-smoke-probe dist clean-dist check-dist check-game shaders android android-run
+.PHONY: all build run headless build-headless build-play build-check-trace build-fake-ffmpeg build-fake-adb check check-tests check-tools check-api-index check-template check-fmt test test-tools test-unit test-integration test-audio check-leaks test-sdl3 test-game screenshot shots shots-ui fmt clean debug release odin ols api-index new scene entity doctor gate ci check-web play check-play assets check-assets check-assets-repro preview build-assetc build-trackc build-smoke build-smoke-native check-tracks check-native check-android check-smoke-probe dist clean-dist check-dist check-game shaders android android-run
 
 all: run
 
@@ -805,8 +805,14 @@ gate: check check-fmt test test-game check-assets check-tracks check-dist check-
 
 # CI runs the full gate plus the native and web smoke checks and the native
 # examples build. Linux needs a display for check-native, for example under
-# xvfb-run.
-CI_TARGETS := gate headless check-web check-native build
+# xvfb-run. Set CI_NATIVE_SMOKE=0 when the runner cannot open a GL context.
+CI_NATIVE_SMOKE ?= 1
+CI_TARGETS := gate headless check-web build
+ifeq ($(CI_NATIVE_SMOKE),1)
+  CI_TARGETS += check-native
+else
+  CI_TARGETS += build-smoke-native
+endif
 
 ci: $(CI_TARGETS)
 
@@ -815,10 +821,13 @@ check-web: build-smoke
 	$(MAKE) build TARGET=web GAME=smoke_probe ODIN="$(ODIN)"
 	./$(SMOKE_TOOL) web --dir bin/web
 
-# Build the shared probe for the host and run its real window, renderer, and
-# audio path. This opens a window.
-check-native: build-smoke
+# Build the shared probe for the host without opening a window.
+build-smoke-native: odin
 	$(MAKE) build GAME=smoke_probe TARGET=native ODIN="$(ODIN)"
+
+# Build and run the shared probe through its real window, renderer, and audio
+# path. This opens a window.
+check-native: build-smoke build-smoke-native
 	./$(SMOKE_TOOL) native --binary bin/smoke_probe$(EXE)
 
 # Run the shared probe on a connected Android device or emulator. Build the

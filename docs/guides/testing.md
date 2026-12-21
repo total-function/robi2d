@@ -136,7 +136,9 @@ make check-android
 
 - `smoke native` runs `bin/smoke_probe --shot <path> --shot-frame 10`, checks
   the probe markers, a zero exit code, and the four-color frame. It needs a
-  visible window and a GL or D3D11 context. On Linux CI it runs under `xvfb-run`.
+  visible window and a GL or D3D11 context. On Linux CI it runs under
+  `xvfb-run`. macOS CI compiles the probe but skips this run because the runner
+  cannot create an OpenGL context; run `make check-native` from a Mac desktop.
 - `smoke web` serves `bin/web` on `127.0.0.1` and loads it in headless Chromium.
   It checks the WebGL canvas and the four-color frame. Set `CHROME_BIN` or pass
   `--chrome` when the browser is not on `PATH` or in a standard install path.
@@ -221,7 +223,7 @@ every pull request and every push to `main`.
 | Job | Runs |
 |---|---|
 | Linux | `xvfb-run ... make ci`: the full gate, the native and web smoke probes, the examples build, and a headless run |
-| macOS | `make ci`: the full gate, the native and web smoke probes, the native build, and a headless run |
+| macOS | `make ci CI_NATIVE_SMOKE=0`: the full gate, the web smoke probe, the native probe build, the native build, and a headless run |
 | Windows | `make ci` under MSYS2 UCRT64: the full gate, the native and web smoke probes, the native build, and a headless run |
 | Android | `make android GAME=smoke_probe ANDROID_ARGS=-debug` builds the probe APK for `x86_64`, then an API 30 ATD emulator runs `make check-android` |
 
@@ -229,7 +231,8 @@ The macOS job installs `ffmpeg-full`, which includes the `libvorbis` encoder.
 The base Homebrew `ffmpeg` does not.
 
 The Linux job installs `xvfb` and `libgl1-mesa-dri`, then runs `make ci` under
-`xvfb-run`.
+`xvfb-run`. The macOS runner cannot create an OpenGL context, so its job sets
+`CI_NATIVE_SMOKE=0` to compile the probe without opening a window.
 
 The Android job installs the SDK with `tools/setup-android.sh --yes`. It builds
 the shared probe APK in debug mode, then the emulator step runs
@@ -270,8 +273,9 @@ clips, streams, and arena-backed data.
 Runtime smoke covers the real window, GL or D3D11 renderer, frame loop, asset
 and audio clip loading, saves, and clean shutdown on desktop. Android also
 covers touch and Back. Texture render targets, shaders outside the fake,
-audible output, gamepad input, the SDL3 wrapper, and an arm64 device still need
-manual checks with `make run` and `make SDL3=1 run`. Integration tests reach
+audible output, gamepad input, the SDL3 wrapper, an arm64 device, and native
+smoke on a Mac desktop session still need manual checks with `make run`,
+`make check-native`, and `make SDL3=1 run`. Integration tests reach
 `window_get_scale`, `window_set_mode`, and the screen size getters through the
 nil platform. `setup_fake_k2` sets the fake window scale, so a test can run at
 scale 2. Other window calls are no-ops.

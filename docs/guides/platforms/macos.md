@@ -138,9 +138,11 @@ oscillator fallback when no SoundFont is set.
 
 ## What CI runs
 
-The macOS job runs `make ci`: the full gate, the native and web smoke probes,
-the native build, and a headless run. It installs `lld` and `ffmpeg-full`. The
-native smoke check opens the probe window and checks its frame. See
+The macOS job runs `make ci CI_NATIVE_SMOKE=0`: the full gate, the web smoke
+probe, the native probe build, the native build, and a headless run. It
+installs `lld` and `ffmpeg-full`. The GitHub macOS runner has no OpenGL
+context, so the job compiles the native probe without running it. Run
+`make check-native` from a Mac desktop session to check the native frame. See
 `docs/guides/testing.md`.
 
 | Symptom | Cause | Fix |
